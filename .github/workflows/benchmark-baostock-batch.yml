@@ -1,15 +1,15 @@
-name: BaoStock Full-Market Batch Benchmark
+name: BaoStock Full-Universe History Initialization Test
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: baostock-batch-benchmark
+  group: baostock-full-universe-initialization
   cancel-in-progress: false
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,13 +17,16 @@ jobs:
           python-version: '3.11'
       - name: Install BaoStock
         run: pip install baostock
-      - name: Benchmark balanced full-market sample
+      - name: Fetch and validate all eligible A-share history
         run: python benchmark_baostock_batch.py
       - name: Upload benchmark report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baostock-batch-benchmark-${{ github.run_number }}
-          path: output/baostock_batch_benchmark.json
+          name: baostock-full-universe-${{ github.run_number }}
+          path: |
+            output/baostock_batch_benchmark.json
+            data/universe.csv
+            data/daily/*.csv
           if-no-files-found: warn
           retention-days: 30
