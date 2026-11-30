@@ -16,7 +16,7 @@ K_URL="https://push2his.eastmoney.com/api/qt/stock/kline/get"
 FS="m:1+t:2,m:1+t:23,m:0+t:6,m:0+t:80"
 FIELDS="f12,f14"
 WORKERS=12
-RETRIES=5
+RETRIES=8
 local=threading.local()
 
 def session():
@@ -28,14 +28,14 @@ def get_json(url,params):
     last=None
     for attempt in range(RETRIES):
         try:
-            r=session().get(url,params=params,headers=HEAD,timeout=20)
+            r=session().get(url,params=params,headers=HEAD,timeout=30)
             r.raise_for_status()
             obj=r.json()
             if not isinstance(obj,dict): raise ValueError("non-object JSON")
             return obj
         except Exception as e:
             last=str(e)
-            time.sleep(min(12,0.8*(2**attempt))+random.random()*0.5)
+            time.sleep(min(35,2*(2**attempt))+random.random()*2)
     raise RuntimeError(last or "request failed")
 
 def get_universe():
@@ -48,9 +48,9 @@ def get_universe():
         if total is None: total=int(d.get("total") or 0)
         if not batch: break
         rows.extend(batch)
-        if len(batch)<100 or (total and len(rows)>=total): break
+        if len(batch)<page_size or (total and len(rows)>=total): break
         page+=1
-        time.sleep(0.08)
+        time.sleep(0.35)
     stocks=[]; seen=set()
     for x in rows:
         code=str(x.get("f12") or ""); name=str(x.get("f14") or "")
