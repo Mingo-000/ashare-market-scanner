@@ -6,7 +6,9 @@ from pathlib import Path
 import baostock as bs
 
 BJ=timezone(timedelta(hours=8))
-NOW=datetime.now(BJ)\nTODAY=NOW.date()\nHISTORY_DAYS=int(os.getenv("HISTORY_DAYS","10"))
+NOW=datetime.now(BJ)
+TODAY=NOW.date()
+HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","10"))
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 REPORT=OUT/"baostock_batch_benchmark.json"
 FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
@@ -43,8 +45,11 @@ def main():
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= (TODAY.isoformat() if NOW.hour >= 15 else (TODAY-timedelta(days=1)).isoformat()):
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
-        dates=days[-10:]
-        if len(dates)!=10: raise RuntimeError("Need 10 completed sessions, got "+str(len(dates)))
+        if HISTORY_DAYS not in (1,10):
+            raise RuntimeError("HISTORY_DAYS must be 1 or 10, got "+str(HISTORY_DAYS))
+        dates=days[-HISTORY_DAYS:]
+        if len(dates)!=HISTORY_DAYS:
+            raise RuntimeError("Need "+str(HISTORY_DAYS)+" completed sessions, got "+str(len(dates)))
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
@@ -167,7 +172,8 @@ def main():
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_FULL_UNIVERSE" if passed else "NEEDS_REVIEW",
-          "history_days_requested":HISTORY_DAYS,\n          "note":"Only rows explicitly marked tradestatus=0 with valid identical OHLC may have blank volume/amount normalized to zero. Normal-trading rows with blanks, unknown status, or inconsistent suspended OHLC remain invalid. Missing sessions are reported separately."})
+          "history_days_requested":HISTORY_DAYS,
+          "note":"Only rows explicitly marked tradestatus=0 with valid identical OHLC may have blank volume/amount normalized to zero. Normal-trading rows with blanks, unknown status, or inconsistent suspended OHLC remain invalid. Missing sessions are reported separately."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
