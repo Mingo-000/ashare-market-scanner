@@ -151,6 +151,9 @@ def main():
                 w.writerows(sorted(rows,key=lambda x:x["code"]))
         with Path("data/universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
             w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(universe)
+        # Keep only the latest ten daily files in persistent storage.
+        saved=sorted(daily.glob("????-??-??.csv"))
+        for old_file in saved[:-10]: old_file.unlink()
         success=len(results); rate=success/len(universe)
         passed=(rate>=.98 and not errors and invalid==0 and no_data==0 and duplicate==0)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
