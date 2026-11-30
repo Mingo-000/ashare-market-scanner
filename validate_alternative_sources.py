@@ -98,7 +98,16 @@ def main():
             raise RuntimeError(f"query_trade_dates read failed: {cal.error_msg}")
         if not trade_days:
             raise RuntimeError("BaoStock calendar returned no trading days in the last 30 days")
-        end_day = max(trade_days)
+        # query_all_stock(day=...) is a daily snapshot and may be empty for today's
+        # trading date before the exchange/BaoStock publishes the completed snapshot.
+        # Validation only needs a confirmed, completed trading-day universe.
+        completed_trade_days = [d for d in trade_days if d < TODAY.isoformat()]
+        if not completed_trade_days:
+            raise RuntimeError(
+                "No completed trading day found before today; refusing to query an "
+                "unpublished same-day stock-list snapshot."
+            )
+        end_day = max(completed_trade_days)
         end_date = datetime.strptime(end_day, "%Y-%m-%d").date()
         global END, START
         END = end_date
