@@ -39,8 +39,8 @@ def get_json(url,params):
     raise RuntimeError(last or "request failed")
 
 def get_universe():
-    rows=[]; total=None; page=1; page_size=500
-    while page<=30:
+    rows=[]; total=None; page=1; page_size=100
+    while page<=100:
         obj=get_json(LIST_URL,{"pn":page,"pz":page_size,"po":1,"np":1,
           "ut":"bd1d9ddb04089700cf9c27f6f7426281","fltt":2,"invt":2,
           "fid":"f3","fs":FS,"fields":FIELDS})
@@ -48,9 +48,12 @@ def get_universe():
         if total is None: total=int(d.get("total") or 0)
         if not batch: break
         rows.extend(batch)
-        if len(batch)<page_size or (total and len(rows)>=total): break
+        if total and len(rows)>=total: break
+        if len(batch)==0: break
         page+=1
         time.sleep(0.35)
+    if total and len(rows)<int(total*0.98):
+        raise RuntimeError(f"incomplete stock universe pagination: received {len(rows)} of reported {total} rows after {page} pages")
     stocks=[]; seen=set()
     for x in rows:
         code=str(x.get("f12") or ""); name=str(x.get("f14") or "")
@@ -59,6 +62,8 @@ def get_universe():
         stocks.append({"code":code,"name":name,"secid":("1." if code.startswith("6") else "0.")+code})
         seen.add(code)
     if not stocks: raise RuntimeError("universe empty")
+    if len(stocks)<4000:
+        raise RuntimeError(f"universe unexpectedly small: {len(stocks)} A-share stocks; refusing partial initialization")
     return stocks,{"reported_total":total or 0,"raw_rows":len(rows),"pages":page}
 
 def fetch_one(stock):
