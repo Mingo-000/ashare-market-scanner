@@ -23,7 +23,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ output/history_init_summary.json
+          git add data/
+          git add -f output/history_init_summary.json
           git diff --cached --quiet || git commit -m "Initialize latest 10 trading days market data"
           git push
       - name: Upload initialization report
