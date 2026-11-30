@@ -39,9 +39,9 @@ def get_json(url,params):
     raise RuntimeError(last or "request failed")
 
 def get_universe():
-    rows=[]; total=None; page=1
-    while page<=100:
-        obj=get_json(LIST_URL,{"pn":page,"pz":100,"po":1,"np":1,
+    rows=[]; total=None; page=1; page_size=500
+    while page<=30:
+        obj=get_json(LIST_URL,{"pn":page,"pz":page_size,"po":1,"np":1,
           "ut":"bd1d9ddb04089700cf9c27f6f7426281","fltt":2,"invt":2,
           "fid":"f3","fs":FS,"fields":FIELDS})
         d=obj.get("data") or {}; batch=d.get("diff") or []
