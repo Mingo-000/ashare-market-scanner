@@ -1,0 +1,59 @@
+name: ChiNext - Daily 1-Day Update
+on:
+  schedule:
+    - cron: "25 7 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ashare-daily-chinext
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BOARD: "chinext"
+      HISTORY_DAYS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Fetch and validate latest completed session
+        run: python fetch_board_history.py
+      - name: Persist this board's daily data safely
+        if: success()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "data/boards/${BOARD}/" "output/chinext_baostock_report.json"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Update chinext daily market data"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; retrying after rebase."
+            sleep 3
+          done
+          echo "Unable to push after five attempts."
+          exit 1
+      - name: Upload board report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chinext-daily-${{ github.run_number }}
+          path: output/chinext_baostock_report.json
+          if-no-files-found: warn
+          retention-days: 30
