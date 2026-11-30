@@ -89,12 +89,20 @@ def main():
         if not days:
             raise RuntimeError("No completed trading date found")
 
-        end = max(days)
-        start = (
-            datetime.strptime(end, "%Y-%m-%d").date() - timedelta(days=25)
-        ).isoformat()
+        # Use the exchange calendar, not calendar-day arithmetic. The window
+        # contains exactly the latest 10 completed A-share trading sessions.
+        trading_dates = days[-10:]
+        if len(trading_dates) != 10:
+            raise RuntimeError(
+                "Trade calendar returned fewer than 10 completed sessions: "
+                + str(len(trading_dates))
+            )
+        start = trading_dates[0]
+        end = trading_dates[-1]
+        trading_date_set = set(trading_dates)
         report["as_of_date"] = end
         report["history_start"] = start
+        report["trading_dates"] = trading_dates
 
         rs = bs.query_all_stock(day=end)
         if rs.error_code != "0":
@@ -176,6 +184,22 @@ def main():
                     )
                     continue
 
+                # Defensively exclude any row outside the official exchange calendar.
+                unexpected_dates = [
+                    row.get("date", "") for row in rows
+                    if row.get("date", "") not in trading_date_set
+                ]
+                if unexpected_dates:
+                    errors.append({
+                        "code": stock["code"],
+                        "stage": "calendar_validation",
+                        "unexpected_dates": unexpected_dates[:10],
+                    })
+                rows = [
+                    row for row in rows
+                    if row.get("date", "") in trading_date_set
+                ]
+
                 rows_total += len(rows)
                 dates = [row.get("date", "") for row in rows]
                 duplicate_dates = len(dates) != len(set(dates))
@@ -227,6 +251,7 @@ def main():
                     "first_date": min(dates) if dates else None,
                     "last_date": max(dates) if dates else None,
                     "duplicate_dates": duplicate_dates,
+                    "unexpected_calendar_dates": unexpected_dates,
                 }
                 results.append(stock_result)
 
