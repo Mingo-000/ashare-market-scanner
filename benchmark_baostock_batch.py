@@ -9,8 +9,9 @@ BJ=timezone(timedelta(hours=8))
 TODAY=datetime.now(BJ).date()
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 REPORT=OUT/"baostock_batch_benchmark.json"
-FIELDS="date,code,open,high,low,close,volume,amount"
-NUMERIC=("open","high","low","close","volume","amount")
+FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
+PRICE_FIELDS=("open","high","low","close")
+NUMERIC=PRICE_FIELDS+("volume","amount")
 
 def board(code):
     if re.fullmatch(r"sh\.(60|68)\d{4}",code):
@@ -82,26 +83,49 @@ def main():
                 if missing: incomplete+=1
                 stock_invalid=0
                 for r in rows:
-                    missing_fields=[k for k in NUMERIC if not r.get(k,"").strip()]
+                    missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                     malformed=[]
-                    for k in NUMERIC:
+                    nums={}
+                    for k in PRICE_FIELDS:
                         v=r.get(k,"").strip()
                         if v:
                             try:
-                                n=float(v)
-                                if k in ("open","high","low","close") and n<=0: malformed.append(k)
-                                if k in ("volume","amount") and n<0: malformed.append(k)
+                                nums[k]=float(v)
+                                if nums[k]<=0: malformed.append(k)
                             except ValueError: malformed.append(k)
+                    status=r.get("tradestatus","").strip()
+                    volume=r.get("volume","").strip()
+                    amount=r.get("amount","").strip()
+                    repair_note=None
+                    # BaoStock documents suspended daily bars as unchanged OHLC,
+                    # zero volume/amount, and blank turnover. Only repair blank
+                    # volume/amount when the explicit status is suspended and
+                    # all four valid OHLC values are identical.
+                    if status=="0" and not missing_prices and not malformed and len(set(nums.values()))==1:
+                        if not volume: volume="0"
+                        if not amount: amount="0"
+                        repair_note="suspended_status_confirmed_zero_volume_amount"
+                    missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
+                    for k,v in (("volume",volume),("amount",amount)):
+                        if v:
+                            try:
+                                if float(v)<0: malformed.append(k)
+                            except ValueError: malformed.append(k)
+                    if status not in ("0","1"): malformed.append("tradestatus")
+                    if status=="1" and (not r.get("volume","").strip() or not r.get("amount","").strip()):
+                        missing_fields=[*missing_fields, *[k for k in ("volume","amount") if not r.get(k,"").strip()]]
                     if missing_fields or malformed:
                         invalid+=1; stock_invalid+=1
-                        for k in missing_fields: empty_fields[k]=empty_fields.get(k,0)+1
+                        for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
                         if len(invalid_examples)<100:
-                            invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),"empty_fields":missing_fields,"malformed_fields":malformed})
+                            invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
+                              "tradestatus":status,"empty_fields":sorted(set(missing_fields)),
+                              "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                     else:
                         valid+=1
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                           "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
-                          "volume":r["volume"],"amount":r["amount"]})
+                          "volume":volume,"amount":amount,"tradestatus":status})
                 results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                   "missing_dates":missing,"unexpected_dates":unexpected,
@@ -117,7 +141,7 @@ def main():
         daily=Path("data/daily"); daily.mkdir(parents=True,exist_ok=True)
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
-        header=["date","code","name","open","high","low","close","volume","amount"]
+        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
         for d,rows in by_date.items():
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as f:
                 w=csv.DictWriter(f,fieldnames=header); w.writeheader()
@@ -137,7 +161,7 @@ def main():
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_FULL_UNIVERSE" if passed else "NEEDS_REVIEW",
-          "note":"Missing sessions are reported separately; suspended/newly-listed stocks may legitimately have fewer than 10 bars and must be reviewed, not fabricated."})
+          "note":"Only rows explicitly marked tradestatus=0 with valid identical OHLC may have blank volume/amount normalized to zero. Normal-trading rows with blanks, unknown status, or inconsistent suspended OHLC remain invalid. Missing sessions are reported separately."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
