@@ -16,7 +16,7 @@ K_URL="https://push2his.eastmoney.com/api/qt/stock/kline/get"
 FS="m:1+t:2,m:1+t:23,m:0+t:6,m:0+t:80"
 FIELDS="f12,f14"
 WORKERS=12
-RETRIES=8
+RETRIES=10
 local=threading.local()
 
 def session():
@@ -26,16 +26,24 @@ def session():
 
 def get_json(url,params):
     last=None
+    # Eastmoney sometimes returns transient 502s from one edge host.
+    # Rotate between the standard and delay edge, retaining the same API path.
+    hosts=["push2.eastmoney.com","push2delay.eastmoney.com"]
     for attempt in range(RETRIES):
         try:
-            r=session().get(url,params=params,headers=HEAD,timeout=30)
+            host=hosts[attempt % len(hosts)]
+            request_url=url.replace("push2.eastmoney.com",host)
+            r=session().get(request_url,params=params,headers=HEAD,timeout=35)
             r.raise_for_status()
             obj=r.json()
             if not isinstance(obj,dict): raise ValueError("non-object JSON")
+            if obj.get("data") is None and "data" not in obj:
+                raise ValueError("JSON response missing data field")
             return obj
         except Exception as e:
-            last=str(e)
-            time.sleep(min(35,2*(2**attempt))+random.random()*2)
+            last=f"attempt {attempt+1}/{RETRIES}: {e}"
+            # Back off between retries, but keep the total wait bounded.
+            time.sleep(min(20,2+attempt*2)+random.random()*2)
     raise RuntimeError(last or "request failed")
 
 def get_universe():
@@ -51,7 +59,7 @@ def get_universe():
         if total and len(rows)>=total: break
         if len(batch)==0: break
         page+=1
-        time.sleep(0.35)
+        time.sleep(0.8)
     if total and len(rows)<int(total*0.98):
         raise RuntimeError(f"incomplete stock universe pagination: received {len(rows)} of reported {total} rows after {page} pages")
     stocks=[]; seen=set()
