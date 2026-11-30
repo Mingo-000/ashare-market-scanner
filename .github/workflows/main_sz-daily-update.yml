@@ -1,7 +1,5 @@
 name: Shenzhen Main Board - Daily 1-Day Update
 on:
-  schedule:
-    - cron: "25 7 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
