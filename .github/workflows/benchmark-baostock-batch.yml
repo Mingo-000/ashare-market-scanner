@@ -1,8 +1,19 @@
 name: BaoStock Full-Universe History Initialization Test
 on:
   workflow_dispatch:
+    inputs:
+      history_days:
+        description: "Number of completed trading days to fetch (1 for timing test, 10 for initialization)"
+        required: true
+        type: choice
+        options:
+          - "1"
+          - "10"
+        default: "10"
+  schedule:
+    - cron: "25 7 * * 1-5"
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: baostock-full-universe-initialization
   cancel-in-progress: false
@@ -10,15 +21,31 @@ jobs:
   benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      HISTORY_DAYS: ${{ github.event_name == 'schedule' && '1' || inputs.history_days }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate all eligible A-share history
+      - name: Fetch and validate full-universe history
         run: python benchmark_baostock_batch.py
+      - name: Persist validated data in private repository
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/daily/*.csv data/universe.csv output/baostock_batch_benchmark.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist validated A-share market data"
+            git push
+          else
+            echo "No data changes to commit."
+          fi
       - name: Upload benchmark report
         if: always()
         uses: actions/upload-artifact@v4
