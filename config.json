@@ -5,8 +5,8 @@
     "92"
   ],
   "max_candidates": 50,
-  "workers": 8,
-  "retries": 3,
+  "workers": 4,
+  "retries": 4,
   "history_days": 30,
   "params": {
     "yesterday_volume_ratio_max": 0.7,
