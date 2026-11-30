@@ -101,10 +101,13 @@ def main():
                     # zero volume/amount, and blank turnover. Only repair blank
                     # volume/amount when the explicit status is suspended and
                     # all four valid OHLC values are identical.
-                    if status=="0" and not missing_prices and not malformed and len(set(nums.values()))==1:
-                        if not volume: volume="0"
-                        if not amount: amount="0"
-                        repair_note="suspended_status_confirmed_zero_volume_amount"
+                    if status=="0" and not missing_prices and not malformed:
+                        if len(set(nums.values()))==1:
+                            if not volume: volume="0"
+                            if not amount: amount="0"
+                            repair_note="suspended_status_confirmed_zero_volume_amount"
+                        else:
+                            malformed.append("suspended_ohlc_not_identical")
                     missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
                     for k,v in (("volume",volume),("amount",amount)):
                         if v:
