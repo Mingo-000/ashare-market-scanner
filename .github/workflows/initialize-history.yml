@@ -1,0 +1,36 @@
+name: Initialize 10 Trading Days History
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ashare-history-init
+  cancel-in-progress: false
+jobs:
+  initialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install requests
+        run: pip install requests
+      - name: Fetch latest 10 trading sessions
+        run: python initialize_history.py
+      - name: Commit daily partitions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ output/history_init_summary.json
+          git diff --cached --quiet || git commit -m "Initialize latest 10 trading days market data"
+          git push
+      - name: Upload initialization report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: history-init-${{ github.run_number }}
+          path: output/history_init_summary.json
+          if-no-files-found: warn
+          retention-days: 30
