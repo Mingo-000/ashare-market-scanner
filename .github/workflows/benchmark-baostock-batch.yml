@@ -10,8 +10,6 @@ on:
           - "1"
           - "10"
         default: "10"
-  schedule:
-    - cron: "25 7 * * 1-5"
 permissions:
   contents: write
 concurrency:
