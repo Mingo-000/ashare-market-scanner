@@ -1,0 +1,29 @@
+name: BaoStock Full-Market Batch Benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: baostock-batch-benchmark
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Benchmark balanced full-market sample
+        run: python benchmark_baostock_batch.py
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baostock-batch-benchmark-${{ github.run_number }}
+          path: output/baostock_batch_benchmark.json
+          if-no-files-found: warn
+          retention-days: 30
