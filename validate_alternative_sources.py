@@ -11,7 +11,8 @@ import baostock as bs
 
 BJ = timezone(timedelta(hours=8))
 TODAY = datetime.now(BJ).date()
-START = TODAY - timedelta(days=35)
+START = TODAY - timedelta(days=45)
+END = TODAY
 OUT = Path("output")
 OUT.mkdir(exist_ok=True)
 SINA_URL = "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
@@ -42,7 +43,7 @@ def classify_a_share(code):
 
 def fetch_bao_bars(code):
     rs = bs.query_history_k_data_plus(
-        code, FIELDS, START.isoformat(), TODAY.isoformat(),
+        code, FIELDS, START.isoformat(), END.isoformat(),
         frequency="d", adjustflag="3"
     )
     if rs.error_code != "0":
@@ -75,15 +76,41 @@ def main():
         raise RuntimeError(f"BaoStock login failed: {login.error_msg}")
     report = {
         "tested_at_beijing": datetime.now(BJ).isoformat(),
-        "as_of_date": TODAY.isoformat(),
-        "history_start": START.isoformat(),
+        "as_of_date": None,
+        "history_start": None,
         "adjustment": "unadjusted (BaoStock adjustflag=3; Sina daily K-line)",
         "universe_filter": "sh.60xxxx/sh.68xxxx and sz.00xxxx/sz.30xxxx only; excludes index symbols",
     }
     try:
-        rs = bs.query_all_stock(day=TODAY.isoformat())
+        # Actions may start after midnight Beijing time. Resolve the latest open day first.
+        cal = bs.query_trade_dates(
+            start_date=(TODAY - timedelta(days=30)).isoformat(),
+            end_date=TODAY.isoformat(),
+        )
+        if cal.error_code != "0":
+            raise RuntimeError(f"query_trade_dates failed: {cal.error_msg}")
+        trade_days = []
+        while cal.next():
+            item = dict(zip(cal.fields, cal.get_row_data()))
+            if item.get("is_trading_day") == "1":
+                trade_days.append(item.get("calendar_date"))
+        if cal.error_code != "0":
+            raise RuntimeError(f"query_trade_dates read failed: {cal.error_msg}")
+        if not trade_days:
+            raise RuntimeError("BaoStock calendar returned no trading days in the last 30 days")
+        end_day = max(trade_days)
+        end_date = datetime.strptime(end_day, "%Y-%m-%d").date()
+        global END, START
+        END = end_date
+        START = end_date - timedelta(days=45)
+        report["as_of_date"] = end_day
+        report["requested_calendar_date"] = TODAY.isoformat()
+        report["history_start"] = START.isoformat()
+        report["calendar_resolution"] = "latest BaoStock is_trading_day=1"
+
+        rs = bs.query_all_stock(day=end_day)
         if rs.error_code != "0":
-            raise RuntimeError(f"query_all_stock failed: {rs.error_msg}")
+            raise RuntimeError(f"query_all_stock({end_day}) failed: {rs.error_msg}")
         all_rows = []
         while rs.next():
             all_rows.append(dict(zip(rs.fields, rs.get_row_data())))
