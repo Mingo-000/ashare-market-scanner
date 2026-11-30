@@ -117,6 +117,16 @@ def main():
         if rs.error_code != "0":
             raise RuntimeError(f"query_all_stock read failed: {rs.error_msg}")
 
+        report["raw_stock_list_diagnostics"] = {
+            "query_day": end_day,
+            "raw_count": len(all_rows),
+            "fields": list(all_rows[0].keys()) if all_rows else [],
+            "first_rows": all_rows[:5],
+            "trade_status_values": sorted({str(x.get("tradeStatus")) for x in all_rows})[:20],
+            "code_examples": [x.get("code") for x in all_rows[:20]],
+        }
+        print("STOCK_LIST_DIAGNOSTICS=" + json.dumps(report["raw_stock_list_diagnostics"], ensure_ascii=False), flush=True)
+
         eligible, excluded = [], {
             "not_trading": 0, "unsupported_market_or_index": 0,
             "st_or_delisting_name": 0,
@@ -148,7 +158,9 @@ def main():
             ],
         }
         if len(eligible) < 4000:
-            raise RuntimeError(f"eligible universe unexpectedly small: {len(eligible)}")
+            report["diagnostic_failure"] = f"eligible universe unexpectedly small: {len(eligible)}"
+            print("UNIVERSE_FILTER_DIAGNOSTICS=" + json.dumps(report["universe"], ensure_ascii=False), flush=True)
+            raise RuntimeError(report["diagnostic_failure"])
         if report["universe"]["index_leak_check"]:
             raise RuntimeError("Index symbols leaked into eligible stock universe")
 
