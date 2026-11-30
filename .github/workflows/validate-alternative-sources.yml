@@ -1,0 +1,26 @@
+name: Validate Alternative A-share Data Sources
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install validation dependencies
+        run: pip install requests baostock
+      - name: Validate universe and cross-source daily bars
+        run: python validate_alternative_sources.py
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alternative-validation-${{ github.run_number }}
+          path: output/alternative_validation.json
+          if-no-files-found: warn
+          retention-days: 30
