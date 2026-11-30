@@ -30,43 +30,55 @@ def request_json(url,params):
     raise RuntimeError(err or "请求失败")
 
 def universe():
-    # Eastmoney沪深A股板块表达式；后续需用返回数量和样本代码核验覆盖范围。
+    # 明确分页；接口可能将 pz=500 截断为100，故固定每页100条。
     fs="m:1+t:2,m:1+t:23,m:0+t:6,m:0+t:80"
     fields="f12,f14,f2,f3,f5,f6,f15,f16,f17,f18"
-    out=[]; page=1; total=0
-    while page<=30:
-        j=request_json(LIST_URL,{"pn":page,"pz":500,"po":1,"np":1,
+    rows_all=[]; page=1; reported_total=None; page_size=100
+    while page<=100:
+        j=request_json(LIST_URL,{"pn":page,"pz":page_size,"po":1,"np":1,
           "ut":"bd1d9ddb04089700cf9c27f6f7426281","fltt":2,"invt":2,
           "fid":"f3","fs":fs,"fields":fields})
-        d=j.get("data") or {}; rows=d.get("diff") or []; total=d.get("total") or 0
+        d=j.get("data") or {}; rows=d.get("diff") or []
+        if reported_total is None: reported_total=int(d.get("total") or 0)
         if not rows: break
-        out.extend(rows)
-        if len(out)>=total or len(rows)<500: break
+        rows_all.extend(rows)
+        if len(rows)<page_size or (reported_total and len(rows_all)>=reported_total): break
         page+=1
-    stocks=[]
-    for x in out:
+        time.sleep(0.12)
+    stocks=[]; seen=set()
+    for x in rows_all:
         code=str(x.get("f12") or ""); name=str(x.get("f14") or "")
-        if not code or code.startswith(tuple(CFG["exclude_prefixes"])): continue
+        if not code or code in seen: continue
         upper=name.upper()
         if "ST" in upper or "退" in name: continue
-        # 仅接受沪市6/9开头与深市0/3开头A股代码
-        if not code.startswith(("6","9","0","3")): continue
-        market="1" if code.startswith(("6","9")) else "0"
+        # A股代码仅保留沪市6开头、深市0/3开头，排除9开头沪市B股。
+        if not code.startswith(("6","0","3")): continue
+        market="1" if code.startswith("6") else "0"
         stocks.append({"code":code,"name":name,"secid":market+"."+code})
-    return stocks,total
+        seen.add(code)
+    meta={"reported_total":reported_total or 0,"raw_rows":len(rows_all),
+          "pages_fetched":page,"page_size":page_size}
+    return stocks,meta
 
 def history(s):
     j=request_json(K_URL,{"secid":s["secid"],"klt":101,"fqt":1,"lmt":CFG["history_days"],
        "end":"20500101","iscca":1,"fields1":"f1,f2,f3,f4,f5,f6",
        "fields2":"f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61"})
     kl=(j.get("data") or {}).get("klines") or []
-    if len(kl)<12: return None
+    if len(kl)<12: raise ValueError("历史K线不足12根或接口无数据")
     arr=[]
     for line in kl:
         a=line.split(",")
-        arr.append({"date":a[0],"open":float(a[1]),"close":float(a[2]),
-          "high":float(a[3]),"low":float(a[4]),"volume":float(a[5]),"amount":float(a[6])})
-    return pd.DataFrame(arr).sort_values("date").reset_index(drop=True)
+        if len(a)<7: raise ValueError("K线字段数量不足")
+        vals=[float(a[i]) for i in range(1,7)]
+        if not all(pd.notna(v) for v in vals): raise ValueError("K线包含无效数值")
+        arr.append({"date":a[0],"open":vals[0],"close":vals[1],
+          "high":vals[2],"low":vals[3],"volume":vals[4],"amount":vals[5]})
+    df=pd.DataFrame(arr).sort_values("date").reset_index(drop=True)
+    if df["date"].duplicated().any(): raise ValueError("K线日期重复")
+    if (df[["open","close","high","low"]]<=0).any().any(): raise ValueError("价格字段非正数")
+    if (df["volume"]<0).any(): raise ValueError("成交量为负数")
+    return df
 
 def match(s,df):
     if df is None or len(df)<12: return []
@@ -110,24 +122,33 @@ def main():
     summary={"北京时间":NOW.isoformat(),"目标数据日期":TODAY,"数据源":"东方财富公开行情接口"}
     errors=[]; candidates=[]
     try:
-        stocks,reported=universe()
-        summary.update(过滤后股票数=len(stocks),接口报告数量=reported)
+        stocks,universe_meta=universe()
+        summary.update(过滤后股票数=len(stocks),接口报告数量=universe_meta["reported_total"],
+          股票列表原始行数=universe_meta["raw_rows"],股票列表分页数=universe_meta["pages_fetched"],
+          股票列表单页大小=universe_meta["page_size"])
     except Exception as e:
         summary.update(状态="失败",致命错误=str(e))
         (OUT/"run_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
         raise
+    valid_count=0; date_mismatch=0
     with cf.ThreadPoolExecutor(max_workers=CFG["workers"]) as ex:
         fs={ex.submit(history,s):s for s in stocks}
         for f in cf.as_completed(fs):
             s=fs[f]
             try:
-                candidates.extend(match(s,f.result()))
+                df=f.result()
+                valid_count+=1
+                if df.iloc[-1].date!=TODAY:
+                    date_mismatch+=1
+                else:
+                    candidates.extend(match(s,df))
             except Exception as e: errors.append({"code":s["code"],"error":str(e)[:160]})
     candidates=sorted(candidates,key=lambda x:(x["类型"],-x["当日量/昨日量"]))[:CFG["max_candidates"]]
     pd.DataFrame(candidates).to_csv(OUT/"candidates.csv",index=False,encoding="utf-8-sig")
-    rate=(len(stocks)-len(errors))/max(len(stocks),1)
-    status="完成" if rate>=0.90 else "数据不完整"
-    summary.update(状态=status,请求股票数=len(stocks),请求失败数=len(errors),
+    rate=valid_count/max(len(stocks),1)
+    status="完成" if rate>=0.98 else "数据不完整"
+    summary.update(状态=status,请求股票数=len(stocks),有效K线数=valid_count,
+      请求失败数=len(errors),最新K线日期不等于目标日期数=date_mismatch,
       请求成功率=round(rate,4),候选数=len(candidates),错误样本=errors[:25],
       完成时间UTC=datetime.now(timezone.utc).isoformat(),
       提醒="14:50当日K线为盘中未完成数据；阈值未经过历史回测；公开接口无SLA。")
@@ -145,6 +166,6 @@ def main():
       "- 参数尚未回测，不可据此推断胜率或收益。","- 需抽样核验代码范围、复权、OHLC、成交量与数据日期。"]
     (OUT/"report.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False,indent=2))
-    if rate<0.90: raise SystemExit("请求成功率低于90%，本次报告标记为数据不完整")
+    if rate<0.98: raise SystemExit("有效K线覆盖率低于98%，本次报告标记为数据不完整")
 
 if __name__=="__main__": main()
