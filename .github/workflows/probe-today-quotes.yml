@@ -1,0 +1,26 @@
+name: Probe Today Quote Batch API
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install requests
+        run: pip install requests
+      - name: Probe current-day batch quotes
+        run: python probe_today_quotes.py
+      - name: Upload probe result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: today-quote-probe-${{ github.run_number }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 14
