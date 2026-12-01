@@ -109,7 +109,17 @@ def main():
     global _server
     best = min(tcp_ok, key=lambda x:x["connect_seconds"])
     _server = (best["host"], best["port"])
-    universe = get_universe()
+    try:
+        universe = get_universe()
+    except Exception as e:
+        report = {"provider":"pytdx public quote server; category=0 (5-minute)",
+                  "tested_at_beijing":tested_at, "server_checks":server_checks,
+                  "selected_server":_server, "fatal_error":"Could not obtain STAR symbol universe: "+repr(e),
+                  "note":"TCP server reachability was tested before the symbol-list request failed.",
+                  "total_elapsed_seconds":round(time.monotonic()-started,2)}
+        Path("output/pytdx_star_5min_probe.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+        print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)
+        raise SystemExit(4)
     print(f"pytdx endpoint={_server[0]}:{_server[1]}, STAR symbols={len(universe)}, workers={WORKERS}",flush=True)
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
