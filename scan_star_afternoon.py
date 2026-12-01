@@ -226,42 +226,87 @@ def evaluate(stock, bars, hist, trade_date, target_time):
     }, "candidate"
 
 def make_chart(c, trade_date):
-    """Render an A-share daily candlestick chart: up=red, down=green."""
+    """Render a clean A-share daily candlestick + volume chart."""
     from matplotlib.patches import Rectangle
+
     hist = c["daily_history"]
-    fig, ax = plt.subplots(figsize=(8.4, 3.8))
     xs = list(range(len(hist) + 1))
     candle_rows = [
-        (float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"]))
+        (float(row["open"]), float(row["high"]), float(row["low"]),
+         float(row["close"]), float(row["volume"]))
         for row in hist
     ]
-    candle_rows.append((float(c["open"]), float(c["high"]), float(c["low"]), float(c["close"])))
+    # The final bar is the current session's partial daily candle, through the
+    # strategy cutoff. Its volume is explicitly labeled as cumulative-to-cutoff.
+    candle_rows.append((
+        float(c["open"]), float(c["high"]), float(c["low"]),
+        float(c["close"]), float(c.get("today_cum_volume", 0.0))
+    ))
 
-    for i, (o, h, low, cl) in enumerate(candle_rows):
-        # Mainland China convention: close >= open is red (up); close < open is green (down).
-        color = "#e53935" if cl >= o else "#16a34a"
-        ax.vlines(i, low, h, color=color, linewidth=1.25, zorder=2)
-        body_bottom = min(o, cl)
-        body_height = max(abs(cl - o), max(abs(h), abs(low), 1.0) * 0.0005)
-        ax.add_patch(Rectangle((i - 0.28, body_bottom), 0.56, body_height,
-                               facecolor=color, edgecolor=color, linewidth=0.8, zorder=3))
+    fig, (ax, vax) = plt.subplots(
+        2, 1, figsize=(8.6, 5.0), sharex=True,
+        gridspec_kw={"height_ratios": [3.2, 1.15], "hspace": 0.04}
+    )
 
-    closes = [float(x["close"]) for x in hist[-4:]] + [float(c["close"])]
-    ax.plot(xs[-5:], closes, color="#356ac3", linestyle="--", marker="o",
-            markersize=3, linewidth=1, label="MA5 reference", zorder=4)
-    labels = [pd.Timestamp(x["date"]).strftime("%m-%d") for x in hist] + [trade_date[5:]]
+    closes = []
+    for i, (o, h, low, cl, vol) in enumerate(candle_rows):
+        # Mainland China convention: up=red hollow; down=green filled.
+        up = cl >= o
+        color = "#e60000" if up else "#00a32a"
+        ax.vlines(i, low, h, color=color, linewidth=1.0, zorder=2)
+        bottom = min(o, cl)
+        body_h = max(abs(cl - o), max(abs(h), abs(low), 1.0) * 0.0005)
+        ax.add_patch(Rectangle(
+            (i - 0.27, bottom), 0.54, body_h,
+            facecolor="white" if up else color,
+            edgecolor=color, linewidth=1.0, zorder=3
+        ))
+        vax.bar(
+            i, vol, width=0.62,
+            facecolor="white" if up else color,
+            edgecolor=color, linewidth=1.0, zorder=2
+        )
+        closes.append(cl)
+
+    # Keep the chart restrained: only one dark MA5 line, no decorative colors.
+    ma5_values = []
+    prior_closes = [float(row["close"]) for row in hist]
+    for i, close in enumerate(prior_closes):
+        window = prior_closes[max(0, i - 4):i + 1]
+        ma5_values.append(sum(window) / len(window) if len(window) == 5 else float("nan"))
+    last_ma5 = (sum(prior_closes[-4:]) + float(c["close"])) / 5 if len(prior_closes) >= 4 else float("nan")
+    ma5_values.append(last_ma5)
+    ax.plot(xs, ma5_values, color="#333333", linewidth=1.15, label="MA5")
+
+    labels = [pd.Timestamp(row["date"]).strftime("%m-%d") for row in hist] + [trade_date[5:]]
     ax.set_xticks(xs)
-    ax.set_xticklabels(labels, rotation=35, ha="right")
+    ax.set_xticklabels(labels, rotation=0, ha="center")
     ax.set_xlim(-0.7, len(xs) - 0.3)
     ax.set_title(f'{c["code"]} {c["name"]} | {"/".join(c["types"])} | {c["bar_time"][-5:]}')
-    ax.grid(True, alpha=.2)
-    # Explicit legend makes direction unambiguous even in grayscale previews.
-    ax.plot([], [], color="#e53935", linewidth=5, label="上涨日（收盘≥开盘）")
-    ax.plot([], [], color="#16a34a", linewidth=5, label="下跌日（收盘<开盘）")
-    ax.legend(loc="best", fontsize=8, ncol=3)
+    ax.grid(True, alpha=0.18, linewidth=0.6)
+    ax.legend(loc="upper left", fontsize=8, frameon=False)
+    ax.tick_params(axis="x", labelbottom=False)
+
+    vax.grid(True, axis="y", alpha=0.18, linewidth=0.6)
+    vax.set_ylabel("成交量", fontsize=8)
+    vax.set_xlabel("交易日（末根为截至筛选时点的当日累计量）", fontsize=8)
+    vax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
+    vax.tick_params(axis="both", labelsize=8)
+    vax.margins(x=0.02)
+
+    # A compact legend explains the same red/green convention in both panels.
+    from matplotlib.lines import Line2D
+    legend_items = [
+        Line2D([0], [0], color="#e60000", marker="s", markerfacecolor="white",
+               markeredgecolor="#e60000", linewidth=1, label="上涨（日收≥开）"),
+        Line2D([0], [0], color="#00a32a", marker="s", markerfacecolor="#00a32a",
+               markeredgecolor="#00a32a", linewidth=1, label="下跌（日收<开）")
+    ]
+    vax.legend(handles=legend_items, loc="upper right", fontsize=7, frameon=False, ncol=2)
+
     fig.tight_layout()
     path = OUT / f'chart_{c["code"]}.png'
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(fig)
     return path
 
