@@ -36,6 +36,8 @@ jobs:
           set -euo pipefail
           for board in main_sh main_sz chinext star; do
             echo "FETCH DAILY HISTORY: $board as of $AS_OF_DATE"
+            mkdir -p "data/boards/$board/daily"
+            rm -f "data/boards/$board/daily/"????-??-??.csv
             BOARD="$board" HISTORY_DAYS=11 AS_OF_DATE="$AS_OF_DATE" python fetch_board_history.py
           done
       - name: Collect 5-minute bars and analyze at 14:45
