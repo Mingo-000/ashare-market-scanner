@@ -116,7 +116,7 @@ def evaluate(stock,bars,hist,trade_date):
       "bar_close":t["close"],"bar_volume":t["volume"],"session_open":op,"session_high":hi,"session_low":lo,
       "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_full_day_volume":today_full_vol,
       "today_vs_yesterday_volume_multiple":vol_multiple,"yesterday_full_day_volume":yesterday_full_vol,"yesterday_close":float(prev["close"]),
-      "previous_5day_avg_volume":prev5,"yesterday_vs_prev5_avg_multiple":prev_shrink,
+      "previous_5day_avg_volume":prev5,"yesterday_previous_5day_avg_volume":yesterday_prev5,"yesterday_vs_prev5_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
       "final_candidate":bool(types),"first_failed_filter":first_failed,
@@ -190,7 +190,7 @@ def send_email(report,csv_path):
     msg["Subject"]=f"A股四大板块扫描｜参数调整+逐层过滤+14:45验证数据｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
     alt=MIMEMultipart("alternative")
-    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","本次按原始成交量字段汇总5分钟成交量；同期成交量倍数=当日截至14:45累计成交量/前一交易日截至14:45累计成交量。"]
+    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；成交量倍数=当日截至采集时间累计成交量/前5个交易日全天成交量平均值（1.2–2.5倍）。昨日缩量单独按昨日全天成交量/此前5个交易日全天均量计算。不使用平台量比指标。"]
     html=[f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
       "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日全天5分钟成交量合计÷前一交易日全天日线成交量。</p>",
       "<h3>一、各板块逐层过滤统计</h3>"]
@@ -213,8 +213,8 @@ def send_email(report,csv_path):
         html.append("</table>")
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
     html.append("<h3>三、14:45验证数据附件</h3>")
-    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、当日全天成交量、前一日全天成交量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
-    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
+    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前5日全天平均成交量、昨日全天成交量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
+    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前5个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
     msg.attach(alt)
