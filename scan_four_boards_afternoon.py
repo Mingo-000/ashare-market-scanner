@@ -232,7 +232,7 @@ def scan_board(board,trade_date):
       "coverage":round(coverage,4),"raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
       "request_errors":len(errors),"errors_sample":errors[:10],"status":status,"candidate_count":len(candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
-      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates[:50],"validation_rows":rows,"all_stock_rows":all_stock_rows}
+      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows}
 
 def save_screening_csvs(report):
     all_path=OUT/"全市场逐股筛选结果.csv"
