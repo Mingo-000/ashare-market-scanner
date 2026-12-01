@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Full-universe BaoStock daily-bar integrity and throughput test."""
-import csv, json, re, time, os
+import csv, json, re, time, os, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
+
+# BaoStock uses blocking sockets; bound waits so a stalled response cannot
+# hold an entire board scan indefinitely.
+socket.setdefaulttimeout(30)
+MAX_REQUEST_ATTEMPTS = 3
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -26,6 +31,43 @@ def board(code):
     if re.fullmatch(r"sz\.30\d{4}",code): return "chinext"
     return None
 
+
+def fetch_stock_rows(code, start_date, end_date):
+    """Fetch one stock with bounded socket waits and isolated retries."""
+    last_error = None
+    for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
+        try:
+            q = bs.query_history_k_data_plus(
+                code, FIELDS, start_date, end_date,
+                frequency="d", adjustflag="3"
+            )
+            if q.error_code != "0":
+                last_error = "query error: " + q.error_msg
+                raise RuntimeError(last_error)
+            rows = []
+            while q.next():
+                rows.append(dict(zip(q.fields, q.get_row_data())))
+            if q.error_code != "0":
+                last_error = "read error: " + q.error_msg
+                raise RuntimeError(last_error)
+            return rows, None, attempt - 1
+        except Exception as exc:
+            last_error = repr(exc)
+            if attempt >= MAX_REQUEST_ATTEMPTS:
+                break
+            try:
+                bs.logout()
+            except Exception:
+                pass
+            try:
+                login = bs.login()
+                if login.error_code != "0":
+                    last_error += "; reconnect failed: " + login.error_msg
+            except Exception as reconnect_exc:
+                last_error += "; reconnect exception: " + repr(reconnect_exc)
+            time.sleep(min(attempt, 3))
+    return None, last_error, MAX_REQUEST_ATTEMPTS - 1
+
 def write_report(x):
     REPORT.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
@@ -36,7 +78,8 @@ def main():
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
-      "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0}
+      "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0,
+      "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0}
     try:
         login=bs.login()
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
@@ -75,17 +118,23 @@ def main():
                                " (minimum "+str(minimums[BOARD])+")")
 
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
+        timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
         request_start=time.monotonic()
         for i,stock in enumerate(universe,1):
             try:
-                q=bs.query_history_k_data_plus(stock["code"],FIELDS,dates[0],dates[-1],frequency="d",adjustflag="3")
-                if q.error_code!="0":
-                    errors.append({"code":stock["code"],"stage":"query","error":q.error_msg}); continue
-                rows=[]
-                while q.next(): rows.append(dict(zip(q.fields,q.get_row_data())))
-                if q.error_code!="0":
-                    errors.append({"code":stock["code"],"stage":"read","error":q.error_msg}); continue
+                one_start=time.monotonic()
+                rows, fetch_error, retries=fetch_stock_rows(stock["code"],dates[0],dates[-1])
+                one_elapsed=time.monotonic()-one_start
+                slowest_request=max(slowest_request,one_elapsed)
+                retry_count+=retries
+                if fetch_error is not None:
+                    if "timeout" in fetch_error.lower():
+                        timeout_count+=1
+                    errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
+                                   "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
+                                   "elapsed_seconds":round(one_elapsed,2)})
+                    continue
                 unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                 if unexpected:
                     errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
@@ -147,8 +196,13 @@ def main():
                   "duplicate_dates":len(got_dates)!=len(rows)})
             except Exception as e:
                 errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
-            if i%250==0:
-                print("progress %d/%d successful=%d errors=%d rows=%d invalid=%d"%(i,len(universe),len(results),len(errors),received,invalid),flush=True)
+            if i%20==0 or i==len(universe):
+                elapsed=time.monotonic()-progress_started
+                avg=elapsed/i
+                eta=max(0,avg*(len(universe)-i))
+                print("progress %d/%d (%.1f%%) successful=%d errors=%d retries=%d timeouts=%d rows=%d invalid=%d elapsed=%.1fmin eta=%.1fmin"%
+                      (i,len(universe),100*i/len(universe),len(results),len(errors),retry_count,
+                       timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
 
         req_elapsed=time.monotonic()-request_start
         no_data=sum(1 for x in results if x["rows"]==0)
@@ -175,6 +229,8 @@ def main():
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
           "persisted_valid_rows":len(valid_rows),"errors_sample":errors[:100],
+          "request_timeouts":timeout_count,"request_retries":retry_count,
+          "slowest_request_seconds":round(slowest_request,2),
           "elapsed_request_seconds":round(req_elapsed,1),
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
