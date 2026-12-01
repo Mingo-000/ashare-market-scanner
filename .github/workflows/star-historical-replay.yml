@@ -9,9 +9,10 @@ permissions:
   contents: write
 concurrency:
   group: star-historical-replay
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   replay:
+    if: false # Temporarily paused while the updated chart renderer is validated.
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
