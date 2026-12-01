@@ -161,6 +161,22 @@ def load_extended_daily(stocks):
     try:
         for i,stock in enumerate(stocks,1):
             data,error,_=fetch_stock_rows(stock["sec_code"],"2026-10-01","2026-11-19")
+            # Extra isolated retries: a single transient BaoStock socket reset
+            # should not invalidate an otherwise complete 607-stock history load.
+            for retry in range(1,4):
+                if not error:
+                    break
+                print(f"Retry BaoStock daily {stock['sec_code']} attempt {retry}/3: {error}",flush=True)
+                try:
+                    bs.logout()
+                except Exception:
+                    pass
+                time.sleep(retry * 2)
+                login=bs.login()
+                if login.error_code!="0":
+                    error="re-login failed: "+login.error_msg
+                    continue
+                data,error,_=fetch_stock_rows(stock["sec_code"],"2026-10-01","2026-11-19")
             if error:
                 errors.append({"code":stock["sec_code"],"error":error})
             else:
