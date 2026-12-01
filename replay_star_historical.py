@@ -9,6 +9,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 import pandas as pd
+os.environ.setdefault("BOARD", "star")
 import baostock as bs
 from fetch_board_history import fetch_stock_rows
 import scan_star_afternoon as base
