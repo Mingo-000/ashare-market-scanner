@@ -1,0 +1,721 @@
+{
+  "trade_date": "2026-11-24",
+  "target_interval": "14:40-14:45",
+  "target_bar_end_time": "14:45",
+  "data_source": "Tencent native m5 history (max 640 bars per symbol); repository four-board universe and daily history",
+  "strategy_parameters": {
+    "yesterday_volume_ratio_max": 0.85,
+    "ma5_deviation_min": 0,
+    "ma5_deviation_max": 6,
+    "close_position_a_min": 0.6,
+    "close_position_b_min": 0.7,
+    "upper_shadow_ratio_max": 0.45,
+    "b_range_max_pct": 12,
+    "lower_shadow_ratio_min": 0,
+    "today_vs_prevday_min": 1.1,
+    "today_vs_prevday_max": 3.5
+  },
+  "boards": [
+    {
+      "board": "main_sh",
+      "board_name": "沪市主板",
+      "universe_count": 1634,
+      "valid_target_bars": 1632,
+      "coverage": 0.9988,
+      "raw_5m_rows": 787588,
+      "parsed_5m_rows": 787588,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 2,
+      "reason_counts": {
+        "收盘高于昨收": 56,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍": 156,
+        "阳线（截至14:45收盘>当日开盘）": 1339,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 68,
+        "candidate": 2,
+        "missing_target_bar": 2,
+        "A/B形态条件未通过": 2,
+        "上影线比例≤45%": 4,
+        "MA5乖离率0%–6%": 1,
+        "invalid_intraday_range": 3,
+        "invalid_intraday_or_history_volume": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1634,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1632,
+          "eliminated": 2
+        },
+        {
+          "filter": "阳线",
+          "passed": 289,
+          "eliminated": 1343
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 233,
+          "eliminated": 56
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",
+          "passed": 77,
+          "eliminated": 156
+        },
+        {
+          "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
+          "passed": 9,
+          "eliminated": 68
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 8,
+          "eliminated": 1
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 4,
+          "eliminated": 4
+        },
+        {
+          "filter": "收盘价高于当日最低价",
+          "passed": 4,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 2,
+          "eliminated": 2
+        }
+      ],
+      "elapsed_seconds": 79.3,
+      "candidates": [
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "600939",
+          "name": "重庆建工",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 2.92,
+          "bar_high": 2.92,
+          "bar_low": 2.91,
+          "bar_close": 2.91,
+          "bar_volume": 231300.0,
+          "bar_volume_raw": 2313.0,
+          "intraday_volume_factor": 100,
+          "session_open": 2.86,
+          "session_high": 2.94,
+          "session_low": 2.83,
+          "session_close": 2.91,
+          "today_cum_volume_to_1445": 25348350.0,
+          "today_cum_volume_raw": 253483.5,
+          "today_vs_previous_day_volume_multiple": 1.2435789618074249,
+          "previous_day_full_volume": 20383386.0,
+          "yesterday_close": 2.86,
+          "previous_3day_avg_volume": 35409273.333333336,
+          "yesterday_vs_previous_3day_avg_multiple": 0.5756510676769984,
+          "ma5": 2.8779999999999997,
+          "ma5_deviation_pct": 1.1118832522585276,
+          "lower_shadow_ratio": 0.27272727272727126,
+          "upper_shadow_ratio": 0.27272727272727126,
+          "close_position": 0.7272727272727287,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sh_600939_daily_3m.png",
+          "next_1d_pct": 0.0,
+          "next_3d_pct": 2.749,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 2.749,
+          "next5_max_drawdown_pct": -4.467,
+          "forward_sessions_available": 4
+        },
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "600150",
+          "name": "中国船舶",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 35.11,
+          "bar_high": 35.18,
+          "bar_low": 35.1,
+          "bar_close": 35.18,
+          "bar_volume": 1778055.0,
+          "bar_volume_raw": 17780.55,
+          "intraday_volume_factor": 100,
+          "session_open": 34.5,
+          "session_high": 35.2,
+          "session_low": 34.1,
+          "session_close": 35.18,
+          "today_cum_volume_to_1445": 79445865.00000001,
+          "today_cum_volume_raw": 794458.6500000001,
+          "today_vs_previous_day_volume_multiple": 1.763672128518518,
+          "previous_day_full_volume": 45045711.0,
+          "yesterday_close": 34.3,
+          "previous_3day_avg_volume": 66144962.666666664,
+          "yesterday_vs_previous_3day_avg_multiple": 0.6810149886546161,
+          "ma5": 34.678,
+          "ma5_deviation_pct": 1.4476036680316051,
+          "lower_shadow_ratio": 0.36363636363636187,
+          "upper_shadow_ratio": 0.018181818181821,
+          "close_position": 0.981818181818179,
+          "base_pass": true,
+          "pattern_A_pass": false,
+          "pattern_B_pass": true,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "B"
+          ],
+          "pattern": "B类：区间缩量整理后转强",
+          "chart_file": "charts/main_sh_600150_daily_3m.png",
+          "next_1d_pct": -0.739,
+          "next_3d_pct": 0.313,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 1.961,
+          "next5_max_drawdown_pct": -3.695,
+          "forward_sessions_available": 4
+        }
+      ]
+    },
+    {
+      "board": "main_sz",
+      "board_name": "深市主板",
+      "universe_count": 1420,
+      "valid_target_bars": 1420,
+      "coverage": 1.0,
+      "raw_5m_rows": 684440,
+      "parsed_5m_rows": 684440,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 2,
+      "reason_counts": {
+        "阳线（截至14:45收盘>当日开盘）": 1208,
+        "收盘高于昨收": 24,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 63,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍": 106,
+        "candidate": 2,
+        "invalid_intraday_range": 8,
+        "MA5乖离率0%–6%": 3,
+        "上影线比例≤45%": 4,
+        "invalid_intraday_or_history_volume": 1,
+        "A/B形态条件未通过": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1420,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1420,
+          "eliminated": 0
+        },
+        {
+          "filter": "阳线",
+          "passed": 203,
+          "eliminated": 1217
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 179,
+          "eliminated": 24
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",
+          "passed": 73,
+          "eliminated": 106
+        },
+        {
+          "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
+          "passed": 10,
+          "eliminated": 63
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 7,
+          "eliminated": 3
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 3,
+          "eliminated": 4
+        },
+        {
+          "filter": "收盘价高于当日最低价",
+          "passed": 3,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 2,
+          "eliminated": 1
+        }
+      ],
+      "elapsed_seconds": 69.1,
+      "candidates": [
+        {
+          "board": "main_sz",
+          "board_name": "深市主板",
+          "code": "000400",
+          "name": "许继电气",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 26.11,
+          "bar_high": 26.28,
+          "bar_low": 26.11,
+          "bar_close": 26.25,
+          "bar_volume": 1146848.0,
+          "bar_volume_raw": 11468.48,
+          "intraday_volume_factor": 100,
+          "session_open": 25.51,
+          "session_high": 26.46,
+          "session_low": 25.19,
+          "session_close": 26.25,
+          "today_cum_volume_to_1445": 27573021.999999996,
+          "today_cum_volume_raw": 275730.22,
+          "today_vs_previous_day_volume_multiple": 1.4425348371649789,
+          "previous_day_full_volume": 19114285.0,
+          "yesterday_close": 25.72,
+          "previous_3day_avg_volume": 22501038.333333332,
+          "yesterday_vs_previous_3day_avg_multiple": 0.8494845756377317,
+          "ma5": 25.848000000000003,
+          "ma5_deviation_pct": 1.5552460538532875,
+          "lower_shadow_ratio": 0.2519685039370082,
+          "upper_shadow_ratio": 0.16535433070866215,
+          "close_position": 0.8346456692913379,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": true,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A",
+            "B"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升；B类：区间缩量整理后转强",
+          "chart_file": "charts/main_sz_000400_daily_3m.png",
+          "next_1d_pct": -2.476,
+          "next_3d_pct": -0.495,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 5.181,
+          "next5_max_drawdown_pct": -3.276,
+          "forward_sessions_available": 4
+        },
+        {
+          "board": "main_sz",
+          "board_name": "深市主板",
+          "code": "002265",
+          "name": "建设工业",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 18.64,
+          "bar_high": 18.7,
+          "bar_low": 18.64,
+          "bar_close": 18.68,
+          "bar_volume": 414800.0,
+          "bar_volume_raw": 4148.0,
+          "intraday_volume_factor": 100,
+          "session_open": 18.03,
+          "session_high": 18.98,
+          "session_low": 17.95,
+          "session_close": 18.68,
+          "today_cum_volume_to_1445": 18091223.000000004,
+          "today_cum_volume_raw": 180912.23000000004,
+          "today_vs_previous_day_volume_multiple": 1.43573944828636,
+          "previous_day_full_volume": 12600631.0,
+          "yesterday_close": 17.82,
+          "previous_3day_avg_volume": 16582952.333333334,
+          "yesterday_vs_previous_3day_avg_multiple": 0.759854502787873,
+          "ma5": 17.984,
+          "ma5_deviation_pct": 3.870106761565828,
+          "lower_shadow_ratio": 0.07766990291262307,
+          "upper_shadow_ratio": 0.29126213592233047,
+          "close_position": 0.7087378640776696,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sz_002265_daily_3m.png",
+          "next_1d_pct": -2.088,
+          "next_3d_pct": 5.46,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 10.814,
+          "next5_max_drawdown_pct": -5.514,
+          "forward_sessions_available": 4
+        }
+      ]
+    },
+    {
+      "board": "chinext",
+      "board_name": "创业板",
+      "universe_count": 1370,
+      "valid_target_bars": 1370,
+      "coverage": 1.0,
+      "raw_5m_rows": 660340,
+      "parsed_5m_rows": 660340,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 1,
+      "reason_counts": {
+        "阳线（截至14:45收盘>当日开盘）": 1171,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍": 113,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 74,
+        "收盘高于昨收": 8,
+        "invalid_intraday_range": 1,
+        "MA5乖离率0%–6%": 1,
+        "上影线比例≤45%": 1,
+        "candidate": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1370,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1370,
+          "eliminated": 0
+        },
+        {
+          "filter": "阳线",
+          "passed": 198,
+          "eliminated": 1172
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 190,
+          "eliminated": 8
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",
+          "passed": 77,
+          "eliminated": 113
+        },
+        {
+          "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
+          "passed": 3,
+          "eliminated": 74
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 2,
+          "eliminated": 1
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 1,
+          "eliminated": 1
+        },
+        {
+          "filter": "收盘价高于当日最低价",
+          "passed": 1,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 1,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 67.7,
+      "candidates": [
+        {
+          "board": "chinext",
+          "board_name": "创业板",
+          "code": "302132",
+          "name": "中航成飞",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 58.68,
+          "bar_high": 58.76,
+          "bar_low": 58.47,
+          "bar_close": 58.55,
+          "bar_volume": 243700.0,
+          "bar_volume_raw": 2437.0,
+          "intraday_volume_factor": 100,
+          "session_open": 56.68,
+          "session_high": 59.94,
+          "session_low": 56.29,
+          "session_close": 58.55,
+          "today_cum_volume_to_1445": 10777054.0,
+          "today_cum_volume_raw": 107770.54000000001,
+          "today_vs_previous_day_volume_multiple": 1.2856360800857676,
+          "previous_day_full_volume": 8382663.0,
+          "yesterday_close": 56.08,
+          "previous_3day_avg_volume": 11589827.333333334,
+          "yesterday_vs_previous_3day_avg_multiple": 0.723277643308002,
+          "ma5": 57.498000000000005,
+          "ma5_deviation_pct": 1.8296288566558738,
+          "lower_shadow_ratio": 0.10684931506849335,
+          "upper_shadow_ratio": 0.3808219178082195,
+          "close_position": 0.6191780821917805,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/chinext_302132_daily_3m.png",
+          "next_1d_pct": -4.167,
+          "next_3d_pct": 1.588,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 6.405,
+          "next5_max_drawdown_pct": -7.771,
+          "forward_sessions_available": 4
+        }
+      ]
+    },
+    {
+      "board": "star",
+      "board_name": "科创板",
+      "universe_count": 607,
+      "valid_target_bars": 607,
+      "coverage": 1.0,
+      "raw_5m_rows": 292574,
+      "parsed_5m_rows": 292574,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 1,
+      "reason_counts": {
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍": 50,
+        "阳线（截至14:45收盘>当日开盘）": 532,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 17,
+        "收盘高于昨收": 4,
+        "MA5乖离率0%–6%": 1,
+        "上影线比例≤45%": 1,
+        "candidate": 1,
+        "invalid_intraday_or_history_volume": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 607,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 607,
+          "eliminated": 0
+        },
+        {
+          "filter": "阳线",
+          "passed": 74,
+          "eliminated": 533
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 70,
+          "eliminated": 4
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",
+          "passed": 20,
+          "eliminated": 50
+        },
+        {
+          "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
+          "passed": 3,
+          "eliminated": 17
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 2,
+          "eliminated": 1
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 1,
+          "eliminated": 1
+        },
+        {
+          "filter": "收盘价高于当日最低价",
+          "passed": 1,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 1,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 32.2,
+      "candidates": [
+        {
+          "board": "star",
+          "board_name": "科创板",
+          "code": "688629",
+          "name": "华丰科技",
+          "bar_time": "2026-11-24 14:45",
+          "bar_open": 94.0,
+          "bar_high": 94.56,
+          "bar_low": 93.9,
+          "bar_close": 94.56,
+          "bar_volume": 214814.0,
+          "bar_volume_raw": 214814.0,
+          "intraday_volume_factor": 1,
+          "session_open": 89.33,
+          "session_high": 97.8,
+          "session_low": 86.02,
+          "session_close": 94.56,
+          "today_cum_volume_to_1445": 32126859.0,
+          "today_cum_volume_raw": 32126859.0,
+          "today_vs_previous_day_volume_multiple": 1.192994909019396,
+          "previous_day_full_volume": 26929586.0,
+          "yesterday_close": 88.41,
+          "previous_3day_avg_volume": 36496182.666666664,
+          "yesterday_vs_previous_3day_avg_multiple": 0.7378740468820538,
+          "ma5": 94.47600000000001,
+          "ma5_deviation_pct": 0.08891146957956675,
+          "lower_shadow_ratio": 0.2809847198641767,
+          "upper_shadow_ratio": 0.2750424448217313,
+          "close_position": 0.7249575551782688,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/star_688629_daily_3m.png",
+          "next_1d_pct": -12.162,
+          "next_3d_pct": 17.386,
+          "next_5d_pct": null,
+          "next5_max_gain_pct": 40.863,
+          "next5_max_drawdown_pct": -12.225,
+          "forward_sessions_available": 4
+        }
+      ]
+    }
+  ],
+  "candidate_total": 6,
+  "overall_status": "PASS",
+  "performance": {
+    "ALL": {
+      "next_1d_pct": {
+        "n": 6,
+        "positive_rate_pct": 0.0,
+        "mean_return_pct": -3.605
+      },
+      "next_3d_pct": {
+        "n": 6,
+        "positive_rate_pct": 83.33,
+        "mean_return_pct": 4.5
+      },
+      "next_5d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      }
+    },
+    "by_board": {
+      "main_sh": {
+        "next_1d_pct": {
+          "n": 2,
+          "positive_rate_pct": 0.0,
+          "mean_return_pct": -0.369
+        },
+        "next_3d_pct": {
+          "n": 2,
+          "positive_rate_pct": 100.0,
+          "mean_return_pct": 1.531
+        },
+        "next_5d_pct": {
+          "n": 0,
+          "positive_rate_pct": null,
+          "mean_return_pct": null
+        }
+      },
+      "main_sz": {
+        "next_1d_pct": {
+          "n": 2,
+          "positive_rate_pct": 0.0,
+          "mean_return_pct": -2.282
+        },
+        "next_3d_pct": {
+          "n": 2,
+          "positive_rate_pct": 50.0,
+          "mean_return_pct": 2.482
+        },
+        "next_5d_pct": {
+          "n": 0,
+          "positive_rate_pct": null,
+          "mean_return_pct": null
+        }
+      },
+      "chinext": {
+        "next_1d_pct": {
+          "n": 1,
+          "positive_rate_pct": 0.0,
+          "mean_return_pct": -4.167
+        },
+        "next_3d_pct": {
+          "n": 1,
+          "positive_rate_pct": 100.0,
+          "mean_return_pct": 1.588
+        },
+        "next_5d_pct": {
+          "n": 0,
+          "positive_rate_pct": null,
+          "mean_return_pct": null
+        }
+      },
+      "star": {
+        "next_1d_pct": {
+          "n": 1,
+          "positive_rate_pct": 0.0,
+          "mean_return_pct": -12.162
+        },
+        "next_3d_pct": {
+          "n": 1,
+          "positive_rate_pct": 100.0,
+          "mean_return_pct": 17.386
+        },
+        "next_5d_pct": {
+          "n": 0,
+          "positive_rate_pct": null,
+          "mean_return_pct": null
+        }
+      }
+    }
+  },
+  "performance_note": "Forward daily bars are used only for evaluation, never for selection. Samples may have fewer than five future sessions.",
+  "csv_attachments": {
+    "all_market": {
+      "file": "全市场逐股筛选结果.csv",
+      "rows": 5031
+    },
+    "candidates": {
+      "file": "候选股票明细.csv",
+      "rows": 6
+    }
+  },
+  "email_status": "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:6"
+}
