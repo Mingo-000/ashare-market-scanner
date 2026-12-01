@@ -1,0 +1,38 @@
+name: Mairui - Intraday 5-Minute K-Line Probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependency
+        run: pip install requests
+      - name: Check required API credential
+        env:
+          MAIRUI_LICENCE: ${{ secrets.MAIRUI_LICENCE }}
+        run: |
+          if [ -z "$MAIRUI_LICENCE" ]; then
+            echo "::error::Missing repository secret MAIRUI_LICENCE. Add the Mairui licence under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - name: Probe Mairui 5-minute endpoints
+        env:
+          MAIRUI_LICENCE: ${{ secrets.MAIRUI_LICENCE }}
+        run: python probe_mairui_5min.py
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mairui-5min-probe-${{ github.run_number }}
+          path: output/mairui_5min_probe.json
+          if-no-files-found: warn
+          retention-days: 30
