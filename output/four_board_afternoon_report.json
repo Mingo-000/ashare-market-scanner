@@ -28,9 +28,19 @@
       "request_errors": 0,
       "errors_sample": [],
       "status": "PASS",
-      "candidate_count": 0,
+      "candidate_count": 4,
       "reason_counts": {
-        "insufficient_daily_history": 1634
+        "阳线（截至14:45收盘>当日开盘）": 1242,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 292,
+        "收盘高于昨收": 18,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 37,
+        "MA5乖离率0%–6%": 18,
+        "invalid_intraday_range": 5,
+        "下影线比例≥15%": 8,
+        "上影线比例≤45%": 6,
+        "A/B形态条件未通过": 3,
+        "candidate": 4,
+        "invalid_intraday_or_history_volume": 1
       },
       "filter_stages": [
         {
@@ -45,47 +55,209 @@
         },
         {
           "filter": "阳线",
-          "passed": 0,
-          "eliminated": 1634
+          "passed": 386,
+          "eliminated": 1248
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 368,
+          "eliminated": 18
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 76,
+          "eliminated": 292
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 39,
+          "eliminated": 37
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 21,
+          "eliminated": 18
         },
         {
           "filter": "上影线≤45%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 15,
+          "eliminated": 6
         },
         {
           "filter": "下影线≥15%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 7,
+          "eliminated": 8
         },
         {
           "filter": "A/B形态通过",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 4,
+          "eliminated": 3
         }
       ],
-      "elapsed_seconds": 108.5,
-      "candidates": []
+      "elapsed_seconds": 110.2,
+      "candidates": [
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "603118",
+          "name": "共进股份",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 13.17,
+          "bar_high": 13.26,
+          "bar_low": 13.13,
+          "bar_close": 13.26,
+          "bar_volume": 2102008.0,
+          "bar_volume_raw": 21020.08,
+          "intraday_volume_factor": 100,
+          "session_open": 12.3,
+          "session_high": 13.26,
+          "session_low": 11.94,
+          "session_close": 13.26,
+          "today_cum_volume_to_1445": 115833479.00000003,
+          "today_cum_volume_raw": 1158334.7900000003,
+          "today_vs_previous_day_volume_multiple": 1.5867724196414255,
+          "previous_day_full_volume": 72999428.0,
+          "yesterday_close": 12.05,
+          "previous_3day_avg_volume": 91613745.66666667,
+          "yesterday_vs_previous_3day_avg_multiple": 0.7968174149936604,
+          "ma5": 12.792,
+          "ma5_deviation_pct": 3.658536585365857,
+          "lower_shadow_ratio": 0.2727272727272736,
+          "upper_shadow_ratio": 0.0,
+          "close_position": 1.0,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sh_603118.png"
+        },
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "603270",
+          "name": "金帝股份",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 22.61,
+          "bar_high": 22.89,
+          "bar_low": 22.55,
+          "bar_close": 22.87,
+          "bar_volume": 183400.0,
+          "bar_volume_raw": 1834.0,
+          "intraday_volume_factor": 100,
+          "session_open": 22.07,
+          "session_high": 23.66,
+          "session_low": 21.32,
+          "session_close": 22.87,
+          "today_cum_volume_to_1445": 7504002.0,
+          "today_cum_volume_raw": 75040.02,
+          "today_vs_previous_day_volume_multiple": 1.578777815063817,
+          "previous_day_full_volume": 4753045.0,
+          "yesterday_close": 21.64,
+          "previous_3day_avg_volume": 6143573.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.7736613530920851,
+          "ma5": 22.34,
+          "ma5_deviation_pct": 2.3724261414503234,
+          "lower_shadow_ratio": 0.32051282051282054,
+          "upper_shadow_ratio": 0.33760683760683724,
+          "close_position": 0.6623931623931627,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sh_603270.png"
+        },
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "603097",
+          "name": "江苏华辰",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 19.34,
+          "bar_high": 19.42,
+          "bar_low": 19.31,
+          "bar_close": 19.42,
+          "bar_volume": 53200.0,
+          "bar_volume_raw": 532.0,
+          "intraday_volume_factor": 100,
+          "session_open": 18.75,
+          "session_high": 19.87,
+          "session_low": 18.51,
+          "session_close": 19.42,
+          "today_cum_volume_to_1445": 3464757.0,
+          "today_cum_volume_raw": 34647.57,
+          "today_vs_previous_day_volume_multiple": 1.4352049608138784,
+          "previous_day_full_volume": 2414120.0,
+          "yesterday_close": 18.83,
+          "previous_3day_avg_volume": 4030222.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.5990042235886758,
+          "ma5": 18.966,
+          "ma5_deviation_pct": 2.3937572498154536,
+          "lower_shadow_ratio": 0.17647058823529305,
+          "upper_shadow_ratio": 0.33088235294117607,
+          "close_position": 0.6691176470588239,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sh_603097.png"
+        },
+        {
+          "board": "main_sh",
+          "board_name": "沪市主板",
+          "code": "601811",
+          "name": "新华文轩",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 15.18,
+          "bar_high": 15.22,
+          "bar_low": 15.16,
+          "bar_close": 15.22,
+          "bar_volume": 207800.0,
+          "bar_volume_raw": 2078.0,
+          "intraday_volume_factor": 100,
+          "session_open": 14.74,
+          "session_high": 15.44,
+          "session_low": 14.61,
+          "session_close": 15.22,
+          "today_cum_volume_to_1445": 12266495.0,
+          "today_cum_volume_raw": 122664.95,
+          "today_vs_previous_day_volume_multiple": 1.3553670856872118,
+          "previous_day_full_volume": 9050312.0,
+          "yesterday_close": 14.75,
+          "previous_3day_avg_volume": 10847321.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.8343361462244917,
+          "ma5": 14.930000000000001,
+          "ma5_deviation_pct": 1.942397856664435,
+          "lower_shadow_ratio": 0.1566265060240973,
+          "upper_shadow_ratio": 0.26506024096385405,
+          "close_position": 0.734939759036146,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": true,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A",
+            "B"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升；B类：区间缩量整理后转强",
+          "chart_file": "charts/main_sh_601811.png"
+        }
+      ]
     },
     {
       "board": "main_sz",
@@ -99,9 +271,18 @@
       "request_errors": 0,
       "errors_sample": [],
       "status": "PASS",
-      "candidate_count": 0,
+      "candidate_count": 2,
       "reason_counts": {
-        "insufficient_daily_history": 1420
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 208,
+        "阳线（截至14:45收盘>当日开盘）": 1129,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 30,
+        "收盘高于昨收": 11,
+        "下影线比例≥15%": 9,
+        "A/B形态条件未通过": 9,
+        "MA5乖离率0%–6%": 15,
+        "上影线比例≤45%": 4,
+        "candidate": 2,
+        "invalid_intraday_range": 3
       },
       "filter_stages": [
         {
@@ -116,47 +297,129 @@
         },
         {
           "filter": "阳线",
-          "passed": 0,
-          "eliminated": 1420
+          "passed": 288,
+          "eliminated": 1132
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 277,
+          "eliminated": 11
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 69,
+          "eliminated": 208
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 39,
+          "eliminated": 30
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 24,
+          "eliminated": 15
         },
         {
           "filter": "上影线≤45%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 20,
+          "eliminated": 4
         },
         {
           "filter": "下影线≥15%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 11,
+          "eliminated": 9
         },
         {
           "filter": "A/B形态通过",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 2,
+          "eliminated": 9
         }
       ],
-      "elapsed_seconds": 91.9,
-      "candidates": []
+      "elapsed_seconds": 95.8,
+      "candidates": [
+        {
+          "board": "main_sz",
+          "board_name": "深市主板",
+          "code": "002261",
+          "name": "拓维信息",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 20.82,
+          "bar_high": 20.82,
+          "bar_low": 20.78,
+          "bar_close": 20.79,
+          "bar_volume": 1370800.0,
+          "bar_volume_raw": 13708.0,
+          "intraday_volume_factor": 100,
+          "session_open": 19.06,
+          "session_high": 20.96,
+          "session_low": 18.54,
+          "session_close": 20.79,
+          "today_cum_volume_to_1445": 110503264.99999999,
+          "today_cum_volume_raw": 1105032.65,
+          "today_vs_previous_day_volume_multiple": 2.3570184218263437,
+          "previous_day_full_volume": 46882648.0,
+          "yesterday_close": 19.05,
+          "previous_3day_avg_volume": 73763296.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.6355823362339991,
+          "ma5": 20.018,
+          "ma5_deviation_pct": 3.856529123788577,
+          "lower_shadow_ratio": 0.2148760330578509,
+          "upper_shadow_ratio": 0.07024793388429817,
+          "close_position": 0.9297520661157018,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/main_sz_002261.png"
+        },
+        {
+          "board": "main_sz",
+          "board_name": "深市主板",
+          "code": "002597",
+          "name": "金禾实业",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 21.63,
+          "bar_high": 21.68,
+          "bar_low": 21.59,
+          "bar_close": 21.67,
+          "bar_volume": 216900.0,
+          "bar_volume_raw": 2169.0,
+          "intraday_volume_factor": 100,
+          "session_open": 21.0,
+          "session_high": 21.87,
+          "session_low": 20.81,
+          "session_close": 21.67,
+          "today_cum_volume_to_1445": 8523600.0,
+          "today_cum_volume_raw": 85236.0,
+          "today_vs_previous_day_volume_multiple": 1.6234500885663676,
+          "previous_day_full_volume": 5250300.0,
+          "yesterday_close": 20.42,
+          "previous_3day_avg_volume": 6435652.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.8158147768089387,
+          "ma5": 21.114,
+          "ma5_deviation_pct": 2.633323860945347,
+          "lower_shadow_ratio": 0.17924528301886875,
+          "upper_shadow_ratio": 0.1886792452830178,
+          "close_position": 0.8113207547169822,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": true,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A",
+            "B"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升；B类：区间缩量整理后转强",
+          "chart_file": "charts/main_sz_002597.png"
+        }
+      ]
     },
     {
       "board": "chinext",
@@ -172,7 +435,14 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "insufficient_daily_history": 1370
+        "阳线（截至14:45收盘>当日开盘）": 1225,
+        "昨日成交量/此前3个交易日全天均量≤0.85": 18,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 97,
+        "A/B形态条件未通过": 5,
+        "上影线比例≤45%": 7,
+        "下影线比例≥15%": 3,
+        "MA5乖离率0%–6%": 12,
+        "收盘高于昨收": 3
       },
       "filter_stages": [
         {
@@ -187,46 +457,46 @@
         },
         {
           "filter": "阳线",
-          "passed": 0,
-          "eliminated": 1370
+          "passed": 145,
+          "eliminated": 1225
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 142,
+          "eliminated": 3
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 45,
+          "eliminated": 97
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 27,
+          "eliminated": 18
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 15,
+          "eliminated": 12
         },
         {
           "filter": "上影线≤45%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 8,
+          "eliminated": 7
         },
         {
           "filter": "下影线≥15%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 5,
+          "eliminated": 3
         },
         {
           "filter": "A/B形态通过",
           "passed": 0,
-          "eliminated": 0
+          "eliminated": 5
         }
       ],
-      "elapsed_seconds": 92.7,
+      "elapsed_seconds": 95.7,
       "candidates": []
     },
     {
@@ -241,9 +511,14 @@
       "request_errors": 0,
       "errors_sample": [],
       "status": "PASS",
-      "candidate_count": 0,
+      "candidate_count": 2,
       "reason_counts": {
-        "insufficient_daily_history": 607
+        "阳线（截至14:45收盘>当日开盘）": 566,
+        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 31,
+        "上影线比例≤45%": 1,
+        "A/B形态条件未通过": 2,
+        "MA5乖离率0%–6%": 5,
+        "candidate": 2
       },
       "filter_stages": [
         {
@@ -258,54 +533,135 @@
         },
         {
           "filter": "阳线",
-          "passed": 0,
-          "eliminated": 607
+          "passed": 41,
+          "eliminated": 566
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 0,
+          "passed": 41,
           "eliminated": 0
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 10,
+          "eliminated": 31
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
-          "passed": 0,
+          "passed": 10,
           "eliminated": 0
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 5,
+          "eliminated": 5
         },
         {
           "filter": "上影线≤45%",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 4,
+          "eliminated": 1
         },
         {
           "filter": "下影线≥15%",
-          "passed": 0,
+          "passed": 4,
           "eliminated": 0
         },
         {
           "filter": "A/B形态通过",
-          "passed": 0,
-          "eliminated": 0
+          "passed": 2,
+          "eliminated": 2
         }
       ],
-      "elapsed_seconds": 43.5,
-      "candidates": []
+      "elapsed_seconds": 44.5,
+      "candidates": [
+        {
+          "board": "star",
+          "board_name": "科创板",
+          "code": "688535",
+          "name": "华海诚科",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 64.97,
+          "bar_high": 65.65,
+          "bar_low": 64.94,
+          "bar_close": 65.65,
+          "bar_volume": 95802.0,
+          "bar_volume_raw": 95802.0,
+          "intraday_volume_factor": 1,
+          "session_open": 63.38,
+          "session_high": 68.2,
+          "session_low": 61.81,
+          "session_close": 65.65,
+          "today_cum_volume_to_1445": 9521292.0,
+          "today_cum_volume_raw": 9521292.0,
+          "today_vs_previous_day_volume_multiple": 1.734946055419267,
+          "previous_day_full_volume": 5487947.0,
+          "yesterday_close": 61.0,
+          "previous_3day_avg_volume": 6649280.666666667,
+          "yesterday_vs_previous_3day_avg_multiple": 0.8253444658324444,
+          "ma5": 65.048,
+          "ma5_deviation_pct": 0.9254704218423448,
+          "lower_shadow_ratio": 0.2456964006259781,
+          "upper_shadow_ratio": 0.3990610328638493,
+          "close_position": 0.6009389671361507,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/star_688535.png"
+        },
+        {
+          "board": "star",
+          "board_name": "科创板",
+          "code": "688629",
+          "name": "华丰科技",
+          "bar_time": "2026-11-26 14:45",
+          "bar_open": 92.25,
+          "bar_high": 92.25,
+          "bar_low": 91.88,
+          "bar_close": 91.99,
+          "bar_volume": 312518.0,
+          "bar_volume_raw": 312518.0,
+          "intraday_volume_factor": 1,
+          "session_open": 86.45,
+          "session_high": 96.77,
+          "session_low": 84.39,
+          "session_close": 91.99,
+          "today_cum_volume_to_1445": 30732530.0,
+          "today_cum_volume_raw": 30732530.0,
+          "today_vs_previous_day_volume_multiple": 1.245083177106422,
+          "previous_day_full_volume": 24683114.0,
+          "yesterday_close": 83.06,
+          "previous_3day_avg_volume": 31657020.0,
+          "yesterday_vs_previous_3day_avg_multiple": 0.7797042804407995,
+          "ma5": 89.13000000000001,
+          "ma5_deviation_pct": 3.2087961404689613,
+          "lower_shadow_ratio": 0.16639741518578377,
+          "upper_shadow_ratio": 0.38610662358642994,
+          "close_position": 0.61389337641357,
+          "base_pass": true,
+          "pattern_A_pass": true,
+          "pattern_B_pass": false,
+          "final_candidate": true,
+          "first_failed_filter": "",
+          "types": [
+            "A"
+          ],
+          "pattern": "A类：近期走弱缩量后探底回升",
+          "chart_file": "charts/star_688629.png"
+        }
+      ]
     }
   ],
-  "candidate_total": 0,
+  "candidate_total": 8,
   "overall_status": "PASS",
   "validation_csv": {
     "file": "four_board_1445_validation_data.csv",
-    "rows": 0,
+    "rows": 5022,
     "purpose": "temporary validation only; contains per-stock target 5m OHLCV and derived metrics"
   },
   "email_status": "SMTP_ACCEPTED"
