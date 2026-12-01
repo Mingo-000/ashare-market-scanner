@@ -1,0 +1,28 @@
+name: Probe mootdx STAR Market 5-minute K-lines
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install mootdx
+        run: pip install "mootdx"
+      - name: Probe 20 STAR Market symbols
+        run: python probe_mootdx_star_5min.py
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mootdx-star-5min-probe-${{ github.run_number }}
+          path: output/mootdx_star_5min_probe.json
+          if-no-files-found: warn
+          retention-days: 30
