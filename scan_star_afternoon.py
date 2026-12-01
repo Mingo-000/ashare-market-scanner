@@ -293,7 +293,9 @@ def make_chart(c, trade_date):
     ax.tick_params(axis="x", labelbottom=False)
 
     vax.grid(True, axis="y", alpha=0.18, linewidth=0.6)
-    vax.set_ylabel("成交量", fontsize=8)
+    vax.set_ylabel("")
+    vax.text(0.0, 1.02, "成交量", transform=vax.transAxes,
+             ha="left", va="bottom", fontsize=8)
     vax.set_xlabel("交易日（末根为截至筛选时点的当日累计量）", fontsize=8)
     vax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
     vax.tick_params(axis="both", labelsize=8)
