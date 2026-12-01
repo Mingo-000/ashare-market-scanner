@@ -22,7 +22,7 @@ CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 P = CFG["params"]
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-    "Referer": "https://finance.qq.com/",
+    "Referer": "https://gu.qq.com/",
     "Accept": "application/json,text/plain,*/*",
 }
 UNIVERSE_FILE = ROOT / "data/boards/star/universe.csv"
@@ -78,27 +78,65 @@ def read_daily_history():
     df = df.sort_values(["code", "date"]).drop_duplicates(["code", "date"], keep="last")
     return {code: g.reset_index(drop=True) for code, g in df.groupby("code")}
 
+def parse_tencent_bar_time(value):
+    """
+    Tencent mkline m5 timestamps are commonly compact YYYYMMDDHHMM strings.
+    Tencent labels a bar by its START time, so normalize it to the END time
+    used by this scanner (e.g. 14:40 -> 14:45).
+    """
+    stamp = str(value).strip()
+    formats = (
+        "%Y%m%d%H%M",       # Tencent native format, e.g. 202612011440
+        "%Y%m%d %H:%M",     # tolerate spaced variants
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+    )
+    dt = None
+    for fmt in formats:
+        try:
+            dt = datetime.strptime(stamp, fmt)
+            break
+        except ValueError:
+            pass
+    if dt is None:
+        raise ValueError(f"Unsupported Tencent m5 timestamp: {stamp!r}")
+    return dt + timedelta(minutes=5)
+
+
 def fetch_bars(stock, trade_date):
     code = stock["code"]
     sym = ("sh" if code.startswith(("6", "9")) else "sz") + code
     r = requests.get(URL, params={"param": f"{sym},m5,,,640"}, headers=HEADERS, timeout=TIMEOUT)
     r.raise_for_status()
     obj = r.json()
-    rows = (obj.get("data", {}).get(sym, {}) or {}).get("m5", []) or []
+    node = (obj.get("data", {}).get(sym, {}) or {})
+    rows = node.get("m5", []) or []
     parsed = []
+    parse_errors = []
     for x in rows:
-        if len(x) < 6:
+        if not isinstance(x, (list, tuple)) or len(x) < 6:
+            parse_errors.append(repr(x)[:100])
             continue
         try:
-            stamp = str(x[0]).strip()
-            dt = datetime.strptime(stamp, "%Y%m%d %H:%M")
+            dt = parse_tencent_bar_time(x[0])
             parsed.append({
                 "dt": dt, "open": float(x[1]), "close": float(x[2]),
                 "high": float(x[3]), "low": float(x[4]), "volume": float(x[5])
             })
-        except Exception:
-            continue
+        except Exception as exc:
+            if len(parse_errors) < 3:
+                parse_errors.append(f"{repr(x[0])}: {exc}")
     parsed.sort(key=lambda x: x["dt"])
+    stock["_fetch_diag"] = {
+        "symbol": sym,
+        "raw_rows": len(rows),
+        "parsed_rows": len(parsed),
+        "parse_errors": parse_errors[:3],
+        "raw_timestamp_samples": [str(x[0]) for x in rows[:3] if isinstance(x, (list, tuple)) and x],
+        "first_parsed_time": parsed[0]["dt"].strftime("%Y-%m-%d %H:%M") if parsed else None,
+        "last_parsed_time": parsed[-1]["dt"].strftime("%Y-%m-%d %H:%M") if parsed else None,
+        "response_keys": sorted(node.keys()),
+    }
     return stock, parsed
 
 def choose_target(results, trade_date):
@@ -288,6 +326,12 @@ def main():
         if item:
             candidates.append(item)
     coverage = valid_count / max(len(stocks), 1)
+    fetch_diags = [s.get("_fetch_diag", {}) for s, _ in results]
+    raw_rows_total = sum(d.get("raw_rows", 0) for d in fetch_diags)
+    parsed_rows_total = sum(d.get("parsed_rows", 0) for d in fetch_diags)
+    parse_error_total = sum(len(d.get("parse_errors", [])) for d in fetch_diags)
+    empty_response_count = sum(1 for d in fetch_diags if d.get("raw_rows", 0) == 0)
+    diagnostic_samples = [d for d in fetch_diags if d.get("raw_rows", 0) > 0][:5]
     candidates.sort(key=lambda x: (0 if "A" in x["types"] else 1, -x["volume_ratio_same_time"]))
     candidates = candidates[:10]
     status = "PASS" if coverage >= MIN_COVERAGE and not errors else "DATA_INCOMPLETE"
@@ -297,6 +341,10 @@ def main():
         "started_at_beijing": now.isoformat(), "universe_count": len(stocks),
         "strategy_eligible_count": sum(1 for s in stocks if s.get("strategy_eligible")),
         "valid_target_bars": valid_count, "coverage": round(coverage, 4),
+        "raw_5m_rows_total": raw_rows_total, "parsed_5m_rows_total": parsed_rows_total,
+        "timestamp_parse_error_sample_count": parse_error_total,
+        "empty_5m_response_count": empty_response_count,
+        "fetch_diagnostic_samples": diagnostic_samples,
         "missing_target_bars": len(stocks)-valid_count, "request_errors": len(errors),
         "interval_coverage_counts": interval_counts, "status": status,
         "candidate_count": len(candidates) if status == "PASS" else 0,
@@ -313,7 +361,8 @@ def main():
         OUT / "star_afternoon_candidates.csv", index=False, encoding="utf-8-sig")
     md = [f"# 科创板尾盘形态筛选报告 {trade_date}", "",
           f"- 目标K线：{report['target_interval']}（标签 {target_time}）",
-          f"- 股票池：{len(stocks)}；有效K线：{valid_count}；覆盖率：{coverage:.2%}",
+          f"- 股票池：{len(stocks)}；有效目标K线：{valid_count}；覆盖率：{coverage:.2%}",
+          f"- 5分钟原始行数：{raw_rows_total}；解析成功行数：{parsed_rows_total}；空响应股票数：{empty_response_count}",
           f"- 数据状态：{status}；候选数：{len(candidates)}",
           f"- 采集与分析耗时：{report['elapsed_seconds']} 秒",
           "- 量比：当日截至目标K线的累计成交量 / 前一交易日同一时刻累计成交量。",
