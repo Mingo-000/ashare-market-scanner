@@ -132,7 +132,7 @@ def scan_board(board,trade_date):
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
-        rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date)
+        rec,reason=evaluate(s,bars,daily.get(s["code"]),trade_date)
         reasons[reason]+=1
         if rec:
             rows.append(rec)
