@@ -2,7 +2,8 @@ name: Four Board - Consolidated Afternoon Strategy Scan
 on:
   push:
     paths:
-      - ".github/workflows/four-board-afternoon-scan.yml"\n      - "scan_four_boards_afternoon.py"
+      - ".github/workflows/four-board-afternoon-scan.yml"
+      - "scan_four_boards_afternoon.py"
   workflow_dispatch:
 permissions:
   contents: write
