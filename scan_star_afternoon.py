@@ -226,25 +226,43 @@ def evaluate(stock, bars, hist, trade_date, target_time):
     }, "candidate"
 
 def make_chart(c, trade_date):
+    """Render an A-share daily candlestick chart: up=red, down=green."""
+    from matplotlib.patches import Rectangle
     hist = c["daily_history"]
-    fig, ax = plt.subplots(figsize=(8.4, 3.5))
+    fig, ax = plt.subplots(figsize=(8.4, 3.8))
     xs = list(range(len(hist) + 1))
-    for i, row in enumerate(hist):
-        o, h, l, cl = float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"])
-        ax.vlines(i, l, h, linewidth=1)
-        ax.vlines(i, min(o, cl), max(o, cl), linewidth=5)
-    i = len(hist)
-    ax.vlines(i, c["low"], c["high"], linewidth=1)
-    ax.vlines(i, min(c["open"], c["close"]), max(c["open"], c["close"]), linewidth=5)
-    closes = [float(x["close"]) for x in hist[-4:]] + [c["close"]]
-    ax.plot(xs[-5:], closes, linestyle="--", marker="o", linewidth=1, label="MA5 reference")
+    candle_rows = [
+        (float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"]))
+        for row in hist
+    ]
+    candle_rows.append((float(c["open"]), float(c["high"]), float(c["low"]), float(c["close"])))
+
+    for i, (o, h, low, cl) in enumerate(candle_rows):
+        # Mainland China convention: close >= open is red (up); close < open is green (down).
+        color = "#e53935" if cl >= o else "#16a34a"
+        ax.vlines(i, low, h, color=color, linewidth=1.25, zorder=2)
+        body_bottom = min(o, cl)
+        body_height = max(abs(cl - o), max(abs(h), abs(low), 1.0) * 0.0005)
+        ax.add_patch(Rectangle((i - 0.28, body_bottom), 0.56, body_height,
+                               facecolor=color, edgecolor=color, linewidth=0.8, zorder=3))
+
+    closes = [float(x["close"]) for x in hist[-4:]] + [float(c["close"])]
+    ax.plot(xs[-5:], closes, color="#356ac3", linestyle="--", marker="o",
+            markersize=3, linewidth=1, label="MA5 reference", zorder=4)
     labels = [pd.Timestamp(x["date"]).strftime("%m-%d") for x in hist] + [trade_date[5:]]
-    ax.set_xticks(xs); ax.set_xticklabels(labels, rotation=35, ha="right")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, rotation=35, ha="right")
+    ax.set_xlim(-0.7, len(xs) - 0.3)
     ax.set_title(f'{c["code"]} {c["name"]} | {"/".join(c["types"])} | {c["bar_time"][-5:]}')
-    ax.grid(True, alpha=.2); ax.legend(loc="best", fontsize=8)
+    ax.grid(True, alpha=.2)
+    # Explicit legend makes direction unambiguous even in grayscale previews.
+    ax.plot([], [], color="#e53935", linewidth=5, label="上涨日（收盘≥开盘）")
+    ax.plot([], [], color="#16a34a", linewidth=5, label="下跌日（收盘<开盘）")
+    ax.legend(loc="best", fontsize=8, ncol=3)
     fig.tight_layout()
     path = OUT / f'chart_{c["code"]}.png'
-    fig.savefig(path, dpi=120); plt.close(fig)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
     return path
 
 def send_email(report, candidates, trade_date, target_time, coverage):
