@@ -333,6 +333,6 @@ def main():
     write_reports(report)
     print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
-    if report["email_status"]!="SMTP_ACCEPTED": raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
+    if not report["email_status"].startswith("SMTP_ACCEPTED"): raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
 
 if __name__=="__main__": main()
