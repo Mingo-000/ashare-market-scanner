@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare free Tencent, Sina and Eastmoney native 5-minute K-lines for every STAR stock."""
+"""Compare free Tencent, Sina and Eastmoney native 5-minute K-lines for every STAR stock. Trigger v2."""
 import concurrent.futures, json, re, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
