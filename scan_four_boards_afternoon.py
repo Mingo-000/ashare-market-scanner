@@ -173,6 +173,25 @@ def send_email(report):
         with smtplib.SMTP(host,port,timeout=25) as s:s.ehlo();s.starttls(context=ctx);s.login(user,os.environ["SMTP_PASSWORD"]);s.sendmail(user,recipients,msg.as_string())
     return "SMTP_ACCEPTED"
 
+def write_reports(report):
+    (OUT/"four_board_afternoon_report.json").write_text(
+        json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    md=[f"# A股四大板块尾盘筛选汇总 {report['trade_date']}","",
+        "- 目标K线：14:40–14:45",
+        "- 总候选数："+str(report["candidate_total"]),
+        f"- 总体状态：{report['overall_status']}",
+        f"- 邮件状态：{report.get('email_status','PENDING')}",""]
+    for b in report["boards"]:
+        md += [f"## {b['board_name']}",
+          f"- 数据状态：{b['status']}；覆盖率：{b['coverage']:.2%}；有效K线：{b['valid_target_bars']}/{b['universe_count']}；请求错误：{b['request_errors']}；候选：{b['candidate_count']}"]
+        if b.get("error"): md.append("- 错误："+b["error"])
+        for c in b["candidates"]:
+            md.append(f"- {c['code']} {c['name']}｜{'/'.join(c['types'])}｜收盘 {c['close']:.2f}｜MA5 {c['ma5']:.2f}｜同时间量比 {c['volume_ratio_same_time']:.2f}")
+        if not b["candidates"]: md.append("- 无合格候选，或数据不完整。")
+        md.append("")
+    md += ["## 风险说明","规则初筛，不构成买卖建议；参数尚未完成无未来函数历史回测。"]
+    (OUT/"four_board_afternoon_report.md").write_text("\\n".join(md)+"\\n",encoding="utf-8")
+
 def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE",now.strftime("%Y-%m-%d"))
     report={"trade_date":trade_date,"target_interval":"14:40-14:45","target_bar_end_time":TARGET_TIME,
@@ -190,18 +209,16 @@ def main():
         print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}",flush=True)
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
     report["overall_status"]="PASS" if all(x["status"]=="PASS" for x in report["boards"]) else "PARTIAL_OR_FAILED"
-    report["email_status"]=send_email(report)
-    (OUT/"four_board_afternoon_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    md=[f"# A股四大板块尾盘筛选汇总 {trade_date}","",f"- 目标K线：14:40–14:45","- 总候选数："+str(report["candidate_total"]),f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report['email_status']}",""]
-    for b in report["boards"]:
-        md += [f"## {b['board_name']}",f"- 数据状态：{b['status']}；覆盖率：{b['coverage']:.2%}；有效K线：{b['valid_target_bars']}/{b['universe_count']}；请求错误：{b['request_errors']}；候选：{b['candidate_count']}"]
-        if b.get("error"):md.append("- 错误："+b["error"])
-        for c in b["candidates"]:md.append(f"- {c['code']} {c['name']}｜{'/'.join(c['types'])}｜收盘 {c['close']:.2f}｜MA5 {c['ma5']:.2f}｜同时间量比 {c['volume_ratio_same_time']:.2f}")
-        if not b["candidates"]:md.append("- 无合格候选，或数据不完整。")
-        md.append("")
-    md += ["## 风险说明","规则初筛，不构成买卖建议；参数尚未完成无未来函数历史回测。"]
-    (OUT/"four_board_afternoon_report.md").write_text("\\n".join(md)+"\\n",encoding="utf-8")
+    report["email_status"]="PENDING"
+    write_reports(report)
+    try:
+        report["email_status"]=send_email(report)
+    except Exception as e:
+        report["email_status"]="ERROR: "+repr(e)
+    write_reports(report)
     print(json.dumps(report,ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
-    if report["email_status"]!="SMTP_ACCEPTED":raise SystemExit("Consolidated email was not accepted by SMTP")
-if __name__=="__main__":main()
+    if report["email_status"]!="SMTP_ACCEPTED":
+        raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
+
+if __name__=="__main__": main()
