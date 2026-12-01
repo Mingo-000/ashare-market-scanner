@@ -46,51 +46,22 @@ def wait_until():
         time.sleep(seconds)
 
 def read_universe():
-    # Refresh the complete STAR universe at runtime; keep ST/delisting stocks
-    # in coverage, but exclude them from strategy eligibility.
-    url = "https://push2.eastmoney.com/api/qt/clist/get"
-    base = {"pz": 100, "po": 1, "np": 1, "ut": "fa5fd1943c7b386f172d6893dbfba10b",
-            "fltt": 2, "invt": 2, "fid": "f12", "fs": "m:1+t:23", "fields": "f12,f14,f13"}
-    all_rows, total_pages = [], 1
-    with requests.Session() as session:
-        session.headers.update({**HEADERS, "Referer": "https://quote.eastmoney.com/"})
-        for page in range(1, 20):
-            last_error = None
-            for attempt in range(3):
-                try:
-                    resp = session.get(url, params=dict(base, pn=page), timeout=(5, 10))
-                    resp.raise_for_status()
-                    data = resp.json().get("data") or {}
-                    if page == 1:
-                        total = int(data.get("total") or 0)
-                        total_pages = max(1, (total + 99) // 100)
-                    rows = data.get("diff") or []
-                    if not rows:
-                        raise RuntimeError(f"Empty STAR universe page {page}")
-                    all_rows.extend(rows)
-                    last_error = None
-                    break
-                except Exception as exc:
-                    last_error = repr(exc)
-                    if attempt < 2:
-                        time.sleep(attempt + 1)
-            if last_error:
-                raise RuntimeError(f"STAR universe page {page} failed: {last_error}")
-            if page >= total_pages:
-                break
-    result, seen = [], set()
-    for row in all_rows:
-        code = str(row.get("f12") or "").zfill(6)
-        name = str(row.get("f14") or "")
-        if not code.startswith(("688", "689")) or code in seen:
-            continue
-        seen.add(code)
-        result.append({"code": code, "name": name, "sec_code": "sh." + code,
-                       "strategy_eligible": "ST" not in name.upper() and "退" not in name})
-    if len(result) < 500:
-        raise RuntimeError(f"Live STAR universe unexpectedly small: {len(result)}")
+    # Use the BaoStock-validated active STAR universe refreshed by the
+    # repository's daily update. It already excludes ST, delisting and
+    # non-trading stocks, which are outside this strategy's stock pool.
+    df = pd.read_csv(UNIVERSE_FILE, dtype=str, encoding="utf-8-sig")
+    df = df[df["board"].eq("star")].drop_duplicates("code")
+    result = []
+    for _, row in df.iterrows():
+        sec_code = str(row["code"])
+        code = sec_code.split(".")[-1]
+        name = str(row["name"])
+        if code.startswith(("688", "689")):
+            result.append({"code": code, "name": name, "sec_code": sec_code,
+                           "strategy_eligible": True})
+    if len(result) < 400:
+        raise RuntimeError(f"Validated STAR strategy universe unexpectedly small: {len(result)}")
     return sorted(result, key=lambda x: x["code"])
-
 def read_daily_history():
     files = sorted(DAILY_DIR.glob("*.csv"))
     if not files:
@@ -330,7 +301,7 @@ def main():
         "interval_coverage_counts": interval_counts, "status": status,
         "candidate_count": len(candidates) if status == "PASS" else 0,
         "candidate_reason_counts": dict(reasons), "elapsed_seconds": round(time.monotonic()-started, 2),
-        "data_source": "Tencent Finance native 5-minute K-line",
+        "data_source": "Tencent Finance native 5-minute K-line; universe: BaoStock-validated active STAR list",
         "volume_ratio_definition": "today cumulative 5-minute volume through target bar / previous trading day's cumulative 5-minute volume through same time",
         "strategy_parameters": P, "errors_sample": errors[:30],
         "risk_note": "规则初筛，不构成买卖建议；当前参数尚未完成无未来函数历史回测，需人工复核。"
