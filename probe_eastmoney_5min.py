@@ -44,7 +44,7 @@ SAMPLES = [
     ("0.301308", "江波龙", "创业板"),
     ("0.301358", "湖南裕能", "创业板"),
     ("0.430047", "诺思兰德", "北交所"),
-    ("0.920주001", "北交所格式待确认", "北交所格式测试"),
+    ("0.830799", "艾融软件", "北交所"),
 ]
 
 def probe(secid, name, board):
@@ -115,7 +115,7 @@ def main():
             "A 200 response with empty klines is not counted as a successful data result.",
             "Public unofficial endpoints may rate-limit, block, or change without notice.",
             "The 5-minute timestamp convention must be confirmed against live observed data before production use.",
-            "The Beijing Stock Exchange sample uses a representative 4xxxxx code; the exact secid mapping must be verified before interpreting that row."
+            "The Beijing Stock Exchange samples are exploratory; verify secid mapping and listing status against the provider before interpreting those rows."
         ],
     }
     Path("output").mkdir(exist_ok=True)
