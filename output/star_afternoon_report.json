@@ -2,7 +2,7 @@
   "trade_date": "2026-12-01",
   "target_bar_end_time": "14:45",
   "target_interval": "14:40-14:45",
-  "started_at_beijing": "2026-12-01T14:45:22.525816+08:00",
+  "started_at_beijing": "2026-12-01T14:52:29.927526+08:00",
   "universe_count": 607,
   "strategy_eligible_count": 607,
   "valid_target_bars": 0,
@@ -18,7 +18,7 @@
   "candidate_reason_counts": {
     "missing_target_bar": 607
   },
-  "elapsed_seconds": 24.83,
+  "elapsed_seconds": 29.34,
   "data_source": "Tencent Finance native 5-minute K-line; universe: BaoStock-validated active STAR list",
   "volume_ratio_definition": "today cumulative 5-minute volume through target bar / previous trading day's cumulative 5-minute volume through same time",
   "strategy_parameters": {
@@ -34,5 +34,5 @@
   },
   "errors_sample": [],
   "risk_note": "规则初筛，不构成买卖建议；当前参数尚未完成无未来函数历史回测，需人工复核。",
-  "email_status": "NOT_SENT_MISSING_SECRETS:SMTP_PASSWORD"
+  "email_status": "SENT"
 }
