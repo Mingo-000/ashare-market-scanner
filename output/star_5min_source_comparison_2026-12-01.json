@@ -22,8 +22,8 @@
   "close_match_count_using_raw_tencent_label": 0,
   "close_match_count_using_tencent_label_plus_5min": 0,
   "tencent_timestamp_alignment_verdict": "TIE_OR_NO_MATCH",
-  "baostock_data_csv": "data/boards/star/intraday/2026-12-01_5min_baostock.csv",
-  "baostock_data_csv_bytes": 69,
+  "baostock_data_csv": null,
+  "baostock_data_csv_bytes": 0,
   "comparison_sample_first_20": [
     {
       "code": "sh.688001",
@@ -348,5 +348,6 @@
   ],
   "baostock_errors_sample": [],
   "elapsed_seconds": 325.79,
-  "collection_verdict": "BAOSTOCK_PARTIAL_OR_ERRORS"
+  "collection_verdict": "BAOSTOCK_DATA_NOT_YET_AVAILABLE",
+  "availability_note": "At 15:15 Beijing on 2026-12-01, BaoStock returned zero 5-minute rows for all 607 STAR symbols with zero query errors, while Tencent returned 48 bars for 606 symbols. This indicates the current session's BaoStock minute data was not yet published at test time; the scheduled archive now collects the previous completed session on T+1."
 }
