@@ -20,9 +20,9 @@ def get_universe():
     for page in range(1,20):
         params={"pn":page,"pz":100,"po":1,"np":1,"ut":UT,"fltt":2,"invt":2,"fid":"f12","fs":"m:1+t:23","fields":"f12,f14,f13"}
         last=None
-        for attempt in range(5):
+        for attempt in range(8):
             try:
-                r=s.get(LIST_URL,params=params,headers=HEADERS,timeout=15)
+                r=s.get(LIST_URL,params=params,headers=HEADERS,timeout=20)
                 r.raise_for_status(); data=(r.json().get("data") or {})
                 if page==1: pages=max(1,(int(data.get("total",0))+99)//100)
                 for row in data.get("diff") or []:
@@ -31,7 +31,7 @@ def get_universe():
                         out.append({"code":code,"name":row.get("f14"),"market":str(row.get("f13","1"))})
                 last=None; break
             except Exception as e:
-                last=repr(e); time.sleep(0.7*(attempt+1))
+                last=repr(e); wait=min(2*(2**attempt),15); print(f"Stock list page {page} attempt {attempt+1}/8 failed: {last}; retry in {wait}s",flush=True); time.sleep(wait)
         if last: raise RuntimeError(f"Stock list page {page} failed after retries: {last}")
         if page>=pages: break
         time.sleep(0.15)
