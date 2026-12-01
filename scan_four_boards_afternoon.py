@@ -10,6 +10,8 @@ from email.mime.text import MIMEText
 from pathlib import Path
 import requests
 import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"output"; OUT.mkdir(exist_ok=True)
@@ -71,7 +73,10 @@ def evaluate(stock,bars,hist,trade_date):
     day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME]
     target=[b for b in day if b["dt"].strftime("%H:%M")==TARGET_TIME]
     if not target:return None,"missing_target_bar"
-    if hist is None or len(hist)<6:return None,"insufficient_daily_history"
+    if hist is None:return None,"insufficient_daily_history"
+    # Historical replay must never use daily bars from the target date or later.
+    hist=hist[pd.to_datetime(hist["date"],errors="coerce") < pd.Timestamp(trade_date)].copy()
+    if len(hist)<6:return None,"insufficient_daily_history"
     hist=hist.sort_values("date").reset_index(drop=True)
     prev=hist.iloc[-1]; prev_date=prev["date"].strftime("%Y-%m-%d")
     t=target[-1]; op=day[0]["open"]; hi=max(x["high"] for x in day); lo=min(x["low"] for x in day); cl=t["close"]
@@ -117,6 +122,35 @@ def evaluate(stock,bars,hist,trade_date):
       "types":types,"pattern":"；".join((["A类：近期走弱缩量后探底回升"] if a_pass else [])+(["B类：区间缩量整理后转强"] if b_pass else []))}
     return rec,("candidate" if types else (first_failed or "base_filter_not_met"))
 
+
+def save_candidate_chart(stock,bars,rec,trade_date):
+    day=sorted([b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME],key=lambda x:x["dt"])
+    if not day:return ""
+    folder=OUT/"charts"; folder.mkdir(parents=True,exist_ok=True)
+    filename=f'{stock["board"]}_{stock["code"]}.png'; path=folder/filename
+    fig,(ax,volax)=plt.subplots(2,1,figsize=(12,7),sharex=True,gridspec_kw={"height_ratios":[3,1]})
+    xs=list(range(len(day)))
+    for i,b in enumerate(day):
+        up=b["close"]>=b["open"]
+        ax.vlines(i,b["low"],b["high"],linewidth=1)
+        bottom=min(b["open"],b["close"]); height=max(abs(b["close"]-b["open"]),0.001)
+        ax.add_patch(Rectangle((i-0.28,bottom),0.56,height,fill=False,linewidth=1.1))
+        volax.bar(i,b["volume"],width=0.56)
+    ax.axhline(rec["ma5"],linestyle="--",linewidth=1,label=f'MA5 {rec["ma5"]:.2f}')
+    ax.set_title(f'{rec["code"]} {rec["name"]} | {trade_date} 09:30–14:45 | {"/".join(rec["types"])}')
+    ax.set_ylabel("Price"); ax.grid(True,alpha=.25); ax.legend(loc="best")
+    volax.set_ylabel("Volume"); volax.set_xticks(xs[::max(1,len(xs)//8)])
+    volax.set_xticklabels([day[i]["dt"].strftime("%H:%M") for i in xs[::max(1,len(xs)//8)]],rotation=0)
+    volax.grid(True,axis="y",alpha=.25)
+    note=(f'14:45价 {rec["session_close"]:.2f} | MA5乖离 {rec["ma5_deviation_pct"]:.2f}% | '
+          f'累计量/昨全天 {rec["today_vs_previous_day_volume_multiple"]:.2f}x | '
+          f'昨量/前3日均量 {rec["yesterday_vs_previous_3day_avg_multiple"]:.2f}x | '
+          f'下影 {rec["lower_shadow_ratio"]:.1%} | 上影 {rec["upper_shadow_ratio"]:.1%} | '
+          f'收盘位置 {rec["close_position"]:.1%}')
+    fig.text(.08,.015,note,fontsize=9)
+    fig.tight_layout(rect=[0,.05,1,1]); fig.savefig(path,dpi=140); plt.close(fig)
+    return f'charts/{filename}'
+
 def scan_board(board,trade_date):
     start=time.monotonic(); stocks=load_universe(board); daily=load_history(board)
     results=[]; errors=[]
@@ -149,7 +183,9 @@ def scan_board(board,trade_date):
             for name,ok in checks:
                 if alive and ok: counts[name]+=1
                 else: alive=False
-            if rec["final_candidate"]:candidates.append(rec)
+            if rec["final_candidate"]:
+                rec["chart_file"]=save_candidate_chart(s,bars,rec,trade_date)
+                candidates.append(rec)
     coverage=valid/max(len(stocks),1); status="PASS" if coverage>=MIN_COVERAGE and not errors else "DATA_INCOMPLETE"
     if status!="PASS":candidates=[]
     candidates.sort(key=lambda x:(0 if "A" in x["types"] else 1,-x["today_vs_previous_day_volume_multiple"]))
@@ -232,6 +268,13 @@ def write_reports(report):
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
         md += [f"- 覆盖率：{b['coverage']:.2%}；状态：{b['status']}；候选：{b['candidate_count']}",""]
+        for c in b.get("candidates",[]):
+            md += [f"### {c['code']} {c['name']}（{'/'.join(c['types'])}）",
+              f"- 14:45价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
+              f"- 当日截至14:45累计量/昨全天：{c['today_vs_previous_day_volume_multiple']:.2f}倍；昨量/此前3日均量：{c['yesterday_vs_previous_3day_avg_multiple']:.2f}倍",
+              f"- 下影线：{c['lower_shadow_ratio']:.1%}；上影线：{c['upper_shadow_ratio']:.1%}；收盘位置：{c['close_position']:.1%}",
+              f"- 形态解读：{c['pattern']}",
+              (f"![{c['code']} {c['name']} 11/26 intraday chart]({c['chart_file']})" if c.get('chart_file') else "- 分时图未生成"),""]
     md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.2–2.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例：≥15%","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
     (OUT/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
