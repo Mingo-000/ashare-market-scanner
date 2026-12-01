@@ -46,15 +46,50 @@ def wait_until():
         time.sleep(seconds)
 
 def read_universe():
-    df = pd.read_csv(UNIVERSE_FILE, dtype=str, encoding="utf-8-sig")
-    df = df[df["board"].eq("star")].drop_duplicates("code")
-    result = []
-    for _, r in df.iterrows():
-        code = str(r["code"]).split(".")[-1]
-        name = str(r["name"])
-        if code.startswith(("688", "689")) and "ST" not in name.upper() and "退" not in name:
-            result.append({"code": code, "name": name, "sec_code": str(r["code"])})
-    return result
+    # Refresh the complete STAR universe at runtime; keep ST/delisting stocks
+    # in coverage, but exclude them from strategy eligibility.
+    url = "https://push2.eastmoney.com/api/qt/clist/get"
+    base = {"pz": 100, "po": 1, "np": 1, "ut": "fa5fd1943c7b386f172d6893dbfba10b",
+            "fltt": 2, "invt": 2, "fid": "f12", "fs": "m:1+t:23", "fields": "f12,f14,f13"}
+    all_rows, total_pages = [], 1
+    with requests.Session() as session:
+        session.headers.update({**HEADERS, "Referer": "https://quote.eastmoney.com/"})
+        for page in range(1, 20):
+            last_error = None
+            for attempt in range(3):
+                try:
+                    resp = session.get(url, params=dict(base, pn=page), timeout=(5, 10))
+                    resp.raise_for_status()
+                    data = resp.json().get("data") or {}
+                    if page == 1:
+                        total = int(data.get("total") or 0)
+                        total_pages = max(1, (total + 99) // 100)
+                    rows = data.get("diff") or []
+                    if not rows:
+                        raise RuntimeError(f"Empty STAR universe page {page}")
+                    all_rows.extend(rows)
+                    last_error = None
+                    break
+                except Exception as exc:
+                    last_error = repr(exc)
+                    if attempt < 2:
+                        time.sleep(attempt + 1)
+            if last_error:
+                raise RuntimeError(f"STAR universe page {page} failed: {last_error}")
+            if page >= total_pages:
+                break
+    result, seen = [], set()
+    for row in all_rows:
+        code = str(row.get("f12") or "").zfill(6)
+        name = str(row.get("f14") or "")
+        if not code.startswith(("688", "689")) or code in seen:
+            continue
+        seen.add(code)
+        result.append({"code": code, "name": name, "sec_code": "sh." + code,
+                       "strategy_eligible": "ST" not in name.upper() and "退" not in name})
+    if len(result) < 500:
+        raise RuntimeError(f"Live STAR universe unexpectedly small: {len(result)}")
+    return sorted(result, key=lambda x: x["code"])
 
 def read_daily_history():
     files = sorted(DAILY_DIR.glob("*.csv"))
@@ -109,6 +144,8 @@ def choose_target(results, trade_date):
     return best, diagnostics[best], diagnostics
 
 def evaluate(stock, bars, hist, trade_date, target_time):
+    if not stock.get("strategy_eligible", True):
+        return None, "excluded_st_or_delisting"
     target_stamp = f"{trade_date} {target_time}"
     day_rows = [b for b in bars if b["dt"].strftime("%Y-%m-%d") == trade_date and b["dt"].strftime("%H:%M") <= target_time]
     target_rows = [b for b in day_rows if b["dt"].strftime("%H:%M") == target_time]
@@ -287,6 +324,7 @@ def main():
         "trade_date": trade_date, "target_bar_end_time": target_time,
         "target_interval": f"{(datetime.strptime(target_time,'%H:%M')-timedelta(minutes=5)).strftime('%H:%M')}-{target_time}",
         "started_at_beijing": now.isoformat(), "universe_count": len(stocks),
+        "strategy_eligible_count": sum(1 for s in stocks if s.get("strategy_eligible")),
         "valid_target_bars": valid_count, "coverage": round(coverage, 4),
         "missing_target_bars": len(stocks)-valid_count, "request_errors": len(errors),
         "interval_coverage_counts": interval_counts, "status": status,
