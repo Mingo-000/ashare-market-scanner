@@ -1,0 +1,28 @@
+name: BaoStock - Today's 11:00-11:05 Bar Probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Probe today's 11:00-11:05 bar
+        run: python probe_baostock_1100_1105.py
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baostock-1100-1105-probe-${{ github.run_number }}
+          path: output/baostock_1100_1105_probe.json
+          if-no-files-found: warn
+          retention-days: 30
