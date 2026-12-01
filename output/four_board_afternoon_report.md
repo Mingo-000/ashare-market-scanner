@@ -2,7 +2,7 @@
 
 - 候选总数：35
 - 总体状态：PASS
-- 邮件状态：SMTP_ACCEPTED
+- 邮件状态：SMTP_ACCEPTED_INLINE_IMAGES:35
 
 ## 沪市主板
 |过滤步骤|通过|本步淘汰|
