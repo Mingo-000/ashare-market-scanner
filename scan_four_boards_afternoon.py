@@ -21,8 +21,8 @@ URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
 HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
 TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
- "session_open","session_high","session_low","session_close","today_cum_volume_to_1445",
- "yesterday_cum_volume_same_time","today_vs_yesterday_volume_multiple","yesterday_full_day_volume",
+ "session_open","session_high","session_low","session_close","target_bar_volume","today_cum_volume_to_1445",
+ "today_full_day_volume","yesterday_full_day_volume","today_vs_yesterday_volume_multiple",
  "previous_5day_avg_volume","yesterday_vs_prev5_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
@@ -80,7 +80,11 @@ def evaluate(stock,bars,hist,trade_date):
     t=target[-1]; op=day[0]["open"]; hi=max(x["high"] for x in day); lo=min(x["low"] for x in day); cl=t["close"]
     today_vol=sum(x["volume"] for x in day); prev_same_vol=sum(x["volume"] for x in prevbars)
     if prev_same_vol<=0 or hi<=lo:return None,"invalid_intraday_volume_or_range"
-    vol_multiple=today_vol/prev_same_vol
+    today_full_day_bars=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date]
+    today_full_vol=sum(x["volume"] for x in today_full_day_bars)
+    yesterday_full_vol=float(prev["volume"])
+    if yesterday_full_vol<=0 or today_full_vol<=0:return None,"invalid_daily_volume"
+    vol_multiple=today_full_vol/yesterday_full_vol
     prev5=float(hist["volume"].tail(5).mean())
     prev_shrink=float(prev["volume"])/prev5 if prev5>0 else 999
     ma5=(float(hist["close"].tail(4).sum())+cl)/5
@@ -110,8 +114,8 @@ def evaluate(stock,bars,hist,trade_date):
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
       "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
       "bar_close":t["close"],"bar_volume":t["volume"],"session_open":op,"session_high":hi,"session_low":lo,
-      "session_close":cl,"today_cum_volume_to_1445":today_vol,"yesterday_cum_volume_same_time":prev_same_vol,
-      "today_vs_yesterday_volume_multiple":vol_multiple,"yesterday_full_day_volume":float(prev["volume"]),"yesterday_close":float(prev["close"]),
+      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_full_day_volume":today_full_vol,
+      "today_vs_yesterday_volume_multiple":vol_multiple,"yesterday_full_day_volume":yesterday_full_vol,"yesterday_close":float(prev["close"]),
       "previous_5day_avg_volume":prev5,"yesterday_vs_prev5_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
@@ -141,7 +145,7 @@ def scan_board(board,trade_date):
             checks=[
               ("阳线",rec["session_close"]>rec["session_open"]),
               ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
-              ("同期累计成交量倍数1.2–2.5",P["today_volume_ratio_min"]<=rec["today_vs_yesterday_volume_multiple"]<=P["today_volume_ratio_max"]),
+              ("当日全天成交量/昨全天成交量1.2–2.5倍",P["today_volume_ratio_min"]<=rec["today_vs_yesterday_volume_multiple"]<=P["today_volume_ratio_max"]),
               ("昨日成交量≤前5日均量85%",rec["yesterday_vs_prev5_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
               ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
               ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
@@ -188,7 +192,7 @@ def send_email(report,csv_path):
     alt=MIMEMultipart("alternative")
     plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","本次按原始成交量字段汇总5分钟成交量；同期成交量倍数=当日截至14:45累计成交量/前一交易日截至14:45累计成交量。"]
     html=[f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
-      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；同期成交量倍数=当日截至14:45累计成交量÷前一交易日截至14:45累计成交量。</p>",
+      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日全天5分钟成交量合计÷前一交易日全天日线成交量。</p>",
       "<h3>一、各板块逐层过滤统计</h3>"]
     for b in report["boards"]:
         html.append(f"<h4>{b['board_name']}｜{b['status']}｜覆盖率{b['coverage']:.2%}</h4>")
@@ -209,7 +213,7 @@ def send_email(report,csv_path):
         html.append("</table>")
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
     html.append("<h3>三、14:45验证数据附件</h3>")
-    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC、该根成交量、当日截至14:45累计成交量、前一日同期累计成交量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
+    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、当日全天成交量、前一日全天成交量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
     html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
@@ -234,7 +238,7 @@ def write_reports(report):
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
         md += [f"- 覆盖率：{b['coverage']:.2%}；状态：{b['status']}；候选：{b['candidate_count']}",""]
-    md += ["## 参数","- 同期累计成交量倍数：1.2–2.5","- 昨日成交量/前5日均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例：≥15%","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
+    md += ["## 参数","- 当日全天成交量/前一日全天成交量：1.2–2.5倍","- 昨日成交量/前5日均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例：≥15%","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
     (OUT/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
 def main():
