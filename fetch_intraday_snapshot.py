@@ -8,6 +8,9 @@ import requests
 
 BJ = timezone(timedelta(hours=8))
 BOARD = os.getenv("BOARD", "").strip()
+SNAPSHOT_LABEL = os.getenv("SNAPSHOT_LABEL", "1430").strip()
+if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", SNAPSHOT_LABEL):
+    raise RuntimeError("SNAPSHOT_LABEL may contain only letters, numbers, _ and -")
 VALID = ("main_sh", "main_sz", "star", "chinext")
 FS = {
     "main_sh": "m:1+t:2",
@@ -44,7 +47,9 @@ def get_page(page, page_size=100):
     last = None
     for attempt in range(1, 4):
         try:
+            t0 = time.perf_counter()
             r = SESSION.get(BASE, params=params, timeout=(10, 25))
+            elapsed = time.perf_counter() - t0
             r.raise_for_status()
             payload = r.json()
             data = payload.get("data")
@@ -54,7 +59,7 @@ def get_page(page, page_size=100):
             if isinstance(diff, dict):
                 diff = list(diff.values())
             total = int(data.get("total") or 0)
-            return total, diff
+            return total, diff, elapsed
         except Exception as e:
             last = repr(e)
             if attempt < 3:
@@ -63,24 +68,30 @@ def get_page(page, page_size=100):
 
 def main():
     started = datetime.now(BJ)
+    wall_start = time.perf_counter()
     date = started.strftime("%Y-%m-%d")
     report = {
         "board": BOARD, "source": "Eastmoney public push2 clist/get",
         "started_at_beijing": started.isoformat(), "snapshot_date": date,
-        "verdict": "FAILED", "universe_total": 0, "received": 0,
-        "saved": 0, "filtered_st": 0, "invalid_quote_rows": 0,
-        "pages": 0, "fatal_error": None,
+        "snapshot_label": SNAPSHOT_LABEL, "verdict": "FAILED",
+        "universe_total": 0, "received": 0, "saved": 0,
+        "filtered_st": 0, "invalid_quote_rows": 0, "pages": 0,
+        "first_page_seconds": None, "pagination_seconds": None,
+        "total_fetch_and_process_seconds": None, "fatal_error": None,
     }
     try:
-        total, first = get_page(1)
+        fetch_start = time.perf_counter()
+        total, first, first_page_seconds = get_page(1)
+        report["first_page_seconds"] = round(first_page_seconds, 3)
         report["universe_total"] = total
         raw = list(first)
         pages = (total + 99) // 100
         for p in range(2, pages + 1):
-            _, batch = get_page(p)
+            _, batch, _ = get_page(p)
             raw.extend(batch)
             report["pages"] = p
             time.sleep(0.25)
+        report["pagination_seconds"] = round(time.perf_counter() - fetch_start, 3)
         report["pages"] = max(1, pages)
         report["received"] = len(raw)
         if total <= 0 or len(raw) != total:
@@ -101,8 +112,6 @@ def main():
                 filtered_st += 1
                 continue
             vals = {k: number(item.get(k)) for k in ("f2","f3","f5","f6","f7","f8","f15","f16","f17","f18")}
-            # A '-' quote is normal for suspended securities; preserve the row
-            # but mark it explicitly rather than inventing a price or volume.
             price = vals["f2"]
             if price is None:
                 status = "NO_QUOTE_OR_SUSPENDED"
@@ -113,16 +122,17 @@ def main():
                 status = "QUOTED"
             rows.append({
                 "snapshot_date": date, "snapshot_time_beijing": started.strftime("%H:%M:%S"),
-                "board": BOARD, "code": code, "name": name, "quote_status": status,
-                "last": vals["f2"], "pct_change": vals["f3"], "volume_lot": vals["f5"],
+                "snapshot_label": SNAPSHOT_LABEL, "board": BOARD, "code": code,
+                "name": name, "quote_status": status, "last": vals["f2"],
+                "pct_change": vals["f3"], "volume_lot": vals["f5"],
                 "amount_yuan": vals["f6"], "amplitude_pct": vals["f7"],
                 "turnover_pct": vals["f8"], "high": vals["f15"], "low": vals["f16"],
                 "open": vals["f17"], "prev_close": vals["f18"],
             })
         outdir = Path("data/boards") / BOARD / "intraday"
         outdir.mkdir(parents=True, exist_ok=True)
-        outfile = outdir / (date + "_1430.csv")
-        header = ["snapshot_date","snapshot_time_beijing","board","code","name","quote_status",
+        outfile = outdir / (date + "_" + SNAPSHOT_LABEL + ".csv")
+        header = ["snapshot_date","snapshot_time_beijing","snapshot_label","board","code","name","quote_status",
                   "last","pct_change","volume_lot","amount_yuan","amplitude_pct","turnover_pct",
                   "high","low","open","prev_close"]
         with outfile.open("w", newline="", encoding="utf-8-sig") as f:
@@ -131,15 +141,17 @@ def main():
             w.writerows(sorted(rows, key=lambda x: x["code"]))
         report.update({
             "saved": len(rows), "filtered_st": filtered_st, "invalid_quote_rows": invalid,
-            "file": str(outfile), "verdict": "PASS_SNAPSHOT" if len(rows) > 0 and invalid == 0 else "NEEDS_REVIEW",
-            "note": "This is a point-in-time quote snapshot, not a completed daily candle. It is not yet an A/B strategy scan result."
+            "file": str(outfile),
+            "verdict": "PASS_SNAPSHOT" if len(rows) > 0 and invalid == 0 else "NEEDS_REVIEW",
+            "note": "Point-in-time quote snapshot only; NOT a 14:30-14:35 five-minute candle or a completed daily candle, and not an A/B strategy scan result."
         })
     except Exception as e:
         report["fatal_error"] = repr(e)
     report["finished_at_beijing"] = datetime.now(BJ).isoformat()
+    report["total_fetch_and_process_seconds"] = round(time.perf_counter() - wall_start, 3)
     Path("output").mkdir(exist_ok=True)
-    Path("output").joinpath(BOARD + "_intraday_report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    report_path = Path("output") / (BOARD + "_intraday_report_" + SNAPSHOT_LABEL + ".json")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     if report["verdict"] != "PASS_SNAPSHOT":
         sys.exit(1)
