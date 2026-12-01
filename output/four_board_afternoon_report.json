@@ -5,95 +5,321 @@
   "data_source": "Tencent Finance native 5-minute K-line; daily history/universe from repository",
   "strategy_parameters": {
     "yesterday_volume_ratio_max": 0.85,
-    "today_volume_ratio_min": 1.2,
-    "today_volume_ratio_max": 2.5,
     "ma5_deviation_min": 0,
     "ma5_deviation_max": 6,
     "close_position_a_min": 0.6,
     "close_position_b_min": 0.7,
     "upper_shadow_ratio_max": 0.45,
     "b_range_max_pct": 12,
-    "lower_shadow_ratio_min": 0.15
+    "lower_shadow_ratio_min": 0.15,
+    "today_vs_prev5_avg_min": 1.2,
+    "today_vs_prev5_avg_max": 2.5
   },
   "boards": [
     {
       "board": "main_sh",
       "board_name": "沪市主板",
-      "status": "FAILED",
-      "error": "NameError(\"name 'yesterday_prev5' is not defined\")",
-      "universe_count": 0,
-      "valid_target_bars": 0,
-      "coverage": 0.0,
-      "raw_5m_rows": 0,
-      "parsed_5m_rows": 0,
+      "universe_count": 1634,
+      "valid_target_bars": 1633,
+      "coverage": 0.9994,
+      "raw_5m_rows": 787588,
+      "parsed_5m_rows": 787588,
       "timestamp_parse_errors": 0,
       "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
       "candidate_count": 0,
-      "reason_counts": {},
-      "filter_stages": [],
-      "elapsed_seconds": 0,
+      "reason_counts": {
+        "阳线（截至14:45收盘>当日开盘）": 954,
+        "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍": 490,
+        "收盘高于昨收": 185,
+        "invalid_intraday_range": 4,
+        "missing_target_bar": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1634,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1633,
+          "eliminated": 1
+        },
+        {
+          "filter": "阳线",
+          "passed": 675,
+          "eliminated": 958
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 490,
+          "eliminated": 185
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍",
+          "passed": 0,
+          "eliminated": 490
+        },
+        {
+          "filter": "昨日成交量/此前5个交易日全天均量≤0.85",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "下影线≥15%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 0,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 93.4,
       "candidates": []
     },
     {
       "board": "main_sz",
       "board_name": "深市主板",
-      "status": "FAILED",
-      "error": "NameError(\"name 'yesterday_prev5' is not defined\")",
-      "universe_count": 0,
-      "valid_target_bars": 0,
-      "coverage": 0.0,
-      "raw_5m_rows": 0,
-      "parsed_5m_rows": 0,
+      "universe_count": 1420,
+      "valid_target_bars": 1420,
+      "coverage": 1.0,
+      "raw_5m_rows": 684440,
+      "parsed_5m_rows": 684440,
       "timestamp_parse_errors": 0,
       "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
       "candidate_count": 0,
-      "reason_counts": {},
-      "filter_stages": [],
-      "elapsed_seconds": 0,
+      "reason_counts": {
+        "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍": 324,
+        "收盘高于昨收": 162,
+        "阳线（截至14:45收盘>当日开盘）": 930,
+        "invalid_intraday_range": 4
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1420,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1420,
+          "eliminated": 0
+        },
+        {
+          "filter": "阳线",
+          "passed": 486,
+          "eliminated": 934
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 324,
+          "eliminated": 162
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍",
+          "passed": 0,
+          "eliminated": 324
+        },
+        {
+          "filter": "昨日成交量/此前5个交易日全天均量≤0.85",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "下影线≥15%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 0,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 81.3,
       "candidates": []
     },
     {
       "board": "chinext",
       "board_name": "创业板",
-      "status": "FAILED",
-      "error": "NameError(\"name 'yesterday_prev5' is not defined\")",
-      "universe_count": 0,
-      "valid_target_bars": 0,
-      "coverage": 0.0,
-      "raw_5m_rows": 0,
-      "parsed_5m_rows": 0,
+      "universe_count": 1370,
+      "valid_target_bars": 1369,
+      "coverage": 0.9993,
+      "raw_5m_rows": 660340,
+      "parsed_5m_rows": 660340,
       "timestamp_parse_errors": 0,
       "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
       "candidate_count": 0,
-      "reason_counts": {},
-      "filter_stages": [],
-      "elapsed_seconds": 0,
+      "reason_counts": {
+        "阳线（截至14:45收盘>当日开盘）": 983,
+        "收盘高于昨收": 168,
+        "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍": 218,
+        "missing_target_bar": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 1370,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 1369,
+          "eliminated": 1
+        },
+        {
+          "filter": "阳线",
+          "passed": 386,
+          "eliminated": 983
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 218,
+          "eliminated": 168
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍",
+          "passed": 0,
+          "eliminated": 218
+        },
+        {
+          "filter": "昨日成交量/此前5个交易日全天均量≤0.85",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "下影线≥15%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 0,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 81.9,
       "candidates": []
     },
     {
       "board": "star",
       "board_name": "科创板",
-      "status": "FAILED",
-      "error": "NameError(\"name 'yesterday_prev5' is not defined\")",
-      "universe_count": 0,
-      "valid_target_bars": 0,
-      "coverage": 0.0,
-      "raw_5m_rows": 0,
-      "parsed_5m_rows": 0,
+      "universe_count": 607,
+      "valid_target_bars": 606,
+      "coverage": 0.9984,
+      "raw_5m_rows": 292574,
+      "parsed_5m_rows": 292574,
       "timestamp_parse_errors": 0,
       "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
       "candidate_count": 0,
-      "reason_counts": {},
-      "filter_stages": [],
-      "elapsed_seconds": 0,
+      "reason_counts": {
+        "阳线（截至14:45收盘>当日开盘）": 458,
+        "收盘高于昨收": 65,
+        "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍": 53,
+        "missing_target_bar": 1,
+        "昨日成交量/此前5个交易日全天均量≤0.85": 30
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 607,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 606,
+          "eliminated": 1
+        },
+        {
+          "filter": "阳线",
+          "passed": 148,
+          "eliminated": 458
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 83,
+          "eliminated": 65
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍",
+          "passed": 30,
+          "eliminated": 53
+        },
+        {
+          "filter": "昨日成交量/此前5个交易日全天均量≤0.85",
+          "passed": 0,
+          "eliminated": 30
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "下影线≥15%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 0,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 37.4,
       "candidates": []
     }
   ],
   "candidate_total": 0,
-  "overall_status": "PARTIAL_OR_FAILED",
+  "overall_status": "PASS",
   "validation_csv": {
     "file": "four_board_1445_validation_data.csv",
-    "rows": 0,
+    "rows": 5020,
     "purpose": "temporary validation only; contains per-stock target 5m OHLCV and derived metrics"
   },
   "email_status": "SMTP_ACCEPTED"
