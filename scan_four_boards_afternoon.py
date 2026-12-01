@@ -129,7 +129,7 @@ def scan_board(board,trade_date):
             except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
     valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
     rows=[]; candidates=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
-    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍","昨日成交量≤前5日均量85%","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
+    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍","昨日成交量/此前5个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
@@ -208,7 +208,7 @@ def send_email(report,csv_path):
         html.append("</table>")
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
     html.append("<h3>三、14:45验证数据附件</h3>")
-    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前5日全天平均成交量、昨日全天成交量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
+    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前5日全天平均成交量、昨日全天成交量、昨日之前5日均量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
     html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前5个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
