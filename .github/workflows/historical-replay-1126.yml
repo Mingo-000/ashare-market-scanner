@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: historical-replay-2026-11-26
+  group: historical-replay-2026-11-26-final
   cancel-in-progress: true
 jobs:
   replay:
