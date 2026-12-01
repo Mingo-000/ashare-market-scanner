@@ -10,14 +10,14 @@
   "history_days": 30,
   "params": {
     "yesterday_volume_ratio_max": 0.85,
-    "today_volume_ratio_min": 1.2,
-    "today_volume_ratio_max": 2.5,
     "ma5_deviation_min": 0,
     "ma5_deviation_max": 6,
     "close_position_a_min": 0.6,
     "close_position_b_min": 0.7,
     "upper_shadow_ratio_max": 0.45,
     "b_range_max_pct": 12,
-    "lower_shadow_ratio_min": 0.15
+    "lower_shadow_ratio_min": 0.15,
+    "today_vs_prev5_avg_min": 1.2,
+    "today_vs_prev5_avg_max": 2.5
   }
 }
