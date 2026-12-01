@@ -1,5 +1,7 @@
 name: ChiNext - Daily 1-Day Update
 on:
+  schedule:
+    - cron: "30 7 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
@@ -23,7 +25,7 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate latest completed session
+      - name: Fetch and validate latest completed session (after 15:30 Beijing)
         run: python fetch_board_history.py
       - name: Persist this board's daily data safely
         if: success()
