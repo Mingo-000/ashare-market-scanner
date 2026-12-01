@@ -127,34 +127,53 @@ def evaluate(stock,bars,hist,trade_date):
     return rec,("candidate" if types else (first_failed or "base_filter_not_met"))
 
 
-def save_candidate_chart(stock,bars,rec,trade_date):
-    day=sorted([b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME],key=lambda x:x["dt"])
-    if not day:return ""
+def fetch_daily_chart_history(stock, trade_date):
+    """Fetch ~3 calendar months of daily OHLCV, ending no later than the scan date."""
+    sym=("sh" if stock["sec_code"].startswith("sh.") else "sz")+stock["code"]
+    url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+    r=requests.get(url,params={"param":f"{sym},day,,,120,qfq"},headers=HEADERS,timeout=(8,20))
+    r.raise_for_status()
+    node=(r.json().get("data",{}).get(sym,{}) or {})
+    raw=node.get("qfqday") or node.get("day") or []
+    rows=[]
+    cutoff=pd.Timestamp(trade_date)
+    for x in raw:
+        try:
+            dt=pd.to_datetime(x[0],errors="raise")
+            if dt>cutoff: continue
+            rows.append({"date":dt,"open":float(x[1]),"close":float(x[2]),
+                         "high":float(x[3]),"low":float(x[4]),"volume":float(x[5])})
+        except Exception:
+            continue
+    d=pd.DataFrame(rows).drop_duplicates("date").sort_values("date")
+    if d.empty: raise RuntimeError(f"No daily chart bars for {sym} through {trade_date}")
+    d=d[d["date"]>=cutoff-pd.DateOffset(months=3)].copy()
+    if len(d)<30: raise RuntimeError(f"Only {len(d)} daily bars in three-month chart window for {sym}")
+    for n in (5,10,20,60): d[f"ma{n}"]=d["close"].rolling(n,min_periods=n).mean()
+    return d
+
+def save_candidate_chart(stock, rec, trade_date):
+    d=fetch_daily_chart_history(stock,trade_date)
     folder=OUT/"charts"; folder.mkdir(parents=True,exist_ok=True)
-    filename=f'{stock["board"]}_{stock["code"]}.png'; path=folder/filename
-    fig,(ax,volax)=plt.subplots(2,1,figsize=(12,7),sharex=True,gridspec_kw={"height_ratios":[3,1]})
-    xs=list(range(len(day)))
-    for i,b in enumerate(day):
-        up=b["close"]>=b["open"]
-        ax.vlines(i,b["low"],b["high"],linewidth=1)
-        bottom=min(b["open"],b["close"]); height=max(abs(b["close"]-b["open"]),0.001)
-        ax.add_patch(Rectangle((i-0.28,bottom),0.56,height,fill=False,linewidth=1.1))
-        factor=1 if stock["board"]=="star" else 100
-        volax.bar(i,b["volume"]*factor,width=0.56)
-    ax.axhline(rec["ma5"],linestyle="--",linewidth=1,label=f'MA5 {rec["ma5"]:.2f}')
-    ax.set_title(f'{rec["code"]} {rec["name"]} | {trade_date} 09:30–14:45 | {"/".join(rec["types"])}')
-    ax.set_ylabel("Price"); ax.grid(True,alpha=.25); ax.legend(loc="best")
-    volax.set_ylabel("Volume (shares)"); volax.set_xticks(xs[::max(1,len(xs)//8)])
-    volax.set_xticklabels([day[i]["dt"].strftime("%H:%M") for i in xs[::max(1,len(xs)//8)]],rotation=0)
-    volax.grid(True,axis="y",alpha=.25)
-    note=(f'14:45价 {rec["session_close"]:.2f} | MA5乖离 {rec["ma5_deviation_pct"]:.2f}% | '
-          f'累计量/昨全天 {rec["today_vs_previous_day_volume_multiple"]:.2f}x | '
-          f'昨量/前3日均量 {rec["yesterday_vs_previous_3day_avg_multiple"]:.2f}x | '
-          f'下影 {rec["lower_shadow_ratio"]:.1%} | 上影 {rec["upper_shadow_ratio"]:.1%} | '
-          f'收盘位置 {rec["close_position"]:.1%}')
-    fig.text(.08,.015,note,fontsize=9)
-    fig.tight_layout(rect=[0,.05,1,1]); fig.savefig(path,dpi=140); plt.close(fig)
-    return f'charts/{filename}'
+    filename=f'{stock["board"]}_{stock["code"]}_daily_3m.png'; path=folder/filename
+    fig,(ax,volax)=plt.subplots(2,1,figsize=(13,8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
+    xs=list(range(len(d)))
+    for i,row in enumerate(d.itertuples(index=False)):
+        up=row.close>=row.open
+        ax.vlines(i,row.low,row.high,linewidth=0.8)
+        bottom=min(row.open,row.close); height=max(abs(row.close-row.open),0.001)
+        ax.add_patch(Rectangle((i-0.32,bottom),0.64,height,fill=False,linewidth=0.9))
+        volax.bar(i,row.volume,width=0.64)
+    for n in (5,10,20,60):
+        ax.plot(xs,d[f"ma{n}"],linewidth=1,label=f"MA{n}")
+    ax.axvline(len(d)-1,color="black",linestyle="--",linewidth=0.9,label="选股日")
+    ax.set_title(f'{rec["code"]} {rec["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
+    ax.set_ylabel("价格"); ax.grid(True,alpha=.22); ax.legend(loc="upper left",ncol=5)
+    volax.set_ylabel("成交量"); step=max(1,len(d)//9)
+    volax.set_xticks(xs[::step]); volax.set_xticklabels([x.strftime("%m-%d") for x in d["date"].iloc[::step]],rotation=0)
+    volax.grid(True,axis="y",alpha=.22)
+    fig.tight_layout(); fig.savefig(path,dpi=145); plt.close(fig)
+    return f"charts/{filename}"
 
 def scan_board(board,trade_date):
     start=time.monotonic(); stocks=load_universe(board); daily=load_history(board)
@@ -166,13 +185,17 @@ def scan_board(board,trade_date):
             try:results.append(f.result())
             except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
     valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
-    rows=[]; candidates=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
+    rows=[]; candidates=[]; all_stock_rows=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
     stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","收盘价高于当日最低价","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
         rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date)
         reasons[reason]+=1
+        if rec:
+            all_stock_rows.append({**rec,"screening_result":reason})
+        else:
+            all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":s["code"],"name":s["name"],"bar_time":trade_date+" "+TARGET_TIME,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason})
         if rec:
             rows.append(rec)
             checks=[
@@ -189,7 +212,11 @@ def scan_board(board,trade_date):
                 if alive and ok: counts[name]+=1
                 else: alive=False
             if rec["final_candidate"]:
-                rec["chart_file"]=save_candidate_chart(s,bars,rec,trade_date)
+                try:
+                    rec["chart_file"]=save_candidate_chart(s,rec,trade_date)
+                except Exception as chart_error:
+                    rec["chart_error"]=repr(chart_error)
+                    rec["chart_file"]=""
                 candidates.append(rec)
     coverage=valid/max(len(stocks),1); status="PASS" if coverage>=MIN_COVERAGE and not errors else "DATA_INCOMPLETE"
     if status!="PASS":candidates=[]
@@ -200,22 +227,32 @@ def scan_board(board,trade_date):
       "coverage":round(coverage,4),"raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
       "request_errors":len(errors),"errors_sample":errors[:10],"status":status,"candidate_count":len(candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
-      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates[:50],"validation_rows":rows}
+      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates[:50],"validation_rows":rows,"all_stock_rows":all_stock_rows}
 
-def save_validation_csv(report):
-    path=OUT/"four_board_1445_validation_data.csv"
-    fields=DIAG_FIELDS
-    with path.open("w",encoding="utf-8-sig",newline="") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore"); w.writeheader()
-        for b in report["boards"]:
-            for r in b.get("validation_rows",[]):
-                row=dict(r); row["board_name"]=b["board_name"]
-                w.writerow(row)
-    report["validation_csv"]={"file":path.name,"rows":sum(len(b.get("validation_rows",[])) for b in report["boards"]),
-      "purpose":"temporary validation only; contains per-stock target 5m OHLCV and derived metrics"}
-    return path
+def save_screening_csvs(report):
+    all_path=OUT/"全市场逐股筛选结果.csv"
+    candidate_path=OUT/"候选股票明细.csv"
+    all_rows=[r for b in report["boards"] for r in b.get("all_stock_rows",[])]
+    candidate_rows=[c for b in report["boards"] for c in b.get("candidates",[])]
+    def write(path, rows):
+        if not rows:
+            rows=[{"message":"No screening rows"}]
+        fields=[]
+        for row in rows:
+            for key in row:
+                if key not in fields and not isinstance(row[key],(dict,list)):
+                    fields.append(key)
+        with path.open("w",encoding="utf-8-sig",newline="") as f:
+            w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore"); w.writeheader()
+            for row in rows:
+                w.writerow({k:(";".join(map(str,v)) if isinstance(v,list) else v) for k,v in row.items() if k in fields})
+    write(all_path,all_rows)
+    write(candidate_path,candidate_rows)
+    report["csv_attachments"]={"all_market":{"file":all_path.name,"rows":len(all_rows)},
+                               "candidates":{"file":candidate_path.name,"rows":len(candidate_rows)}}
+    return [all_path,candidate_path]
 
-def send_email(report,csv_path):
+def send_email(report,csv_paths):
     required=["SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO"]
     missing=[x for x in required if not os.getenv(x)]
     if missing:return "NOT_SENT_MISSING_SECRETS:"+",".join(missing)
@@ -224,71 +261,53 @@ def send_email(report,csv_path):
     recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
     d=report["trade_date"]
     msg=MIMEMultipart("mixed")
-    msg["Subject"]=f"A股四大板块尾盘筛选｜逐层过滤+候选股图表｜{d}"
+    msg["Subject"]=f"A股尾盘筛选｜三个月日线图｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
-    related=MIMEMultipart("related")
-    alt=MIMEMultipart("alternative")
-    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45",
-      "本邮件正文包含候选明细及个股K线图，图表以内嵌图片方式显示，手机邮件可直接查看。",
-      "成交量口径：使用5分钟K线原始volume求和；当日截至采集时间累计成交量/前一交易日全天成交量为1.1–3.5倍；昨日全天成交量/此前3个交易日全天均量≤0.85。"]
-    html=[f"<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.55'>",
-      f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
-      "<p><b>阅读提示：</b>本邮件直接展示候选股明细和对应K线图，无需下载压缩包。图表以邮件内嵌图片形式发送。</p>",
-      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；当日开盘至采集时间累计成交量÷前一交易日全天成交量，范围1.1–3.5倍。</p>",
-      "<h3>一、各板块逐层过滤统计</h3>"]
+    related=MIMEMultipart("related"); alt=MIMEMultipart("alternative")
+    total=report["candidate_total"]
+    plain=[f"A股尾盘筛选日期：{d}",f"全市场候选：{total}只。",
+           "邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细请查看两个CSV附件。",
+           "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。"]
+    html=["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
+          f"<h2>A股尾盘筛选｜{d}</h2>",
+          f"<p>全市场候选：<b>{total}只</b>。邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
+          "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
+    images=[]
     for b in report["boards"]:
-        html.append(f"<h4>{b['board_name']}｜{b['status']}｜覆盖率{b['coverage']:.2%}</h4>")
-        html.append("<table border='1' cellpadding='5' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><th>过滤步骤</th><th>通过数量</th><th>本步淘汰</th></tr>")
-        for x in b["filter_stages"]:
-            html.append(f"<tr><td>{x['filter']}</td><td>{x['passed']}</td><td>{x['eliminated']}</td></tr>")
-        html.append("</table>")
-        plain.append(f"{b['board_name']} {b['status']} 覆盖率{b['coverage']:.2%}: "+"；".join(f"{x['filter']} {x['passed']}" for x in b["filter_stages"]))
-    html.append("<h3>二、候选股明细及K线图</h3>")
-    total=0
-    inline_images=[]
-    for b in report["boards"]:
-        total+=b["candidate_count"]
-        html.append(f"<h4>{b['board_name']}（{b['candidate_count']}只）</h4>")
+        html.append(f"<h3>{b['board_name']}｜{b['candidate_count']}只</h3>")
         if not b["candidates"]:
-            html.append("<p>无满足全部条件的候选，或板块数据不完整。</p>")
-            continue
-        html.append("<table border='1' cellpadding='5' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><th>代码/名称</th><th>形态</th><th>14:45收盘</th><th>MA5</th><th>乖离率</th><th>当日/前日成交量</th><th>昨量/此前3日均量</th><th>下影线</th></tr>")
+            html.append("<p>无候选股。</p>"); continue
         for c in b["candidates"]:
-            html.append(f"<tr><td>{c['code']} {c['name']}</td><td>{'/'.join(c['types'])}</td><td>{c['session_close']:.2f}</td><td>{c['ma5']:.2f}</td><td>{c['ma5_deviation_pct']:.2f}%</td><td>{c['today_vs_previous_day_volume_multiple']:.2f}倍</td><td>{c['yesterday_vs_previous_3day_avg_multiple']:.2f}</td><td>{c['lower_shadow_ratio']:.2%}</td></tr>")
-        html.append("</table>")
-        for c in b["candidates"]:
-            chart=c.get("chart_file")
-            chart_path=(OUT/chart) if chart else None
+            chart=c.get("chart_file"); chart_path=(OUT/chart) if chart else None
+            html.append(f"<h4>{c['code']} {c['name']}｜{'/'.join(c['types'])}</h4>")
             if chart_path and chart_path.is_file():
-                cid=f"chart-{b['board']}-{c['code']}"
-                html.append(f"<div style='margin:18px 0;padding:10px 0;border-bottom:1px solid #ddd'><h4>{c['code']} {c['name']}｜形态{'/'.join(c['types'])}</h4><img src='cid:{cid}' alt='{c['code']} {c['name']} K线图' style='display:block;width:100%;max-width:760px;height:auto;border:0'></div>")
-                with chart_path.open("rb") as image_file:
-                    image_part=MIMEImage(image_file.read())
+                cid=f"daily-{b['board']}-{c['code']}"
+                html.append(f"<img src='cid:{cid}' alt='{c['code']} {c['name']} 三个月日线图' style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 22px'>")
+                with chart_path.open("rb") as image_file: image_part=MIMEImage(image_file.read())
                 image_part.add_header("Content-ID",f"<{cid}>")
                 image_part.add_header("Content-Disposition","inline",filename=chart_path.name)
-                inline_images.append(image_part)
+                images.append(image_part)
             else:
-                html.append(f"<p>{c['code']} {c['name']}：图表文件未生成。</p>")
-    html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
-    html.append("<h3>三、验证数据与风险说明</h3>")
-    html.append(f"<p>CSV验证数据共{report['validation_csv']['rows']}行，作为附件保留，便于后续复核。14:45目标K线为14:40–14:45区间；14:45价格不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线不设比例门槛，仅要求14:45价格高于当日最低价。</p>")
-    html.append("</body></html>")
-    alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
-    alt.attach(MIMEText("\n".join(html),"html","utf-8"))
+                html.append(f"<p>日线图生成失败：{c.get('chart_error','未生成图表')}</p>")
+    html.append("<p>CSV附件：全市场逐股筛选结果.csv；候选股票明细.csv。</p></body></html>")
+    alt.attach(MIMEText("\\n".join(plain),"plain","utf-8"))
+    alt.attach(MIMEText("\\n".join(html),"html","utf-8"))
     related.attach(alt)
-    for image_part in inline_images:
-        related.attach(image_part)
+    for image_part in images: related.attach(image_part)
     msg.attach(related)
-    with csv_path.open("rb") as f:
-        part=MIMEApplication(f.read(),_subtype="csv")
-    part.add_header("Content-Disposition","attachment",filename=csv_path.name)
-    msg.attach(part)
+    for csv_path in csv_paths:
+        with csv_path.open("rb") as f: part=MIMEApplication(f.read(),_subtype="csv")
+        part.add_header("Content-Disposition","attachment",filename=csv_path.name)
+        msg.attach(part)
     ctx=ssl.create_default_context()
     if port==465:
-        with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as s:s.login(user,os.environ["SMTP_PASSWORD"]);s.sendmail(user,recipients,msg.as_string())
+        with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as smtp:
+            smtp.login(user,os.environ["SMTP_PASSWORD"]); smtp.sendmail(user,recipients,msg.as_string())
     else:
-        with smtplib.SMTP(host,port,timeout=25) as s:s.ehlo();s.starttls(context=ctx);s.login(user,os.environ["SMTP_PASSWORD"]);s.sendmail(user,recipients,msg.as_string())
-    return f"SMTP_ACCEPTED_INLINE_IMAGES:{len(inline_images)}"
+        with smtplib.SMTP(host,port,timeout=25) as smtp:
+            smtp.ehlo(); smtp.starttls(context=ctx); smtp.login(user,os.environ["SMTP_PASSWORD"])
+            smtp.sendmail(user,recipients,msg.as_string())
+    return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(images)}"
 
 def write_reports(report):
     clean={k:v for k,v in report.items()}
@@ -326,9 +345,9 @@ def main():
         print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}",flush=True)
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
     report["overall_status"]="PASS" if all(x["status"]=="PASS" for x in report["boards"]) else "PARTIAL_OR_FAILED"
-    csv_path=save_validation_csv(report)
+    csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING"; write_reports(report)
-    try: report["email_status"]=send_email(report,csv_path)
+    try: report["email_status"]=send_email(report,csv_paths)
     except Exception as e: report["email_status"]="ERROR: "+repr(e)
     write_reports(report)
     print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
