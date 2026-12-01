@@ -319,10 +319,13 @@ def main():
     target_time, valid_count, interval_counts = choose_target(results, trade_date)
     candidates = []
     reasons = defaultdict(int)
+    missing_target_codes = []
     for stock, bars in results:
         hist = daily.get(stock["sec_code"])
         item, reason = evaluate(stock, bars, hist, trade_date, target_time)
         reasons[reason] += 1
+        if reason == "missing_target_bar":
+            missing_target_codes.append({"code": stock["code"], "name": stock["name"]})
         if item:
             candidates.append(item)
     coverage = valid_count / max(len(stocks), 1)
@@ -348,7 +351,8 @@ def main():
         "missing_target_bars": len(stocks)-valid_count, "request_errors": len(errors),
         "interval_coverage_counts": interval_counts, "status": status,
         "candidate_count": len(candidates) if status == "PASS" else 0,
-        "candidate_reason_counts": dict(reasons), "elapsed_seconds": round(time.monotonic()-started, 2),
+        "candidate_reason_counts": dict(reasons), "missing_target_codes": missing_target_codes,
+        "elapsed_seconds": round(time.monotonic()-started, 2),
         "data_source": "Tencent Finance native 5-minute K-line; universe: BaoStock-validated active STAR list",
         "volume_ratio_definition": "today cumulative 5-minute volume through target bar / previous trading day's cumulative 5-minute volume through same time",
         "strategy_parameters": P, "errors_sample": errors[:30],
