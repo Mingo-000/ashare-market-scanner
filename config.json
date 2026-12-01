@@ -17,7 +17,7 @@
     "upper_shadow_ratio_max": 0.45,
     "b_range_max_pct": 12,
     "lower_shadow_ratio_min": 0.15,
-    "today_vs_prev5_avg_min": 1.2,
-    "today_vs_prev5_avg_max": 2.5
+    "today_vs_prevday_min": 1.2,
+    "today_vs_prevday_max": 2.5
   }
 }
