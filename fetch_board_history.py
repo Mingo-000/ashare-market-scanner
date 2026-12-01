@@ -12,7 +12,9 @@ MAX_REQUEST_ATTEMPTS = 3
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
-TODAY=NOW.date()
+AS_OF_DATE=os.getenv("AS_OF_DATE","").strip()
+TODAY=datetime.strptime(AS_OF_DATE,"%Y-%m-%d").date() if AS_OF_DATE else NOW.date()
+SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-timedelta(days=1))
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
@@ -74,7 +76,7 @@ def write_report(x):
 
 def main():
     t0=time.monotonic(); logged=False
-    report={"tested_at_beijing":datetime.now(BJ).isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
+    report={"tested_at_beijing":datetime.now(BJ).isoformat(),"as_of_date":TODAY.isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
@@ -89,11 +91,11 @@ def main():
         days=[]
         while cal.next():
             x=dict(zip(cal.fields,cal.get_row_data()))
-            if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= (TODAY.isoformat() if NOW.hour >= 15 else (TODAY-timedelta(days=1)).isoformat()):
+            if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
-        if HISTORY_DAYS not in (1,10):
-            raise RuntimeError("HISTORY_DAYS must be 1 or 10, got "+str(HISTORY_DAYS))
+        if HISTORY_DAYS not in (1,10,11):
+            raise RuntimeError("HISTORY_DAYS must be 1, 10, or 11, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
         if len(dates)!=HISTORY_DAYS:
             raise RuntimeError("Need "+str(HISTORY_DAYS)+" completed sessions, got "+str(len(dates)))
@@ -217,9 +219,9 @@ def main():
                 w.writerows(sorted(rows,key=lambda x:x["code"]))
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
             w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(universe)
-        # Keep only the latest ten daily files for this board.
+        # Keep the requested number of sessions so historical scans retain their full lookback.
         saved=sorted(daily.glob("????-??-??.csv"))
-        for old_file in saved[:-10]: old_file.unlink()
+        for old_file in saved[:-HISTORY_DAYS]: old_file.unlink()
         success=len(results); rate=success/len(universe)
         passed=(rate>=.98 and not errors and invalid==0 and no_data==0 and duplicate==0)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
