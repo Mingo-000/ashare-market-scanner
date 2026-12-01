@@ -11,7 +11,7 @@ permissions:
   contents: read
 concurrency:
   group: historical-replay-2026-11-26
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   replay:
     runs-on: ubuntu-latest
