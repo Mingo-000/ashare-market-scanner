@@ -1,0 +1,33 @@
+name: Probe free pytdx STAR 5-minute data
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "probe_pytdx_star_5min.py"
+      - ".github/workflows/probe-pytdx-star-5min.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install requests pytdx
+      - name: Probe public server and collect STAR 5-minute bars
+        run: python probe_pytdx_star_5min.py
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytdx-star-5min-probe
+          path: output/pytdx_star_5min_probe.json
+          if-no-files-found: warn
+          retention-days: 14
