@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Replay validation revision: scanner parameter mapping fixed in scan_star_afternoon.py.
 """Historical, point-in-time replay of the STAR afternoon 5-minute strategy."""
 import concurrent.futures as cf
 import csv, json, os, smtplib, ssl, time
