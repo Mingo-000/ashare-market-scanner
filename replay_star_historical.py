@@ -9,6 +9,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 import pandas as pd
+import baostock as bs
+from fetch_board_history import fetch_stock_rows
 import scan_star_afternoon as base
 
 DATES = [x.strip() for x in os.getenv("HISTORICAL_DATES", "2026-11-20,2026-11-23,2026-11-24,2026-11-25").split(",") if x.strip()]
@@ -149,9 +151,45 @@ def run_one(trade_date, stocks, all_daily):
     print(f"{trade_date} EMAIL_STATUS={mail}",flush=True)
     if mail.startswith("FAILED"): raise RuntimeError(mail)
 
+def load_extended_daily(stocks):
+    """Load pre-window daily history from BaoStock; same unadjusted basis as repository data."""
+    login=bs.login()
+    if login.error_code!="0":
+        raise RuntimeError("BaoStock login failed: "+login.error_msg)
+    rows=[]; errors=[]
+    try:
+        for i,stock in enumerate(stocks,1):
+            data,error,_=fetch_stock_rows(stock["sec_code"],"2026-10-01","2026-11-19")
+            if error:
+                errors.append({"code":stock["sec_code"],"error":error})
+            else:
+                for r in data or []:
+                    try:
+                        rows.append({"date":r["date"],"code":stock["sec_code"],"open":float(r["open"]),
+                                     "high":float(r["high"]),"low":float(r["low"]),"close":float(r["close"]),
+                                     "volume":float(r["volume"])})
+                    except (ValueError,KeyError):
+                        continue
+            if i%100==0 or i==len(stocks):
+                print(f"BaoStock daily history {i}/{len(stocks)}; rows={len(rows)} errors={len(errors)}",flush=True)
+    finally:
+        bs.logout()
+    if errors:
+        raise RuntimeError(f"BaoStock historical daily retrieval failed for {len(errors)} stocks; sample={errors[:10]}")
+    old=pd.DataFrame(rows)
+    old["date"]=pd.to_datetime(old["date"],errors="coerce")
+    return old.dropna(subset=["date"])
+
 def main():
     stocks=base.read_universe()
-    all_daily=base.read_daily_history()
+    print(f"Loading extended pre-signal daily history for {len(stocks)} STAR stocks",flush=True)
+    old=load_extended_daily(stocks)
+    current=base.read_daily_history()
+    current_df=pd.concat([g.assign(code=code) for code,g in current.items()],ignore_index=True)
+    all_df=pd.concat([old,current_df],ignore_index=True)
+    all_df["date"]=pd.to_datetime(all_df["date"],errors="coerce")
+    all_df=all_df.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
+    all_daily={code:g.reset_index(drop=True) for code,g in all_df.groupby("code")}
     for date in DATES:
         run_one(date,stocks,all_daily)
 
