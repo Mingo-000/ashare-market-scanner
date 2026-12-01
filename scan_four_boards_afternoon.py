@@ -22,7 +22,7 @@ HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"app
 TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1445",
- "previous_day_full_volume","today_vs_previous_day_volume_multiple","yesterday_full_day_volume","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
+ "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_day_full_volume","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
 def load_universe(board):
@@ -110,7 +110,7 @@ def evaluate(stock,bars,hist,trade_date):
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
       "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
       "bar_close":t["close"],"bar_volume":t["volume"],"session_open":op,"session_high":hi,"session_low":lo,
-      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_full_day_volume":yesterday_full_vol,"yesterday_close":float(prev["close"]),
+      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
       "previous_3day_avg_volume":yesterday_prev3,"yesterday_vs_previous_3day_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
@@ -140,8 +140,8 @@ def scan_board(board,trade_date):
             checks=[
               ("阳线",rec["session_close"]>rec["session_open"]),
               ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
-              ("当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍",P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
-              ("昨日成交量/此前5个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
+              ("当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
+              ("昨日成交量/此前3个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
               ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
               ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
               ("下影线≥15%",rec["lower_shadow_ratio"]>=P["lower_shadow_ratio_min"]),
