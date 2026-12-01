@@ -23,7 +23,7 @@ URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
 HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
 TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
- "session_open","session_high","session_low","session_close","today_cum_volume_to_1445",
+ "session_open","session_high","session_low","session_close","today_cum_volume_to_1445","today_cum_volume_raw","intraday_volume_factor",
  "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
@@ -80,7 +80,11 @@ def evaluate(stock,bars,hist,trade_date):
     hist=hist.sort_values("date").reset_index(drop=True)
     prev=hist.iloc[-1]; prev_date=prev["date"].strftime("%Y-%m-%d")
     t=target[-1]; op=day[0]["open"]; hi=max(x["high"] for x in day); lo=min(x["low"] for x in day); cl=t["close"]
-    today_vol=sum(x["volume"] for x in day)
+    today_vol_raw=sum(x["volume"] for x in day)
+    # BaoStock daily volume is shares. Tencent 5m volume is lots for non-STAR A shares,
+    # while STAR 688/689 minute volume is already shares; normalize to shares before ratios.
+    volume_factor=1 if stock["board"]=="star" else 100
+    today_vol=today_vol_raw*volume_factor
     if hi<=lo:return None,"invalid_intraday_range"
     previous_day_volume=float(prev["volume"])
     yesterday_prev3=float(hist["volume"].iloc[:-1].tail(3).mean())
@@ -113,8 +117,8 @@ def evaluate(stock,bars,hist,trade_date):
     if base and not types:first_failed="A/B形态条件未通过"
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
       "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
-      "bar_close":t["close"],"bar_volume":t["volume"],"session_open":op,"session_high":hi,"session_low":lo,
-      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
+      "bar_close":t["close"],"bar_volume":t["volume"]*volume_factor,"bar_volume_raw":t["volume"],"intraday_volume_factor":volume_factor,"session_open":op,"session_high":hi,"session_low":lo,
+      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_cum_volume_raw":today_vol_raw,"intraday_volume_factor":volume_factor,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
       "previous_3day_avg_volume":yesterday_prev3,"yesterday_vs_previous_3day_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
@@ -135,11 +139,12 @@ def save_candidate_chart(stock,bars,rec,trade_date):
         ax.vlines(i,b["low"],b["high"],linewidth=1)
         bottom=min(b["open"],b["close"]); height=max(abs(b["close"]-b["open"]),0.001)
         ax.add_patch(Rectangle((i-0.28,bottom),0.56,height,fill=False,linewidth=1.1))
-        volax.bar(i,b["volume"],width=0.56)
+        factor=1 if stock["board"]=="star" else 100
+        volax.bar(i,b["volume"]*factor,width=0.56)
     ax.axhline(rec["ma5"],linestyle="--",linewidth=1,label=f'MA5 {rec["ma5"]:.2f}')
     ax.set_title(f'{rec["code"]} {rec["name"]} | {trade_date} 09:30–14:45 | {"/".join(rec["types"])}')
     ax.set_ylabel("Price"); ax.grid(True,alpha=.25); ax.legend(loc="best")
-    volax.set_ylabel("Volume"); volax.set_xticks(xs[::max(1,len(xs)//8)])
+    volax.set_ylabel("Volume (shares)"); volax.set_xticks(xs[::max(1,len(xs)//8)])
     volax.set_xticklabels([day[i]["dt"].strftime("%H:%M") for i in xs[::max(1,len(xs)//8)]],rotation=0)
     volax.grid(True,axis="y",alpha=.25)
     note=(f'14:45价 {rec["session_close"]:.2f} | MA5乖离 {rec["ma5_deviation_pct"]:.2f}% | '
