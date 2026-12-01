@@ -21,7 +21,7 @@ URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
 HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
 TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
- "session_open","session_high","session_low","session_close","target_bar_volume","today_cum_volume_to_1445",
+ "session_open","session_high","session_low","session_close","today_cum_volume_to_1445",
  "today_full_day_volume","yesterday_full_day_volume","today_vs_yesterday_volume_multiple",
  "previous_5day_avg_volume","yesterday_vs_prev5_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
@@ -95,7 +95,7 @@ def evaluate(stock,bars,hist,trade_date):
     tests=[
       ("阳线（截至14:45收盘>当日开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
-      ("当日累计成交量/昨同时间累计成交量1.2–2.5倍",P["today_volume_ratio_min"]<=vol_multiple<=P["today_volume_ratio_max"]),
+      ("当日全天成交量/昨全天成交量1.2–2.5倍",P["today_volume_ratio_min"]<=vol_multiple<=P["today_volume_ratio_max"]),
       ("昨日成交量≤前5日均量85%",prev_shrink<=P["yesterday_volume_ratio_max"]),
       ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"]),
       ("上影线比例≤45%",upper<=P["upper_shadow_ratio_max"]),
@@ -134,7 +134,7 @@ def scan_board(board,trade_date):
             except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
     valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
     rows=[]; candidates=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
-    stage_names=["目标K线有效","阳线","收盘高于昨收","同期累计成交量倍数1.2–2.5","昨日成交量≤前5日均量85%","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
+    stage_names=["目标K线有效","阳线","收盘高于昨收","当日全天成交量/昨全天成交量1.2–2.5倍","昨日成交量≤前5日均量85%","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
