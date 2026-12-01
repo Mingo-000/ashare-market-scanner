@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
 """Full-universe BaoStock daily-bar integrity and throughput test."""
-import csv, json, re, time, os
+import csv, json, re, time, os, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
 
-# Stop the whole scan after three BaoStock reconnect cycles.
-MAX_RECONNECTS = 3
-RECONNECT_COUNT = 0
-QUERY_SECONDS = 0.0
-READ_SECONDS = 0.0
-RECONNECT_SECONDS = 0.0
-PROCESS_SECONDS = 0.0
-
-class ReconnectLimitExceeded(RuntimeError):
-    pass
+# BaoStock uses blocking sockets; bound waits so a stalled response cannot
+# hold an entire board scan indefinitely.
+socket.setdefaulttimeout(30)
+MAX_REQUEST_ATTEMPTS = 3
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -39,77 +33,53 @@ def board(code):
 
 
 def fetch_stock_rows(code, start_date, end_date):
-    """Fetch one stock; record query/read/reconnect latency separately."""
-    global RECONNECT_COUNT, QUERY_SECONDS, READ_SECONDS, RECONNECT_SECONDS
+    """Fetch one stock with bounded socket waits and isolated retries."""
     last_error = None
-    for attempt in range(1, MAX_RECONNECTS + 2):
+    for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
         try:
-            t_query = time.monotonic()
             q = bs.query_history_k_data_plus(
                 code, FIELDS, start_date, end_date,
                 frequency="d", adjustflag="3"
             )
-            QUERY_SECONDS += time.monotonic() - t_query
             if q.error_code != "0":
                 last_error = "query error: " + q.error_msg
                 raise RuntimeError(last_error)
             rows = []
-            t_read = time.monotonic()
             while q.next():
                 rows.append(dict(zip(q.fields, q.get_row_data())))
-            READ_SECONDS += time.monotonic() - t_read
             if q.error_code != "0":
                 last_error = "read error: " + q.error_msg
                 raise RuntimeError(last_error)
             return rows, None, attempt - 1
-        except ReconnectLimitExceeded:
-            raise
         except Exception as exc:
             last_error = repr(exc)
-            if RECONNECT_COUNT >= MAX_RECONNECTS:
-                raise ReconnectLimitExceeded(
-                    "BaoStock reconnect limit reached (%d); last error: %s"
-                    % (RECONNECT_COUNT, last_error)
-                )
-            RECONNECT_COUNT += 1
-            t_reconnect = time.monotonic()
-            print("BaoStock reconnect %d/%d after %s: %s" %
-                  (RECONNECT_COUNT, MAX_RECONNECTS, code, last_error), flush=True)
+            if attempt >= MAX_REQUEST_ATTEMPTS:
+                break
             try:
                 bs.logout()
-            except Exception as logout_exc:
-                print("BaoStock logout warning: " + repr(logout_exc), flush=True)
+            except Exception:
+                pass
             try:
                 login = bs.login()
                 if login.error_code != "0":
-                    last_error += "; reconnect login failed: " + login.error_msg
+                    last_error += "; reconnect failed: " + login.error_msg
             except Exception as reconnect_exc:
                 last_error += "; reconnect exception: " + repr(reconnect_exc)
-            finally:
-                RECONNECT_SECONDS += time.monotonic() - t_reconnect
-            if RECONNECT_COUNT >= MAX_RECONNECTS:
-                raise ReconnectLimitExceeded(
-                    "BaoStock logout/login cycle reached %d; stop scan. Last error: %s"
-                    % (MAX_RECONNECTS, last_error)
-                )
-            time.sleep(min(attempt, 2))
-    return None, last_error, RECONNECT_COUNT
-
+            time.sleep(min(attempt, 3))
+    return None, last_error, MAX_REQUEST_ATTEMPTS - 1
 
 def write_report(x):
     REPORT.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
 def main():
-    global PROCESS_SECONDS
     t0=time.monotonic(); logged=False
     report={"tested_at_beijing":datetime.now(BJ).isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
       "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0,
-      "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0,
-      "reconnect_count":0,"query_seconds":0,"response_read_seconds":0,"reconnect_seconds":0}
+      "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0}
     try:
         login=bs.login()
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
@@ -154,7 +124,6 @@ def main():
         for i,stock in enumerate(universe,1):
             try:
                 one_start=time.monotonic()
-                print("START %d/%d %s %s" % (i, len(universe), stock["code"], stock["name"]), flush=True)
                 rows, fetch_error, retries=fetch_stock_rows(stock["code"],dates[0],dates[-1])
                 one_elapsed=time.monotonic()-one_start
                 slowest_request=max(slowest_request,one_elapsed)
@@ -163,10 +132,9 @@ def main():
                     if "timeout" in fetch_error.lower():
                         timeout_count+=1
                     errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
-                                   "error":fetch_error,"attempts":MAX_RECONNECTS + 1,
+                                   "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
                                    "elapsed_seconds":round(one_elapsed,2)})
                     continue
-                process_start=time.monotonic()
                 unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                 if unexpected:
                     errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
@@ -226,11 +194,6 @@ def main():
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                   "missing_dates":missing,"unexpected_dates":unexpected,
                   "duplicate_dates":len(got_dates)!=len(rows)})
-                PROCESS_SECONDS += time.monotonic()-process_start
-                print("DONE %d/%d %s fetch=%.2fs rows=%d" %
-                      (i, len(universe), stock["code"], one_elapsed, len(rows)), flush=True)
-            except ReconnectLimitExceeded:
-                raise
             except Exception as e:
                 errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
             if i%20==0 or i==len(universe):
@@ -268,11 +231,6 @@ def main():
           "persisted_valid_rows":len(valid_rows),"errors_sample":errors[:100],
           "request_timeouts":timeout_count,"request_retries":retry_count,
           "slowest_request_seconds":round(slowest_request,2),
-          "reconnect_count":RECONNECT_COUNT,
-          "query_seconds":round(QUERY_SECONDS,2),
-          "response_read_seconds":round(READ_SECONDS,2),
-          "reconnect_seconds":round(RECONNECT_SECONDS,2),
-          "processing_seconds":round(PROCESS_SECONDS,2),
           "elapsed_request_seconds":round(req_elapsed,1),
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
@@ -281,11 +239,6 @@ def main():
           "note":"Only rows explicitly marked tradestatus=0 with valid identical OHLC may have blank volume/amount normalized to zero. Normal-trading rows with blanks, unknown status, or inconsistent suspended OHLC remain invalid. Missing sessions are reported separately."})
     except Exception as e:
         report["fatal_error"]=repr(e)
-        report.update({"reconnect_count":RECONNECT_COUNT,
-          "query_seconds":round(QUERY_SECONDS,2),
-          "response_read_seconds":round(READ_SECONDS,2),
-          "reconnect_seconds":round(RECONNECT_SECONDS,2),
-          "processing_seconds":round(PROCESS_SECONDS,2)})
     finally:
         if logged:
             try: bs.logout()
