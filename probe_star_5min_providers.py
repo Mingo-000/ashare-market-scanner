@@ -22,14 +22,24 @@ def get_universe():
         total_pages=1
         for page in range(1,20):
             p={"pn":page,"pz":100,"po":1,"np":1,"ut":UT,"fltt":2,"invt":2,"fid":"f12","fs":"m:1+t:23","fields":"f12,f14,f13"}
-            r=s.get(url,params=p,headers=HEADERS,timeout=TIMEOUT); r.raise_for_status()
-            d=r.json().get("data") or {}
-            if page==1: total_pages=max(1,(int(d.get("total",0))+99)//100)
-            for x in d.get("diff") or []:
-                c=str(x.get("f12","")).zfill(6)
-                if c.startswith(("688","689")): rows.append({"code":c,"name":x.get("f14")})
+            last=None
+            for attempt in range(3):
+                try:
+                    r=s.get(url,params=p,headers=HEADERS,timeout=(5,10)); r.raise_for_status()
+                    d=r.json().get("data") or {}
+                    if page==1: total_pages=max(1,(int(d.get("total",0))+99)//100)
+                    for x in d.get("diff") or []:
+                        c=str(x.get("f12","")).zfill(6)
+                        if c.startswith(("688","689")): rows.append({"code":c,"name":x.get("f14")})
+                    last=None; break
+                except Exception as e:
+                    last=repr(e)
+                    if attempt<2: time.sleep(1.0*(attempt+1))
+            if last: raise RuntimeError(f"Eastmoney universe page {page} failed: {last}")
             if page>=total_pages: break
-    return sorted({x["code"]:x for x in rows}.values(),key=lambda x:x["code"])
+    result=sorted({x["code"]:x for x in rows}.values(),key=lambda x:x["code"])
+    if len(result)<500: raise RuntimeError(f"Unexpectedly small STAR universe: {len(result)}")
+    return result
 
 def parse_jsonp(text):
     m=re.search(r"=\s*(\{.*\})\s*;?\s*$",text,re.S)
@@ -75,8 +85,16 @@ def one(stock):
 
 def main():
     t=time.monotonic()
-    universe=get_universe()
-    print(f"Date={TRADE_DATE}, requested interval={TARGET_START}-{TARGET_END}, STAR={len(universe)}",flush=True)
+    universe_error=None
+    try:
+        universe=get_universe()
+        universe_complete=True
+    except Exception as e:
+        universe_error=repr(e)
+        # Keep a tiny endpoint diagnostic even if the symbol-list service is unavailable.
+        universe=[{"code":x,"name":"diagnostic sample"} for x in ("688001","688981","688008")]
+        universe_complete=False
+    print(f"Date={TRADE_DATE}, requested interval={TARGET_START}-{TARGET_END}, STAR={len(universe)}, universe_complete={universe_complete}",flush=True)
     # First perform all three providers across the whole universe; each stock is fetched concurrently.
     results=[]
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
@@ -94,7 +112,7 @@ def main():
           "errors":sum("error" in x.get(src,{}) for x in results),
           "sample_error":next((x[src].get("error") for x in results if x.get(src,{}).get("error")),None)
         }
-    report={"tested_at_beijing":NOW.isoformat(),"trade_date":TRADE_DATE,"requested_interval":f"{TARGET_START}-{TARGET_END}","star_universe_count":len(universe),"providers":summary,"elapsed_seconds":round(time.monotonic()-t,2),"timestamp_note":"Tencent minute K-line labels generally mark bar start; Sina often marks bar end. Raw timestamps and rows are retained so this must be validated against market-time semantics.","results":results}
+    report={"tested_at_beijing":NOW.isoformat(),"trade_date":TRADE_DATE,"requested_interval":f"{TARGET_START}-{TARGET_END}","star_universe_count":len(universe),"universe_complete":universe_complete,"universe_error":universe_error,"providers":summary,"elapsed_seconds":round(time.monotonic()-t,2),"timestamp_note":"Tencent minute K-line labels generally mark bar start; Sina often marks bar end. Raw timestamps and rows are retained so this must be validated against market-time semantics.","results":results}
     Path("output").mkdir(exist_ok=True)
     Path("output/star_5min_provider_comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k!="results"},ensure_ascii=False,indent=2),flush=True)
