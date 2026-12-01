@@ -1,4 +1,4 @@
-name: STAR Afternoon Scanner - Timestamp Alignment Validation
+name: STAR Afternoon Scanner - Timestamp Alignment Validation (rerun with missing-symbol diagnostics)
 
 on:
   push:
