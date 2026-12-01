@@ -1,5 +1,13 @@
 name: Four Board - Consolidated Afternoon Strategy Scan
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/four-board-afternoon-scan.yml'
+      - 'scan_four_boards_afternoon.py'
+      - 'config.json'
+  schedule:
+    - cron: '47 6 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      TRADE_DATE: "2026-11-26"
       TARGET_TIME: "14:45"
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
