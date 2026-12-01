@@ -1,4 +1,4 @@
-name: STAR 5-minute Source Diagnostic and BaoStock Full-Day Collection
+name: STAR 5-minute Source Diagnostic and BaoStock Full-Day Collection (today's session)
 
 on:
   push:
