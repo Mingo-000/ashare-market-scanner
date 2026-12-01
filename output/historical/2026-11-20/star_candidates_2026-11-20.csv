@@ -1,0 +1,2 @@
+﻿code,name,types,pattern,bar_time,open,high,low,close,volume_ratio_same_time,prev_volume_vs_prev5_avg,ma5,ma5_deviation_pct,close_position,upper_shadow_ratio,today_cum_volume,prev_same_time_cum_volume,next_1d_pct,next_3d_pct,next_5d_pct,next5_max_gain_pct,next5_max_drawdown_pct,forward_sessions_available
+688669,聚石化学,['A'],近期走弱缩量后探底回升，盘中放量阳线站回MA5,2026-11-20 14:45,28.24,31.37,27.69,30.46,1.4441172642281286,0.7345647122665093,30.016,1.4792110874200404,0.7527173913043478,0.24728260869565225,7145007.0,4947664.0,-2.823,-3.874,4.826,8.011,-10.046,5

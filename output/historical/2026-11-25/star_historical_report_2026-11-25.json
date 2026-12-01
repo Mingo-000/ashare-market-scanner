@@ -1,0 +1,74 @@
+{
+  "trade_date": "2026-11-25",
+  "target_interval": "14:40-14:45",
+  "target_bar_end_time": "14:45",
+  "universe_count": 607,
+  "valid_target_bars": 607,
+  "coverage": 1.0,
+  "request_errors": 0,
+  "errors_sample": [],
+  "status": "PASS",
+  "candidate_count": 2,
+  "reason_counts": {
+    "base_filter_not_met": 604,
+    "A_B_pattern_not_met": 1,
+    "candidate": 2
+  },
+  "elapsed_seconds": 27.01,
+  "data_source": "Tencent native m5 history (max 640 bars per symbol); BaoStock-validated STAR universe and daily history",
+  "no_lookahead": "Selection daily history truncated strictly before trade_date; 5m bars restricted to trade_date through target time. Forward daily data used only for evaluation.",
+  "performance": {
+    "ALL": {
+      "next_1d_pct": {
+        "n": 2,
+        "positive_rate_pct": 0.0,
+        "mean_return_pct": -1.932
+      },
+      "next_3d_pct": {
+        "n": 2,
+        "positive_rate_pct": 100.0,
+        "mean_return_pct": 3.345
+      },
+      "next_5d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      }
+    },
+    "A": {
+      "next_1d_pct": {
+        "n": 2,
+        "positive_rate_pct": 0.0,
+        "mean_return_pct": -1.932
+      },
+      "next_3d_pct": {
+        "n": 2,
+        "positive_rate_pct": 100.0,
+        "mean_return_pct": 3.345
+      },
+      "next_5d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      }
+    },
+    "B": {
+      "next_1d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      },
+      "next_3d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      },
+      "next_5d_pct": {
+        "n": 0,
+        "positive_rate_pct": null,
+        "mean_return_pct": null
+      }
+    }
+  },
+  "email_status": "SENT"
+}
