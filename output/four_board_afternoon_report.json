@@ -1,0 +1,103 @@
+{
+  "trade_date": "2026-12-01",
+  "target_interval": "14:40-14:45",
+  "target_bar_end_time": "14:45",
+  "data_source": "Tencent Finance native 5-minute K-line; daily history/universe from repository",
+  "strategy_parameters": {
+    "yesterday_volume_ratio_max": 0.7,
+    "today_volume_ratio_min": 1.3,
+    "today_volume_ratio_max": 2,
+    "ma5_deviation_min": 0,
+    "ma5_deviation_max": 4,
+    "close_position_a_min": 0.6,
+    "close_position_b_min": 0.7,
+    "upper_shadow_ratio_max": 0.45,
+    "b_range_max_pct": 12
+  },
+  "boards": [
+    {
+      "board": "main_sh",
+      "board_name": "沪市主板",
+      "universe_count": 1634,
+      "valid_target_bars": 1633,
+      "coverage": 0.9994,
+      "raw_5m_rows": 787588,
+      "parsed_5m_rows": 787588,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 0,
+      "reason_counts": {
+        "base_filter_not_met": 1629,
+        "invalid_intraday_volume_or_range": 4,
+        "missing_target_bar": 1
+      },
+      "elapsed_seconds": 109.3,
+      "candidates": []
+    },
+    {
+      "board": "main_sz",
+      "board_name": "深市主板",
+      "universe_count": 1420,
+      "valid_target_bars": 1420,
+      "coverage": 1.0,
+      "raw_5m_rows": 684440,
+      "parsed_5m_rows": 684440,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 0,
+      "reason_counts": {
+        "base_filter_not_met": 1416,
+        "invalid_intraday_volume_or_range": 4
+      },
+      "elapsed_seconds": 96.3,
+      "candidates": []
+    },
+    {
+      "board": "chinext",
+      "board_name": "创业板",
+      "universe_count": 1370,
+      "valid_target_bars": 1369,
+      "coverage": 0.9993,
+      "raw_5m_rows": 660340,
+      "parsed_5m_rows": 660340,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 0,
+      "reason_counts": {
+        "base_filter_not_met": 1369,
+        "missing_target_bar": 1
+      },
+      "elapsed_seconds": 98.9,
+      "candidates": []
+    },
+    {
+      "board": "star",
+      "board_name": "科创板",
+      "universe_count": 607,
+      "valid_target_bars": 606,
+      "coverage": 0.9984,
+      "raw_5m_rows": 292574,
+      "parsed_5m_rows": 292574,
+      "timestamp_parse_errors": 0,
+      "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
+      "candidate_count": 0,
+      "reason_counts": {
+        "base_filter_not_met": 606,
+        "missing_target_bar": 1
+      },
+      "elapsed_seconds": 44.9,
+      "candidates": []
+    }
+  ],
+  "candidate_total": 0,
+  "overall_status": "PASS",
+  "email_status": "SMTP_ACCEPTED"
+}
