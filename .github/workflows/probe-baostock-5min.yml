@@ -1,0 +1,28 @@
+name: BaoStock - 5-Minute K-Line Availability Probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Probe 5-minute K-lines
+        run: python probe_baostock_5min.py
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baostock-5min-probe-${{ github.run_number }}
+          path: output/baostock_5min_probe.json
+          if-no-files-found: warn
+          retention-days: 30
