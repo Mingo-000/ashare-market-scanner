@@ -167,7 +167,7 @@ def scan_board(board,trade_date):
             except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
     valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
     rows=[]; candidates=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
-    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
+    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","收盘价高于当日最低价","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
@@ -178,7 +178,7 @@ def scan_board(board,trade_date):
             checks=[
               ("阳线",rec["session_close"]>rec["session_open"]),
               ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
-              ("当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
+              ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
               ("昨日成交量/此前3个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
               ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
               ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
@@ -225,9 +225,9 @@ def send_email(report,csv_path):
     msg["Subject"]=f"A股四大板块扫描｜参数调整+逐层过滤+14:45验证数据｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
     alt=MIMEMultipart("alternative")
-    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；当日放量倍数=当日截至采集时间累计成交量/前一交易日全天成交量（1.2–2.5倍）；昨日缩量比例=昨日全天成交量/昨日之前3个交易日全天成交量平均值（≤0.85）。不使用平台量比指标。"]
+    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；当日放量倍数=当日截至采集时间累计成交量/前一交易日全天成交量（1.1–3.5倍）；昨日缩量比例=昨日全天成交量/昨日之前3个交易日全天成交量平均值（≤0.85）。不使用平台量比指标。"]
     html=[f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
-      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日开盘至程序采集时间累计成交量÷前一交易日全天成交量，范围1.2–2.5倍。</p>",
+      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日开盘至程序采集时间累计成交量÷前一交易日全天成交量，范围1.1–3.5倍。</p>",
       "<h3>一、各板块逐层过滤统计</h3>"]
     for b in report["boards"]:
         html.append(f"<h4>{b['board_name']}｜{b['status']}｜覆盖率{b['coverage']:.2%}</h4>")
@@ -280,7 +280,7 @@ def write_reports(report):
               f"- 下影线：{c['lower_shadow_ratio']:.1%}；上影线：{c['upper_shadow_ratio']:.1%}；收盘位置：{c['close_position']:.1%}",
               f"- 形态解读：{c['pattern']}",
               (f"![{c['code']} {c['name']} 11/26 intraday chart]({c['chart_file']})" if c.get('chart_file') else "- 分时图未生成"),""]
-    md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.2–2.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:45价格高于当日最低价","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
+    md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.1–3.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:45价格高于当日最低价","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
     (OUT/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
 def main():
