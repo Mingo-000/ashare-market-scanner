@@ -2,7 +2,7 @@
   "trade_date": "2026-12-01",
   "target_bar_end_time": "14:45",
   "target_interval": "14:40-14:45",
-  "started_at_beijing": "2026-12-01T15:12:21.715577+08:00",
+  "started_at_beijing": "2026-12-01T15:13:43.916562+08:00",
   "universe_count": 607,
   "strategy_eligible_count": 607,
   "valid_target_bars": 606,
@@ -12,6 +12,44 @@
   "timestamp_parse_error_sample_count": 0,
   "empty_5m_response_count": 0,
   "fetch_diagnostic_samples": [
+    {
+      "symbol": "sh688013",
+      "raw_rows": 482,
+      "parsed_rows": 482,
+      "parse_errors": [],
+      "raw_timestamp_samples": [
+        "202611171455",
+        "202611171500",
+        "202611180935"
+      ],
+      "first_parsed_time": "2026-11-17 14:55",
+      "last_parsed_time": "2026-12-01 15:00",
+      "response_keys": [
+        "attribute",
+        "m5",
+        "prec",
+        "qt"
+      ]
+    },
+    {
+      "symbol": "sh688015",
+      "raw_rows": 482,
+      "parsed_rows": 482,
+      "parse_errors": [],
+      "raw_timestamp_samples": [
+        "202611171455",
+        "202611171500",
+        "202611180935"
+      ],
+      "first_parsed_time": "2026-11-17 14:55",
+      "last_parsed_time": "2026-12-01 15:00",
+      "response_keys": [
+        "attribute",
+        "m5",
+        "prec",
+        "qt"
+      ]
+    },
     {
       "symbol": "sh688009",
       "raw_rows": 482,
@@ -32,7 +70,7 @@
       ]
     },
     {
-      "symbol": "sh688004",
+      "symbol": "sh688016",
       "raw_rows": 482,
       "parsed_rows": 482,
       "parse_errors": [],
@@ -51,45 +89,7 @@
       ]
     },
     {
-      "symbol": "sh688008",
-      "raw_rows": 482,
-      "parsed_rows": 482,
-      "parse_errors": [],
-      "raw_timestamp_samples": [
-        "202611171455",
-        "202611171500",
-        "202611180935"
-      ],
-      "first_parsed_time": "2026-11-17 14:55",
-      "last_parsed_time": "2026-12-01 15:00",
-      "response_keys": [
-        "attribute",
-        "m5",
-        "prec",
-        "qt"
-      ]
-    },
-    {
-      "symbol": "sh688007",
-      "raw_rows": 482,
-      "parsed_rows": 482,
-      "parse_errors": [],
-      "raw_timestamp_samples": [
-        "202611171455",
-        "202611171500",
-        "202611180935"
-      ],
-      "first_parsed_time": "2026-11-17 14:55",
-      "last_parsed_time": "2026-12-01 15:00",
-      "response_keys": [
-        "attribute",
-        "m5",
-        "prec",
-        "qt"
-      ]
-    },
-    {
-      "symbol": "sh688011",
+      "symbol": "sh688001",
       "raw_rows": 482,
       "parsed_rows": 482,
       "parse_errors": [],
@@ -119,7 +119,13 @@
     "base_filter_not_met": 606,
     "missing_target_bar": 1
   },
-  "elapsed_seconds": 29.42,
+  "missing_target_codes": [
+    {
+      "code": "688059",
+      "name": "华锐精密"
+    }
+  ],
+  "elapsed_seconds": 30.35,
   "data_source": "Tencent Finance native 5-minute K-line; universe: BaoStock-validated active STAR list",
   "volume_ratio_definition": "today cumulative 5-minute volume through target bar / previous trading day's cumulative 5-minute volume through same time",
   "strategy_parameters": {
