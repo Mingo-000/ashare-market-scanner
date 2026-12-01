@@ -1,0 +1,32 @@
+name: STAR Daily Chart Validation
+on:
+  push:
+    paths:
+      - "validate_daily_chart.py"
+      - "scan_star_afternoon.py"
+      - ".github/workflows/star-chart-validation.yml"
+permissions:
+  contents: read
+concurrency:
+  group: star-chart-validation
+  cancel-in-progress: true
+jobs:
+  chart-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install chart dependencies
+        run: pip install pandas matplotlib requests
+      - name: Render production chart with synthetic fixture
+        run: python validate_daily_chart.py
+      - name: Upload chart for visual inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-daily-chart-validation
+          path: chart-validation/sample_daily_candles_and_volume.png
+          if-no-files-found: error
+          retention-days: 7
