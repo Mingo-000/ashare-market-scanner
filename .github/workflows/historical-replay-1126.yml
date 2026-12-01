@@ -1,11 +1,5 @@
 name: Historical Replay - 2026-11-26 14:45
 on:
-  push:
-    paths:
-      - ".github/workflows/historical-replay-1126.yml"
-      - "fetch_board_history.py"
-      - "scan_four_boards_afternoon.py"
-      - "config.json"
   workflow_dispatch:
 permissions:
   contents: read
