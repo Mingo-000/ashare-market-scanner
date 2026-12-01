@@ -323,11 +323,20 @@ def main():
         md.append(f"- {c['code']} {c['name']}｜{'/'.join(c['types'])}｜收盘 {c['close']:.2f}｜MA5 {c['ma5']:.2f}｜同时间量比 {c['volume_ratio_same_time']:.2f}")
     if not candidates: md.append("- 无符合条件股票，或本次数据覆盖不完整。")
     (OUT / "star_afternoon_report.md").write_text("\n".join(md)+"\n", encoding="utf-8")
-    email_status = send_email(report, candidates, trade_date, target_time, coverage) if os.getenv("ENABLE_EMAIL", "false").lower() == "true" else "NOT_SENT_EMAIL_DISABLED"
+    email_enabled = os.getenv("ENABLE_EMAIL", "false").lower() == "true"
+    if email_enabled:
+        try:
+            email_status = send_email(report, candidates, trade_date, target_time, coverage)
+        except Exception as exc:
+            email_status = "FAILED:" + repr(exc)
+    else:
+        email_status = "NOT_SENT_EMAIL_DISABLED"
     report["email_status"] = email_status
     (OUT / "star_afternoon_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     print("EMAIL_STATUS=" + email_status, flush=True)
+    if email_enabled and email_status != "SENT":
+        raise SystemExit("Email delivery failed or secrets are missing: " + email_status)
     if status != "PASS":
         raise SystemExit("Data coverage incomplete; no recommendations emailed.")
 if __name__ == "__main__":
