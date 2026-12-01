@@ -45,8 +45,10 @@ def get_target_trade_date():
                 days.append(row.get("calendar_date"))
         if cal.error_code != "0":
             raise RuntimeError("Trade calendar read failed: " + cal.error_msg)
-        cutoff = TODAY.isoformat() if NOW.hour >= 15 and NOW.minute >= 5 else (TODAY - timedelta(days=1)).isoformat()
-        completed = [d for d in days if d and d <= cutoff]
+        # BaoStock's 5-minute bars for the current session were not yet
+        # available at 15:15 Beijing in the live test. Collect the latest
+        # strictly completed prior session (T+1), not today's partial/empty data.
+        completed = [d for d in days if d and d < TODAY.isoformat()]
         if not completed:
             raise RuntimeError("No completed trading date found in BaoStock calendar")
         return max(completed)
@@ -280,10 +282,13 @@ def main():
 
     csv_path = DATA_DIR / f"{trade_date}_5min_baostock.csv"
     columns = list(FIELDS.split(",")) + ["name"]
-    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(all_rows)
+    if all_rows:
+        with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(all_rows)
+    elif csv_path.exists():
+        csv_path.unlink()
 
     report.update({
         "baostock_login_and_queries_completed": True,
@@ -306,14 +311,17 @@ def main():
             else "PLUS_5_MIN_MATCHES_BETTER" if plus5_time_matches > raw_time_matches
             else "TIE_OR_NO_MATCH"
         ),
-        "baostock_data_csv": str(csv_path),
-        "baostock_data_csv_bytes": csv_path.stat().st_size,
+        "baostock_data_csv": str(csv_path) if all_rows else None,
+        "baostock_data_csv_bytes": csv_path.stat().st_size if csv_path.exists() else 0,
         "comparison_sample_first_20": comparison[:20],
         "baostock_errors_sample": errors[:50],
         "elapsed_seconds": round(time.monotonic() - t0, 2),
     })
     report["collection_verdict"] = (
-        "BAOSTOCK_FULL_UNIVERSE_COLLECTED" if len(all_rows) > 0 and not errors
+        "BAOSTOCK_FULL_UNIVERSE_COLLECTED"
+        if len(all_rows) > 0 and not errors and stocks_with_48 == len(stocks)
+        else "BAOSTOCK_DATA_NOT_YET_AVAILABLE"
+        if len(all_rows) == 0 and not errors
         else "BAOSTOCK_PARTIAL_OR_ERRORS"
     )
     report_path = OUT / f"star_5min_source_comparison_{trade_date}.json"
