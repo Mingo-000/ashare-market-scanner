@@ -30,10 +30,10 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "阳线（截至14:45收盘>当日开盘）": 954,
-        "昨日成交量≤前5日均量85%": 99,
         "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 385,
         "收盘高于昨收": 185,
+        "阳线（截至14:45收盘>当日开盘）": 954,
+        "昨日成交量≤前5日均量85%": 99,
         "上影线比例≤45%": 3,
         "下影线比例≥15%": 1,
         "invalid_intraday_volume_or_range": 4,
@@ -58,41 +58,41 @@
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 535,
-          "eliminated": 140
+          "passed": 490,
+          "eliminated": 185
         },
         {
           "filter": "同期累计成交量倍数1.2–2.5",
-          "passed": 167,
-          "eliminated": 368
+          "passed": 105,
+          "eliminated": 385
         },
         {
           "filter": "昨日成交量≤前5日均量85%",
-          "passed": 79,
-          "eliminated": 88
+          "passed": 6,
+          "eliminated": 99
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 1236,
-          "eliminated": -1157
+          "passed": 4,
+          "eliminated": 2
         },
         {
           "filter": "上影线≤45%",
-          "passed": 1139,
-          "eliminated": 97
+          "passed": 1,
+          "eliminated": 3
         },
         {
           "filter": "下影线≥15%",
-          "passed": 1152,
-          "eliminated": -13
+          "passed": 0,
+          "eliminated": 1
         },
         {
           "filter": "A/B形态通过",
           "passed": 0,
-          "eliminated": 1152
+          "eliminated": 0
         }
       ],
-      "elapsed_seconds": 99.1,
+      "elapsed_seconds": 86.0,
       "candidates": []
     },
     {
@@ -109,10 +109,10 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "收盘高于昨收": 162,
-        "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 238,
         "阳线（截至14:45收盘>当日开盘）": 930,
+        "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 238,
         "昨日成交量≤前5日均量85%": 76,
+        "收盘高于昨收": 162,
         "MA5乖离率0%–6%": 6,
         "invalid_intraday_volume_or_range": 4,
         "上影线比例≤45%": 2,
@@ -137,41 +137,41 @@
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 367,
-          "eliminated": 119
+          "passed": 324,
+          "eliminated": 162
         },
         {
           "filter": "同期累计成交量倍数1.2–2.5",
-          "passed": 139,
-          "eliminated": 228
+          "passed": 86,
+          "eliminated": 238
         },
         {
           "filter": "昨日成交量≤前5日均量85%",
-          "passed": 84,
-          "eliminated": 55
+          "passed": 10,
+          "eliminated": 76
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 1099,
-          "eliminated": -1015
+          "passed": 4,
+          "eliminated": 6
         },
         {
           "filter": "上影线≤45%",
-          "passed": 928,
-          "eliminated": 171
+          "passed": 2,
+          "eliminated": 2
         },
         {
           "filter": "下影线≥15%",
-          "passed": 977,
-          "eliminated": -49
+          "passed": 1,
+          "eliminated": 1
         },
         {
           "filter": "A/B形态通过",
           "passed": 0,
-          "eliminated": 977
+          "eliminated": 1
         }
       ],
-      "elapsed_seconds": 85.7,
+      "elapsed_seconds": 74.6,
       "candidates": []
     },
     {
@@ -190,8 +190,8 @@
       "reason_counts": {
         "收盘高于昨收": 168,
         "阳线（截至14:45收盘>当日开盘）": 983,
-        "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 168,
         "昨日成交量≤前5日均量85%": 49,
+        "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 168,
         "上影线比例≤45%": 1,
         "missing_target_bar": 1
       },
@@ -213,41 +213,41 @@
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 243,
-          "eliminated": 143
+          "passed": 218,
+          "eliminated": 168
         },
         {
           "filter": "同期累计成交量倍数1.2–2.5",
-          "passed": 105,
-          "eliminated": 138
+          "passed": 50,
+          "eliminated": 168
         },
         {
           "filter": "昨日成交量≤前5日均量85%",
-          "passed": 27,
-          "eliminated": 78
+          "passed": 1,
+          "eliminated": 49
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 966,
-          "eliminated": -939
+          "passed": 1,
+          "eliminated": 0
         },
         {
           "filter": "上影线≤45%",
-          "passed": 807,
-          "eliminated": 159
+          "passed": 0,
+          "eliminated": 1
         },
         {
           "filter": "下影线≥15%",
-          "passed": 815,
-          "eliminated": -8
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "A/B形态通过",
           "passed": 0,
-          "eliminated": 815
+          "eliminated": 0
         }
       ],
-      "elapsed_seconds": 85.7,
+      "elapsed_seconds": 75.0,
       "candidates": []
     },
     {
@@ -264,8 +264,8 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "阳线（截至14:45收盘>当日开盘）": 458,
         "收盘高于昨收": 65,
+        "阳线（截至14:45收盘>当日开盘）": 458,
         "当日累计成交量/昨同时间累计成交量1.2–2.5倍": 59,
         "昨日成交量≤前5日均量85%": 24,
         "missing_target_bar": 1
@@ -288,41 +288,41 @@
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 101,
-          "eliminated": 47
+          "passed": 83,
+          "eliminated": 65
         },
         {
           "filter": "同期累计成交量倍数1.2–2.5",
-          "passed": 50,
-          "eliminated": 51
+          "passed": 24,
+          "eliminated": 59
         },
         {
           "filter": "昨日成交量≤前5日均量85%",
-          "passed": 7,
-          "eliminated": 43
+          "passed": 0,
+          "eliminated": 24
         },
         {
           "filter": "MA5乖离率0%–6%",
-          "passed": 321,
-          "eliminated": -314
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "上影线≤45%",
-          "passed": 328,
-          "eliminated": -7
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "下影线≥15%",
-          "passed": 345,
-          "eliminated": -17
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "A/B形态通过",
           "passed": 0,
-          "eliminated": 345
+          "eliminated": 0
         }
       ],
-      "elapsed_seconds": 39.5,
+      "elapsed_seconds": 34.6,
       "candidates": []
     }
   ],
