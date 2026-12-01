@@ -76,7 +76,7 @@ def evaluate(stock,bars,hist,trade_date):
     if hist is None:return None,"insufficient_daily_history"
     # Historical replay must never use daily bars from the target date or later.
     hist=hist[pd.to_datetime(hist["date"],errors="coerce") < pd.Timestamp(trade_date)].copy()
-    if len(hist)<6:return None,"insufficient_daily_history"
+    if len(hist)<5:return None,"insufficient_daily_history"
     hist=hist.sort_values("date").reset_index(drop=True)
     prev=hist.iloc[-1]; prev_date=prev["date"].strftime("%Y-%m-%d")
     t=target[-1]; op=day[0]["open"]; hi=max(x["high"] for x in day); lo=min(x["low"] for x in day); cl=t["close"]
@@ -99,19 +99,19 @@ def evaluate(stock,bars,hist,trade_date):
     tests=[
       ("阳线（截至14:45收盘>当日开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
-      ("当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",P["today_vs_prevday_min"]<=vol_multiple<=P["today_vs_prevday_max"]),
+      ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=vol_multiple<=P["today_vs_prevday_max"]),
       ("昨日成交量/此前3个交易日全天均量≤0.85",prev_shrink<=P["yesterday_volume_ratio_max"]),
       ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"]),
       ("上影线比例≤45%",upper<=P["upper_shadow_ratio_max"]),
-      ("下影线比例≥15%",lower>=P["lower_shadow_ratio_min"]),
+      ("收盘价高于当日最低价",cl>lo),
     ]
     first_failed=next((name for name,ok in tests if not ok),"")
     base=not first_failed
-    ah=hist.tail(8); bh=hist.tail(10)
-    weak=(len(ah)>=5 and ah["close"].iloc[-1]<ah["close"].iloc[0] and ah["volume"].tail(3).mean()<ah["volume"].head(3).mean())
+    ah=hist.tail(5); bh=hist.tail(5)
+    weak=(len(ah)==5 and ah["close"].iloc[-1]<ah["close"].iloc[0] and ah["volume"].tail(2).mean()<ah["volume"].head(3).mean())
     a_pass=bool(base and weak and pos>=P["close_position_a_min"])
-    brange=(bh["high"].max()-bh["low"].min())/max(bh["close"].mean(),0.01)*100 if len(bh)>=6 else 999
-    contract=(len(bh)>=6 and bh["volume"].tail(3).mean()<bh["volume"].head(3).mean())
+    brange=(bh["high"].max()-bh["low"].min())/max(bh["close"].mean(),0.01)*100 if len(bh)==5 else 999
+    contract=(len(bh)==5 and bh["volume"].tail(2).mean()<bh["volume"].head(3).mean())
     b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and cl>=bh["close"].mean() and pos>=P["close_position_b_min"])
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])
     if base and not types:first_failed="A/B形态条件未通过"
@@ -167,7 +167,7 @@ def scan_board(board,trade_date):
             except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
     valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
     rows=[]; candidates=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
-    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
+    stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","下影线≥15%","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
@@ -182,7 +182,7 @@ def scan_board(board,trade_date):
               ("昨日成交量/此前3个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
               ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
               ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
-              ("下影线≥15%",rec["lower_shadow_ratio"]>=P["lower_shadow_ratio_min"]),
+              ("收盘价高于当日最低价",rec["session_close"]>rec["session_low"]),
               ("A/B形态通过",rec["final_candidate"])]
             alive=True
             for name,ok in checks:
@@ -249,7 +249,7 @@ def send_email(report,csv_path):
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
     html.append("<h3>三、14:45验证数据附件</h3>")
     html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前一交易日全天成交量、昨日全天成交量、昨日之前3日均量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
-    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
+    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，不设比例门槛，仅要求14:45价格高于当日最低价。</p>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
     msg.attach(alt)
@@ -280,7 +280,7 @@ def write_reports(report):
               f"- 下影线：{c['lower_shadow_ratio']:.1%}；上影线：{c['upper_shadow_ratio']:.1%}；收盘位置：{c['close_position']:.1%}",
               f"- 形态解读：{c['pattern']}",
               (f"![{c['code']} {c['name']} 11/26 intraday chart]({c['chart_file']})" if c.get('chart_file') else "- 分时图未生成"),""]
-    md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.2–2.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例：≥15%","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
+    md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.2–2.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:45价格高于当日最低价","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
     (OUT/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
 def main():
