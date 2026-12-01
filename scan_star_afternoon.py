@@ -192,7 +192,7 @@ def evaluate(stock, bars, hist, trade_date, target_time):
     base = (
         today_close > today_open and
         today_close > float(prior["close"]) and
-        P["today_volume_ratio_min"] <= volume_ratio <= P["today_volume_ratio_max"] and
+        P["today_vs_prevday_min"] <= volume_ratio <= P["today_vs_prevday_max"] and
         prev_rel <= P["yesterday_volume_ratio_max"] and
         P["ma5_deviation_min"] <= dev <= P["ma5_deviation_max"] and
         upper <= P["upper_shadow_ratio_max"]
