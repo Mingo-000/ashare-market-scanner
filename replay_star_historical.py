@@ -182,6 +182,21 @@ def load_extended_daily(stocks):
     return old.dropna(subset=["date"])
 
 def main():
+    pending_dates=[]
+    for date in DATES:
+        prior=BASE_OUT/"historical"/date/f"star_historical_report_{date}.json"
+        if prior.exists():
+            try:
+                saved=json.loads(prior.read_text(encoding="utf-8"))
+                if saved.get("email_status")=="SENT":
+                    print(f"{date}: already completed and emailed; skipping duplicate send",flush=True)
+                    continue
+            except Exception:
+                pass
+        pending_dates.append(date)
+    if not pending_dates:
+        print("All requested historical reports are already complete and emailed.",flush=True)
+        return
     stocks=base.read_universe()
     print(f"Loading extended pre-signal daily history for {len(stocks)} STAR stocks",flush=True)
     old=load_extended_daily(stocks)
@@ -191,7 +206,7 @@ def main():
     all_df["date"]=pd.to_datetime(all_df["date"],errors="coerce")
     all_df=all_df.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
     all_daily={code:g.reset_index(drop=True) for code,g in all_df.groupby("code")}
-    for date in DATES:
+    for date in pending_dates:
         run_one(date,stocks,all_daily)
 
 if __name__=="__main__": main()
