@@ -137,7 +137,7 @@ def evaluate(stock, bars, hist, trade_date, target_time):
     hist_before_prev = hist.iloc[:-1]
     if len(hist_before_prev) < 5:
         return None, "insufficient_prior_days"
-    prev5_avg = hist_before_prev["volume"].tail(5).mean()
+    prev5_avg = hist["volume"].tail(5).mean()
     prev_rel = float(prior["volume"]) / prev5_avg if prev5_avg > 0 else 999
     ma5 = (hist["close"].tail(4).sum() + today_close) / 5
     dev = (today_close / ma5 - 1) * 100 if ma5 > 0 else 999
