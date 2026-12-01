@@ -31,7 +31,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/${BOARD}/" "output/main_sz_baostock_report.json"
+          git add "data/boards/${BOARD}/"
+          git add -f "output/main_sz_baostock_report.json"
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
