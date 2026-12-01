@@ -139,7 +139,7 @@ def evaluate(stock, bars, hist, trade_date, target_time):
         return None, "insufficient_prior_days"
     prev5_avg = hist_before_prev["volume"].tail(5).mean()
     prev_rel = float(prior["volume"]) / prev5_avg if prev5_avg > 0 else 999
-    ma5 = (hist_before_prev["close"].tail(4).sum() + today_close) / 5
+    ma5 = (hist["close"].tail(4).sum() + today_close) / 5
     dev = (today_close / ma5 - 1) * 100 if ma5 > 0 else 999
     close_pos = (today_close - today_low) / (today_high - today_low)
     upper = (today_high - max(today_open, today_close)) / (today_high - today_low)
@@ -314,7 +314,7 @@ def main():
         md.append(f"- {c['code']} {c['name']}｜{'/'.join(c['types'])}｜收盘 {c['close']:.2f}｜MA5 {c['ma5']:.2f}｜同时间量比 {c['volume_ratio_same_time']:.2f}")
     if not candidates: md.append("- 无符合条件股票，或本次数据覆盖不完整。")
     (OUT / "star_afternoon_report.md").write_text("\n".join(md)+"\n", encoding="utf-8")
-    email_status = send_email(report, candidates, trade_date, target_time, coverage) if now.hour >= 14 else "NOT_SENT_TEST_BEFORE_14"
+    email_status = send_email(report, candidates, trade_date, target_time, coverage) if os.getenv("ENABLE_EMAIL", "false").lower() == "true" else "NOT_SENT_EMAIL_DISABLED"
     report["email_status"] = email_status
     (OUT / "star_afternoon_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
