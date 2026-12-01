@@ -160,18 +160,23 @@ def save_candidate_chart(stock, rec, trade_date):
     xs=list(range(len(d)))
     for i,row in enumerate(d.itertuples(index=False)):
         up=row.close>=row.open
-        ax.vlines(i,row.low,row.high,linewidth=0.8)
+        color="#e60000" if up else "#00a32a"
+        ax.vlines(i,row.low,row.high,color=color,linewidth=0.9)
         bottom=min(row.open,row.close); height=max(abs(row.close-row.open),0.001)
-        ax.add_patch(Rectangle((i-0.32,bottom),0.64,height,fill=False,linewidth=0.9))
-        volax.bar(i,row.volume,width=0.64)
+        ax.add_patch(Rectangle((i-0.32,bottom),0.64,height,
+                               facecolor="white" if up else color,
+                               edgecolor=color,linewidth=0.9))
+        volax.bar(i,row.volume,width=0.64,
+                  facecolor="white" if up else color,
+                  edgecolor=color,linewidth=0.9)
     for n in (5,10,20,60):
-        ax.plot(xs,d[f"ma{n}"],linewidth=1,label=f"MA{n}")
-    ax.axvline(len(d)-1,color="black",linestyle="--",linewidth=0.9,label="选股日")
+        ax.plot(xs,d[f"ma{n}"],linewidth=0.9,label=f"MA{n}")
+    ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="选股日")
     ax.set_title(f'{rec["code"]} {rec["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
-    ax.set_ylabel("价格"); ax.grid(True,alpha=.22); ax.legend(loc="upper left",ncol=5)
+    ax.set_ylabel("价格"); ax.grid(True,alpha=.18); ax.legend(loc="upper left",ncol=5,fontsize=8)
     volax.set_ylabel("成交量"); step=max(1,len(d)//9)
     volax.set_xticks(xs[::step]); volax.set_xticklabels([x.strftime("%m-%d") for x in d["date"].iloc[::step]],rotation=0)
-    volax.grid(True,axis="y",alpha=.22)
+    volax.grid(True,axis="y",alpha=.18)
     fig.tight_layout(); fig.savefig(path,dpi=145); plt.close(fig)
     return f"charts/{filename}"
 
