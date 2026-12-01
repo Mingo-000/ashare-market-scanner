@@ -78,10 +78,12 @@ def run_date(trade_date, histories):
     add_forward_performance(report,histories,trade_date)
     csv_paths=scanner.save_screening_csvs(report)
     # Keep each date's deliverables isolated and clearly named.
+    renamed_paths=[]
     for p in csv_paths:
         renamed=p.with_name(p.stem+"_"+trade_date+p.suffix)
         p.rename(renamed)
-    csv_paths=[outdir/"全市场逐股筛选结果_"+trade_date+".csv",outdir/"候选股票明细_"+trade_date+".csv"]
+        renamed_paths.append(renamed)
+    csv_paths=renamed_paths
     report["email_status"]="PENDING"
     scanner.write_reports(report)
     try:
