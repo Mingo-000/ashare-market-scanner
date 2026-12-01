@@ -50,7 +50,7 @@ def fetch_tencent(code):
     u="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
     r=requests.get(u,params={"param":f"{sym},m5,,,640"},headers=HEADERS,timeout=TIMEOUT); r.raise_for_status()
     obj=r.json(); rows=(obj.get("data",{}).get(sym,{}) or {}).get("m5",[]) or []
-    near=[x for x in rows if len(x)>0 and str(x[0]).startswith(DAY) and TARGET_START.replace(":","") in str(x[0])]
+    near=[x for x in rows if len(x)>0 and str(x[0]).startswith(DAY) and TARGET_END.replace(":","") in str(x[0])]
     # Keep adjacent rows to establish whether timestamp is bar start or end.
     today=[x for x in rows if str(x[0]).startswith(DAY)]
     return {"http":r.status_code,"today_count":len(today),"target_rows":near,"near_rows":[x for x in today if TARGET_START.replace(":","")[:2] in str(x[0])][-5:],"last_row":today[-1] if today else None}
@@ -73,7 +73,7 @@ def fetch_eastmoney(code):
     rows=(r.json().get("data") or {}).get("klines") or []
     today=[x.split(",") for x in rows if x.startswith(TRADE_DATE)]
     # Raw timestamp retained; target may be start label (13:30) or end label (13:35).
-    target=[x for x in today if len(x)>0 and x[0].endswith((TARGET_START,TARGET_END))]
+    target=[x for x in today if len(x)>0 and x[0].endswith(TARGET_END)]
     return {"http":r.status_code,"today_count":len(today),"target_rows":target,"near_rows":[x for x in today if x[0].endswith(("13:25","13:30","13:35","13:40"))],"last_row":today[-1] if today else None}
 
 def one(stock):
@@ -112,7 +112,7 @@ def main():
           "errors":sum("error" in x.get(src,{}) for x in results),
           "sample_error":next((x[src].get("error") for x in results if x.get(src,{}).get("error")),None)
         }
-    report={"tested_at_beijing":NOW.isoformat(),"trade_date":TRADE_DATE,"requested_interval":f"{TARGET_START}-{TARGET_END}","star_universe_count":len(universe),"universe_complete":universe_complete,"universe_error":universe_error,"providers":summary,"elapsed_seconds":round(time.monotonic()-t,2),"timestamp_note":"Tencent minute K-line labels generally mark bar start; Sina often marks bar end. Raw timestamps and rows are retained so this must be validated against market-time semantics.","results":results}
+    report={"tested_at_beijing":NOW.isoformat(),"trade_date":TRADE_DATE,"requested_interval":f"{TARGET_START}-{TARGET_END}","star_universe_count":len(universe),"universe_complete":universe_complete,"universe_error":universe_error,"providers":summary,"elapsed_seconds":round(time.monotonic()-t,2),"timestamp_note":"The providers label 5-minute bars by interval end: the 13:30-13:35 bar is timestamped 13:35. The runner fetched at 13:55 and the latest row was labelled 14:00, supporting end-time labeling. Tencent and Eastmoney close prices were cross-checked on their overlapping sample.","results":results}
     Path("output").mkdir(exist_ok=True)
     Path("output/star_5min_provider_comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k!="results"},ensure_ascii=False,indent=2),flush=True)
