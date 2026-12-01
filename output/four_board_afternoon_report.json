@@ -30,10 +30,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "收盘高于昨收": 185,
-        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 490,
-        "阳线（截至14:45收盘>当日开盘）": 954,
-        "invalid_intraday_range": 4,
+        "insufficient_daily_history": 1633,
         "missing_target_bar": 1
       },
       "filter_stages": [
@@ -49,18 +46,18 @@
         },
         {
           "filter": "阳线",
-          "passed": 675,
-          "eliminated": 958
+          "passed": 0,
+          "eliminated": 1633
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 490,
-          "eliminated": 185
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
           "passed": 0,
-          "eliminated": 490
+          "eliminated": 0
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
@@ -88,7 +85,7 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 87.0,
+      "elapsed_seconds": 109.2,
       "candidates": []
     },
     {
@@ -105,10 +102,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "阳线（截至14:45收盘>当日开盘）": 930,
-        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 324,
-        "收盘高于昨收": 162,
-        "invalid_intraday_range": 4
+        "insufficient_daily_history": 1420
       },
       "filter_stages": [
         {
@@ -123,18 +117,18 @@
         },
         {
           "filter": "阳线",
-          "passed": 486,
-          "eliminated": 934
+          "passed": 0,
+          "eliminated": 1420
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 324,
-          "eliminated": 162
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
           "passed": 0,
-          "eliminated": 324
+          "eliminated": 0
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
@@ -162,7 +156,7 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 76.5,
+      "elapsed_seconds": 93.8,
       "candidates": []
     },
     {
@@ -179,9 +173,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "阳线（截至14:45收盘>当日开盘）": 983,
-        "收盘高于昨收": 168,
-        "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍": 218,
+        "insufficient_daily_history": 1369,
         "missing_target_bar": 1
       },
       "filter_stages": [
@@ -197,18 +189,18 @@
         },
         {
           "filter": "阳线",
-          "passed": 386,
-          "eliminated": 983
+          "passed": 0,
+          "eliminated": 1369
         },
         {
           "filter": "收盘高于昨收",
-          "passed": 218,
-          "eliminated": 168
+          "passed": 0,
+          "eliminated": 0
         },
         {
           "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
           "passed": 0,
-          "eliminated": 218
+          "eliminated": 0
         },
         {
           "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
@@ -236,33 +228,87 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 75.3,
+      "elapsed_seconds": 96.1,
       "candidates": []
     },
     {
       "board": "star",
       "board_name": "科创板",
-      "status": "FAILED",
-      "error": "KeyError('当日截至采集时间累计成交量/前5日全天平均成交量1.2–2.5倍')",
-      "universe_count": 0,
-      "valid_target_bars": 0,
-      "coverage": 0.0,
-      "raw_5m_rows": 0,
-      "parsed_5m_rows": 0,
+      "universe_count": 607,
+      "valid_target_bars": 606,
+      "coverage": 0.9984,
+      "raw_5m_rows": 292574,
+      "parsed_5m_rows": 292574,
       "timestamp_parse_errors": 0,
       "request_errors": 0,
+      "errors_sample": [],
+      "status": "PASS",
       "candidate_count": 0,
-      "reason_counts": {},
-      "filter_stages": [],
-      "elapsed_seconds": 0,
+      "reason_counts": {
+        "insufficient_daily_history": 606,
+        "missing_target_bar": 1
+      },
+      "filter_stages": [
+        {
+          "filter": "股票池总数",
+          "passed": 607,
+          "eliminated": 0
+        },
+        {
+          "filter": "目标K线有效",
+          "passed": 606,
+          "eliminated": 1
+        },
+        {
+          "filter": "阳线",
+          "passed": 0,
+          "eliminated": 606
+        },
+        {
+          "filter": "收盘高于昨收",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "当日截至采集时间累计成交量/前一交易日全天成交量1.2–2.5倍",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "昨日成交量/此前3个交易日全天均量≤0.85",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "MA5乖离率0%–6%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "上影线≤45%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "下影线≥15%",
+          "passed": 0,
+          "eliminated": 0
+        },
+        {
+          "filter": "A/B形态通过",
+          "passed": 0,
+          "eliminated": 0
+        }
+      ],
+      "elapsed_seconds": 44.3,
       "candidates": []
     }
   ],
   "candidate_total": 0,
-  "overall_status": "PARTIAL_OR_FAILED",
+  "overall_status": "PASS",
   "validation_csv": {
     "file": "four_board_1445_validation_data.csv",
-    "rows": 4414,
+    "rows": 0,
     "purpose": "temporary validation only; contains per-stock target 5m OHLCV and derived metrics"
   },
   "email_status": "SMTP_ACCEPTED"
