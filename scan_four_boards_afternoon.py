@@ -219,40 +219,66 @@ def send_email(report,csv_path):
     required=["SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO"]
     missing=[x for x in required if not os.getenv(x)]
     if missing:return "NOT_SENT_MISSING_SECRETS:"+",".join(missing)
+    from email.mime.image import MIMEImage
     host=os.environ["SMTP_HOST"]; port=int(os.environ["SMTP_PORT"]); user=os.environ["SMTP_USER"]
     recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
-    d=report["trade_date"]; msg=MIMEMultipart("mixed")
-    msg["Subject"]=f"A股四大板块扫描｜参数调整+逐层过滤+14:45验证数据｜{d}"
+    d=report["trade_date"]
+    msg=MIMEMultipart("mixed")
+    msg["Subject"]=f"A股四大板块尾盘筛选｜逐层过滤+候选股图表｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
+    related=MIMEMultipart("related")
     alt=MIMEMultipart("alternative")
-    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；当日放量倍数=当日截至采集时间累计成交量/前一交易日全天成交量（1.1–3.5倍）；昨日缩量比例=昨日全天成交量/昨日之前3个交易日全天成交量平均值（≤0.85）。不使用平台量比指标。"]
-    html=[f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
-      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日开盘至程序采集时间累计成交量÷前一交易日全天成交量，范围1.1–3.5倍。</p>",
+    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45",
+      "本邮件正文包含候选明细及个股K线图，图表以内嵌图片方式显示，手机邮件可直接查看。",
+      "成交量口径：使用5分钟K线原始volume求和；当日截至采集时间累计成交量/前一交易日全天成交量为1.1–3.5倍；昨日全天成交量/此前3个交易日全天均量≤0.85。"]
+    html=[f"<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.55'>",
+      f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
+      "<p><b>阅读提示：</b>本邮件直接展示候选股明细和对应K线图，无需下载压缩包。图表以邮件内嵌图片形式发送。</p>",
+      "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；当日开盘至采集时间累计成交量÷前一交易日全天成交量，范围1.1–3.5倍。</p>",
       "<h3>一、各板块逐层过滤统计</h3>"]
     for b in report["boards"]:
         html.append(f"<h4>{b['board_name']}｜{b['status']}｜覆盖率{b['coverage']:.2%}</h4>")
-        html.append("<table border='1' cellpadding='5' cellspacing='0'><tr><th>过滤步骤</th><th>通过数量</th><th>本步淘汰</th></tr>")
+        html.append("<table border='1' cellpadding='5' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><th>过滤步骤</th><th>通过数量</th><th>本步淘汰</th></tr>")
         for x in b["filter_stages"]:
             html.append(f"<tr><td>{x['filter']}</td><td>{x['passed']}</td><td>{x['eliminated']}</td></tr>")
         html.append("</table>")
         plain.append(f"{b['board_name']} {b['status']} 覆盖率{b['coverage']:.2%}: "+"；".join(f"{x['filter']} {x['passed']}" for x in b["filter_stages"]))
-    html.append("<h3>二、候选股</h3>")
+    html.append("<h3>二、候选股明细及K线图</h3>")
     total=0
+    inline_images=[]
     for b in report["boards"]:
         total+=b["candidate_count"]
         html.append(f"<h4>{b['board_name']}（{b['candidate_count']}只）</h4>")
-        if not b["candidates"]: html.append("<p>无满足全部条件的候选，或板块数据不完整。</p>"); continue
-        html.append("<table border='1' cellpadding='5'><tr><th>代码/名称</th><th>形态</th><th>14:45收盘</th><th>MA5</th><th>乖离率</th><th>当日截至采集时间/前一日全天成交量</th><th>昨量/此前3日均量</th><th>下影线比例</th></tr>")
+        if not b["candidates"]:
+            html.append("<p>无满足全部条件的候选，或板块数据不完整。</p>")
+            continue
+        html.append("<table border='1' cellpadding='5' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><th>代码/名称</th><th>形态</th><th>14:45收盘</th><th>MA5</th><th>乖离率</th><th>当日/前日成交量</th><th>昨量/此前3日均量</th><th>下影线</th></tr>")
         for c in b["candidates"]:
-            html.append(f"<tr><td>{c['code']} {c['name']}</td><td>{'/'.join(c['types'])}</td><td>{c['session_close']:.2f}</td><td>{c['ma5']:.2f}</td><td>{c['ma5_deviation_pct']:.2f}%</td><td>{c['today_vs_previous_day_volume_multiple']:.2f}</td><td>{c['yesterday_vs_previous_3day_avg_multiple']:.2f}</td><td>{c['lower_shadow_ratio']:.2%}</td></tr>")
+            html.append(f"<tr><td>{c['code']} {c['name']}</td><td>{'/'.join(c['types'])}</td><td>{c['session_close']:.2f}</td><td>{c['ma5']:.2f}</td><td>{c['ma5_deviation_pct']:.2f}%</td><td>{c['today_vs_previous_day_volume_multiple']:.2f}倍</td><td>{c['yesterday_vs_previous_3day_avg_multiple']:.2f}</td><td>{c['lower_shadow_ratio']:.2%}</td></tr>")
         html.append("</table>")
+        for c in b["candidates"]:
+            chart=c.get("chart_file")
+            chart_path=(OUT/chart) if chart else None
+            if chart_path and chart_path.is_file():
+                cid=f"chart-{b['board']}-{c['code']}"
+                html.append(f"<div style='margin:18px 0;padding:10px 0;border-bottom:1px solid #ddd'><h4>{c['code']} {c['name']}｜形态{'/'.join(c['types'])}</h4><img src='cid:{cid}' alt='{c['code']} {c['name']} K线图' style='display:block;width:100%;max-width:760px;height:auto;border:0'></div>")
+                with chart_path.open("rb") as image_file:
+                    image_part=MIMEImage(image_file.read())
+                image_part.add_header("Content-ID",f"<{cid}>")
+                image_part.add_header("Content-Disposition","inline",filename=chart_path.name)
+                inline_images.append(image_part)
+            else:
+                html.append(f"<p>{c['code']} {c['name']}：图表文件未生成。</p>")
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
-    html.append("<h3>三、14:45验证数据附件</h3>")
-    html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前一交易日全天成交量、昨日全天成交量、昨日之前3日均量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
-    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，不设比例门槛，仅要求14:45价格高于当日最低价。</p>")
+    html.append("<h3>三、验证数据与风险说明</h3>")
+    html.append(f"<p>CSV验证数据共{report['validation_csv']['rows']}行，作为附件保留，便于后续复核。14:45目标K线为14:40–14:45区间；14:45价格不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线不设比例门槛，仅要求14:45价格高于当日最低价。</p>")
+    html.append("</body></html>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
-    msg.attach(alt)
+    related.attach(alt)
+    for image_part in inline_images:
+        related.attach(image_part)
+    msg.attach(related)
     with csv_path.open("rb") as f:
         part=MIMEApplication(f.read(),_subtype="csv")
     part.add_header("Content-Disposition","attachment",filename=csv_path.name)
@@ -262,7 +288,7 @@ def send_email(report,csv_path):
         with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as s:s.login(user,os.environ["SMTP_PASSWORD"]);s.sendmail(user,recipients,msg.as_string())
     else:
         with smtplib.SMTP(host,port,timeout=25) as s:s.ehlo();s.starttls(context=ctx);s.login(user,os.environ["SMTP_PASSWORD"]);s.sendmail(user,recipients,msg.as_string())
-    return "SMTP_ACCEPTED"
+    return f"SMTP_ACCEPTED_INLINE_IMAGES:{len(inline_images)}"
 
 def write_reports(report):
     clean={k:v for k,v in report.items()}
