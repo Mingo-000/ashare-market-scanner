@@ -2,9 +2,6 @@ name: STAR Market - Afternoon 5-minute Strategy Scan
 on:
   schedule:
     - cron: "30 6 * * 1-5"
-  push:
-    paths:
-      - "scan_star_afternoon.py"
   workflow_dispatch:
     inputs:
       target_mode:
