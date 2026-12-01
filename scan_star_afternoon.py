@@ -80,13 +80,13 @@ def read_daily_history():
 
 def parse_tencent_bar_time(value):
     """
-    Tencent mkline m5 timestamps are commonly compact YYYYMMDDHHMM strings.
-    Tencent labels a bar by its START time, so normalize it to the END time
-    used by this scanner (e.g. 14:40 -> 14:45).
+    Tencent mkline m5 timestamps use compact YYYYMMDDHHMM strings.
+    Full-universe cross-check against BaoStock confirms these timestamps
+    already align with BaoStock's 5-minute bar-end labels; do not add 5 minutes.
     """
     stamp = str(value).strip()
     formats = (
-        "%Y%m%d%H%M",       # Tencent native format, e.g. 202612011440
+        "%Y%m%d%H%M",       # Tencent native format, e.g. 202611300935
         "%Y%m%d %H:%M",     # tolerate spaced variants
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d %H:%M",
@@ -100,7 +100,7 @@ def parse_tencent_bar_time(value):
             pass
     if dt is None:
         raise ValueError(f"Unsupported Tencent m5 timestamp: {stamp!r}")
-    return dt + timedelta(minutes=5)
+    return dt
 
 
 def fetch_bars(stock, trade_date):
