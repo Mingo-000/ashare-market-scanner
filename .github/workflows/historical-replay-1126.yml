@@ -1,0 +1,55 @@
+name: Historical Replay - 2026-11-26 14:45
+on:
+  push:
+    paths:
+      - ".github/workflows/historical-replay-1126.yml"
+      - "fetch_board_history.py"
+      - "scan_four_boards_afternoon.py"
+      - "config.json"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: historical-replay-2026-11-26
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AS_OF_DATE: "2026-11-26"
+      TRADE_DATE: "2026-11-26"
+      TARGET_TIME: "14:45"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas matplotlib baostock
+      - name: Fetch point-in-time universe and 11 daily sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for board in main_sh main_sz chinext star; do
+            echo "FETCH DAILY HISTORY: $board as of $AS_OF_DATE"
+            BOARD="$board" HISTORY_DAYS=11 AS_OF_DATE="$AS_OF_DATE" python fetch_board_history.py
+          done
+      - name: Collect 5-minute bars and analyze at 14:45
+        run: python scan_four_boards_afternoon.py
+      - name: Upload historical replay, validation data and candidate charts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-replay-2026-11-26-1445
+          path: |
+            output/four_board_afternoon_report.json
+            output/four_board_afternoon_report.md
+            output/four_board_1445_validation_data.csv
+            output/charts/**
+            output/*_baostock_report.json
+          if-no-files-found: warn
+          retention-days: 30
