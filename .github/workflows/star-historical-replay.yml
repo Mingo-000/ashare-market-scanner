@@ -3,7 +3,6 @@ on:
   push:
     paths:
       - "replay_star_historical.py"
-      - "scan_star_afternoon.py"
       - ".github/workflows/star-historical-replay.yml"
   workflow_dispatch:
 permissions:
