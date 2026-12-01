@@ -11,6 +11,7 @@ RECONNECT_COUNT = 0
 QUERY_SECONDS = 0.0
 READ_SECONDS = 0.0
 RECONNECT_SECONDS = 0.0
+PROCESS_SECONDS = 0.0
 
 class ReconnectLimitExceeded(RuntimeError):
     pass
@@ -100,6 +101,7 @@ def write_report(x):
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
 def main():
+    global PROCESS_SECONDS
     t0=time.monotonic(); logged=False
     report={"tested_at_beijing":datetime.now(BJ).isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
@@ -161,9 +163,10 @@ def main():
                     if "timeout" in fetch_error.lower():
                         timeout_count+=1
                     errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
-                                   "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
+                                   "error":fetch_error,"attempts":MAX_RECONNECTS + 1,
                                    "elapsed_seconds":round(one_elapsed,2)})
                     continue
+                process_start=time.monotonic()
                 unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                 if unexpected:
                     errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
@@ -223,6 +226,9 @@ def main():
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                   "missing_dates":missing,"unexpected_dates":unexpected,
                   "duplicate_dates":len(got_dates)!=len(rows)})
+                PROCESS_SECONDS += time.monotonic()-process_start
+                print("DONE %d/%d %s fetch=%.2fs rows=%d" %
+                      (i, len(universe), stock["code"], one_elapsed, len(rows)), flush=True)
             except ReconnectLimitExceeded:
                 raise
             except Exception as e:
@@ -266,6 +272,7 @@ def main():
           "query_seconds":round(QUERY_SECONDS,2),
           "response_read_seconds":round(READ_SECONDS,2),
           "reconnect_seconds":round(RECONNECT_SECONDS,2),
+          "processing_seconds":round(PROCESS_SECONDS,2),
           "elapsed_request_seconds":round(req_elapsed,1),
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
@@ -277,7 +284,8 @@ def main():
         report.update({"reconnect_count":RECONNECT_COUNT,
           "query_seconds":round(QUERY_SECONDS,2),
           "response_read_seconds":round(READ_SECONDS,2),
-          "reconnect_seconds":round(RECONNECT_SECONDS,2)})
+          "reconnect_seconds":round(RECONNECT_SECONDS,2),
+          "processing_seconds":round(PROCESS_SECONDS,2)})
     finally:
         if logged:
             try: bs.logout()
