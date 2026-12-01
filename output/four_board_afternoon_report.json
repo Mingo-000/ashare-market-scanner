@@ -1,5 +1,5 @@
 {
-  "trade_date": "2026-12-01",
+  "trade_date": "2026-11-26",
   "target_interval": "14:40-14:45",
   "target_bar_end_time": "14:45",
   "data_source": "Tencent Finance native 5-minute K-line; daily history/universe from repository",
@@ -20,8 +20,8 @@
       "board": "main_sh",
       "board_name": "沪市主板",
       "universe_count": 1634,
-      "valid_target_bars": 1633,
-      "coverage": 0.9994,
+      "valid_target_bars": 1634,
+      "coverage": 1.0,
       "raw_5m_rows": 787588,
       "parsed_5m_rows": 787588,
       "timestamp_parse_errors": 0,
@@ -30,8 +30,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "insufficient_daily_history": 1633,
-        "missing_target_bar": 1
+        "insufficient_daily_history": 1634
       },
       "filter_stages": [
         {
@@ -41,13 +40,13 @@
         },
         {
           "filter": "目标K线有效",
-          "passed": 1633,
-          "eliminated": 1
+          "passed": 1634,
+          "eliminated": 0
         },
         {
           "filter": "阳线",
           "passed": 0,
-          "eliminated": 1633
+          "eliminated": 1634
         },
         {
           "filter": "收盘高于昨收",
@@ -85,7 +84,7 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 109.2,
+      "elapsed_seconds": 108.5,
       "candidates": []
     },
     {
@@ -156,15 +155,15 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 93.8,
+      "elapsed_seconds": 91.9,
       "candidates": []
     },
     {
       "board": "chinext",
       "board_name": "创业板",
       "universe_count": 1370,
-      "valid_target_bars": 1369,
-      "coverage": 0.9993,
+      "valid_target_bars": 1370,
+      "coverage": 1.0,
       "raw_5m_rows": 660340,
       "parsed_5m_rows": 660340,
       "timestamp_parse_errors": 0,
@@ -173,8 +172,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "insufficient_daily_history": 1369,
-        "missing_target_bar": 1
+        "insufficient_daily_history": 1370
       },
       "filter_stages": [
         {
@@ -184,13 +182,13 @@
         },
         {
           "filter": "目标K线有效",
-          "passed": 1369,
-          "eliminated": 1
+          "passed": 1370,
+          "eliminated": 0
         },
         {
           "filter": "阳线",
           "passed": 0,
-          "eliminated": 1369
+          "eliminated": 1370
         },
         {
           "filter": "收盘高于昨收",
@@ -228,15 +226,15 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 96.1,
+      "elapsed_seconds": 92.7,
       "candidates": []
     },
     {
       "board": "star",
       "board_name": "科创板",
       "universe_count": 607,
-      "valid_target_bars": 606,
-      "coverage": 0.9984,
+      "valid_target_bars": 607,
+      "coverage": 1.0,
       "raw_5m_rows": 292574,
       "parsed_5m_rows": 292574,
       "timestamp_parse_errors": 0,
@@ -245,8 +243,7 @@
       "status": "PASS",
       "candidate_count": 0,
       "reason_counts": {
-        "insufficient_daily_history": 606,
-        "missing_target_bar": 1
+        "insufficient_daily_history": 607
       },
       "filter_stages": [
         {
@@ -256,13 +253,13 @@
         },
         {
           "filter": "目标K线有效",
-          "passed": 606,
-          "eliminated": 1
+          "passed": 607,
+          "eliminated": 0
         },
         {
           "filter": "阳线",
           "passed": 0,
-          "eliminated": 606
+          "eliminated": 607
         },
         {
           "filter": "收盘高于昨收",
@@ -300,7 +297,7 @@
           "eliminated": 0
         }
       ],
-      "elapsed_seconds": 44.3,
+      "elapsed_seconds": 43.5,
       "candidates": []
     }
   ],
