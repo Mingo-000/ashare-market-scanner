@@ -228,6 +228,11 @@ def evaluate(stock, bars, hist, trade_date, target_time):
 def make_chart(c, trade_date):
     """Render a clean A-share daily candlestick + volume chart."""
     from matplotlib.patches import Rectangle
+    import matplotlib as mpl
+
+    # Use a CJK-capable font so Chinese stock names and chart labels render correctly.
+    mpl.rcParams["font.family"] = ["Noto Sans CJK SC", "DejaVu Sans"]
+    mpl.rcParams["axes.unicode_minus"] = False
 
     hist = c["daily_history"]
     xs = list(range(len(hist) + 1))
@@ -293,16 +298,6 @@ def make_chart(c, trade_date):
     vax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
     vax.tick_params(axis="both", labelsize=8)
     vax.margins(x=0.02)
-
-    # A compact legend explains the same red/green convention in both panels.
-    from matplotlib.lines import Line2D
-    legend_items = [
-        Line2D([0], [0], color="#e60000", marker="s", markerfacecolor="white",
-               markeredgecolor="#e60000", linewidth=1, label="上涨（日收≥开）"),
-        Line2D([0], [0], color="#00a32a", marker="s", markerfacecolor="#00a32a",
-               markeredgecolor="#00a32a", linewidth=1, label="下跌（日收<开）")
-    ]
-    vax.legend(handles=legend_items, loc="upper right", fontsize=7, frameon=False, ncol=2)
 
     fig.tight_layout()
     path = OUT / f'chart_{c["code"]}.png'
