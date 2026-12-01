@@ -111,7 +111,7 @@ def evaluate(stock,bars,hist,trade_date):
       "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
       "bar_close":t["close"],"bar_volume":t["volume"],"session_open":op,"session_high":hi,"session_low":lo,
       "session_close":cl,"today_cum_volume_to_1445":today_vol,"yesterday_cum_volume_same_time":prev_same_vol,
-      "today_vs_yesterday_volume_multiple":vol_multiple,"yesterday_full_day_volume":float(prev["volume"]),
+      "today_vs_yesterday_volume_multiple":vol_multiple,"yesterday_full_day_volume":float(prev["volume"]),"yesterday_close":float(prev["close"]),
       "previous_5day_avg_volume":prev5,"yesterday_vs_prev5_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
@@ -137,17 +137,20 @@ def scan_board(board,trade_date):
         rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date)
         reasons[reason]+=1
         if rec:
-            rows.append(rec); counts["目标K线有效"]+=1
-            for name,ok in [
+            rows.append(rec)
+            checks=[
               ("阳线",rec["session_close"]>rec["session_open"]),
-              ("收盘高于昨收",rec["session_close"]>rec["yesterday_full_day_volume"]*0+float(daily[s["sec_code"]].sort_values("date").iloc[-1]["close"])),
+              ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
               ("同期累计成交量倍数1.2–2.5",P["today_volume_ratio_min"]<=rec["today_vs_yesterday_volume_multiple"]<=P["today_volume_ratio_max"]),
               ("昨日成交量≤前5日均量85%",rec["yesterday_vs_prev5_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
               ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
               ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
               ("下影线≥15%",rec["lower_shadow_ratio"]>=P["lower_shadow_ratio_min"]),
-              ("A/B形态通过",rec["final_candidate"])]:
-                if ok: counts[name]+=1
+              ("A/B形态通过",rec["final_candidate"])]
+            alive=True
+            for name,ok in checks:
+                if alive and ok: counts[name]+=1
+                else: alive=False
             if rec["final_candidate"]:candidates.append(rec)
     coverage=valid/max(len(stocks),1); status="PASS" if coverage>=MIN_COVERAGE and not errors else "DATA_INCOMPLETE"
     if status!="PASS":candidates=[]
