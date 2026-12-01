@@ -22,7 +22,7 @@ HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"app
 TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1445",
- "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_day_full_volume","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
+ "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
 def load_universe(board):
@@ -77,7 +77,6 @@ def evaluate(stock,bars,hist,trade_date):
     t=target[-1]; op=day[0]["open"]; hi=max(x["high"] for x in day); lo=min(x["low"] for x in day); cl=t["close"]
     today_vol=sum(x["volume"] for x in day)
     if hi<=lo:return None,"invalid_intraday_range"
-    yesterday_full_vol=float(prev["volume"])
     previous_day_volume=float(prev["volume"])
     yesterday_prev3=float(hist["volume"].iloc[:-1].tail(3).mean())
     if previous_day_volume<=0 or yesterday_prev3<=0 or today_vol<=0:return None,"invalid_intraday_or_history_volume"
@@ -185,7 +184,7 @@ def send_email(report,csv_path):
     msg["Subject"]=f"A股四大板块扫描｜参数调整+逐层过滤+14:45验证数据｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
     alt=MIMEMultipart("alternative")
-    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；成交量倍数=当日截至采集时间累计成交量/前5个交易日全天成交量平均值（1.2–2.5倍）。昨日缩量单独按昨日全天成交量/此前5个交易日全天均量计算。不使用平台量比指标。"]
+    plain=[f"A股四大板块筛选 {d}｜目标5分钟K线14:40-14:45","使用5分钟K线原始volume求和；当日放量倍数=当日截至采集时间累计成交量/前一交易日全天成交量（1.2–2.5倍）；昨日缩量比例=昨日全天成交量/昨日之前3个交易日全天成交量平均值（≤0.85）。不使用平台量比指标。"]
     html=[f"<h2>A股四大板块筛选 {d}｜14:40–14:45</h2>",
       "<p><b>成交量口径：</b>使用5分钟K线原始volume求和，不使用行情软件的“量比”指标；成交量倍数=当日开盘至程序采集时间累计成交量÷前一交易日全天成交量，范围1.2–2.5倍。</p>",
       "<h3>一、各板块逐层过滤统计</h3>"]
@@ -204,12 +203,12 @@ def send_email(report,csv_path):
         if not b["candidates"]: html.append("<p>无满足全部条件的候选，或板块数据不完整。</p>"); continue
         html.append("<table border='1' cellpadding='5'><tr><th>代码/名称</th><th>形态</th><th>14:45收盘</th><th>MA5</th><th>乖离率</th><th>当日截至采集时间/前一日全天成交量</th><th>昨量/此前3日均量</th><th>下影线比例</th></tr>")
         for c in b["candidates"]:
-            html.append(f"<tr><td>{c['code']} {c['name']}</td><td>{'/'.join(c['types'])}</td><td>{c['session_close']:.2f}</td><td>{c['ma5']:.2f}</td><td>{c['ma5_deviation_pct']:.2f}%</td><td>{c['today_vs_previous_day_volume_multiple']:.2f}</td><td>{c['yesterday_vs_prev5_avg_multiple']:.2f}</td><td>{c['lower_shadow_ratio']:.2%}</td></tr>")
+            html.append(f"<tr><td>{c['code']} {c['name']}</td><td>{'/'.join(c['types'])}</td><td>{c['session_close']:.2f}</td><td>{c['ma5']:.2f}</td><td>{c['ma5_deviation_pct']:.2f}%</td><td>{c['today_vs_previous_day_volume_multiple']:.2f}</td><td>{c['yesterday_vs_previous_3day_avg_multiple']:.2f}</td><td>{c['lower_shadow_ratio']:.2%}</td></tr>")
         html.append("</table>")
     html.append(f"<p><b>总候选：{total}只。</b> 逐层过滤统计按顺序执行；同一只股票在第一项未通过后不再进入后续策略条件判断。</p>")
     html.append("<h3>三、14:45验证数据附件</h3>")
     html.append(f"<p>CSV附件共{report['validation_csv']['rows']}行，覆盖取得有效14:45目标K线且具备日线历史数据的股票；包含目标5分钟K线OHLC及该根成交量、当日截至14:45累计成交量、前一交易日全天成交量、昨日全天成交量、昨日之前3日均量、MA5、乖离率、上下影线比例、收盘位置及过滤结果。此附件仅用于本轮验证。</p>")
-    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前5个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
+    html.append("<h3>四、风险与数据口径</h3><p>14:45目标K线为14:40–14:45区间；14:45收盘价不是全天收盘价。MA5按最近4个已完成交易日收盘价+当前14:45价格计算。规则尚未完成无未来函数历史回测，不代表买入信号。昨日缩量比值=昨日全天成交量/昨日之前3个交易日全天均量，阈值≤0.85。下影线比例=(min(当日开盘价,截至14:45价格)-当日最低价)/(截至14:45最高价-最低价)，要求≥15%。</p>")
     alt.attach(MIMEText("\n".join(plain),"plain","utf-8"))
     alt.attach(MIMEText("\n".join(html),"html","utf-8"))
     msg.attach(alt)
