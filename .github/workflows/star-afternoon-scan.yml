@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 25
     env:
       WAIT_UNTIL: "14:46"
-      SKIP_WAIT: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_wait || github.event_name == 'push' || 'false' }}
+      SKIP_WAIT: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_wait || 'false' }}
       TARGET_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.target_mode || 'auto' }}
       ENABLE_EMAIL: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send_email) }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
