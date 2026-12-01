@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single-shot STAR Market afternoon 5-minute scan and email report. Live-universe diagnostic."""
+"""Single-shot STAR Market afternoon 5-minute scan and email report."""
 import concurrent.futures as cf
 import csv, json, os, re, smtplib, ssl, time
 from collections import defaultdict
