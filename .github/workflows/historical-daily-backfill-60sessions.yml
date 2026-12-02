@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: "Select one board for the initial 60-session validation"
+        description: "Select one board for the 60-session validation"
         required: true
         type: choice
         options:
@@ -15,18 +15,18 @@ on:
           - main_sz
           - star
           - chinext
-        default: main_sh
+        default: star
 permissions:
   contents: write
 concurrency:
-  group: ashare-backfill-${{ inputs.board || 'main_sh' }}
+  group: ashare-backfill-${{ inputs.board || 'star' }}
   cancel-in-progress: false
 jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      BOARD: ${{ inputs.board || 'main_sh' }}
+      BOARD: ${{ inputs.board || 'star' }}
       HISTORY_DAYS: "60"
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 60-session-backfill-${{ inputs.board || 'main_sh' }}-${{ github.run_number }}
-          path: output/${{ inputs.board || 'main_sh' }}_baostock_report.json
+          name: 60-session-backfill-${{ inputs.board || 'star' }}-${{ github.run_number }}
+          path: output/${{ inputs.board || 'star' }}_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
