@@ -142,6 +142,9 @@ def main():
                     errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
                                    "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
                                    "elapsed_seconds":round(one_elapsed,2)})
+                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                                    "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                                    "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
                     continue
                 unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                 if unexpected:
@@ -213,6 +216,10 @@ def main():
                   "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
             except Exception as e:
                 errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
+                if not any(x["code"]==stock["code"] for x in results):
+                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                                    "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                                    "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
             if i%20==0 or i==len(universe):
                 elapsed=time.monotonic()-progress_started
                 avg=elapsed/i
@@ -332,8 +339,6 @@ def main():
             except Exception as e: report["logout_error"]=repr(e)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    # Data collection and persistence are not discarded because a post-run
-    # audit endpoint is unavailable. The report carries the audit failure. 
     if report.get("fatal_error") is not None:
         raise SystemExit("Data collection failed: "+str(report["fatal_error"]))
 
