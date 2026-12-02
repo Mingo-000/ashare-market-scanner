@@ -276,45 +276,6 @@ def main():
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
                 w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
         persisted_count=len(merged_by_key)
-        success=len(results); rate=success/len(universe)
-        coverage=(valid/expected_sessions) if expected_sessions else 0.0
-        no_data=sum(1 for x in results if x["rows"]==0)
-        duplicate=sum(1 for x in results if x["duplicate_dates"])
-        daily=Path("data/boards")/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
-        by_date={d:[] for d in dates}
-        for r in valid_rows: by_date[r["date"]].append(r)
-        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        latest_codes=set(stock_meta)
-        latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
-        with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
-        # Historical daily bars are append-only: never delete older sessions.
-        # HISTORY_DAYS controls the requested fetch window, not retention.
-        success=len(results); rate=success/len(universe)
-        coverage=(len(valid_expected_keys)/expected_sessions) if expected_sessions else 0.0
-        daily=Path("data/boards")/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
-        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        merged_by_key={}
-        for d in dates:
-            p=daily/(d+".csv")
-            if p.exists():
-                with p.open(newline="",encoding="utf-8-sig") as rf:
-                    for oldrow in csv.DictReader(rf):
-                        key=(oldrow.get("code",""),oldrow.get("date",""))
-                        if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
-        for row in valid_rows:
-            key=(row["code"],row["date"])
-            if key in merged_by_key:
-                oldrow=merged_by_key[key]
-                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
-                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
-                    continue
-            else: merged_by_key[key]=row
-        for d in dates:
-            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
-            with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
-                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
-        persisted_count=len(merged_by_key)
         passed=(coverage>=.995 and duplicate_rows==0 and not storage_conflicts)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
