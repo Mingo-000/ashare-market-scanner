@@ -142,25 +142,15 @@ def main():
         if len(dates) != HISTORY_DAYS:
             raise RuntimeError("Need " + str(HISTORY_DAYS) + " completed sessions, got " + str(len(dates)))
 
-        # Build a point-in-time universe for every session. The latest day's
-        # stock-list endpoint has occasionally returned an empty response just
-        # after close; only that date may fall back to the previous session.
+        # Build a point-in-time universe independently for every session.
+        # Never substitute another date's universe: an empty result is an error.
         universe_by_date = {}
         audit_errors = []
         audit_warnings = []
         for i, day in enumerate(dates):
             try:
                 u = get_universe(day)
-                if not u and i == len(dates) - 1:
-                    fallback_day = dates[-2]
-                    u = get_universe(fallback_day)
-                    audit_warnings.append({
-                        "date": day,
-                        "type": "latest_universe_fallback",
-                        "fallback_date": fallback_day,
-                        "message": "Latest date universe was empty; previous session universe used for the latest session only"
-                    })
-                if not u:
+                 if not u:
                     raise RuntimeError("empty board universe")
                 if len(u) < MINIMUMS[BOARD] * 0.5:
                     audit_errors.append({"date": day, "type": "suspiciously_small_historical_universe",
@@ -262,6 +252,15 @@ def main():
                             malformed.append(field)
                 if status not in ("0", "1"):
                     malformed.append("tradestatus")
+                if not stock.get("name", "").strip():
+                    missing.append("name")
+                is_st = row.get("isST", "").strip()
+                if is_st not in ("0", "1"):
+                    missing.append("isST")
+                if not missing and not malformed:
+                    o, h, l, c = (values[k] for k in PRICE_FIELDS)
+                    if h < max(o, c, l) or l > min(o, c, h):
+                        malformed.append("ohlc_relationship")
 
                 if missing or malformed:
                     invalid += 1
@@ -332,7 +331,7 @@ def main():
                 writer.writeheader()
                 writer.writerows(sorted(day_rows, key=lambda x: x["code"]))
 
-        latest_universe = universe_by_date.get(dates[-1], universe_by_date.get(dates[-2], {}))
+        latest_universe = universe_by_date.get(dates[-1], {})
         with (Path("data/boards") / BOARD / "universe.csv").open("w", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(f, fieldnames=["code", "name", "board"])
             writer.writeheader()
@@ -342,8 +341,17 @@ def main():
         rows_per_date = {}
         for day in dates:
             rows_per_date[day] = sum(1 for r in valid_rows if r["date"] == day)
-        audit_incomplete = bool(audit_errors)
-        passed = coverage >= 0.995 and duplicate_rows == 0 and not errors and not audit_incomplete
+        audit_incomplete = bool(audit_errors) or bool(audit_warnings)
+        passed = (
+            expected_count > 0
+            and coverage == 1.0
+            and valid_expected == expected_count
+            and missing_total == 0
+            and invalid == 0
+            and duplicate_rows == 0
+            and not errors
+            and not audit_incomplete
+        )
         report.update({
             "processed_stocks": len(codes),
             "successful_stocks": len(codes) - len(errors),
@@ -369,7 +377,7 @@ def main():
             "storage_conflicts": storage_conflicts[:100],
             "errors_sample": errors[:100],
             "elapsed_request_seconds": round(time.monotonic() - request_started, 1),
-            "verdict": "PASS_99_5_PERCENT_POINT_IN_TIME_COVERAGE" if passed else "NEEDS_REVIEW",
+            "verdict": "PASS_100_PERCENT_POINT_IN_TIME_COVERAGE" if passed else "NEEDS_REVIEW",
             "audit_warnings": audit_warnings,
             "audit_errors": audit_errors,
             "note": "Expected stock-session records use each date's historical BaoStock universe. IPO pre-listing and post-delisting dates are not counted as missing. ST rows are retained with point-in-time isST field; apply strategy exclusions during replay. Historical delisted stocks are included only if BaoStock returns them in date-specific query_all_stock."
@@ -389,7 +397,7 @@ def main():
         report["elapsed_seconds"] = round(time.monotonic() - started, 1)
         write_report(report)
 
-    if report.get("fatal_error") or report.get("verdict") != "PASS_99_5_PERCENT_POINT_IN_TIME_COVERAGE":
+    if report.get("fatal_error") or report.get("verdict") != "PASS_100_PERCENT_POINT_IN_TIME_COVERAGE":
         raise SystemExit("Historical data quality gate failed: " + str(report.get("verdict")))
 
 if __name__ == "__main__":
