@@ -1,5 +1,4 @@
 # One workflow, one runner, four strictly sequential board collections.
-# Each board's previous daily history is removed and committed before fresh collection.
 name: Four-Board Half-Year Historical Backfill and Integrity Validation
 on:
   push:
@@ -29,7 +28,7 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Clean and collect each board sequentially
+      - name: Clear all boards, then collect sequentially
         shell: bash
         env:
           HISTORY_START_DATE: "2026-06-01"
@@ -39,28 +38,37 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # Phase 1: clear every board before any board starts recollection.
           for board in star main_sh main_sz chinext; do
-            export BOARD="$board"
-            echo "===== CLEAN OLD HISTORY: ${BOARD} ====="
-            rm -rf "data/boards/${BOARD}/daily"
-            rm -f "data/boards/${BOARD}/universe.csv"
-            rm -f "output/${BOARD}_baostock_report.json"
+            echo "===== CLEAR ALL OLD HISTORY: ${board} ====="
+            rm -rf "data/boards/${board}/daily"
+            rm -f "data/boards/${board}/universe.csv"
+            rm -f "output/${board}_baostock_report.json"
+            mkdir -p "data/boards/${board}/daily"
+            touch "data/boards/${board}/.gitkeep"
+            touch "data/boards/${board}/daily/.gitkeep"
+          done
 
-            # Persist the cleanup before collection, so a failed run cannot
-            # leave stale historical rows masquerading as newly collected data.
-            git add -A -- "data/boards/${BOARD}"
-            git add -f -A -- "output/${BOARD}_baostock_report.json"
-            if ! git diff --cached --quiet; then
-              git commit -m "Clear old ${BOARD} half-year history before clean recollection"
-              git pull --rebase origin "${GITHUB_REF_NAME}"
-              git push origin "HEAD:${GITHUB_REF_NAME}"
-            fi
+          # Stage the parent folder, not a possibly missing board path.
+          git add -A -- data/boards/
+          git add -f -A -- output/
+          if ! git diff --cached --quiet; then
+            git commit -m "Clear all four board histories before half-year recollection"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
+          # Phase 2: sequential fresh collection; stop immediately on any failed gate.
+          for board in star main_sh main_sz chinext; do
+            export BOARD="${board}"
+            mkdir -p "data/boards/${BOARD}/daily"
+            touch "data/boards/${BOARD}/.gitkeep"
+            touch "data/boards/${BOARD}/daily/.gitkeep"
             echo "===== START FRESH COLLECTION: ${BOARD} ====="
             python fetch_board_history.py
 
-            # A board is committed only after the script's strict 100% gate passes.
-            git add "data/boards/${BOARD}/"
+            # Commit only after strict 100% coverage validation passes.
+            git add -A -- "data/boards/${BOARD}/"
             git add -f "output/${BOARD}_baostock_report.json"
             git commit -m "Collect and validate ${BOARD} history 2026-06-01 through 2026-12-02"
             git pull --rebase origin "${GITHUB_REF_NAME}"

@@ -23,6 +23,12 @@ VALID_BOARDS=("main_sh","main_sz","star","chinext")
 if BOARD not in VALID_BOARDS:
     raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
+BOARD_DIR=Path("data/boards")/BOARD
+DAILY_DIR=BOARD_DIR/"daily"
+BOARD_DIR.mkdir(parents=True,exist_ok=True)
+DAILY_DIR.mkdir(parents=True,exist_ok=True)
+(BOARD_DIR/".gitkeep").touch(exist_ok=True)
+(DAILY_DIR/".gitkeep").touch(exist_ok=True)
 REPORT=OUT/(BOARD+"_baostock_report.json")
 FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
 PRICE_FIELDS=("open","high","low","close")
