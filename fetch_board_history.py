@@ -111,10 +111,9 @@ def main():
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1],
                        "history_start_requested":HISTORY_START_DATE or None,"history_days_requested":len(dates)})
 
-        # Freeze the stock universe at the requested historical start date. Stocks listed
-        # after that date are deliberately excluded; stocks delisted later remain in
-        # scope only through their actual delisting date.
-        universe_date=HISTORY_START_DATE or dates[-1]
+        # Freeze the stock universe at the requested as-of date (2026-12-02 for this
+        # backfill). Only stocks listed and active on that date belong to the universe.
+        universe_date=AS_OF_DATE or dates[-1]
         latest_pool=bs.query_all_stock(day=universe_date)
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
@@ -139,22 +138,42 @@ def main():
                 basic_by_code[x.get("code","")]={"ipo_date":x.get("ipoDate",""),"out_date":x.get("outDate","")}
         if basic.error_code!="0":
             raise RuntimeError("Stock basic metadata read failed: "+basic.error_msg)
+        # The bulk endpoint can omit IPO dates for individual securities. Retry those
+        # codes through the documented single-code endpoint; never infer IPO dates
+        # from the first returned K-line because a stock may have been suspended.
         missing_basic=[x["code"] for x in baseline_universe
                        if not basic_by_code.get(x["code"]) or not basic_by_code[x["code"]].get("ipo_date")]
-        if missing_basic:
-            raise RuntimeError("Missing IPO date in stock basic metadata: "+",".join(missing_basic[:20]))
+        for missing_code in missing_basic:
+            single=bs.query_stock_basic(code=missing_code)
+            if single.error_code!="0":
+                raise RuntimeError("IPO-date fallback query failed for "+missing_code+": "+single.error_msg)
+            found=False
+            while single.next():
+                item=dict(zip(single.fields,single.get_row_data()))
+                if item.get("code")==missing_code and item.get("type")=="1" and item.get("ipoDate"):
+                    basic_by_code[missing_code]={"ipo_date":item.get("ipoDate",""),"out_date":item.get("outDate","")}
+                    found=True
+            if single.error_code!="0":
+                raise RuntimeError("IPO-date fallback read failed for "+missing_code+": "+single.error_msg)
+            if not found:
+                raise RuntimeError("IPO date remains unavailable after individual lookup: "+missing_code)
         delisted_during_window=[x["code"] for x in baseline_universe
                                 if basic_by_code[x["code"]].get("out_date")
                                 and basic_by_code[x["code"]]["out_date"] <= dates[-1]]
         universe=[x for x in baseline_universe if x["code"] not in set(delisted_during_window)]
         expected_by_code={}
+        actual_expected_by_code={}
+        pre_ipo_by_code={}
         for stock in universe:
             meta=basic_by_code[stock["code"]]
             ipo_date=meta["ipo_date"]
             stock["ipo_date"]=ipo_date
-            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date}
-            if not expected_by_code[stock["code"]]:
-                raise RuntimeError("No expected trading sessions in selected window: "+stock["code"])
+            # The full stock-session grid includes explicit pre-IPO placeholders.
+            expected_by_code[stock["code"]]=set(dates)
+            actual_expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date}
+            pre_ipo_by_code[stock["code"]]={d for d in dates if d < ipo_date}
+            if not actual_expected_by_code[stock["code"]]:
+                raise RuntimeError("No actual trading sessions in selected window: "+stock["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
         report.update({"baseline_universe_count":len(baseline_universe),
                        "excluded_delisted_during_window_count":len(delisted_during_window),
@@ -171,6 +190,18 @@ def main():
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
         request_start=time.monotonic()
+        # Pre-IPO placeholders are an explicit, separately counted data class.
+        # They complete the date grid but do not replace missing post-IPO data.
+        placeholder_count=0
+        for stock in universe:
+            for d in sorted(pre_ipo_by_code[stock["code"]]):
+                valid_rows.append({"date":d,"code":stock["code"],"name":stock["name"],
+                  "open":"-1","high":"-1","low":"-1","close":"-1",
+                  "volume":"-1","amount":"-1","tradestatus":"-1"})
+                valid_expected_keys.add((stock["code"],d))
+                valid_dates_by_stock[stock["code"]].add(d)
+                placeholder_count+=1
+                valid+=1
         for i,stock in enumerate(universe,1):
             try:
                 one_start=time.monotonic()
@@ -186,11 +217,11 @@ def main():
                                    "elapsed_seconds":round(one_elapsed,2)})
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                                     "rows":0,"valid_rows":0,"invalid_rows":0,"ipo_date":stock["ipo_date"],
-                                    "expected_sessions":len(expected_by_code[stock["code"]]),
-                                    "missing_dates":sorted(expected_by_code[stock["code"]]),
+                                    "expected_sessions":len(actual_expected_by_code[stock["code"]]),
+                                    "missing_dates":sorted(actual_expected_by_code[stock["code"]]),
                                     "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
                     continue
-                stock_expected_dates=expected_by_code[stock["code"]]
+                stock_expected_dates=actual_expected_by_code[stock["code"]]
                 unexpected=[r.get("date","") for r in rows if r.get("date","") not in stock_expected_dates]
                 if unexpected:
                     errors.append({"code":stock["code"],"stage":"calendar_or_listing_validation","unexpected_dates":unexpected[:10]})
@@ -296,8 +327,7 @@ def main():
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        baseline_codes=set(stock_meta)
-        baseline_universe=[stock_meta[c] for c in sorted(baseline_codes)]
+        expected_all_keys={(stock["code"],d) for stock in universe for d in dates}
         # Build the complete candidate dataset in memory first. Nothing is written
         # to the repository until every strict quality gate has passed.
         merged_by_key={}
@@ -307,7 +337,7 @@ def main():
                 with p.open(newline="",encoding="utf-8-sig") as rf:
                     for oldrow in csv.DictReader(rf):
                         key=(oldrow.get("code",""),oldrow.get("date",""))
-                        if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
+                        if key in expected_all_keys: merged_by_key[key]=oldrow
         for row in valid_rows:
             key=(row["code"],row["date"])
             if key in merged_by_key:
@@ -329,10 +359,14 @@ def main():
         rate=success/len(universe) if universe else 0.0
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
-                duplicate_rows==0 and not errors and not storage_conflicts)
+                duplicate_rows==0 and not errors and not storage_conflicts and
+                len(valid_expected_keys)==expected_sessions and
+                set(merged_by_key)==expected_all_keys and len(merged_by_key)==expected_sessions)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
-          "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
+          "rows_received":received,"actual_valid_rows":valid-placeholder_count,
+          "pre_ipo_placeholder_rows":placeholder_count,"valid_rows_including_placeholders":valid,
+          "invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
           "empty_fields":empty_fields,"invalid_examples":invalid_examples,
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,"zero_data_stocks":zero_data_stocks,
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
@@ -344,12 +378,12 @@ def main():
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":len(dates),"board":BOARD,
-          "note":"Universe is frozen from BaoStock query_all_stock at the requested baseline date, then securities delisted by the collection end date are excluded entirely. Stocks listed after baseline are excluded. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
+          "note":"Universe is frozen from BaoStock query_all_stock on AS_OF_DATE (2026-12-02), excluding ST and delisting-tagged names. The complete grid contains every selected stock on every requested trading date. Dates before the independently verified ipoDate are explicit -1 placeholders; dates on/after ipoDate require real BaoStock daily bars. Post-IPO gaps, invalid rows, duplicates, API errors, and storage key mismatches fail the 100% gate."})
         if passed:
             with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as uf:
-                writer=csv.DictWriter(uf,fieldnames=["code","name","board"])
+                writer=csv.DictWriter(uf,fieldnames=["code","name","board","ipo_date"])
                 writer.writeheader()
-                writer.writerows({k:stock[k] for k in ("code","name","board")} for stock in baseline_universe)
+                writer.writerows({k:stock[k] for k in ("code","name","board","ipo_date")} for stock in universe)
             for d in dates:
                 with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
                     writer=csv.DictWriter(wf,fieldnames=header)
