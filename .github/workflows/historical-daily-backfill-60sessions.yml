@@ -1,40 +1,25 @@
 name: Four Boards - 60 Session Point-in-Time Data Refresh
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - ".github/workflows/historical-daily-backfill-60sessions.yml"
       - "fetch_board_history.py"
   workflow_dispatch:
-    inputs:
-      board:
-        description: "Select one board; push-triggered runs validate all four"
-        required: true
-        type: choice
-        options:
-          - main_sh
-          - main_sz
-          - star
-          - chinext
-        default: chinext
 permissions:
   contents: write
 concurrency:
   group: ashare-four-board-60session-refresh
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
-  backfill:
+  backfill_chinext:
+    name: ChiNext 60-session historical backfill
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        board: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.board)) || fromJSON('["main_sh","main_sz","star","chinext"]') }}
     env:
-      BOARD: ${{ matrix.board }}
+      BOARD: "chinext"
       HISTORY_DAYS: "60"
+      EXCLUDE_TODAY: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,37 +30,97 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate 60 sessions against date-specific universes
-        id: collect
+      - name: Fetch 60 completed sessions through the previous trading day
         run: python fetch_board_history.py
-      - name: Persist validated data and report, even when quality gate fails
+      - name: Preserve the 60-session quality report
+        if: always()
+        run: |
+          if [ -f output/chinext_baostock_report.json ]; then
+            cp output/chinext_baostock_report.json output/chinext_baostock_report_60sessions.json
+          fi
+      - name: Persist ChiNext historical data and report
         if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/${BOARD}/" || true
-          git add -f "output/${BOARD}_baostock_report.json" || true
+          git add "data/boards/chinext/daily/"
+          git add -f output/chinext_baostock_report.json output/chinext_baostock_report_60sessions.json || true
           if git diff --cached --quiet; then
-            echo "No data or report changes to commit."
+            echo "No ChiNext data or report changes."
             exit 0
           fi
-          git commit -m "Refresh 60-session point-in-time data for ${BOARD}"
+          git commit -m "Refresh ChiNext 60-session point-in-time history"
           for attempt in 1 2 3 4 5; do
             git pull --rebase origin main
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            echo "Push attempt ${attempt} failed; rebasing before retry."
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push attempt ${attempt} failed; retrying after rebase."
             sleep 3
           done
-          echo "Unable to push after five attempts."
           exit 1
-      - name: Upload point-in-time quality report
+      - name: Upload ChiNext 60-session quality report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 60-session-point-in-time-${{ matrix.board }}-${{ github.run_number }}
+          name: chinext-60-session-point-in-time-${{ github.run_number }}
+          path: output/chinext_baostock_report_60sessions.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  refresh_four_boards_daily:
+    name: Daily update - ${{ matrix.board }}
+    needs: backfill_chinext
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        board: [main_sh, main_sz, star, chinext]
+    concurrency:
+      group: ashare-daily-${{ matrix.board }}
+      cancel-in-progress: false
+    env:
+      BOARD: ${{ matrix.board }}
+      HISTORY_DAYS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Fetch this board's latest completed daily session
+        run: python fetch_board_history.py
+      - name: Persist this board's daily data independently
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "data/boards/${BOARD}/daily/"
+          git add -f "output/${BOARD}_baostock_report.json" || true
+          if git diff --cached --quiet; then
+            echo "No changes for ${BOARD}."
+            exit 0
+          fi
+          git commit -m "Update ${BOARD} daily market data"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push attempt ${attempt} failed; retrying after rebase."
+            sleep 3
+          done
+          exit 1
+      - name: Upload this board's daily quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.board }}-daily-${{ github.run_number }}
           path: output/${{ matrix.board }}_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
