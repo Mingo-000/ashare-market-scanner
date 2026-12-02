@@ -268,9 +268,9 @@ def main():
                 elapsed=time.monotonic()-progress_started
                 avg=elapsed/i
                 eta=max(0,avg*(len(universe)-i))
-                print("progress %d/%d (%.1f%%) successful=%d errors=%d retries=%d timeouts=%d rows=%d invalid=%d elapsed=%.1fmin eta=%.1fmin"%
+                print("progress %d/%d (%.1f%%) processed=%d stock_errors=%d retries=%d terminal_timeouts=%d rows=%d invalid=%d elapsed=%.1fmin eta=%.1fmin current=%s"%
                       (i,len(universe),100*i/len(universe),len(results),len(errors),retry_count,
-                       timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
+                       timeout_count,received,invalid,elapsed/60,eta/60,stock["code"]),flush=True)
 
         req_elapsed=time.monotonic()-request_start
         # Coverage is checked against independent IPO dates for the current
@@ -298,9 +298,8 @@ def main():
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
         baseline_codes=set(stock_meta)
         baseline_universe=[stock_meta[c] for c in sorted(baseline_codes)]
-        with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(baseline_universe)
-        # Persist immediately after collection/validation; no later audit can block saving.
+        # Build the complete candidate dataset in memory first. Nothing is written
+        # to the repository until every strict quality gate has passed.
         merged_by_key={}
         for d in dates:
             p=daily/(d+".csv")
@@ -321,11 +320,13 @@ def main():
         for (_,dt),row in merged_by_key.items():
             if dt in merged_by_date:
                 merged_by_date[dt].append(row)
-        for d in dates:
-            with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
-                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(merged_by_date[d],key=lambda x:x["code"]))
-        persisted_count=len(merged_by_key)
-        success=len(results); rate=success/len(universe)
+        persisted_count=0
+        success=sum(1 for item in results
+                    if item.get("valid_sessions",0)==item.get("expected_sessions",-1)
+                    and item.get("invalid_rows",0)==0
+                    and not item.get("duplicate_dates")
+                    and not item.get("unexpected_dates"))
+        rate=success/len(universe) if universe else 0.0
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
                 duplicate_rows==0 and not errors and not storage_conflicts)
@@ -344,6 +345,21 @@ def main():
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":len(dates),"board":BOARD,
           "note":"Universe is frozen from BaoStock query_all_stock at the requested baseline date, then securities delisted by the collection end date are excluded entirely. Stocks listed after baseline are excluded. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
+        if passed:
+            with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as uf:
+                writer=csv.DictWriter(uf,fieldnames=["code","name","board"])
+                writer.writeheader()
+                writer.writerows({k:stock[k] for k in ("code","name","board")} for stock in baseline_universe)
+            for d in dates:
+                with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
+                    writer=csv.DictWriter(wf,fieldnames=header)
+                    writer.writeheader()
+                    writer.writerows(sorted(merged_by_date[d],key=lambda x:x["code"]))
+            persisted_count=len(merged_by_key)
+            report["persisted_valid_rows"]=persisted_count
+            print("Persistence complete: %d valid rows across %d sessions" % (persisted_count,len(dates)),flush=True)
+        else:
+            print("Strict quality gate failed; candidate rows were NOT persisted.",flush=True)
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
