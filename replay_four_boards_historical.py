@@ -86,10 +86,13 @@ def run_date(trade_date, histories):
     csv_paths=renamed_paths
     report["email_status"]="PENDING"
     scanner.write_reports(report)
-    try:
-        report["email_status"]=scanner.send_email(report,csv_paths)
-    except Exception as e:
-        report["email_status"]="ERROR: "+repr(e)
+    if os.getenv("SEND_EMAIL","true").lower() in ("1","true","yes"):
+        try:
+            report["email_status"]=scanner.send_email(report,csv_paths)
+        except Exception as e:
+            report["email_status"]="ERROR: "+repr(e)
+    else:
+        report["email_status"]="SKIPPED_BY_CONFIG"
     # Save a complete machine-readable report including per-board diagnostics and email status.
     clean={k:v for k,v in report.items()}
     for b in clean["boards"]:
@@ -102,7 +105,7 @@ def run_date(trade_date, histories):
                                  "coverage":b["coverage"],"candidates":b["candidate_count"],"status":b["status"]}
                                 for b in report["boards"]],
                       "performance":report["performance"]},ensure_ascii=False),flush=True)
-    if not report["email_status"].startswith("SMTP_ACCEPTED"):
+    if os.getenv("SEND_EMAIL","true").lower() in ("1","true","yes") and not report["email_status"].startswith("SMTP_ACCEPTED"):
         raise RuntimeError(f"{trade_date}: email not accepted: {report['email_status']}")
 
 def main():
