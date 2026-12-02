@@ -1,6 +1,11 @@
 name: Hybrid Daily V2 Replay
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - replay_daily_v2.py
+      - .github/workflows/hybrid-daily-v2-replay.yml
 permissions:
   contents: write
 concurrency:
@@ -18,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run second-round daily replay after all data audits pass
+      - name: Run second-round daily replay from the four-board 60-session CSV data
         run: python replay_daily_v2.py
       - name: Persist v2 reports
         if: success()
