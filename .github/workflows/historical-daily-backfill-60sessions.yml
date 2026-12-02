@@ -1,4 +1,5 @@
-# Manual immediate start requested by user: launch STAR only.
+# One workflow, one runner, four strictly sequential board collections.
+# Each board's previous daily history is removed and committed before fresh collection.
 name: Four-Board Half-Year Historical Backfill and Integrity Validation
 on:
   push:
@@ -8,31 +9,16 @@ on:
       - ".github/workflows/historical-daily-backfill-60sessions.yml"
       - "fetch_board_history.py"
   workflow_dispatch:
-    inputs:
-      board:
-        description: "Run exactly one board; proceed only after its independent validation passes"
-        required: true
-        type: choice
-        default: star
-        options:
-          - star
-          - main_sh
-          - main_sz
-          - chinext
 permissions:
   contents: write
 concurrency:
   group: ashare-four-board-half-year-backfill
   cancel-in-progress: false
 jobs:
-  backfill_one_board:
-    name: Single-board half-year collection and validation
+  backfill_four_boards_serially:
+    name: Clean, collect, validate four boards in sequence
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      BOARD: ${{ github.event.inputs.board || 'star' }}
-      HISTORY_START_DATE: "2026-06-01"
-      AS_OF_DATE: "2026-12-02"
+    timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,29 +29,48 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Collect, validate, and persist exactly one board
+      - name: Clean and collect each board sequentially
         shell: bash
+        env:
+          HISTORY_START_DATE: "2026-06-01"
+          AS_OF_DATE: "2026-12-02"
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          echo "===== START BOARD: ${BOARD} ====="
-          python fetch_board_history.py
-          git add "data/boards/${BOARD}/"
-          git add -f "output/${BOARD}_baostock_report.json"
-          if ! git diff --cached --quiet; then
-            git commit -m "Validate ${BOARD} half-year historical data at 100 percent coverage"
+
+          for board in star main_sh main_sz chinext; do
+            export BOARD="$board"
+            echo "===== CLEAN OLD HISTORY: ${BOARD} ====="
+            rm -rf "data/boards/${BOARD}/daily"
+            rm -f "data/boards/${BOARD}/universe.csv"
+            rm -f "output/${BOARD}_baostock_report.json"
+
+            # Persist the cleanup before collection, so a failed run cannot
+            # leave stale historical rows masquerading as newly collected data.
+            git add -A "data/boards/${BOARD}/daily" "data/boards/${BOARD}/universe.csv"
+            if ! git diff --cached --quiet; then
+              git commit -m "Clear old ${BOARD} half-year history before clean recollection"
+              git pull --rebase origin "${GITHUB_REF_NAME}"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
+
+            echo "===== START FRESH COLLECTION: ${BOARD} ====="
+            python fetch_board_history.py
+
+            # A board is committed only after the script's strict 100% gate passes.
+            git add "data/boards/${BOARD}/"
+            git add -f "output/${BOARD}_baostock_report.json"
+            git commit -m "Collect and validate ${BOARD} history 2026-06-01 through 2026-12-02"
             git pull --rebase origin "${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
-          else
-            echo "No data changes; validation report retained as workflow artifact."
-          fi
-          echo "===== BOARD VALIDATION PASSED: ${BOARD} ====="
-      - name: Upload board validation report
+            echo "===== BOARD PASSED: ${BOARD}; NEXT BOARD MAY START ====="
+          done
+      - name: Upload all available board validation reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.BOARD }}-half-year-validation-${{ github.run_number }}
-          path: output/${{ env.BOARD }}_baostock_report.json
+          name: four-board-half-year-validation-${{ github.run_number }}
+          path: output/*_baostock_report.json
           if-no-files-found: warn
           retention-days: 30

@@ -340,24 +340,15 @@ def main():
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
         expected_all_keys={(stock["code"],d) for stock in universe for d in dates}
-        # Build the complete candidate dataset in memory first. Nothing is written
-        # to the repository until every strict quality gate has passed.
+        # This run starts from a clean board history. Never merge or retain
+        # previously persisted rows: all rows must be freshly fetched and validated.
         merged_by_key={}
-        for d in dates:
-            p=daily/(d+".csv")
-            if p.exists():
-                with p.open(newline="",encoding="utf-8-sig") as rf:
-                    for oldrow in csv.DictReader(rf):
-                        key=(oldrow.get("code",""),oldrow.get("date",""))
-                        if key in expected_all_keys: merged_by_key[key]=oldrow
         for row in valid_rows:
             key=(row["code"],row["date"])
             if key in merged_by_key:
-                oldrow=merged_by_key[key]
-                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
-                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
-                    continue
-            else: merged_by_key[key]=row
+                storage_conflicts.append({"code":key[0],"date":key[1],"error":"duplicate_candidate_key"})
+            else:
+                merged_by_key[key]=row
         merged_by_date={d:[] for d in dates}
         for (_,dt),row in merged_by_key.items():
             if dt in merged_by_date:
