@@ -126,9 +126,9 @@ def main():
                 stock_meta[code]={"code":code,"name":name,"board":b}
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
-        universe=sorted(stock_meta.values(),key=lambda x:x["code"])
-        # One bulk metadata query gives an independent IPO-date boundary for each
-        # current active stock. Do not infer listing dates from the first bar returned.
+        baseline_universe=sorted(stock_meta.values(),key=lambda x:x["code"])
+        # One bulk metadata query validates IPO and delisting dates. The collection
+        # universe is the baseline list minus securities delisted by the final date.
         basic=bs.query_stock_basic()
         if basic.error_code!="0":
             raise RuntimeError("Stock basic metadata query failed: "+basic.error_msg)
@@ -139,21 +139,27 @@ def main():
                 basic_by_code[x.get("code","")]={"ipo_date":x.get("ipoDate",""),"out_date":x.get("outDate","")}
         if basic.error_code!="0":
             raise RuntimeError("Stock basic metadata read failed: "+basic.error_msg)
+        missing_basic=[x["code"] for x in baseline_universe
+                       if not basic_by_code.get(x["code"]) or not basic_by_code[x["code"]].get("ipo_date")]
+        if missing_basic:
+            raise RuntimeError("Missing IPO date in stock basic metadata: "+",".join(missing_basic[:20]))
+        delisted_during_window=[x["code"] for x in baseline_universe
+                                if basic_by_code[x["code"]].get("out_date")
+                                and basic_by_code[x["code"]]["out_date"] <= dates[-1]]
+        universe=[x for x in baseline_universe if x["code"] not in set(delisted_during_window)]
         expected_by_code={}
         for stock in universe:
-            meta=basic_by_code.get(stock["code"])
-            if not meta or not meta.get("ipo_date"):
-                raise RuntimeError("Missing IPO date in stock basic metadata: "+stock["code"])
+            meta=basic_by_code[stock["code"]]
             ipo_date=meta["ipo_date"]
-            if meta.get("out_date") and meta["out_date"] <= dates[-1]:
-                raise RuntimeError("Current active universe conflicts with delisting date: "+stock["code"])
             stock["ipo_date"]=ipo_date
-            out_date=meta.get("out_date","")
-            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date and (not out_date or d <= out_date)}
+            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date}
             if not expected_by_code[stock["code"]]:
                 raise RuntimeError("No expected trading sessions in selected window: "+stock["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
-        report.update({"universe_count":len(universe),"board_counts":counts,
+        report.update({"baseline_universe_count":len(baseline_universe),
+                       "excluded_delisted_during_window_count":len(delisted_during_window),
+                       "excluded_delisted_codes_sample":delisted_during_window[:100],
+                       "universe_count":len(universe),"board_counts":counts,
                        "collection_universe_date":universe_date})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
         if len(universe)<minimums[BOARD]:
@@ -337,7 +343,7 @@ def main():
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":len(dates),"board":BOARD,
-          "note":"Universe is frozen from BaoStock query_all_stock at the requested baseline date; stocks listed after baseline are excluded. Non-ST securities at baseline are included, including those later delisted; expected sessions stop at each security out_date. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
+          "note":"Universe is frozen from BaoStock query_all_stock at the requested baseline date, then securities delisted by the collection end date are excluded entirely. Stocks listed after baseline are excluded. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
