@@ -1,4 +1,4 @@
-name: STAR 60 Session Performance and Integrity Test
+name: STAR Half-Year Performance and Integrity Test
 on:
   push:
     branches:
@@ -14,12 +14,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backfill_star:
-    name: STAR 60-session historical validation
+    name: STAR June 1 baseline historical validation
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       BOARD: "star"
-      HISTORY_DAYS: "60"
+      HISTORY_START_DATE: "2026-06-01"
       EXCLUDE_TODAY: "1"
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate STAR 60-session history
+      - name: Fetch and validate STAR history since June 1
         run: python fetch_board_history.py
       - name: Persist STAR data only after strict 100% validation
         if: success()
@@ -52,7 +52,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: star-60-session-optimization-${{ github.run_number }}
+          name: star-half-year-optimization-${{ github.run_number }}
           path: output/star_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
