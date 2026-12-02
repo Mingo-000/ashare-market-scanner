@@ -118,11 +118,19 @@ def main():
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
         stock_meta={}
+        excluded_st_codes=[]; excluded_delisting_name_codes=[]; excluded_other_status_codes=[]
         while latest_pool.next():
             x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
             code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-            if b==BOARD and x.get("tradeStatus") in ("0","1") and "ST" not in name.upper() and "退" not in name:
-                stock_meta[code]={"code":code,"name":name,"board":b}
+            if b==BOARD:
+                if "ST" in name.upper():
+                    excluded_st_codes.append(code)
+                elif "退" in name:
+                    excluded_delisting_name_codes.append(code)
+                elif x.get("tradeStatus") not in ("0","1"):
+                    excluded_other_status_codes.append(code)
+                else:
+                    stock_meta[code]={"code":code,"name":name,"board":b}
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
         baseline_universe=sorted(stock_meta.values(),key=lambda x:x["code"])
@@ -176,6 +184,10 @@ def main():
                 raise RuntimeError("No actual trading sessions in selected window: "+stock["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
         report.update({"baseline_universe_count":len(baseline_universe),
+                       "excluded_st_count":len(excluded_st_codes),
+                       "excluded_st_codes_sample":excluded_st_codes[:100],
+                       "excluded_delisting_name_count":len(excluded_delisting_name_codes),
+                       "excluded_other_trade_status_count":len(excluded_other_status_codes),
                        "excluded_delisted_during_window_count":len(delisted_during_window),
                        "excluded_delisted_codes_sample":delisted_during_window[:100],
                        "universe_count":len(universe),"board_counts":counts,
