@@ -13,8 +13,9 @@ MAX_REQUEST_ATTEMPTS = 3
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
 AS_OF_DATE=os.getenv("AS_OF_DATE","").strip()
+EXCLUDE_TODAY=os.getenv("EXCLUDE_TODAY","0").strip().lower() in ("1","true","yes")
 TODAY=datetime.strptime(AS_OF_DATE,"%Y-%m-%d").date() if AS_OF_DATE else NOW.date()
-SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-timedelta(days=1))
+SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY-timedelta(days=1) if EXCLUDE_TODAY else (TODAY if NOW.hour >= 15 else TODAY-timedelta(days=1)))
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
@@ -117,6 +118,30 @@ def main():
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
+        # One bulk metadata query gives an independent IPO-date boundary for each
+        # current active stock. Do not infer listing dates from the first bar returned.
+        basic=bs.query_stock_basic()
+        if basic.error_code!="0":
+            raise RuntimeError("Stock basic metadata query failed: "+basic.error_msg)
+        basic_by_code={}
+        while basic.next():
+            x=dict(zip(basic.fields,basic.get_row_data()))
+            if x.get("type")=="1":
+                basic_by_code[x.get("code","")]={"ipo_date":x.get("ipoDate",""),"out_date":x.get("outDate","")}
+        if basic.error_code!="0":
+            raise RuntimeError("Stock basic metadata read failed: "+basic.error_msg)
+        expected_by_code={}
+        for stock in universe:
+            meta=basic_by_code.get(stock["code"])
+            if not meta or not meta.get("ipo_date"):
+                raise RuntimeError("Missing IPO date in stock basic metadata: "+stock["code"])
+            ipo_date=meta["ipo_date"]
+            if meta.get("out_date") and meta["out_date"] <= dates[-1]:
+                raise RuntimeError("Current active universe conflicts with delisting date: "+stock["code"])
+            stock["ipo_date"]=ipo_date
+            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date}
+            if not expected_by_code[stock["code"]]:
+                raise RuntimeError("No expected trading sessions in selected window: "+stock["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
         report.update({"universe_count":len(universe),"board_counts":counts,
                        "collection_universe_date":dates[-1]})
@@ -125,7 +150,8 @@ def main():
             raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
                                " (minimum "+str(minimums[BOARD])+")")
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
-        valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
+        valid_expected_keys=set(); valid_dates_by_stock={x["code"]:set() for x in universe}
+        duplicate_rows=0; storage_conflicts=[]
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
         request_start=time.monotonic()
@@ -143,19 +169,18 @@ def main():
                                    "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
                                    "elapsed_seconds":round(one_elapsed,2)})
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                                    "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                                    "rows":0,"valid_rows":0,"invalid_rows":0,"ipo_date":stock["ipo_date"],
+                                    "expected_sessions":len(expected_by_code[stock["code"]]),
+                                    "missing_dates":sorted(expected_by_code[stock["code"]]),
                                     "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
                     continue
-                unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
+                stock_expected_dates=expected_by_code[stock["code"]]
+                unexpected=[r.get("date","") for r in rows if r.get("date","") not in stock_expected_dates]
                 if unexpected:
-                    errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
-                rows=[r for r in rows if r.get("date","") in date_set]
+                    errors.append({"code":stock["code"],"stage":"calendar_or_listing_validation","unexpected_dates":unexpected[:10]})
+                rows=[r for r in rows if r.get("date","") in stock_expected_dates]
                 received+=len(rows); got_dates={r.get("date","") for r in rows}
-                # A stock is expected only from its first returned session in
-                # this window (new listings are not expected before listing).
-                first_returned_date=min(got_dates) if got_dates else dates[0]
-                expected_dates={d for d in dates if d >= first_returned_date}
-                missing=sorted(expected_dates-got_dates)
+                missing=sorted(stock_expected_dates-got_dates)
                 counts_by_date={}
                 for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                 duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
@@ -208,12 +233,13 @@ def main():
                     else:
                         valid+=1
                         valid_expected_keys.add((stock["code"],r["date"]))
+                        valid_dates_by_stock[stock["code"]].add(r["date"])
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                           "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
                           "volume":volume,"amount":amount,"tradestatus":status})
                 results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
-                  "first_returned_date":first_returned_date,
+                  "ipo_date":stock["ipo_date"],"expected_sessions":len(stock_expected_dates),
                   "missing_dates":missing,"unexpected_dates":unexpected,
                   "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
             except Exception as e:
@@ -231,25 +257,19 @@ def main():
                        timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
 
         req_elapsed=time.monotonic()-request_start
-        # No historical-universe audit: collect current active board universe only.
-        # Empty/failed responses remain visible as zero-data stocks in the final report.
-        valid_expected_keys={(r["code"],r["date"]) for r in valid_rows}
+        # Coverage is checked against independent IPO dates for the current
+        # active non-ST universe; no first-returned-row inference is permitted.
         missing_by_stock={}
-        expected_by_stock={}
-        result_by_code={x["code"]:x for x in results}
         expected_sessions=0
         for stock in universe:
-            item=result_by_code.get(stock["code"],{})
-            first_day=item.get("first_returned_date") or dates[0]
-            expected_dates={d for d in dates if d >= first_day}
-            expected_by_stock[stock["code"]]=expected_dates
+            expected_dates=expected_by_code[stock["code"]]
             expected_sessions+=len(expected_dates)
-            got={r["date"] for r in valid_rows if r["code"]==stock["code"]}
+            got=valid_dates_by_stock[stock["code"]]
             missing_by_stock[stock["code"]]=sorted(expected_dates-got)
         missing_total=sum(len(v) for v in missing_by_stock.values())
         incomplete=sum(1 for v in missing_by_stock.values() if v)
         for item in results:
-            expected=expected_by_stock.get(item["code"],set())
+            expected=expected_by_code.get(item["code"],set())
             item["missing_dates"]=missing_by_stock.get(item["code"],[])
             item["expected_sessions"]=len(expected)
             item["valid_sessions"]=len(expected)-len(item["missing_dates"])
@@ -281,10 +301,13 @@ def main():
                     storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
                     continue
             else: merged_by_key[key]=row
+        merged_by_date={d:[] for d in dates}
+        for (_,dt),row in merged_by_key.items():
+            if dt in merged_by_date:
+                merged_by_date[dt].append(row)
         for d in dates:
-            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
-                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
+                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(merged_by_date[d],key=lambda x:x["code"]))
         persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
@@ -304,7 +327,7 @@ def main():
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"No historical-universe audit. Current active board universe collected; empty results counted as zero. Data persisted immediately after collection. Invalid and duplicate records excluded, never fabricated. Existing stored rows retained on missing fetches; conflicting new rows do not overwrite stored rows."})
+          "note":"Coverage scope is the current active non-ST board universe, with expected sessions independently derived from BaoStock IPO dates. Delisted and currently ST securities are outside this collection scope. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
