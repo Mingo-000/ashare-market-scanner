@@ -146,20 +146,24 @@ def main():
         # after close; only that date may fall back to the previous session.
         universe_by_date = {}
         audit_errors = []
+        audit_warnings = []
         for i, day in enumerate(dates):
             try:
                 u = get_universe(day)
                 if not u and i == len(dates) - 1:
                     fallback_day = dates[-2]
                     u = get_universe(fallback_day)
-                    audit_errors.append({
+                    audit_warnings.append({
                         "date": day,
                         "type": "latest_universe_fallback",
                         "fallback_date": fallback_day,
-                        "message": "Latest date universe was empty; previous session universe used"
+                        "message": "Latest date universe was empty; previous session universe used for the latest session only"
                     })
                 if not u:
                     raise RuntimeError("empty board universe")
+                if len(u) < MINIMUMS[BOARD] * 0.5:
+                    audit_errors.append({"date": day, "type": "suspiciously_small_historical_universe",
+                                         "count": len(u), "minimum_expected": MINIMUMS[BOARD] * 0.5})
                 universe_by_date[day] = u
                 print("universe %s: %d stocks" % (day, len(u)), flush=True)
             except Exception as exc:
@@ -184,7 +188,8 @@ def main():
             "universe_count": len(universe_by_date.get(dates[-1], {})),
             "historical_universe_union_count": len(codes),
             "universe_counts_by_date": {d: len(universe_by_date.get(d, {})) for d in dates},
-            "audit_errors": audit_errors
+            "audit_errors": audit_errors,
+            "audit_warnings": audit_warnings
         })
 
         valid_rows = []
@@ -364,6 +369,8 @@ def main():
             "errors_sample": errors[:100],
             "elapsed_request_seconds": round(time.monotonic() - request_started, 1),
             "verdict": "PASS_99_5_PERCENT_POINT_IN_TIME_COVERAGE" if passed else "NEEDS_REVIEW",
+            "audit_warnings": audit_warnings,
+            "audit_errors": audit_errors,
             "note": "Expected stock-session records use each date's historical BaoStock universe. IPO pre-listing and post-delisting dates are not counted as missing. ST rows are retained with point-in-time isST field; apply strategy exclusions during replay. Historical delisted stocks are included only if BaoStock returns them in date-specific query_all_stock."
         })
         if storage_conflicts:
