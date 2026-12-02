@@ -1,5 +1,8 @@
 name: Historical Daily Backfill - 60 Sessions
 on:
+  push:
+    paths:
+      - ".github/workflows/historical-daily-backfill-60sessions.yml"
   workflow_dispatch:
     inputs:
       board:
