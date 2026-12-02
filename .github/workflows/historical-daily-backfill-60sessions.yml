@@ -1,6 +1,8 @@
 name: Historical Daily Backfill - 60 Sessions
 on:
   push:
+    branches:
+      - main
     paths:
       - ".github/workflows/historical-daily-backfill-60sessions.yml"
       - "fetch_board_history.py"
@@ -15,11 +17,11 @@ on:
           - main_sz
           - star
           - chinext
-        default: main_sz
+        default: chinext
 permissions:
   contents: write
 concurrency:
-  group: ashare-backfill-${{ inputs.board || 'main_sz' }}
+  group: ashare-backfill-${{ inputs.board || 'chinext' }}
   cancel-in-progress: false
 jobs:
   backfill:
