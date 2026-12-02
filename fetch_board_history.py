@@ -276,6 +276,8 @@ def main():
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
                 w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
         persisted_count=len(merged_by_key)
+        success=len(results); rate=success/len(universe)
+        coverage=(valid/expected_sessions) if expected_sessions else 0.0
         passed=(coverage>=.995 and duplicate_rows==0 and not storage_conflicts)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
