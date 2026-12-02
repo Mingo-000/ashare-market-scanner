@@ -48,7 +48,7 @@ jobs:
 
             # Persist the cleanup before collection, so a failed run cannot
             # leave stale historical rows masquerading as newly collected data.
-            git add -A "data/boards/${BOARD}"
+            git add -A -- "data/boards/${BOARD}" "output/${BOARD}_baostock_report.json"
             if ! git diff --cached --quiet; then
               git commit -m "Clear old ${BOARD} half-year history before clean recollection"
               git pull --rebase origin "${GITHUB_REF_NAME}"
