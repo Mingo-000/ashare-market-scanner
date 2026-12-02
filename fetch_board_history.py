@@ -13,6 +13,7 @@ MAX_REQUEST_ATTEMPTS = 3
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
 AS_OF_DATE=os.getenv("AS_OF_DATE","").strip()
+HISTORY_START_DATE=os.getenv("HISTORY_START_DATE","").strip()
 EXCLUDE_TODAY=os.getenv("EXCLUDE_TODAY","0").strip().lower() in ("1","true","yes")
 TODAY=datetime.strptime(AS_OF_DATE,"%Y-%m-%d").date() if AS_OF_DATE else NOW.date()
 SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY-timedelta(days=1) if EXCLUDE_TODAY else (TODAY if NOW.hour >= 15 else TODAY-timedelta(days=1)))
@@ -87,7 +88,8 @@ def main():
         login=bs.login()
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
         logged=True
-        cal=bs.query_trade_dates(start_date=(TODAY-timedelta(days=180)).isoformat(),end_date=TODAY.isoformat())
+        calendar_start=HISTORY_START_DATE or (TODAY-timedelta(days=180)).isoformat()
+        cal=bs.query_trade_dates(start_date=calendar_start,end_date=TODAY.isoformat())
         if cal.error_code!="0": raise RuntimeError("Trade calendar failed: "+cal.error_msg)
         days=[]
         while cal.next():
@@ -95,25 +97,32 @@ def main():
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
-        if HISTORY_DAYS not in (1,10,11,60):
-            raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
-        dates=days[-HISTORY_DAYS:]
-        if len(dates)!=HISTORY_DAYS:
-            raise RuntimeError("Need "+str(HISTORY_DAYS)+" completed sessions, got "+str(len(dates)))
+        if HISTORY_START_DATE:
+            dates=[d for d in days if d >= HISTORY_START_DATE]
+            if not dates:
+                raise RuntimeError("No completed trading sessions since HISTORY_START_DATE="+HISTORY_START_DATE)
+        else:
+            if HISTORY_DAYS not in (1,10,11,60):
+                raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
+            dates=days[-HISTORY_DAYS:]
+            if len(dates)!=HISTORY_DAYS:
+                raise RuntimeError("Need "+str(HISTORY_DAYS)+" completed sessions, got "+str(len(dates)))
         date_set=set(dates)
-        report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
+        report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1],
+                       "history_start_requested":HISTORY_START_DATE or None,"history_days_requested":len(dates)})
 
-        # Fast collection path: query the current board universe once.
-        # Historical stock-session coverage is audited only AFTER all daily bars
-        # have been fetched and persisted, so audit latency cannot delay collection.
-        latest_pool=bs.query_all_stock(day=dates[-1])
+        # Freeze the stock universe at the requested historical start date. Stocks listed
+        # after that date are deliberately excluded; stocks delisted later remain in
+        # scope only through their actual delisting date.
+        universe_date=HISTORY_START_DATE or dates[-1]
+        latest_pool=bs.query_all_stock(day=universe_date)
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
         stock_meta={}
         while latest_pool.next():
             x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
             code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-            if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
+            if b==BOARD and x.get("tradeStatus") in ("0","1") and "ST" not in name.upper() and "退" not in name:
                 stock_meta[code]={"code":code,"name":name,"board":b}
         if latest_pool.error_code!="0":
             raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
@@ -139,12 +148,13 @@ def main():
             if meta.get("out_date") and meta["out_date"] <= dates[-1]:
                 raise RuntimeError("Current active universe conflicts with delisting date: "+stock["code"])
             stock["ipo_date"]=ipo_date
-            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date}
+            out_date=meta.get("out_date","")
+            expected_by_code[stock["code"]]={d for d in dates if d >= ipo_date and (not out_date or d <= out_date)}
             if not expected_by_code[stock["code"]]:
                 raise RuntimeError("No expected trading sessions in selected window: "+stock["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
         report.update({"universe_count":len(universe),"board_counts":counts,
-                       "collection_universe_date":dates[-1]})
+                       "collection_universe_date":universe_date})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
         if len(universe)<minimums[BOARD]:
             raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
@@ -280,10 +290,10 @@ def main():
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        latest_codes=set(stock_meta)
-        latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
+        baseline_codes=set(stock_meta)
+        baseline_universe=[stock_meta[c] for c in sorted(baseline_codes)]
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
+            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(baseline_universe)
         # Persist immediately after collection/validation; no later audit can block saving.
         merged_by_key={}
         for d in dates:
@@ -326,8 +336,8 @@ def main():
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
-          "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"Coverage scope is the current active non-ST board universe, with expected sessions independently derived from BaoStock IPO dates. Delisted and currently ST securities are outside this collection scope. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
+          "history_days_requested":len(dates),"board":BOARD,
+          "note":"Universe is frozen from BaoStock query_all_stock at the requested baseline date; stocks listed after baseline are excluded. Non-ST securities at baseline are included, including those later delisted; expected sessions stop at each security out_date. Empty responses count as missing; invalid and duplicate rows are never fabricated. Existing valid rows are retained on missing fetches; conflicting new rows fail the quality gate."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
