@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - ".github/workflows/historical-daily-backfill-60sessions.yml"
+      - "fetch_board_history.py"
   workflow_dispatch:
     inputs:
       board:
