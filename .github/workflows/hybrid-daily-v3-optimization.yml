@@ -1,0 +1,54 @@
+name: Hybrid Daily V3 Parameter Optimization
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - optimize_daily_v3.py
+      - .github/workflows/hybrid-daily-v3-optimization.yml
+permissions:
+  contents: write
+concurrency:
+  group: ashare-hybrid-daily-v3-optimization
+  cancel-in-progress: false
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run parallel V3 parameter search on existing 60-session CSV data
+        run: python optimize_daily_v3.py
+      - name: Persist V3 optimization results
+        if: success()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f output/hybrid_55day_v3/
+          if git diff --cached --quiet; then
+            echo "No V3 output changes."
+            exit 0
+          fi
+          git commit -m "Publish V3 dynamic parameter optimization results"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push attempt \${attempt} failed; rebasing before retry."
+            sleep 3
+          done
+          exit 1
+      - name: Upload V3 optimization reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-daily-v3-\${{ github.run_number }}
+          path: output/hybrid_55day_v3/
+          if-no-files-found: error
+          retention-days: 90
