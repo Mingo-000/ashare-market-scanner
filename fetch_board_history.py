@@ -145,9 +145,9 @@ def main():
         # Fetch the board universe once for the requested cutoff date.
         # No per-session universe queries: the 60-session backfill uses one
         # current active-universe snapshot, matching the lightweight collector.
-        universe = get_universe(CUTOFF.isoformat())
+        universe = get_universe(dates[-1])
         if not universe:
-            raise RuntimeError("empty board universe at cutoff " + CUTOFF.isoformat())
+            raise RuntimeError("empty board universe at latest completed session " + dates[-1])
         if len(universe) < MINIMUMS[BOARD] * 0.5:
             raise RuntimeError(
                 "suspiciously small board universe: %d (minimum expected %.0f)" %
@@ -166,7 +166,7 @@ def main():
             "universe_count": len(universe),
             "historical_universe_union_count": len(universe),
             "universe_counts_by_date": None,
-            "collection_universe_date": CUTOFF.isoformat(),
+            "collection_universe_date": dates[-1],
             "collection_universe_fallback": False,
             "audit_errors": [],
             "audit_warnings": [],
