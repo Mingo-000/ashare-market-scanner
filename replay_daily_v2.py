@@ -143,7 +143,7 @@ def main():
                 if len(prior_rows)<5 or any(x is None for x in prior_rows): continue
                 facts=classify_day(row,prior_rows,board)
                 if facts is None: continue
-                next_day=dates[i+1]; next_row=by_day.get(next_day)
+                next_day=dates[i+1] if i+1<len(dates) else None; next_row=by_day.get(next_day) if next_day else None
                 gap=None; next_ok=False; next_price=None; reason="no_next_day_bar"
                 if next_row:
                     next_open=num(next_row,"open"); signal_close=num(row,"close")
