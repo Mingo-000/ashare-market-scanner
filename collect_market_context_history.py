@@ -43,11 +43,11 @@ SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
 def board_for(code):
-    if re.fullmatch(r"sh\\.(60|68)\\d{4}", code):
+    if re.fullmatch(r"sh\.(60|68)\d{4}", code):
         return "star" if code.startswith("sh.68") else "main_sh"
-    if re.fullmatch(r"sz\\.00\\d{4}", code):
+    if re.fullmatch(r"sz\.00\d{4}", code):
         return "main_sz"
-    if re.fullmatch(r"sz\\.30\\d{4}", code):
+    if re.fullmatch(r"sz\.30\d{4}", code):
         return "chinext"
     return None
 
@@ -359,10 +359,10 @@ def collect_sector_data(audit, sectors, trade_dates):
             "sector_name","stock_code","market","stock_name","historical_membership","collected_at"])
     audit["sector_daily"].update({"sectors_total":len(sectors),
         "rows_total":sum(map(len,kline_by_date.values())),"dates_with_data":len(kline_by_date),
-        "files_saved":saved_kline,"sectors_without_history":missing_kline})
+        "files_saved":saved_kline,"sectors_without_history":missing_kline,"status":"PASS" if not missing_kline else "PARTIAL"})
     audit["sector_capital_flow"].update({"rows_total":sum(map(len,flow_by_date.values())),
         "dates_with_data":len(flow_by_date),"files_saved":saved_flow,
-        "sectors_without_flow":missing_flow,
+        "sectors_without_flow":missing_flow,"status":"PASS" if not missing_flow else "PARTIAL",
         "methodology":"Vendor-calculated order-size flow; not actual institutional ownership flow"})
     audit["sector_membership"].update({"current_snapshot_rows":len(member_rows),
         "current_snapshot_file":str(member_path.relative_to(ROOT)) if member_rows else None,
@@ -393,7 +393,7 @@ def main():
             raise RuntimeError("Eastmoney returned no industry/concept sectors")
         audit["sector_universe"]["total_sectors"] = len(sectors)
         collect_sector_data(audit,sectors,trade_dates)
-        audit["verdict"] = "PASS" if audit["stock_daily"].get("status") in ("PASS","NO_MISSING_DATES") else "PARTIAL"
+        audit["verdict"] = "PASS" if (audit["stock_daily"].get("status") in ("PASS","NO_MISSING_DATES") and audit["sector_daily"].get("status") == "PASS" and audit["sector_capital_flow"].get("status") == "PASS") else "PARTIAL"
     except Exception as exc:
         audit["fatal_error"] = repr(exc)
         audit["verdict"] = "FAILED"
