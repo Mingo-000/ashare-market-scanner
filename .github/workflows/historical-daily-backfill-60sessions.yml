@@ -1,5 +1,10 @@
 name: Four Boards - 60 Session Point-in-Time Data Refresh
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/historical-daily-backfill-60sessions.yml"
+      - "fetch_board_history.py"
   workflow_dispatch:
 permissions:
   contents: write
@@ -39,7 +44,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/chinext/daily/"
+          if python -c "import json,sys; r=json.load(open('output/chinext_baostock_report.json', encoding='utf-8')); sys.exit(0 if r.get('verdict') == 'PASS_100_PERCENT_POINT_IN_TIME_COVERAGE' else 1)"; then
+            git add "data/boards/chinext/daily/"
+          else
+            echo "100% quality gate failed; refusing to persist historical CSV data."
+          fi
           git add -f output/chinext_baostock_report.json output/chinext_baostock_report_60sessions.json || true
           if git diff --cached --quiet; then
             echo "No ChiNext data or report changes."
