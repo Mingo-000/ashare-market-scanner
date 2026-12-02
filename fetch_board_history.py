@@ -8,7 +8,7 @@ import baostock as bs
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
-MAX_REQUEST_ATTEMPTS = 3
+MAX_REQUEST_ATTEMPTS = 5
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -67,7 +67,7 @@ def fetch_stock_rows(code, start_date, end_date):
                     last_error += "; reconnect failed: " + login.error_msg
             except Exception as reconnect_exc:
                 last_error += "; reconnect exception: " + repr(reconnect_exc)
-            time.sleep(min(attempt, 3))
+            time.sleep(min(attempt * 2, 10))
     return None, last_error, MAX_REQUEST_ATTEMPTS - 1
 
 def write_report(x):
