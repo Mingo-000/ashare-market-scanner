@@ -126,8 +126,8 @@ def classify_day(row,hist,board):
 
 def main():
     board_data,dates,quality=load_data()
-    warmup,forward=5,6
-    signal_dates=dates[warmup:len(dates)-forward]
+    warmup=5
+    signal_dates=dates[warmup:]
     if len(signal_dates)<40: raise RuntimeError("Insufficient fully observable signal dates: %d"%len(signal_dates))
     date_index={d:i for i,d in enumerate(dates)}
     events=[]; daily_rows=[]
@@ -138,9 +138,10 @@ def main():
                 row=by_day.get(signal_day)
                 if row is None: continue
                 if str(row.get("isST","")).strip()=="1" or "ST" in str(row.get("name","")).upper(): continue
-                prior_rows=[by_day.get(d) for d in dates[:i] if d in by_day]
-                if len(prior_rows)<5: continue
-                facts=classify_day(row,prior_rows[-5:],board)
+                prior_dates=dates[max(0,i-5):i]
+                prior_rows=[by_day.get(d) for d in prior_dates]
+                if len(prior_rows)<5 or any(x is None for x in prior_rows): continue
+                facts=classify_day(row,prior_rows,board)
                 if facts is None: continue
                 next_day=dates[i+1]; next_row=by_day.get(next_day)
                 gap=None; next_ok=False; next_price=None; reason="no_next_day_bar"
@@ -148,7 +149,7 @@ def main():
                     next_open=num(next_row,"open"); signal_close=num(row,"close")
                     if next_open is not None and facts["prev_close"]>0:
                         gap=(next_open/signal_close-1)*100
-                        next_cap=round_price(facts["prev_close"]*(1+limit_pct(row,board)))
+                        next_cap=round_price(signal_close*(1+limit_pct(next_row,board)))
                         one_price=(num(next_row,"high")==num(next_row,"low")==num(next_row,"close") and
                                    num(next_row,"close") is not None and num(next_row,"close")>=next_cap-0.011)
                         if gap>0 and not one_price:
@@ -197,6 +198,31 @@ def main():
 
     write_csv(OUT/"hybrid_daily_v2_candidates.csv",events)
     write_csv(OUT/"hybrid_daily_v2_daily_summary.csv",daily_rows)
+
+    # Explicitly preserve the user's 2026-11-26 Tuowei Information example,
+    # whether it passes the daily proxy or not.
+    case_rows=[]
+    for board in BOARDS:
+        for code,by_day in board_data[board]["stocks"].items():
+            if not code.endswith("002261"):
+                continue
+            day="2026-11-26"; row=by_day.get(day)
+            if row is None:
+                case_rows.append({"signal_date":day,"board":board,"code":code,"name":"拓维信息","selected":False,"reason":"no_signal_day_bar"})
+                continue
+            ix=date_index.get(day)
+            prior=[by_day.get(d) for d in dates[max(0,ix-5):ix]] if ix is not None else []
+            facts=classify_day(row,prior,board) if len(prior)==5 and all(x is not None for x in prior) else None
+            nxt=by_day.get(dates[ix+1]) if ix is not None and ix+1<len(dates) else None
+            gap=(num(nxt,"open")/num(row,"close")-1)*100 if nxt and num(nxt,"open") and num(row,"close") else None
+            case_rows.append({"signal_date":day,"board":board,"code":code,"name":row.get("name","拓维信息"),
+                              "selected":facts is not None,"reason":"passes_daily_proxy" if facts else "does_not_pass_daily_proxy",
+                              "signal_close":num(row,"close"),"signal_limit_up":facts["limit_up"] if facts else None,
+                              "next_day_open":num(nxt,"open") if nxt else None,
+                              "next_day_open_gap_pct":round(gap,4) if gap is not None else None,
+                              "daily_proxy_score":facts["score"] if facts else None})
+    write_csv(OUT/"hybrid_daily_v2_tuowei_20261126_case.csv",case_rows)
+
     gap_bins=[("0_to_2_pct",0,2),("2_to_4_pct",2,4),("4_to_6_pct",4,6),("6pct_plus",6,float("inf"))]
     gap_summary=[]
     for label,low,high in gap_bins:
@@ -223,7 +249,7 @@ def main():
                             "event_weighted":em,"signal_day_equal_weighted":metrics(day_means)})
     (OUT/"hybrid_daily_v2_summary.json").write_text(json.dumps(
         {"quality_reports":quality,"signal_dates":signal_dates,"warmup_sessions":warmup,
-         "forward_sessions_reserved":forward,"signal_date_count":len(signal_dates),
+         "forward_sessions_reserved":0,"signal_date_count":len(signal_dates),
          "performance":summary},ensure_ascii=False,indent=2),encoding="utf-8")
 
     portfolio=[]
@@ -258,7 +284,7 @@ def main():
     buy_n=sum(e["trade_path"]=="limit_up_next_day_open" and e["next_day_buy_eligible"] for e in events)
     lines=["# A股日线第二轮回测 v2","",
            "- 数据窗口：%s 至 %s，共60个共同交易日文件"%(dates[0],dates[-1]),
-           "- 选股日：%d天（5天预热 + 6天前瞻保留）"%len(signal_dates),
+           "- 选股日：%d天（前5个交易日仅作形态预热；末端不足的未来收益按缺失处理，不补造数据）"%len(signal_dates),
            "- 候选事件：%d；当日收盘参考可买：%d；涨停次日观察：%d；次日开盘假设可买：%d"%(total,close_n,obs_n,buy_n),
            "- A/B为可重叠标签，不作为两套互斥策略。",
            "- 非涨停候选以选股日收盘价为买入参考；收盘涨停候选不计入当日买入，转入次日观察池，次日高开且非一字涨停时按开盘价假设成交。",
@@ -279,6 +305,7 @@ def main():
       "- hybrid_daily_v2_nextday_gap_bins.csv：涨停次日高开幅度分箱",
       "- hybrid_daily_v2_topn_portfolio.csv：Top3/5/10每日一日组合净值与回撤",
       "- hybrid_daily_v2_cost_sensitivity.csv：滑点敏感性",
+      "- hybrid_daily_v2_tuowei_20261126_case.csv：拓维信息11月26日案例核验",
       "- hybrid_daily_v2_summary.json：结构化汇总及数据质量报告"])
     (OUT/"hybrid_daily_v2_report.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
     print("\n".join(lines),flush=True)
