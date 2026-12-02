@@ -235,9 +235,12 @@ def main():
     write_csv(OUT/"hybrid_daily_v2_nextday_gap_bins.csv",gap_summary)
 
     summary=[]
-    for path in ("same_day_close_reference","limit_up_next_day_open"):
-        subset=[e for e in events if e["trade_path"]==path and
-                (path!="limit_up_next_day_open" or e["next_day_buy_eligible"])]
+    for path in ("same_day_close_reference","limit_up_next_day_open","combined_all_entries"):
+        subset=[e for e in events if
+                (path=="combined_all_entries" and (e["trade_path"]=="same_day_close_reference" or
+                 (e["trade_path"]=="limit_up_next_day_open" and e["next_day_buy_eligible"]))) or
+                (path=="same_day_close_reference" and e["trade_path"]==path) or
+                (path=="limit_up_next_day_open" and e["trade_path"]==path and e["next_day_buy_eligible"])]
         for h in HORIZONS:
             key="net_%dd_10bps_pct"%h
             em=metrics([e[key]/100 for e in subset if e.get(key) is not None])
@@ -268,9 +271,12 @@ def main():
     write_csv(OUT/"hybrid_daily_v2_topn_portfolio.csv",portfolio)
 
     cost_rows=[]
-    for path in ("same_day_close_reference","limit_up_next_day_open"):
-        subset=[e for e in events if e["trade_path"]==path and
-                (path!="limit_up_next_day_open" or e["next_day_buy_eligible"])]
+    for path in ("same_day_close_reference","limit_up_next_day_open","combined_all_entries"):
+        subset=[e for e in events if
+                (path=="combined_all_entries" and (e["trade_path"]=="same_day_close_reference" or
+                 (e["trade_path"]=="limit_up_next_day_open" and e["next_day_buy_eligible"]))) or
+                (path=="same_day_close_reference" and e["trade_path"]==path) or
+                (path=="limit_up_next_day_open" and e["trade_path"]==path and e["next_day_buy_eligible"])]
         for slip in SLIPPAGE_BPS:
             for h in HORIZONS:
                 key="net_%dd_%dbps_pct"%(h,slip)
