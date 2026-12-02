@@ -1,4 +1,4 @@
-name: STAR Half-Year Performance and Integrity Test
+name: Four-Board Half-Year Historical Backfill and Integrity Validation
 on:
   push:
     branches:
@@ -10,17 +10,13 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ashare-star-60session-optimization
-  cancel-in-progress: true
+  group: ashare-four-board-half-year-backfill
+  cancel-in-progress: false
 jobs:
-  backfill_star:
-    name: STAR June 1 baseline historical validation
+  backfill_four_boards:
+    name: Sequential four-board historical validation
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      BOARD: "star"
-      HISTORY_START_DATE: "2026-06-01"
-      EXCLUDE_TODAY: "1"
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,28 +27,35 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate STAR history since June 1
-        run: python fetch_board_history.py
-      - name: Persist STAR data only after strict 100% validation
-        if: success()
+      - name: Collect, validate, and persist each board sequentially
         shell: bash
+        env:
+          HISTORY_START_DATE: "2026-06-01"
+          EXCLUDE_TODAY: "1"
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/star/"
-          git add -f "output/star_baostock_report.json"
-          if git diff --cached --quiet; then
-            echo "No STAR data changes."
-            exit 0
-          fi
-          git commit -m "Validate optimized STAR 60-session history"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-      - name: Upload STAR validation report
+          for board in star main_sh main_sz chinext; do
+            echo "===== START BOARD: ${board} ====="
+            export BOARD="${board}"
+            python fetch_board_history.py
+            git add "data/boards/${board}/"
+            git add -f "output/${board}_baostock_report.json"
+            if ! git diff --cached --quiet; then
+              git commit -m "Validate ${board} half-year historical data at 100 percent coverage"
+              git pull --rebase origin "${GITHUB_REF_NAME}"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            else
+              echo "No new data changes for ${board}; validation report is still retained as workflow artifact."
+            fi
+            echo "===== BOARD PASSED: ${board} ====="
+          done
+      - name: Upload all board validation reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: star-half-year-optimization-${{ github.run_number }}
-          path: output/star_baostock_report.json
+          name: four-board-half-year-validation-${{ github.run_number }}
+          path: output/*_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
