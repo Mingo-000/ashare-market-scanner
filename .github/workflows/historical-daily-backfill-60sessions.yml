@@ -44,7 +44,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if python -c "import json,sys; r=json.load(open('output/chinext_baostock_report.json', encoding='utf-8')); sys.exit(0 if r.get('verdict') == 'PASS_100_PERCENT_POINT_IN_TIME_COVERAGE' else 1)"; then
+          if python -c "import json,sys; r=json.load(open('output/chinext_baostock_report.json', encoding='utf-8')); sys.exit(0 if r.get('verdict') == 'PASS_100_PERCENT_COVERAGE' else 1)"; then
             git add "data/boards/chinext/daily/"
           else
             echo "100% quality gate failed; refusing to persist historical CSV data."
