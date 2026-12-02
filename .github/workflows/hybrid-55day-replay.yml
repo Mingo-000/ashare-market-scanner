@@ -1,0 +1,57 @@
+name: Hybrid 55-Session Historical Replay
+on:
+  push:
+    branches: [main]
+    paths:
+      - "replay_hybrid_55day.py"
+      - ".github/workflows/hybrid-55day-replay.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ashare-hybrid-55day-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TARGET_TIME: "14:45"
+      M5_RECENT_SESSIONS: "13"
+      MIN_COVERAGE: "0.98"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas matplotlib
+      - name: Run 55-session hybrid historical replay
+        run: python replay_hybrid_55day.py
+      - name: Persist replay reports
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f output/hybrid_55day/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Save hybrid 55-session first-round replay"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push attempt \${attempt} failed; retry after rebase."
+            sleep 3
+          done
+          exit 1
+      - name: Upload first-round reports and CSVs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-55-session-first-round
+          path: output/hybrid_55day/
+          if-no-files-found: warn
+          retention-days: 30
