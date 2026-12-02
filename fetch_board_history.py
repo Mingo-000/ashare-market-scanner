@@ -86,7 +86,7 @@ def main():
         login=bs.login()
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
         logged=True
-        cal=bs.query_trade_dates(start_date=(TODAY-timedelta(days=45)).isoformat(),end_date=TODAY.isoformat())
+        cal=bs.query_trade_dates(start_date=(TODAY-timedelta(days=180)).isoformat(),end_date=TODAY.isoformat())
         if cal.error_code!="0": raise RuntimeError("Trade calendar failed: "+cal.error_msg)
         days=[]
         while cal.next():
@@ -94,8 +94,8 @@ def main():
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
-        if HISTORY_DAYS not in (1,10,11):
-            raise RuntimeError("HISTORY_DAYS must be 1, 10, or 11, got "+str(HISTORY_DAYS))
+        if HISTORY_DAYS not in (1,10,11,60):
+            raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
         if len(dates)!=HISTORY_DAYS:
             raise RuntimeError("Need "+str(HISTORY_DAYS)+" completed sessions, got "+str(len(dates)))
@@ -219,9 +219,8 @@ def main():
                 w.writerows(sorted(rows,key=lambda x:x["code"]))
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
             w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(universe)
-        # Keep the requested number of sessions so historical scans retain their full lookback.
-        saved=sorted(daily.glob("????-??-??.csv"))
-        for old_file in saved[:-HISTORY_DAYS]: old_file.unlink()
+        # Historical daily bars are append-only: never delete older sessions.
+        # HISTORY_DAYS controls the requested fetch window, not retention.
         success=len(results); rate=success/len(universe)
         passed=(rate>=.98 and not errors and invalid==0 and no_data==0 and duplicate==0)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
