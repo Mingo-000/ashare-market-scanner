@@ -26,7 +26,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: market-context-source-audit-\${{ github.run_number }}
+          name: market-context-source-audit-${{ github.run_number }}
           path: output/market_context_source_audit/
           if-no-files-found: warn
           retention-days: 30
