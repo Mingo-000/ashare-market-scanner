@@ -1,0 +1,103 @@
+name: Four Boards - Daily Market Data Update
+
+on:
+  schedule:
+    - cron: "30 7 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ashare-four-board-daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install BaoStock
+        run: pip install baostock
+
+      - name: Update all four boards sequentially
+        id: collect
+        shell: bash
+        run: |
+          set +e
+          failed=0
+          for board in main_sh main_sz chinext star; do
+            echo "===== Updating $board ====="
+            BOARD="$board" HISTORY_DAYS=1 python fetch_board_history.py
+            result=$?
+            echo "BOARD_RESULT $board=$result"
+            echo "status_$board=$result" >> "$GITHUB_OUTPUT"
+            if [ "$result" -ne 0 ]; then
+              failed=1
+              echo "ERROR: $board update failed; continuing with remaining boards."
+            fi
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Persist all available board data and reports
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "data/boards/main_sh/"
+          git add "data/boards/main_sz/"
+          git add "data/boards/chinext/"
+          git add "data/boards/star/"
+          for report in main_sh main_sz chinext star; do
+            if [ -f "output/${report}_baostock_report.json" ]; then
+              git add -f "output/${report}_baostock_report.json"
+            fi
+          done
+          if git diff --cached --quiet; then
+            echo "No new data or report changes to commit."
+            exit 0
+          fi
+          git commit -m "Update four-board daily market data"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push attempt $attempt failed; retrying after rebase."
+            sleep 3
+          done
+          echo "Unable to push after five attempts."
+          exit 1
+
+      - name: Upload four-board quality reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-board-daily-update-${{ github.run_number }}
+          path: |
+            output/main_sh_baostock_report.json
+            output/main_sz_baostock_report.json
+            output/chinext_baostock_report.json
+            output/star_baostock_report.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Mark run failed if any board update failed
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.collect.outputs.failed }}" = "1" ]; then
+            echo "At least one board failed. Successful board data/reports were still persisted where possible."
+            exit 1
+          fi
