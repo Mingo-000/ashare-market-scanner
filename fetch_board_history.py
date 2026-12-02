@@ -300,7 +300,7 @@ def main():
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        latest_codes=eligible_by_date.get(dates[-1],set())
+        latest_codes=set(stock_meta)
         latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
             w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
