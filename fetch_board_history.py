@@ -102,28 +102,43 @@ def main():
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        # Fast collection path: query the current board universe once.
-        # Historical stock-session coverage is audited only AFTER all daily bars
-        # have been fetched and persisted, so audit latency cannot delay collection.
-        latest_pool=bs.query_all_stock(day=dates[-1])
-        if latest_pool.error_code!="0":
-            raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
+        # Fast collection path: query the requested date's universe first.
+        # BaoStock may not publish the same-day stock list immediately after
+        # market close. If it is empty/partial, fall back to the latest earlier
+        # trading-day universe while keeping the requested daily-bar date intact.
+        minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
+        pool_candidates=[dates[-1]]
+        pool_candidates.extend([d for d in reversed(days) if d < dates[-1]][:5])
         stock_meta={}
-        while latest_pool.next():
-            x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
-            code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-            if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
-                stock_meta[code]={"code":code,"name":name,"board":b}
-        if latest_pool.error_code!="0":
-            raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
+        collection_universe_date=None
+        pool_attempts=[]
+        for pool_date in pool_candidates:
+            latest_pool=bs.query_all_stock(day=pool_date)
+            if latest_pool.error_code!="0":
+                pool_attempts.append({"date":pool_date,"error":latest_pool.error_msg,"eligible_count":0})
+                continue
+            candidate_meta={}
+            while latest_pool.next():
+                x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
+                code=x.get("code",""); name=x.get("code_name",""); b=board(code)
+                if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
+                    candidate_meta[code]={"code":code,"name":name,"board":b}
+            if latest_pool.error_code!="0":
+                pool_attempts.append({"date":pool_date,"error":latest_pool.error_msg,"eligible_count":len(candidate_meta)})
+                continue
+            pool_attempts.append({"date":pool_date,"eligible_count":len(candidate_meta)})
+            if len(candidate_meta)>=minimums[BOARD]:
+                stock_meta=candidate_meta
+                collection_universe_date=pool_date
+                break
+        if not stock_meta:
+            raise RuntimeError("No usable eligible stock universe for "+BOARD+"; attempts="+json.dumps(pool_attempts,ensure_ascii=False))
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
         report.update({"universe_count":len(universe),"board_counts":counts,
-                       "collection_universe_date":dates[-1]})
-        minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
-        if len(universe)<minimums[BOARD]:
-            raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
-                               " (minimum "+str(minimums[BOARD])+")")
+                       "collection_universe_date":collection_universe_date,
+                       "collection_universe_fallback":collection_universe_date!=dates[-1],
+                       "collection_universe_attempts":pool_attempts})
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
         valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
