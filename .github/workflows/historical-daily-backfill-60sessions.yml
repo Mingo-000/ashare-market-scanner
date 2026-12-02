@@ -1,10 +1,5 @@
 name: Four Boards - 60 Session Point-in-Time Data Refresh
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/historical-daily-backfill-60sessions.yml"
-      - "fetch_board_history.py"
   workflow_dispatch:
 permissions:
   contents: write
