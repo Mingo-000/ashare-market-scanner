@@ -228,7 +228,7 @@ def config_pool(path,count=3000):
       "shrink_max":[.70,.80,.90,1.00],"dev_max":[3,4.5,6,8],
       "upper_max":[.20,.35,.50,.65],"close_min":[.55,.65,.75,.85],
       "ret_min":[-1.0,-.25,.25,1.0],"market_min":[0,25,40,55,70],
-      "board_min":[0,25,40,55,70],"pattern":["either","A","B","none"],
+      "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],"pattern":["either","A","B","none"],
       "profile":list(PROFILES),"top_n":[3,5,10]
     }
     for _ in range(count*3):
@@ -253,8 +253,8 @@ def score_event(e,profile):
       "dev":pct(1-abs(e["ma5_deviation_pct"]-2.5)/7),
       "shadow":pct(1-e["upper_shadow"]),
       "ret":pct((e["day_return_pct"]+1)/7),
-      "board":pct(e["board_breadth"]/100),
-      "market":pct(e["market_breadth"]/100),
+      "board":pct(.45*e["board_breadth"]/100+.20*(e["board_median_return"]+3)/6+.20*(e["board_trend5_pct"]+3)/6+.15*(e["board_amount_change_pct"]+50)/100),
+      "market":pct(.65*e["market_breadth"]/100+.35*(e["market_median_return"]+3)/6),
       "gap":pct(1-abs((e["next_gap_pct"] or 0)-3)/7)
     }
     return sum(w[k]*f[k] for k in w)
@@ -269,6 +269,8 @@ def selected_by_day(events,config,path,days):
         if e["upper_shadow"]>config["upper_max"] or e["close_position"]<config["close_min"]: continue
         if e["day_return_pct"]<config["ret_min"]: continue
         if e["market_breadth"]<config["market_min"] or e["board_breadth"]<config["board_min"]: continue
+        if e["board_median_return"]<config["board_median_min"] or e["board_trend5_pct"]<config["board_trend_min"]: continue
+        if e["board_amount_change_pct"]<config["board_amount_min"]: continue
         mode=config["pattern"]
         if mode=="either" and not (e["pattern_A"] or e["pattern_B"]): continue
         if mode=="A" and not e["pattern_A"]: continue
