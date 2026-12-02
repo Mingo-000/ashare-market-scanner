@@ -157,6 +157,8 @@ def main():
         metadata = universe
         codes = sorted(universe)
         expected_by_code = defaultdict(set)
+        audit_errors = []
+        audit_warnings = []
         report.update({
             "trading_dates": dates,
             "history_start": dates[0],
