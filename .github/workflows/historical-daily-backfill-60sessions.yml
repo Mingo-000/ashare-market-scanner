@@ -1,4 +1,4 @@
-name: Historical Daily Backfill - 60 Sessions
+name: Four Boards - 60 Session Point-in-Time Data Refresh
 on:
   push:
     branches:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: "Select one board for the 60-session validation"
+        description: "Select one board; push-triggered runs validate all four"
         required: true
         type: choice
         options:
@@ -21,14 +21,19 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ashare-backfill-${{ inputs.board || 'chinext' }}
+  group: ashare-four-board-60session-refresh
   cancel-in-progress: false
 jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        board: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.board)) || fromJSON('["main_sh","main_sz","star","chinext"]') }}
     env:
-      BOARD: ${{ inputs.board || 'chinext' }}
+      BOARD: ${{ matrix.board }}
       HISTORY_DAYS: "60"
     steps:
       - uses: actions/checkout@v4
@@ -40,21 +45,22 @@ jobs:
           python-version: "3.11"
       - name: Install BaoStock
         run: pip install baostock
-      - name: Fetch and validate 60 completed sessions
+      - name: Fetch and validate 60 sessions against date-specific universes
+        id: collect
         run: python fetch_board_history.py
-      - name: Persist historical daily data and quality report
-        if: success()
+      - name: Persist validated data and report, even when quality gate fails
+        if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/${BOARD}/"
-          git add -f "output/${BOARD}_baostock_report.json"
+          git add "data/boards/${BOARD}/" || true
+          git add -f "output/${BOARD}_baostock_report.json" || true
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No data or report changes to commit."
             exit 0
           fi
-          git commit -m "Backfill 60 trading sessions for ${BOARD}"
+          git commit -m "Refresh 60-session point-in-time data for ${BOARD}"
           for attempt in 1 2 3 4 5; do
             git pull --rebase origin main
             if git push origin HEAD:main; then
@@ -65,11 +71,11 @@ jobs:
           done
           echo "Unable to push after five attempts."
           exit 1
-      - name: Upload 60-session validation report
+      - name: Upload point-in-time quality report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 60-session-backfill-${{ inputs.board || 'chinext' }}-${{ github.run_number }}
-          path: output/${{ inputs.board || 'chinext' }}_baostock_report.json
+          name: 60-session-point-in-time-${{ matrix.board }}-${{ github.run_number }}
+          path: output/${{ matrix.board }}_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
