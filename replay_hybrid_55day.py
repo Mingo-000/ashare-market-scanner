@@ -92,7 +92,7 @@ def stats(items,key):
 def main():
     t0=time.monotonic()
     histories={b:scanner.load_history(b) for b in BOARDS}
-    all_dates=sorted({d.strftime("%Y-%m-%d") for b in BOARDS for g in histories[b].values() for d in g["date"].dropna().unique()})
+    all_dates=sorted({pd.Timestamp(d).strftime("%Y-%m-%d") for b in BOARDS for g in histories[b].values() for d in g["date"].dropna().unique()})
     if len(all_dates)<55:raise RuntimeError(f"Need at least 55 daily sessions, got {len(all_dates)}")
     selection_dates=all_dates[-55:]
     recent_dates=set(all_dates[-RECENT_M5:])
