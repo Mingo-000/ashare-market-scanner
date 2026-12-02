@@ -1,0 +1,69 @@
+name: Historical Daily Backfill - 60 Sessions
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Select one board for the initial 60-session validation"
+        required: true
+        type: choice
+        options:
+          - main_sh
+          - main_sz
+          - star
+          - chinext
+        default: main_sh
+permissions:
+  contents: write
+concurrency:
+  group: ashare-backfill-${{ inputs.board }}
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BOARD: ${{ inputs.board }}
+      HISTORY_DAYS: "60"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BaoStock
+        run: pip install baostock
+      - name: Fetch and validate 60 completed sessions
+        run: python fetch_board_history.py
+      - name: Persist historical daily data and quality report
+        if: success()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "data/boards/${BOARD}/"
+          git add -f "output/${BOARD}_baostock_report.json"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Backfill 60 trading sessions for ${BOARD}"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; rebasing before retry."
+            sleep 3
+          done
+          echo "Unable to push after five attempts."
+          exit 1
+      - name: Upload 60-session validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 60-session-backfill-${{ inputs.board }}-${{ github.run_number }}
+          path: output/${{ inputs.board }}_baostock_report.json
+          if-no-files-found: warn
+          retention-days: 30
