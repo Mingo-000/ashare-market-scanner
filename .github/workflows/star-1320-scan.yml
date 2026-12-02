@@ -1,0 +1,69 @@
+name: STAR 5-minute scan - fixed 13:20 to 13:25
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/star-1320-scan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: star-1320-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WAIT_UNTIL: "13:26"
+      SKIP_WAIT: "true"
+      TARGET_MODE: "13:25"
+      ENABLE_EMAIL: "true"
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas matplotlib
+      - name: Collect exact 13:20-13:25 bar, analyze and email
+        run: python scan_star_afternoon.py
+      - name: Persist report and candidates
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f output/star_afternoon_report.json output/star_afternoon_report.md output/star_afternoon_candidates.csv
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Save STAR 13:20-13:25 screening report"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Upload report and charts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-1320-scan-${{ github.run_number }}
+          path: |
+            output/star_afternoon_report.json
+            output/star_afternoon_report.md
+            output/star_afternoon_candidates.csv
+            output/chart_*.png
+          if-no-files-found: warn
+          retention-days: 30
