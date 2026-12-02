@@ -1,8 +1,6 @@
 name: Four Boards - Daily Market Data Update
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "30 7 * * 1-5"
   workflow_dispatch:
