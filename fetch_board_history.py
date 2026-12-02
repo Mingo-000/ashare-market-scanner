@@ -150,7 +150,7 @@ def main():
         for i, day in enumerate(dates):
             try:
                 u = get_universe(day)
-                 if not u:
+                if not u:
                     raise RuntimeError("empty board universe")
                 if len(u) < MINIMUMS[BOARD] * 0.5:
                     audit_errors.append({"date": day, "type": "suspiciously_small_historical_universe",
