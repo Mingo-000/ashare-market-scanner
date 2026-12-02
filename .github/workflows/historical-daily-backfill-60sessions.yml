@@ -15,18 +15,18 @@ on:
           - main_sz
           - star
           - chinext
-        default: star
+        default: main_sz
 permissions:
   contents: write
 concurrency:
-  group: ashare-backfill-${{ inputs.board || 'star' }}
+  group: ashare-backfill-${{ inputs.board || 'main_sz' }}
   cancel-in-progress: false
 jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      BOARD: ${{ inputs.board || 'star' }}
+      BOARD: ${{ inputs.board || 'main_sz' }}
       HISTORY_DAYS: "60"
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 60-session-backfill-${{ inputs.board || 'star' }}-${{ github.run_number }}
-          path: output/${{ inputs.board || 'star' }}_baostock_report.json
+          name: 60-session-backfill-${{ inputs.board || 'main_sz' }}-${{ github.run_number }}
+          path: output/${{ inputs.board || 'main_sz' }}_baostock_report.json
           if-no-files-found: warn
           retention-days: 30
