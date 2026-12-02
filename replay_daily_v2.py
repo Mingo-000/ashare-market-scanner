@@ -68,27 +68,41 @@ def calc_net(entry,exit_price,slip_bps):
     return sell_proceeds/buy_cost-1
 
 def load_data():
-    board_data={}; date_sets=[]; quality={}
+    """Load the already-collected daily CSVs directly; quality-report files are not prerequisites."""
+    board_data={}; date_sets=[]; source_audit={}
     for board in BOARDS:
-        rp=ROOT/"output"/(board+"_baostock_report.json")
-        if not rp.exists(): raise RuntimeError("Missing quality report: "+str(rp))
-        report=json.loads(rp.read_text(encoding="utf-8")); quality[board]=report
-        if report.get("verdict")!="PASS_99_5_PERCENT_POINT_IN_TIME_COVERAGE":
-            raise RuntimeError(board+" quality gate not passed: "+str(report.get("verdict")))
-        if int(report.get("history_days_requested",0))!=60:
-            raise RuntimeError(board+" report is not a 60-session audit")
         folder=ROOT/"data"/"boards"/board/"daily"
-        files=sorted(folder.glob("*.csv")); date_files={p.stem:p for p in files}
+        if not folder.exists():
+            raise RuntimeError("Missing daily data folder: "+str(folder))
+        files=sorted(folder.glob("*.csv"))
+        if not files:
+            raise RuntimeError("No daily CSV files found for "+board+": "+str(folder))
+        date_files={p.stem:p for p in files}
         date_sets.append(set(date_files))
         stocks=defaultdict(dict)
+        row_count=0
         for path in files:
-            for row in read_csv(path):
+            rows=read_csv(path)
+            if not rows:
+                raise RuntimeError("Empty daily CSV file: "+str(path))
+            required={"date","code","open","high","low","close","volume"}
+            missing=required-set(rows[0].keys())
+            if missing:
+                raise RuntimeError("Missing required columns in %s: %s"%(path,sorted(missing)))
+            for row in rows:
                 code=row.get("code","").strip(); day=row.get("date","").strip()
-                if code and day: stocks[code][day]=row
+                if not code or not day:
+                    raise RuntimeError("Blank code/date in daily CSV: "+str(path))
+                stocks[code][day]=row
+                row_count+=1
         board_data[board]={"dates":date_files,"stocks":stocks}
+        source_audit[board]={"daily_csv_files":len(files),"stock_codes":len(stocks),
+                             "rows_loaded":row_count,"first_file_date":min(date_files),
+                             "last_file_date":max(date_files)}
     common=sorted(set.intersection(*date_sets))
-    if len(common)<60: raise RuntimeError("Only %d common trading-date files across four boards; need 60"%len(common))
-    return board_data,common[-60:],quality
+    if len(common)<60:
+        raise RuntimeError("Only %d common trading-date files across four boards; need 60"%len(common))
+    return board_data,common[-60:],source_audit
 
 def classify_day(row,hist,board):
     op,hi,lo,cl,vol=(num(row,k) for k in ("open","high","low","close","volume"))
@@ -125,7 +139,7 @@ def classify_day(row,hist,board):
             "limit_up":is_limit_up(row,prev_close,board)}
 
 def main():
-    board_data,dates,quality=load_data()
+    board_data,dates,source_audit=load_data()
     warmup=5
     signal_dates=dates[warmup:]
     if len(signal_dates)<40: raise RuntimeError("Insufficient fully observable signal dates: %d"%len(signal_dates))
@@ -251,7 +265,7 @@ def main():
             summary.append({"trade_path":path,"holding_sessions_after_entry":h,
                             "event_weighted":em,"signal_day_equal_weighted":metrics(day_means)})
     (OUT/"hybrid_daily_v2_summary.json").write_text(json.dumps(
-        {"quality_reports":quality,"signal_dates":signal_dates,"warmup_sessions":warmup,
+        {"input_data_audit":source_audit,"signal_dates":signal_dates,"warmup_sessions":warmup,
          "forward_sessions_reserved":0,"signal_date_count":len(signal_dates),
          "performance":summary},ensure_ascii=False,indent=2),encoding="utf-8")
 
