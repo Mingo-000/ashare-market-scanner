@@ -1,6 +1,8 @@
 name: Historical Daily Backfill - 60 Sessions
 on:
   push:
+    branches:
+      - main
     paths:
       - ".github/workflows/historical-daily-backfill-60sessions.yml"
       - "fetch_board_history.py"
@@ -15,18 +17,18 @@ on:
           - main_sz
           - star
           - chinext
-        default: main_sz
+        default: chinext
 permissions:
   contents: write
 concurrency:
-  group: ashare-backfill-${{ inputs.board || 'main_sz' }}
+  group: ashare-backfill-${{ inputs.board || 'chinext' }}
   cancel-in-progress: false
 jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      BOARD: ${{ inputs.board || 'main_sz' }}
+      BOARD: ${{ inputs.board || 'chinext' }}
       HISTORY_DAYS: "60"
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +69,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 60-session-backfill-${{ inputs.board || 'main_sz' }}-${{ github.run_number }}
-          path: output/${{ inputs.board || 'main_sz' }}_baostock_report.json
+          name: 60-session-backfill-${{ inputs.board || 'chinext' }}-${{ github.run_number }}
+          path: output/${{ inputs.board || 'chinext' }}_baostock_report.json
           if-no-files-found: warn
           retention-days: 30

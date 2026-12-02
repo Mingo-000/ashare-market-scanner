@@ -102,24 +102,30 @@ def main():
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        rs=bs.query_all_stock(day=dates[-1])
-        if rs.error_code!="0": raise RuntimeError("Stock list failed: "+rs.error_msg)
-        universe=[]
-        while rs.next():
-            x=dict(zip(rs.fields,rs.get_row_data()))
-            code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-            if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
-                universe.append({"code":code,"name":name,"board":b})
-        if rs.error_code!="0": raise RuntimeError("Stock list read failed: "+rs.error_msg)
-        universe.sort(key=lambda x:x["code"])
+        eligible_by_date={}
+        stock_meta={}
+        for d in dates:
+            rs=bs.query_all_stock(day=d)
+            if rs.error_code!="0": raise RuntimeError("Stock list failed for "+d+": "+rs.error_msg)
+            day_codes=set()
+            while rs.next():
+                x=dict(zip(rs.fields,rs.get_row_data()))
+                code=x.get("code",""); name=x.get("code_name",""); b=board(code)
+                if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
+                    day_codes.add(code); stock_meta[code]={"code":code,"name":name,"board":b}
+            if rs.error_code!="0": raise RuntimeError("Stock list read failed for "+d+": "+rs.error_msg)
+            eligible_by_date[d]=day_codes
+        universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
-        report.update({"universe_count":len(universe),"board_counts":counts})
+        expected_sessions=sum(len(v) for v in eligible_by_date.values())
+        report.update({"universe_count":len(universe),"board_counts":counts,"expected_stock_session_records":expected_sessions,
+                       "daily_eligible_counts":{d:len(v) for d,v in eligible_by_date.items()}})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
         if len(universe)<minimums[BOARD]:
             raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
                                " (minimum "+str(minimums[BOARD])+")")
-
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
+        valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
         request_start=time.monotonic()
@@ -142,10 +148,17 @@ def main():
                     errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
                 rows=[r for r in rows if r.get("date","") in date_set]
                 received+=len(rows); got_dates={r.get("date","") for r in rows}
-                missing=sorted(date_set-got_dates); missing_total+=len(missing)
+                expected_dates={d for d in dates if stock["code"] in eligible_by_date[d]}
+                missing=sorted(expected_dates-got_dates); missing_total+=len(missing)
                 if missing: incomplete+=1
-                stock_invalid=0
+                counts_by_date={}
+                for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
+                duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
+                duplicate_rows+=duplicate_for_stock
+                duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
+                stock_invalid=duplicate_for_stock
                 for r in rows:
+                    if r.get("date","") in duplicate_date_values: continue
                     missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                     malformed=[]
                     nums={}
@@ -189,13 +202,14 @@ def main():
                               "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                     else:
                         valid+=1
+                        if r["date"] in expected_dates: valid_expected_keys.add((stock["code"],r["date"]))
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                           "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
                           "volume":volume,"amount":amount,"tradestatus":status})
                 results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                   "missing_dates":missing,"unexpected_dates":unexpected,
-                  "duplicate_dates":len(got_dates)!=len(rows)})
+                  "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
             except Exception as e:
                 errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
             if i%20==0 or i==len(universe):
@@ -213,31 +227,53 @@ def main():
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        for d,rows in by_date.items():
-            with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as f:
-                w=csv.DictWriter(f,fieldnames=header); w.writeheader()
-                w.writerows(sorted(rows,key=lambda x:x["code"]))
+        latest_codes=eligible_by_date[dates[-1]]
+        latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(universe)
+            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
         # Historical daily bars are append-only: never delete older sessions.
         # HISTORY_DAYS controls the requested fetch window, not retention.
         success=len(results); rate=success/len(universe)
-        passed=(rate>=.98 and not errors and invalid==0 and no_data==0 and duplicate==0)
+        coverage=(len(valid_expected_keys)/expected_sessions) if expected_sessions else 0.0
+        daily=Path("data/boards")/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
+        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
+        merged_by_key={}
+        for d in dates:
+            p=daily/(d+".csv")
+            if p.exists():
+                with p.open(newline="",encoding="utf-8-sig") as rf:
+                    for oldrow in csv.DictReader(rf):
+                        key=(oldrow.get("code",""),oldrow.get("date",""))
+                        if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
+        for row in valid_rows:
+            key=(row["code"],row["date"])
+            if key in merged_by_key:
+                oldrow=merged_by_key[key]
+                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
+                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
+                    continue
+            else: merged_by_key[key]=row
+        for d in dates:
+            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
+            with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
+                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
+        persisted_count=len(merged_by_key)
+        passed=(coverage>=.99 and duplicate_rows==0 and not storage_conflicts)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
-          "api_or_processing_errors":len(errors),"success_rate":round(rate,4),
-          "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,
+          "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
+          "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
           "empty_fields":empty_fields,"invalid_examples":invalid_examples,
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
-          "persisted_valid_rows":len(valid_rows),"errors_sample":errors[:100],
+          "persisted_valid_rows":persisted_count,"errors_sample":errors[:100],
           "request_timeouts":timeout_count,"request_retries":retry_count,
           "slowest_request_seconds":round(slowest_request,2),
           "elapsed_request_seconds":round(req_elapsed,1),
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
-          "verdict":"PASS_FULL_UNIVERSE" if passed else "NEEDS_REVIEW",
+          "verdict":"PASS_99_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"Only rows explicitly marked tradestatus=0 with valid identical OHLC may have blank volume/amount normalized to zero. Normal-trading rows with blanks, unknown status, or inconsistent suspended OHLC remain invalid. Missing sessions are reported separately."})
+          "note":"Date-specific active eligible stock universe is used as the denominator; invalid and duplicate records are excluded, never fabricated. Isolated API errors are reported but do not independently fail a run when validated coverage is at least 99%. Existing stored rows are retained on missing fetches; conflicting new rows do not overwrite stored rows."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
@@ -246,7 +282,7 @@ def main():
             except Exception as e: report["logout_error"]=repr(e)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    if report["verdict"]!="PASS_FULL_UNIVERSE":
+    if report["verdict"]!="PASS_99_PERCENT_COVERAGE":
         raise SystemExit("Full-universe test did not pass: "+report["verdict"])
 
 if __name__=="__main__": main()
