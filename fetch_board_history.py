@@ -395,7 +395,7 @@ def main():
             "verdict": "PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
             "audit_warnings": audit_warnings,
             "audit_errors": audit_errors,
-            "note": "Expected stock-session records use each date's historical BaoStock universe. IPO pre-listing and post-delisting dates are not counted as missing. ST rows are retained with point-in-time isST field; apply strategy exclusions during replay. Historical delisted stocks are included only if BaoStock returns them in date-specific query_all_stock."
+            "note": "The board universe was queried once at the latest completed session. Coverage is 100% only against each current stock's first returned trading date through cutoff; historical membership and delisted constituents are not audited. ST rows are retained with isST field; apply strategy exclusions during replay."
         })
         if storage_conflicts:
             report["verdict"] = "NEEDS_REVIEW"
