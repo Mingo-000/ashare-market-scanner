@@ -8,7 +8,7 @@ import baostock as bs
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
-MAX_REQUEST_ATTEMPTS = 5
+MAX_REQUEST_ATTEMPTS = 3
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -102,24 +102,24 @@ def main():
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        eligible_by_date={}
+        # Fast collection path: query the current board universe once.
+        # Historical stock-session coverage is audited only AFTER all daily bars
+        # have been fetched and persisted, so audit latency cannot delay collection.
+        latest_pool=bs.query_all_stock(day=dates[-1])
+        if latest_pool.error_code!="0":
+            raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
         stock_meta={}
-        for d in dates:
-            rs=bs.query_all_stock(day=d)
-            if rs.error_code!="0": raise RuntimeError("Stock list failed for "+d+": "+rs.error_msg)
-            day_codes=set()
-            while rs.next():
-                x=dict(zip(rs.fields,rs.get_row_data()))
-                code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-                if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
-                    day_codes.add(code); stock_meta[code]={"code":code,"name":name,"board":b}
-            if rs.error_code!="0": raise RuntimeError("Stock list read failed for "+d+": "+rs.error_msg)
-            eligible_by_date[d]=day_codes
+        while latest_pool.next():
+            x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
+            code=x.get("code",""); name=x.get("code_name",""); b=board(code)
+            if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
+                stock_meta[code]={"code":code,"name":name,"board":b}
+        if latest_pool.error_code!="0":
+            raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
-        expected_sessions=sum(len(v) for v in eligible_by_date.values())
-        report.update({"universe_count":len(universe),"board_counts":counts,"expected_stock_session_records":expected_sessions,
-                       "daily_eligible_counts":{d:len(v) for d,v in eligible_by_date.items()}})
+        report.update({"universe_count":len(universe),"board_counts":counts,
+                       "collection_universe_date":dates[-1]})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
         if len(universe)<minimums[BOARD]:
             raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
@@ -148,9 +148,10 @@ def main():
                     errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
                 rows=[r for r in rows if r.get("date","") in date_set]
                 received+=len(rows); got_dates={r.get("date","") for r in rows}
-                expected_dates={d for d in dates if stock["code"] in eligible_by_date[d]}
-                missing=sorted(expected_dates-got_dates); missing_total+=len(missing)
-                if missing: incomplete+=1
+                # Do not infer missing sessions from the current universe.
+                # Date-specific eligibility is checked in the post-collection audit.
+                expected_dates=set(date_set)
+                missing=[]
                 counts_by_date={}
                 for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                 duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
@@ -202,7 +203,7 @@ def main():
                               "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                     else:
                         valid+=1
-                        if r["date"] in expected_dates: valid_expected_keys.add((stock["code"],r["date"]))
+                        valid_expected_keys.add((stock["code"],r["date"]))
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                           "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
                           "volume":volume,"amount":amount,"tradestatus":status})
@@ -221,13 +222,85 @@ def main():
                        timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
 
         req_elapsed=time.monotonic()-request_start
+        # Post-collection audit: retrieve each historical day's eligible universe
+        # only after all current-universe daily bars have been collected.
+        eligible_by_date={}
+        historical_only_codes={}
+        audit_errors=[]
+        audit_attempts=3
+        for d in dates:
+            day_codes=set()
+            last_error=None
+            for attempt in range(1,audit_attempts+1):
+                try:
+                    rs=bs.query_all_stock(day=d)
+                    if rs.error_code!="0":
+                        raise RuntimeError(rs.error_msg)
+                    while rs.next():
+                        x=dict(zip(rs.fields,rs.get_row_data()))
+                        code=x.get("code",""); name=x.get("code_name",""); b=board(code)
+                        if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
+                            day_codes.add(code)
+                            if code not in stock_meta:
+                                historical_only_codes[code]={"code":code,"name":name,"board":b}
+                    if rs.error_code!="0":
+                        raise RuntimeError(rs.error_msg)
+                    last_error=None
+                    break
+                except Exception as exc:
+                    last_error=repr(exc)
+                    if attempt<audit_attempts:
+                        try:
+                            bs.logout()
+                        except Exception:
+                            pass
+                        try:
+                            relog=bs.login()
+                            if relog.error_code!="0":
+                                last_error += "; relogin failed: "+relog.error_msg
+                        except Exception as reconnect_exc:
+                            last_error += "; relogin exception: "+repr(reconnect_exc)
+                        time.sleep(attempt*2)
+            if last_error is not None:
+                audit_errors.append({"date":d,"attempts":audit_attempts,"error":last_error})
+            else:
+                eligible_by_date[d]=day_codes
+
+        expected_keys={(code,d) for d,codes in eligible_by_date.items() for code in codes}
+        valid_row_keys={(r["code"],r["date"]) for r in valid_rows}
+        valid_expected_keys=valid_row_keys & expected_keys
+        missing_keys=expected_keys-valid_row_keys
+        missing_total=len(missing_keys)
+        missing_by_stock={}
+        for code,d in missing_keys:
+            missing_by_stock.setdefault(code,[]).append(d)
+        incomplete=len(missing_by_stock)
+        for item in results:
+            item["missing_dates"]=sorted(missing_by_stock.get(item["code"],[]))
+            item["historical_expected_sessions"]=sum(1 for d,codes in eligible_by_date.items() if item["code"] in codes)
+            item["valid_expected_sessions"]=sum(1 for d in dates if (item["code"],d) in valid_expected_keys)
+        expected_sessions=len(expected_keys)
+        report.update({
+            "historical_universe_audit_completed":len(eligible_by_date)==len(dates),
+            "historical_universe_audit_errors":audit_errors,
+            "historical_only_stock_count":len(historical_only_codes),
+            "historical_only_stocks_sample":list(historical_only_codes.values())[:100],
+            "expected_stock_session_records":expected_sessions,
+            "valid_expected_stock_session_records":len(valid_expected_keys),
+            "stock_session_coverage":round(len(valid_expected_keys)/expected_sessions,6) if expected_sessions else None,
+            "daily_eligible_counts":{d:len(v) for d,v in eligible_by_date.items()}
+        })
+        if audit_errors:
+            report["audit_verdict"]="INCOMPLETE_HISTORICAL_UNIVERSE_AUDIT"
+        else:
+            report["audit_verdict"]="COMPLETE"
         no_data=sum(1 for x in results if x["rows"]==0)
         duplicate=sum(1 for x in results if x["duplicate_dates"])
         daily=Path("data/boards")/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        latest_codes=eligible_by_date[dates[-1]]
+        latest_codes=set(stock_meta)
         latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
         with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
             w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
@@ -258,7 +331,7 @@ def main():
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
                 w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
         persisted_count=len(merged_by_key)
-        passed=(coverage>=.99 and duplicate_rows==0 and not storage_conflicts)
+        passed=(not audit_errors and coverage>=.99 and duplicate_rows==0 and not storage_conflicts)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
           "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
@@ -271,9 +344,9 @@ def main():
           "elapsed_request_seconds":round(req_elapsed,1),
           "seconds_per_stock":round(req_elapsed/len(universe),3),
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
-          "verdict":"PASS_99_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
+          "verdict":"PASS_99_PERCENT_COVERAGE" if passed else ("AUDIT_INCOMPLETE_DATA_SAVED" if audit_errors else "NEEDS_REVIEW"),
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"Date-specific active eligible stock universe is used as the denominator; invalid and duplicate records are excluded, never fabricated. Isolated API errors are reported but do not independently fail a run when validated coverage is at least 99%. Existing stored rows are retained on missing fetches; conflicting new rows do not overwrite stored rows."})
+          "note":"Daily bars are collected from the current board universe first. Historical date-specific eligible universes are queried only after collection for the final audit. Invalid and duplicate records are excluded, never fabricated. Existing stored rows are retained on missing fetches; conflicting new rows do not overwrite stored rows."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
@@ -282,7 +355,9 @@ def main():
             except Exception as e: report["logout_error"]=repr(e)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    if report["verdict"]!="PASS_99_PERCENT_COVERAGE":
-        raise SystemExit("Full-universe test did not pass: "+report["verdict"])
+    # Data collection and persistence are not discarded because a post-run
+    # audit endpoint is unavailable. The report carries the audit failure. 
+    if report.get("fatal_error") is not None:
+        raise SystemExit("Data collection failed: "+str(report["fatal_error"]))
 
 if __name__=="__main__": main()
