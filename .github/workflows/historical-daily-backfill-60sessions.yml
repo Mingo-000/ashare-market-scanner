@@ -1,3 +1,4 @@
+# Manual immediate start requested by user: launch STAR only.
 name: Four-Board Half-Year Historical Backfill and Integrity Validation
 on:
   push:
