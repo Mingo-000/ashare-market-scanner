@@ -1,3 +1,4 @@
+# Trigger note: clean half-year recollection started by the scheduled orchestration request; collector script remains unchanged.
 name: Four-Board Half-Year Historical Backfill and Integrity Validation
 on:
   push:
