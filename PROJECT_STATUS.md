@@ -116,3 +116,19 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 测试、研究、优化产生的CSV/图表/报告/参数全部与正式数据和报告隔离。
 - 新功能/新策略走独立开发与测试工作流；测试和回归通过、发布门禁批准后才允许进入main正式工作分支。
 - 当前仍保持全部工作流暂停。继续只读依赖和数据契约审计；未获进一步指示前不运行采集、回测、选股、优化或邮件，不删除数据或历史分支。
+
+
+## 2026-12-03 第二轮重构审计进展
+已完成main当前19个workflow的静态读写/checkout/脚本/SMTP/artifact审计、32个main Python脚本的入口/import/IO初查、主要分支Python文件差异盘点，以及data分支日线/THS样本schema检查。新增：
+- [docs/WORKFLOW_INVENTORY.md](docs/WORKFLOW_INVENTORY.md)
+- [docs/DATA_SCHEMA_AUDIT.md](docs/DATA_SCHEMA_AUDIT.md)
+- 更新[docs/SCRIPT_INVENTORY.md](docs/SCRIPT_INVENTORY.md)
+- 更新[docs/PROJECT_RESTRUCTURE_PLAN.md](docs/PROJECT_RESTRUCTURE_PLAN.md)
+
+重要结论：
+- 14:40五阶段代码只在dev分支，生产workflow实际checkout test/star；测试产物尚未实现run_id完全隔离。
+- 当前data分支没有5分钟或竞价历史；THS成分关系只有46.45%且非逐日点时快照。
+- main的v2/v3研究、THS回补、创业板修复等workflow写入main/test代码分支，需改为研究隔离或data审批写入。
+- 根目录存在一批无workflow直接调用的旧scanner/供应商探测脚本，已列入退役候选；未删除任何脚本。
+
+本轮仍为只读审计和文档整理：没有触发workflow，没有采集/选股/回测/优化/邮件，没有改动data分支。当前下一步是补全文档/跨分支引用审计并形成最终迁移与删除清单；在清单审阅前不进行大规模代码移动、删文件或创建新分支。
