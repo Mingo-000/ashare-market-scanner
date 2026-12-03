@@ -83,8 +83,8 @@ jobs:
           retention-days: 7
 
   analyze-and-persist:
-    needs: collect
-    if: always() && !cancelled()
+    needs: [validate, collect]
+    if: always() && needs.validate.result == 'success' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -161,7 +161,8 @@ jobs:
           done
           git -C data-store config user.name "github-actions[bot]"
           git -C data-store config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C data-store add data/boards output
+          git -C data-store add data/boards
+          git -C data-store add -f output/four_board_daily_close_report.json output/close_candidates.csv output/limit_up_candidates.csv output/沪深主板AB与收盘涨停交集.csv output/沪深主板全市场逐股筛选结果.csv 2>/dev/null || true
           if git -C data-store diff --cached --quiet; then exit 0; fi
           git -C data-store commit -m "Append four-board daily data and close scan"
           for attempt in 1 2 3; do
