@@ -77,3 +77,11 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - Earlier 60-session backfill and individual daily jobs existed, but previous daily quality reports were overwritten by a later consolidated run; those results are not sufficient as the final gate.
 - A new 60-session point-in-time validation workflow was committed and automatically queued. A first matrix run and a follow-up run after a quality-gate adjustment are present in GitHub Actions. Check the latest Actions runs and per-board reports before claiming completion.
 - The v2 workflow is configured to run after, and only after, the four-board 60-session workflow succeeds.
+
+
+## Daily automation ledger
+
+- Detailed three-task implementation checklist: [docs/DAILY_AUTOMATION_LEDGER.md](docs/DAILY_AUTOMATION_LEDGER.md).
+- Current state (2026-12-03 Beijing): 09:25 live auction workflow/analysis/email is not yet deployed; 14:40 and 15:30 have workflow/script drafts but are not end-to-end accepted. Track each item by AUC/PM/CL IDs in the ledger.
+- Email rule: only strategy-passing recommendations in the body; all screened stocks, including failures, remain in CSV attachments with score, component scores, pass/fail state, and failure reasons.
+- Initial tail-end score weights: A/B pattern 30, volume structure 25, MA5 position 20, candle quality 15, price position/trend 10. These are provisional ranking weights, not probabilities; tune after backtesting. Auction scoring is separate; >3% auction gain is the initial hard skip threshold pending historical optimization.
