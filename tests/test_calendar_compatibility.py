@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import pytest
 
 from ashare.collectors.calendar import (
@@ -7,9 +9,13 @@ from ashare.collectors.calendar import (
 
 
 def _calendar_rows(count):
+    start = date(2026, 1, 1)
     return [
-        {"calendar_date": f"2026-11-{day:02d}", "is_trading_day": "1"}
-        for day in range(1, count + 1)
+        {
+            "calendar_date": (start + timedelta(days=offset)).isoformat(),
+            "is_trading_day": "1",
+        }
+        for offset in range(count)
     ]
 
 
