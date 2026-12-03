@@ -20,6 +20,7 @@ DATA_ROOT = Path(os.getenv("DATA_ROOT", ROOT / "data"))
 OUT_DIR = DATA_ROOT / "auction_daily"
 BOARDS = ("main_sh", "main_sz")
 EXPECTED_TIMES = {f"09:{m:02d}" for m in range(15, 26)}
+SUPPLEMENTAL_TIMES = {"09:26"}
 SOURCE = "AKShare.stock_zh_a_hist_pre_min_em"
 
 
@@ -92,7 +93,7 @@ def normalize_auction_rows(df, stock, trade_date, collected_at):
         parsed = pd.to_datetime(trade_date + " " + raw_time, errors="coerce")
     valid = parsed.notna()
     clock = parsed.dt.strftime("%H:%M")
-    mask = valid & (parsed.dt.strftime("%Y-%m-%d") == trade_date) & clock.isin(EXPECTED_TIMES)
+    mask = valid & (parsed.dt.strftime("%Y-%m-%d") == trade_date) & clock.isin(EXPECTED_TIMES | SUPPLEMENTAL_TIMES)
     result = df.loc[mask].copy()
     if result.empty:
         return result, {"status": "no_auction_rows_for_trade_date", "rows": 0, "times": []}
@@ -103,9 +104,13 @@ def normalize_auction_rows(df, stock, trade_date, collected_at):
     result["source"] = SOURCE
     result["collected_at_bj"] = collected_at
     times = sorted(set(parsed.loc[mask].dt.strftime("%H:%M")))
-    missing = sorted(EXPECTED_TIMES - set(times))
+    core_times = set(times) & EXPECTED_TIMES
+    missing = sorted(EXPECTED_TIMES - core_times)
     status = "complete" if not missing else "partial"
-    return result, {"status": status, "rows": len(result), "times": times, "missing_times": missing}
+    return result, {
+        "status": status, "rows": len(result), "times": times,
+        "missing_times": missing, "supplemental_0926_present": "09:26" in times
+    }
 
 
 def fetch_one(ak, stock, trade_date, collected_at):
@@ -140,6 +145,7 @@ def main():
     import akshare as ak
     records = []
     stock_audits = []
+    source_limited = False
     for i, stock in enumerate(pool, 1):
         rows, audit = fetch_one(ak, stock, trade_date, collected_at)
         if not rows.empty:
@@ -148,6 +154,17 @@ def main():
             "board": stock["board"], "code": stock["code"], "name": stock["name"], **audit
         })
         print(f"[{i}/{len(pool)}] {stock['code']} {stock['name']}: {audit['status']} rows={audit['rows']}", flush=True)
+        if audit["status"] == "error" and (
+            "JSONDecodeError" in audit.get("error", "") or "RateLimit" in audit.get("error", "")
+        ):
+            source_limited = True
+            for pending in pool[i:]:
+                stock_audits.append({
+                    "board": pending["board"], "code": pending["code"], "name": pending["name"],
+                    "status": "not_attempted_source_rate_limit", "rows": 0
+                })
+            print("Source appears rate-limited; stop further requests to avoid extending the ban.", flush=True)
+            break
         time.sleep(0.25)
 
     data_path = OUT_DIR / f"{trade_date}.csv"
@@ -176,10 +193,12 @@ def main():
         "collection_time_bj": collected_at,
         "auction_window": "09:15-09:25",
         "expected_minute_snapshots_per_stock": 11,
+        "supplemental_source_row": "09:26 (may carry the final 09:25 opening-match fields)",
         "pool_count": len(pool),
         "complete_stock_count": complete,
         "partial_stock_count": partial,
         "error_stock_count": errors,
+        "not_attempted_stock_count": sum(x["status"] == "not_attempted_source_rate_limit" for x in stock_audits),
         "no_auction_rows_stock_count": no_rows,
         "saved_rows": int(len(new_data)),
         "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
@@ -192,8 +211,9 @@ def main():
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "stock_audits"}, ensure_ascii=False, indent=2), flush=True)
     # A partial day is still persisted; the report makes gaps explicit.
-    if errors or partial or no_rows:
+    if errors or partial or no_rows or source_limited:
         print("WARNING: auction collection is partial; raw results and per-stock diagnostics were persisted.", flush=True)
+        raise SystemExit("PARTIAL_AUCTION_COLLECTION: inspect per-stock diagnostics; do not treat as complete backtest coverage.")
 
 
 if __name__ == "__main__":
