@@ -11,3 +11,14 @@ def is_pre_listing(value: object) -> bool:
 def usable_market_value(value: object) -> bool:
     """Pre-listing placeholders must never enter indicators or backtests."""
     return not is_pre_listing(value)
+
+
+def build_pre_listing_placeholder(date: str, code: str, name: str) -> dict:
+    """Build an explicit -1 row; callers must only use it before listing date."""
+    return {
+        "date": date, "code": code, "name": name,
+        "open": PRE_LISTING, "high": PRE_LISTING, "low": PRE_LISTING,
+        "close": PRE_LISTING, "volume": PRE_LISTING, "amount": PRE_LISTING,
+        "tradestatus": PRE_LISTING, "row_status": "pre_listing",
+        "source": "listing_calendar",
+    }
