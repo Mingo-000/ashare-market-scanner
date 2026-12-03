@@ -177,3 +177,14 @@
 - 竞价样本测试分支：`test/auction-20261203-probe`；PR #12（draft，base=develop）。5只样本股票池已通过A层日线核验。
 - 首轮Actions确认脚本和Artifact上传链路可运行；修复了Artifact名称中的反斜杠、东方财富普通分钟行情误算竞价数据的问题，并将东方财富接口改为`iscr=1`、带重试，独立保存09:15–09:25分钟过程与09:26源时间行（逻辑09:25最终撮合）。AKShare接口也加入重试，并单独保存09:26最终撮合记录。
 - 最近一轮运行：`47106064534`、`47106064540`正在执行；后续提交`57e8d70d4c57f5dab726af374f9df5ae22d537fd`对应运行`47106094999`、`47106095155`排队。以上结果尚未验收，需继续核对分钟完整度、09:21/09:22、09:26量额字段和四只深市样本接口稳定性。
+
+
+## 十六、所有分支撤销全局暂停与竞价样本验收（2026-12-03，北京时间）
+
+- 已撤销此前全局park/repository_dispatch暂停。main、develop、strategy-dev、dev/phase-gated、三个fix分支、run分支、test/afternoon、test/star、test/ths均恢复到各自暂停前的触发配置；test/auction使用隔离PR自动测试入口。data分支没有workflow，继续只读。
+- 恢复提交：main `3ae8e4b75206c849c1f84f1aabf5f461720432b4`；develop `6b13b82151d2c3f25a6fbb21c924d2871ed80cc7`；strategy-dev `72ec708d37aba869b633b8d53e89b453671a8ec1`；dev/phase `217b29b9cc3c9ba4f69a1920853e05f14afce5ec`；fix/chinext `329c60232e81f8ef1cc4986d6110a52415dffa51`；fix/daily `43c6bafbfdc0198acfaee28065768d238227cd50`；fix/no-audit `4774e2c197132684be98673569acb7e9d23d9475`；run `82951aff61aa2dc06ad642d8f895bdeeb961537d`；test/star `fa6578521ea1c5f1e50e5ee45b3560295d087356`；test/ths `cb05954ff4de080ccfa5e2ab449e8a315767c4dc`；test/afternoon `37e6a5b30cf7ae1640793b20ac4518666dbe8eb7`及后续安全限制提交 `f6e4fc25772600e5247b9a0f592bfd603871aad0`。
+- 非main分支中的`star-5min-baostock-daily.yml` push触发限定为main，防止开发/历史分支的提交误启动写入正式归档的任务。其余触发器保留各分支暂停前定义，不统一改成定时或push。
+- 竞价5只样本验收：Actions run `47106858453`成功，Artifact `15721031165`，audit=PASS。AKShare 5/5、东方财富5/5；每只股票09:15–09:25均11条记录；09:21、09:22两源价格一致；09:26最终撮合价、成交量、成交额两源5/5完全一致。
+- 竞价字段确认：09:15–09:25为虚拟撮合过程快照，样本记录的成交量/额均为0；最终撮合结果以源时间09:26行单独保存（逻辑时间09:25），东方财富字段f53=撮合价、f56=成交量（手）、f57=成交额（元）。
+- 当前全量池测试：从2026-12-02沪深主板A层日线自动筛选非ST收盘涨停股，运行 `47107987539`，尚待完成与验收；本轮仍只读data并上传Artifact，不写入data/main、不发送正式邮件。
+- PR #12保持draft/open；样本验证通过不等于已将每日竞价采集接入正式生产流程。
