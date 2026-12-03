@@ -89,11 +89,22 @@ def main():
             if code.startswith(("600","601","603","605","000","001","002","003")) and "ST" not in name.upper() and "退" not in name:
                 source[code]=name
         target={x["code"].split(".")[-1] for x in day_pool}
+        diagnostics=[]
+        for sample_code in ("000026","600105","603407","002008","600330"):
+            pool_row=next((x for x in day_pool if x["code"].endswith(sample_code)),None)
+            if not pool_row:
+                continue
+            hist=ak.stock_zh_a_hist(symbol=sample_code,period="daily",start_date=signal_date.replace("-",""),
+                                    end_date=signal_date.replace("-",""),adjust="")
+            records=hist.to_dict("records") if hist is not None else []
+            diagnostics.append({"code":sample_code,"a_layer_previous_close":pool_row["previous_close"],
+                "a_layer_signal_close":pool_row["signal_close"],"akshare_daily_rows":records[:1]})
         return {"status":"PASS" if target==set(source) else "MISMATCH","signal_date":signal_date,
                 "a_layer_main_board_non_st_count":len(target),"akshare_main_board_non_st_count":len(source),
                 "intersection_count":len(target & set(source)),
                 "missing_from_akshare":sorted(target-set(source))[:100],
-                "extra_in_akshare":sorted(set(source)-target)[:100]}
+                "extra_in_akshare":sorted(set(source)-target)[:100],
+                "price_source_diagnostics":diagnostics}
     audit["pool_crosscheck"]=safe_request("AKShare historical limit-up pool",pool_crosscheck)
     print(json.dumps({"pool_crosscheck":audit["pool_crosscheck"]},ensure_ascii=False),flush=True)
     for stock in samples:
