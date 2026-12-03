@@ -81,10 +81,10 @@
 
 原则：只追加；历史修订必须有差异报告和版本记录。策略程序对data只读，日更程序是唯一获准写入者。
 
-### `develop` — 集成重构（建议建立，尚未创建）
+### `develop` — 集成重构（已建立）
 承载模块拆分、工作流重构、文档统一和集成测试。只有通过自动化测试和数据回放后，才通过PR合并main。
 
-### `strategy-dev` — 策略研究（建议建立，尚未创建）
+### `strategy-dev` — 策略研究（已建立）
 承载A/B、涨停次日竞价路径、市场阶段、行业/概念特征、回测与参数实验。每次实验固定data commit和参数版本；不写入data，不发送正式邮件。
 
 ### 历史分支
@@ -292,7 +292,7 @@ PR进入 main / 发布版本
 
 ### 9.7 本次重构的执行边界
 
-用户已同意按上述架构方向整理和重构，也同意移除经确认不再需要的脚本。当前所有工作流继续保持暂停。现阶段继续做只读依赖审计、数据契约审计和迁移设计；在完成依赖审计前不批量删除脚本，不改动权威数据，不运行采集/回测/选股/邮件。新建分支、迁移代码和删除文件将按审计结果分批实施并留下可审查的变更记录；任何会改变历史数据或正式交易规则的操作仍需单独确认。
+用户已同意按上述架构方向整理和重构，也同意移除经确认不再需要的脚本。当前所有工作流继续保持暂停。现阶段已建立develop与strategy-dev，并在develop建立模块骨架和第一版数据契约；旧脚本仍未迁移或删除。后续按审计结果分批实施并留下可审查的变更记录；任何会改变历史数据或正式交易规则的操作仍需单独确认。
 
 
 ## 10. 第二轮只读审计结果（2026-12-03）
@@ -316,18 +316,18 @@ PR进入 main / 发布版本
 - 当前main没有`pipeline_stages.py`、`collect_historical_auction.py`和`tests/`；这些只在dev/test分支出现。
 - main 14:40 workflow运行的是test/star分支代码，不能将main脚本、test脚本和dev五阶段代码视为同一版本。
 - fetch_board_history、scan_four_boards_afternoon、replay_daily_v2、optimize_daily_v3在main/dev/test/fix分支存在不同blob版本；必须先做差异比较和固定样本回归，再选定迁移基线。
-- 不创建新分支、不删除历史分支、不合并/重置分支；待最终迁移图审查后执行。
+- 已创建develop与strategy-dev；历史分支未删除、合并或重置。新开发仍与main隔离。
 
 ### 下一阶段
 1. 完成所有根目录脚本的引用/文档命令/输出目录审计，锁定删除清单。
 2. 建立正式schema文件与字段校验器，尤其是PRE_LISTING -1、成交量股/手单位和Asia/Shanghai时间戳。
 3. 固定data commit，定义一组可重复回放的黄金样本和策略基准结果。
 4. 提交迁移图：旧脚本→新模块、旧workflow→新workflow、旧分支→目标分支。
-5. 用户确认迁移图后，再建立develop/strategy-dev并开始代码迁移和清理。
+5. 迁移图已获确认；develop/strategy-dev已建立，第一批模块骨架和schema已提交。下一步先补齐契约测试与引用审计，再迁移旧逻辑。
 
 所有工作流继续暂停；本轮没有执行采集、选股、回测、优化或邮件。
 
 
 ## 11. 审计后的迁移地图
 
-完整旧脚本→新模块、旧workflow→新workflow、分支职责、研究优化闭环、测试隔离和阶段验收清单见[docs/REFACTOR_MIGRATION_MAP.md](REFACTOR_MIGRATION_MAP.md)。当前仅形成迁移设计；没有删除脚本、创建分支、迁移代码或恢复workflow。
+完整旧脚本→新模块、旧workflow→新workflow、分支职责、研究优化闭环、测试隔离和阶段验收清单见[docs/REFACTOR_MIGRATION_MAP.md](REFACTOR_MIGRATION_MAP.md)。迁移设计已获确认；develop/strategy-dev已建立，develop已加入模块骨架和数据契约初稿。尚未删除旧脚本、迁移旧策略逻辑或恢复workflow。
