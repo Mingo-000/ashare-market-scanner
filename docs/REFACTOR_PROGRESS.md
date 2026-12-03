@@ -11,7 +11,7 @@
 - 建立8份JSON Schema初稿（日线、5分钟、竞价、THS板块、成分关系、manifest、东方财富板块、资金流），并在数据契约文档中标明旧CSV与新标准化格式的差异。
 - strategy-dev增加实验上下文版本契约，要求固定代码commit、data commit、配置版本及训练/验证/样本外区间。
 - 添加 pyproject.toml，明确 Python 3.11+ 与 pytest 配置。
-- 新增[重构项目台账](REFACTOR_LEDGER.md)、[重构硬性规则](REFACTOR_RULES.md)和[重构变更日志](REFACTOR_CHANGELOG.md)，将用户最新要求设为重构最高约束。
+- 新增[重构项目台账](REFACTOR_LEDGER.md)、[重构硬性规则](REFACTOR_RULES.md)、[重构变更日志](REFACTOR_CHANGELOG.md)和[日线采集旧版基线](DAILY_COLLECTOR_BASELINE.md)，将用户最新要求设为重构最高约束。
 - 对照旧版fetch_board_history.py发现新validator曾增加旧版没有的volume整数限制和普遍OHLC形状检查；已移除这些新增限制，并恢复旧版停牌OHLC一致性规则。
 
 ## 未完成 / 禁止误判为完成
@@ -24,7 +24,7 @@
 - 尚未将任何代码合并到 main。
 
 ## 下一步
-1. 固定旧版日线采集脚本commit/blob SHA、输入、输出、参数和副作用清单。
+1. 已固定旧版日线采集脚本blob SHA，并登记数据源、输入、输出、参数、校验和副作用；下一步建立golden fixtures。
 2. 建立golden fixtures，对provider、normalizer、validator做逐字段回归；核对CSV序列化精度。
 3. 只有等价性通过后，才继续拆分股票池、交易日历、持久化和报告职责；不接入正式入口。
 4. 后续按相同方式拆分5分钟、竞价、板块概念和分析模块。
