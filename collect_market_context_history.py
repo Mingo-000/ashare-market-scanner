@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent
 BJ = timezone(timedelta(hours=8))
 NOW = datetime.now(BJ)
 START_DATE = os.getenv("START_DATE", "2026-06-01")
-END_DATE = os.getenv("END_DATE", "2026-12-01")
+END_DATE = os.getenv("END_DATE", "2026-12-02")
 AS_OF = NOW.date().isoformat()
 BOARD_DIR = ROOT / "data" / "boards"
 CTX = ROOT / "data" / "market_context" / "eastmoney_sectors"

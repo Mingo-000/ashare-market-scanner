@@ -21,7 +21,7 @@ P=CFG["params"]
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
 HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
-TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
+TIMEOUT=(5,12); MIN_COVERAGE=1.0; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1445","today_cum_volume_raw","intraday_volume_factor",
  "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
@@ -57,17 +57,29 @@ def parse_time(v):
 
 def fetch(stock,trade_date):
     sym=("sh" if stock["sec_code"].startswith("sh.") else "sz")+stock["code"]
-    r=requests.get(URL,params={"param":f"{sym},m5,,,640"},headers=HEADERS,timeout=TIMEOUT)
-    r.raise_for_status(); node=(r.json().get("data",{}).get(sym,{}) or {})
-    raw=node.get("m5",[]) or []; bars=[]; bad=0
-    for x in raw:
+    last_error=None
+    for attempt in range(3):
         try:
-            if not isinstance(x,(list,tuple)) or len(x)<6: raise ValueError("short row")
-            bars.append({"dt":parse_time(x[0]),"open":float(x[1]),"close":float(x[2]),
-                         "high":float(x[3]),"low":float(x[4]),"volume":float(x[5])})
-        except Exception: bad+=1
-    bars.sort(key=lambda z:z["dt"])
-    return stock,bars,{"raw":len(raw),"parsed":len(bars),"bad":bad}
+            r=requests.get(URL,params={"param":f"{sym},m5,,,640"},headers=HEADERS,timeout=TIMEOUT)
+            r.raise_for_status(); node=(r.json().get("data",{}).get(sym,{}) or {})
+            raw=node.get("m5",[]) or []; bars=[]; bad=0
+            for x in raw:
+                try:
+                    if not isinstance(x,(list,tuple)) or len(x)<6: raise ValueError("short row")
+                    bars.append({"dt":parse_time(x[0]),"open":float(x[1]),"close":float(x[2]),
+                                 "high":float(x[3]),"low":float(x[4]),"volume":float(x[5])})
+                except Exception: bad+=1
+            bars.sort(key=lambda z:z["dt"])
+            target_ok=any(b["dt"].strftime("%Y-%m-%d")==trade_date and
+                          b["dt"].strftime("%H:%M")==TARGET_TIME for b in bars)
+            if not target_ok:
+                raise RuntimeError(f"target {TARGET_TIME} bar not available for {trade_date}")
+            return stock,bars,{"raw":len(raw),"parsed":len(bars),"bad":bad,"attempts":attempt+1}
+        except Exception as exc:
+            last_error=repr(exc)
+            if attempt<2:
+                time.sleep(0.6*(attempt+1))
+    raise RuntimeError(f"{stock['code']} failed after 3 attempts: {last_error}")
 
 def evaluate(stock,bars,hist,trade_date):
     day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME]

@@ -101,8 +101,8 @@ def load_data():
                              "last_file_date":max(date_files)}
     common=sorted(set.intersection(*date_sets))
     if len(common)<60:
-        raise RuntimeError("Only %d common trading-date files across four boards; need 60"%len(common))
-    return board_data,common[-60:],source_audit
+        raise RuntimeError("Only %d common trading-date files across four boards; need 126"%len(common))
+    return board_data,common[-126:],source_audit
 
 def classify_day(row,hist,board):
     op,hi,lo,cl,vol=(num(row,k) for k in ("open","high","low","close","volume"))

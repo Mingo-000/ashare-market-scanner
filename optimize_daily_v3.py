@@ -18,11 +18,11 @@ WORKER_DATES=None
 WORKER_SPLIT=None
 
 PROFILES={
- "balanced":{"close":.20,"volume":.15,"shrink":.15,"dev":.15,"shadow":.10,"ret":.10,"board":.10,"market":.05,"gap":0},
- "momentum":{"close":.15,"volume":.10,"shrink":.05,"dev":.10,"shadow":.05,"ret":.20,"board":.20,"market":.10,"gap":.05},
- "quality":{"close":.20,"volume":.10,"shrink":.20,"dev":.10,"shadow":.20,"ret":.05,"board":.10,"market":.05,"gap":0},
- "board_follow":{"close":.15,"volume":.10,"shrink":.10,"dev":.10,"shadow":.05,"ret":.10,"board":.25,"market":.15,"gap":0},
- "gap_select":{"close":.15,"volume":.10,"shrink":.10,"dev":.10,"shadow":.05,"ret":.10,"board":.15,"market":.10,"gap":.15}
+ "balanced":{"close":.18,"volume":.15,"shrink":.15,"dev":.15,"shadow":.10,"ret":.10,"board":.07,"market":.04,"sector":.06,"gap":0},
+ "momentum":{"close":.15,"volume":.10,"shrink":.05,"dev":.10,"shadow":.05,"ret":.18,"board":.18,"market":.09,"sector":.06,"gap":.04},
+ "quality":{"close":.18,"volume":.10,"shrink":.20,"dev":.10,"shadow":.18,"ret":.05,"board":.09,"market":.04,"sector":.06,"gap":0},
+ "board_follow":{"close":.14,"volume":.10,"shrink":.10,"dev":.10,"shadow":.05,"ret":.10,"board":.23,"market":.11,"sector":.07,"gap":0},
+ "gap_select":{"close":.15,"volume":.09,"shrink":.10,"dev":.10,"shadow":.05,"ret":.10,"board":.13,"market":.09,"sector":.04,"gap":.15}
 }
 
 def read_csv(path):
@@ -85,10 +85,44 @@ def load():
                 stocks[code][day]=r
         board_data[board]=stocks
     common=sorted(set.intersection(*date_sets))
-    if len(common)<60: raise RuntimeError("Need 60 common dates, found %d"%len(common))
-    return board_data,common[-60:]
+    if len(common)<126: raise RuntimeError("Need 126 common dates, found %d"%len(common))
+    return board_data,common[-126:]
+
+def load_sector_context(dates):
+    """Load date-aligned industry/concept aggregates; never infer historical constituents."""
+    root=ROOT/"data"/"market_context"/"eastmoney_sectors"
+    result={}
+    for day in dates:
+        kp=root/"daily"/(day+".csv")
+        fp=root/"capital_flow"/(day+".csv")
+        if not kp.exists() or not fp.exists():
+            raise RuntimeError("Missing sector/concept context file for "+day)
+        krows=read_csv(kp); frows=read_csv(fp)
+        day_stats={}
+        for sector_type,prefix in (("industry","industry"),("concept","concept")):
+            rows=[r for r in krows if r.get("sector_type")==sector_type]
+            changes=[n(r,"change_pct") for r in rows]
+            changes=[x for x in changes if x is not None]
+            if not changes:
+                raise RuntimeError("No "+sector_type+" index rows for "+day)
+            ordered=sorted(changes)
+            top_n=max(1,int(math.ceil(len(ordered)*0.10)))
+            breadth=100.0*sum(x>0 for x in changes)/len(changes)
+            flow_rows=[r for r in frows if r.get("sector_type")==sector_type]
+            flow=sum(n(r,"main_net_inflow",0.0) or 0.0 for r in flow_rows)
+            amount=sum(n(r,"amount",0.0) or 0.0 for r in rows)
+            flow_pct=100.0*flow/amount if amount>0 else 0.0
+            day_stats[prefix+"_breadth_pct"]=breadth
+            day_stats[prefix+"_median_return_pct"]=ordered[len(ordered)//2]
+            day_stats[prefix+"_top10_return_pct"]=sum(ordered[-top_n:])/top_n
+            day_stats[prefix+"_main_flow_ratio_pct"]=flow_pct
+            day_stats[prefix+"_sector_count"]=len(changes)
+            day_stats[prefix+"_flow_sector_count"]=len(flow_rows)
+        result[day]=day_stats
+    return result
 
 def build_context(board_data,dates):
+    sector_by_date=load_sector_context(dates)
     contexts={}; context_rows=[]
     for i,day in enumerate(dates):
         prevday=dates[i-1] if i else None
@@ -142,11 +176,12 @@ def build_context(board_data,dates):
             allvr=sum(all_vol)/len(all_vol) if all_vol else 1
         else: adv=allmed=allmean=0; allvr=1
         contexts[day]={"boards":board_values,"market_breadth":adv,"market_median_return":allmed,
-                       "market_mean_return":allmean,"market_volume_ratio":allvr}
+                       "market_mean_return":allmean,"market_volume_ratio":allvr,**sector_by_date[day]}
         context_rows.append({"date":day,"scope":"all_four_boards","breadth":adv,
                              "median_return":allmed,"mean_return":allmean,
                              "volume_ratio":allvr,"amount_change":None,"trend5":None,
                              "stocks":len(all_returns)})
+        context_rows.append({"date":day,"scope":"industry_concept_aggregate",**sector_by_date[day]})
     return contexts,context_rows
 
 def build_events(board_data,dates,contexts):
@@ -205,6 +240,9 @@ def build_events(board_data,dates,contexts):
                       "board_amount_change_pct":bctx["amount_change"],"board_trend5_pct":bctx["trend5"],
                       "market_breadth":ctx["market_breadth"],"market_median_return":ctx["market_median_return"],
                       "market_mean_return":ctx["market_mean_return"],"market_volume_ratio":ctx["market_volume_ratio"],
+                      **{k:ctx[k] for k in ("industry_breadth_pct","industry_median_return_pct","industry_top10_return_pct",
+                           "industry_main_flow_ratio_pct","concept_breadth_pct","concept_median_return_pct",
+                           "concept_top10_return_pct","concept_main_flow_ratio_pct")},
                       "next_gap_pct":gap,"next_buy_eligible":nextbuy,"next_buy_reason":reason}
                 if not lim:
                     e=base.copy(); e.update({"path":"same_day_close","entry_price":cl,"entry_index":i})
@@ -228,7 +266,10 @@ def config_pool(path,count=3000):
       "shrink_max":[.70,.80,.90,1.00],"dev_max":[3,4.5,6,8],
       "upper_max":[.20,.35,.50,.65],"close_min":[.55,.65,.75,.85],
       "ret_min":[-1.0,-.25,.25,1.0],"market_min":[0,25,40,55,70],
-      "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],"pattern":["either","A","B","none"],
+      "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],
+      "industry_breadth_min":[0,25,40,55,70],"concept_breadth_min":[0,25,40,55,70],
+      "industry_median_min":[-2,-1,0,.5],"concept_median_min":[-2,-1,0,.5],
+      "industry_flow_min":[-20,-10,0,10],"concept_flow_min":[-20,-10,0,10],"pattern":["either","A","B","none"],
       "profile":list(PROFILES),"top_n":[3,5,10]
     }
     for _ in range(count*3):
@@ -255,6 +296,9 @@ def score_event(e,profile):
       "ret":pct((e["day_return_pct"]+1)/7),
       "board":pct(.45*e["board_breadth"]/100+.20*(e["board_median_return"]+3)/6+.20*(e["board_trend5_pct"]+3)/6+.15*(e["board_amount_change_pct"]+50)/100),
       "market":pct(.65*e["market_breadth"]/100+.35*(e["market_median_return"]+3)/6),
+      "sector":pct(.20*e["industry_breadth_pct"]/100+.20*e["concept_breadth_pct"]/100+
+                   .15*(e["industry_median_return_pct"]+3)/6+.15*(e["concept_median_return_pct"]+3)/6+
+                   .15*(e["industry_top10_return_pct"]+3)/6+.15*(e["concept_top10_return_pct"]+3)/6),
       "gap":pct(1-abs((e["next_gap_pct"] or 0)-3)/7)
     }
     return sum(w[k]*f[k] for k in w)
@@ -271,6 +315,9 @@ def selected_by_day(events,config,path,days):
         if e["market_breadth"]<config["market_min"] or e["board_breadth"]<config["board_min"]: continue
         if e["board_median_return"]<config["board_median_min"] or e["board_trend5_pct"]<config["board_trend_min"]: continue
         if e["board_amount_change_pct"]<config["board_amount_min"]: continue
+        if e["industry_breadth_pct"]<config["industry_breadth_min"] or e["concept_breadth_pct"]<config["concept_breadth_min"]: continue
+        if e["industry_median_return_pct"]<config["industry_median_min"] or e["concept_median_return_pct"]<config["concept_median_min"]: continue
+        if e["industry_main_flow_ratio_pct"]<config["industry_flow_min"] or e["concept_main_flow_ratio_pct"]<config["concept_flow_min"]: continue
         mode=config["pattern"]
         if mode=="either" and not (e["pattern_A"] or e["pattern_B"]): continue
         if mode=="A" and not e["pattern_A"]: continue
@@ -326,7 +373,7 @@ def main():
     contexts,context_rows=build_context(board_data,dates)
     events=build_events(board_data,dates,contexts)
     signal_dates=dates[5:]
-    split=35
+    split=max(60,int(len(signal_dates)*0.70))
     if len(signal_dates)<=split+5: raise RuntimeError("Not enough signal dates for train/test split")
     all_results=[]
     worker_count=max(1,min(4,os.cpu_count() or 2))
@@ -358,12 +405,12 @@ def main():
     summary={"data_window":[dates[0],dates[-1]],"signal_dates":len(signal_dates),
              "train_dates":signal_dates[:split],"test_dates":signal_dates[split:],
              "event_count_by_path":{p:sum(e["path"]==p for e in events) for p in ("same_day_close","limit_up_next_open")},
-             "parameter_sets_per_path":3000,"parallel_workers":worker_count,
+             "parameter_sets_per_path":3000,"parallel_workers":worker_count,"lookback_sessions":126,
              "cost_assumption":"10bps slippage each side; commission 0.03% each side; stamp duty 0.05% sell; transfer 0.001% each side",
-             "selection_rule":"rank by training-window composite only; final 20 signal dates are untouched out-of-sample",
+             "selection_rule":"rank by training-window composite only; final 30 percent of signal dates are untouched out-of-sample",
              "best_by_path":best,
              "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
-                            "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 60-session stock CSV dataset; no concept-level result is claimed.",
+                            "Industry/concept features are daily market-wide aggregates; no historical constituent mapping exists, so these are not stock-specific sector labels.",
                             "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
     (OUT/"v3_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     report=["# A股动态参数优化 V3","",
@@ -373,7 +420,8 @@ def main():
       "- 目标函数同时考虑训练集日均净收益、日胜率、Profit Factor 和最大回撤；另设最少交易数门槛。",
       "- 两条交易路径分别优化，不混合排名。成本按双边佣金、卖出印花税、过户费及每边10bps滑点估算。",
       "- 板块环境使用四板块个股横截面广度、中位涨幅、成交量比、成交额变化和5日中位涨幅趋势；成交额变化不等于资金净流入。",
-      "- 当前没有历史行业/概念成分映射和概念指数日线，故未纳入概念级回测。",""]
+      "- 已纳入行业/概念日线强弱、上涨广度、前10%强势板块表现及东方财富供应商计算的主力净流入/成交额比值。",
+      "- 行业/概念数据为市场级聚合；缺少历史成分映射，不把当前成分股回填为历史成分。资金流为供应商按单笔规模估算，不等于交易所确认的机构净流入。",""]
     for path,cfg in best.items():
         report.extend(["## "+path,"",
           "- 最优训练参数："+json.dumps(cfg,ensure_ascii=False,sort_keys=True),
