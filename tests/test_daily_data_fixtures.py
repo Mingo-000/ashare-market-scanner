@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from ashare.collectors.daily import normalize_baostock_daily_row
+from ashare.storage.daily import to_legacy_daily_csv_row
 
 
 def test_real_data_fixture_normalizes_all_four_boards_without_value_drift():
@@ -24,3 +25,7 @@ def test_real_data_fixture_normalizes_all_four_boards_without_value_drift():
             assert float(record[field]) == float(raw[field]), (raw["code"], field)
         assert diagnostics["missing_fields"] == []
         assert diagnostics["malformed_fields"] == []
+        csv_row = to_legacy_daily_csv_row(record)
+        for field in ("open", "high", "low", "close", "volume", "amount"):
+            expected = str(raw[field]).strip() if field in ("volume", "amount") else str(raw[field])
+            assert csv_row[field] == expected, (raw["code"], field)
