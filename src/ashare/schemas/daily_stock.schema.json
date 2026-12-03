@@ -90,7 +90,7 @@
     "volume": {
       "anyOf": [
         {
-          "type": "integer",
+          "type": "number",
           "minimum": 0
         },
         {
@@ -100,7 +100,7 @@
           "type": "null"
         }
       ],
-      "description": "Share count; -1 only for pre-listing placeholder"
+      "description": "BaoStock volume as numeric source value; preserve legacy acceptance and source precision; -1 only for pre-listing placeholder"
     },
     "amount": {
       "anyOf": [
