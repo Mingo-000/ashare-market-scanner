@@ -17,6 +17,7 @@
 - [重构项目台账](docs/REFACTOR_LEDGER.md)
 - [重构硬性规则](docs/REFACTOR_RULES.md)
 - [重构变更日志](docs/REFACTOR_CHANGELOG.md)
+- [日线采集旧版基线](docs/DAILY_COLLECTOR_BASELINE.md)
 - [重构实施进度](docs/REFACTOR_PROGRESS.md)
 
 ---
