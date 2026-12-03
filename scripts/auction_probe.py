@@ -14,29 +14,31 @@ def read_day(path):
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         return {r["code"].split(".")[-1]: r for r in csv.DictReader(f)}
 
-def verify_pool(data_root, signal_date):
-    prior_date = "2026-12-01"
+def verify_pool(data_root, signal_date, prior_date, pool_mode):
     rows = {}
     for board in ("main_sh", "main_sz"):
         prev = read_day(data_root / board / "daily" / f"{prior_date}.csv")
         cur = read_day(data_root / board / "daily" / f"{signal_date}.csv")
-        for code in SAMPLES:
-            if code not in cur:
+        candidates = SAMPLES if pool_mode == "samples" else sorted(cur)
+        for code in candidates:
+            if code not in cur or code not in prev:
                 continue
-            if code not in prev:
-                raise RuntimeError(f"Previous-day close missing for {code}")
+            name = cur[code]["name"]
+            if "ST" in name.upper() or "退" in name:
+                continue
             pclose = Decimal(prev[code]["close"])
             expected = (pclose * Decimal("1.10")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             close = Decimal(cur[code]["close"])
-            name = cur[code]["name"]
-            if "ST" in name.upper() or close != expected:
-                raise RuntimeError(f"Sample failed limit-up verification: {code} {name}, prev={pclose}, close={close}, expected={expected}")
-            rows[code] = {"code": code, "name": name, "board": board, "signal_date": signal_date,
-                          "previous_close": str(pclose), "limit_up_price": str(expected),
-                          "signal_close": str(close), "pool_check": "PASS"}
-    missing = sorted(set(SAMPLES) - set(rows))
-    if missing:
-        raise RuntimeError("Samples absent from A-layer main-board CSV: " + ",".join(missing))
+            if close == expected:
+                rows[code] = {"code": code, "name": name, "board": board, "signal_date": signal_date,
+                              "previous_close": str(pclose), "limit_up_price": str(expected),
+                              "signal_close": str(close), "pool_check": "PASS"}
+    if pool_mode == "samples":
+        missing = sorted(set(SAMPLES) - set(rows))
+        if missing:
+            raise RuntimeError("Samples absent from A-layer main-board limit-up pool: " + ",".join(missing))
+    if not rows:
+        raise RuntimeError(f"No eligible main-board limit-up stocks found for {signal_date}")
     return rows
 
 def cv(v):
@@ -49,14 +51,16 @@ def main():
     ap.add_argument("--signal-date", default="2026-12-02")
     ap.add_argument("--auction-date", default="2026-12-03")
     ap.add_argument("--data-root", default="data_ro/data/boards")
+    ap.add_argument("--prior-date", default="2026-12-01")
+    ap.add_argument("--pool-mode", choices=("samples", "full"), default="samples")
     a = ap.parse_args()
     out = Path("output/auction_probe") / a.auction_date
     out.mkdir(parents=True, exist_ok=True)
-    pool = verify_pool(Path(a.data_root), a.signal_date)
-    (out / "verified_sample_pool.json").write_text(json.dumps(list(pool.values()), ensure_ascii=False, indent=2), encoding="utf-8")
+    pool = verify_pool(Path(a.data_root), a.signal_date, a.prior_date, a.pool_mode)
+    (out / "verified_stock_pool.json").write_text(json.dumps(list(pool.values()), ensure_ascii=False, indent=2), encoding="utf-8")
 
     ak_rows, ak_final_rows, em_rows, em_final_rows = [], [], [], []
-    audit = {"signal_date": a.signal_date, "auction_date": a.auction_date,
+    audit = {"signal_date": a.signal_date, "prior_date": a.prior_date, "auction_date": a.auction_date, "pool_mode": a.pool_mode, "stock_pool_count": len(pool),
              "stock_pool": list(pool.values()), "sources": {},
              "expected_minutes_0915_0925": EXPECTED_TIMES,
              "notes": ["AKShare pre-minute endpoint is documented as current-trading-day only.",
