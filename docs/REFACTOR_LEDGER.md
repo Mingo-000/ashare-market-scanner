@@ -1,7 +1,7 @@
 # 重构项目台账（当前唯一进度入口）
 
 更新时间：2026-12-03（北京时间）
-当前分支HEAD（更新前）：develop `cc43e026`；strategy-dev `c4a0260c`；main `47d1690d`；data `ee3c2996`。每次提交后以GitHub分支HEAD为准。
+当前分支HEAD（更新前）：develop `5b07e66f`；strategy-dev `c4a0260c`；main `47d1690d`；data `ee3c2996`。每次提交后以GitHub分支HEAD为准。
 当前工作分支：`develop`；策略研究分支：`strategy-dev`
 仓库：`Mingo-000/ashare-market-scanner`
 
@@ -39,7 +39,7 @@
 | 数据契约初稿 | IN_PROGRESS | 8份JSON Schema；仍需逐字段与旧程序/真实CSV核对 |
 | BaoStock provider拆分 | IN_PROGRESS | 并行适配器已建立；尚未接入旧入口 |
 | 日线标准化/校验拆分 | IN_PROGRESS | 已对照旧代码发现差异，并将验证规则回调至旧版接受口径 |
-| 日线固定样本回归 | IN_PROGRESS | 已增加离线BaoStock provider契约测试和日线规则测试；尚未从GitHub分支checkout执行pytest，也未完成真实data样本逐行对照 |
+| 日线固定样本回归 | IN_PROGRESS | 已增加离线BaoStock provider契约测试、日线规则测试，并从data分支只读复制4个板块的2026-12-02真实日线样本作为fixture；尚未从GitHub分支checkout执行pytest |
 | 5分钟/竞价/板块采集拆分 | TODO | 未迁移 |
 | 特征/策略/评分拆分 | TODO | 未迁移；任何策略参数不得改动 |
 | 回测/优化拆分 | TODO | 未迁移；不得开始参数搜索 |
@@ -93,7 +93,7 @@
 ## 七、最新已知提交
 - main: `47d1690d7ac4c4d293b4fdabfddc1ce9894c480e`（本轮未修改）
 - data: `ee3c2996a92e05941d923d076a19d4f63d903c6c`（本轮未修改）
-- develop: 本次台账/基线/离线provider测试完成后，以GitHub当前HEAD为准
+- develop: `5b07e66fdb6ccc972be171fbcdeefdae94ed447d`
 - strategy-dev: `c4a0260c14b52bcdf4ad61f199a59aae696553dd`（本轮未修改）
 
 ## 七、标签说明
