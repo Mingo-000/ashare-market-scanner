@@ -1,5 +1,21 @@
 # Current state — 2026-12-03 Beijing time
 
+## 当前架构（用户确认，优先于下方历史快照）
+
+**唯一架构规范：** [docs/ARCHITECTURE_ABCD.md](docs/ARCHITECTURE_ABCD.md)  
+**唯一项目台账：** [docs/REFACTOR_LEDGER.md](docs/REFACTOR_LEDGER.md)
+
+- A层：数据准备，采集、校验、存储一体；数据验收后发布权威版本。B/C/D只读，不修改A。
+- B层：数据分析与结果推送；接收C层已验收参数和D层release成熟策略。
+- C层：批量回测与动态模型优化；只生成候选，独立回测/样本外验证通过后才发布参数给B。
+- D层：独立策略开发；数据读取A，代码/配置/测试/输出留在D，成熟后经release gate进入B。
+- 当前审计结论：旧代码尚未按ABCD落地；A的采集/校验/存储分散，B扫描器职责混杂，C优化回测耦合，D隔离发布体系缺失。
+- 本轮仅完成架构规范和台账文档更新；尚未移动/删除代码或数据，未修改main/data，所有workflow继续暂停，pytest未运行。
+- A层当前先做四板块日线每日采集和5分钟每日采集的一体化；半年历史采集程序封存，不进入日常流程；现有数据不动。
+
+---
+
+
 ## 当前重构状态（2026-12-03，北京时间）
 
 **当前唯一进度入口：** [docs/REFACTOR_LEDGER.md](docs/REFACTOR_LEDGER.md)
