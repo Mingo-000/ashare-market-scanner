@@ -69,3 +69,13 @@
 - 克隆失败：当前运行环境无法解析 `github.com`（DNS/network unavailable），因此没有执行pytest，也没有对测试结果作任何PASS声明。
 - 现有GitHub Actions workflow仍全部暂停；本轮没有为测试擅自恢复或新增自动触发。
 - 下一步：继续完善离线fixtures和静态检查；实际pytest需在可访问GitHub的隔离环境执行，或经用户明确同意后建立仅限develop PR的CI验证入口。
+
+
+## 2026-12-03 — 日线CSV无损序列化兼容层
+
+- 新增 `src/ashare/storage/daily.py`，提供 `DAILY_CSV_FIELDS` 和 `to_legacy_daily_csv_row`，输出列顺序与旧程序一致，并拒绝序列化无效记录。
+- 更新 `src/ashare/collectors/daily.py`，保留内部数值字段供计算，同时增加 `source_values` 保存源文本；OHLC保持原始文本，volume/amount按旧版逻辑trim，停牌修复值仍为字符串"0"。
+- 更新daily schema，要求source_values结构。
+- 新增测试覆盖小数尾零保留、CSV列顺序、停牌空量额修复、无效行禁止写出；四板块真实样本测试增加原始CSV文本逐字段一致性断言。
+- BaoStock provider测试新增read error与transport exception的重试覆盖。
+- 这些改动只增加内部兼容适配和测试，不更改旧入口、数据源、参数、业务过滤或生产CSV；实际pytest尚未执行。
