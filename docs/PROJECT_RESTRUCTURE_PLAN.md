@@ -326,3 +326,8 @@ PR进入 main / 发布版本
 5. 用户确认迁移图后，再建立develop/strategy-dev并开始代码迁移和清理。
 
 所有工作流继续暂停；本轮没有执行采集、选股、回测、优化或邮件。
+
+
+## 11. 审计后的迁移地图
+
+完整旧脚本→新模块、旧workflow→新workflow、分支职责、研究优化闭环、测试隔离和阶段验收清单见[docs/REFACTOR_MIGRATION_MAP.md](REFACTOR_MIGRATION_MAP.md)。当前仅形成迁移设计；没有删除脚本、创建分支、迁移代码或恢复workflow。
