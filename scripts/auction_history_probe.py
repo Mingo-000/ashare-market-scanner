@@ -50,7 +50,8 @@ def make_month_pool(root, month):
 def safe_request(label, fn):
     start = time.time()
     try:
-        return {"source": label, "elapsed_seconds": round(time.time()-start, 3), **fn()}
+        result = fn()
+        return {"source": label, "elapsed_seconds": round(time.time()-start, 3), **result}
     except Exception as e:
         return {"source": label, "elapsed_seconds": round(time.time()-start, 3), "status": "ERROR", "error": repr(e)}
 
@@ -71,6 +72,29 @@ def main():
     samples=[x for x in pool if x["auction_date"]==a.probe_date][:a.sample_size]
     if not samples: raise RuntimeError(f"No historical pool for {a.probe_date}")
     audit={"month":a.month,"probe_date":a.probe_date,"sample_size":len(samples),"sample_pool":samples,"sources":[]}
+    signal_date=samples[0]["signal_date"]
+    def pool_crosscheck():
+        df=ak.stock_zt_pool_em(date=signal_date.replace("-",""))
+        if df is None or df.empty:
+            return {"status":"NO_DATA","signal_date":signal_date}
+        code_col=next((x for x in ("代码","股票代码") if x in df.columns),None)
+        name_col=next((x for x in ("名称","股票简称") if x in df.columns),None)
+        if not code_col:
+            return {"status":"SCHEMA_MISMATCH","columns":list(df.columns)}
+        source={}
+        for _,row in df.iterrows():
+            code=str(row[code_col]).split(".")[0].zfill(6)
+            name=str(row[name_col]) if name_col else ""
+            if code.startswith(("600","601","603","605","000","001","002","003")) and "ST" not in name.upper() and "退" not in name:
+                source[code]=name
+        target={x["code"].split(".")[-1] for x in day_pool}
+        return {"status":"PASS" if target==set(source) else "MISMATCH","signal_date":signal_date,
+                "a_layer_main_board_non_st_count":len(target),"akshare_main_board_non_st_count":len(source),
+                "intersection_count":len(target & set(source)),
+                "missing_from_akshare":sorted(target-set(source))[:100],
+                "extra_in_akshare":sorted(set(source)-target)[:100]}
+    audit["pool_crosscheck"]=safe_request("AKShare historical limit-up pool",pool_crosscheck)
+    print(json.dumps({"pool_crosscheck":audit["pool_crosscheck"]},ensure_ascii=False),flush=True)
     for stock in samples:
         code=stock["code"].split(".")[-1]; prefix="sh" if stock["board"]=="main_sh" else "sz"
         secid=("1." if prefix=="sh" else "0.")+code
