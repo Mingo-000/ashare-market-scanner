@@ -86,3 +86,12 @@
 - 扩展 `tests/test_daily_normalization.py`：交易状态为1时缺少volume、负volume/amount、非法tradestatus、非数字OHLC均有独立断言。
 - 测试仅固定旧程序已存在的拒绝规则，不增加新的校验条件。
 - 测试文件已提交，尚未执行pytest。
+
+
+## 2026-12-03 — 本轮静态核对
+
+- 重新读取8个核心文件，确认storage adapter、collector、validator、provider和测试文件均存在。
+- daily schema可解析，source_values已列入required，测试函数总数静态核对为23个。
+- main的14:40 workflow仍为 `repository_dispatch`；没有恢复任何工作流。
+- main HEAD仍为 `47d1690d...`，data HEAD仍为 `ee3c2996...`；develop HEAD随文档更新。strategy-dev尚待同步本轮共享模块。
+- 仅为静态核对，不代表Python语法检查或pytest通过。
