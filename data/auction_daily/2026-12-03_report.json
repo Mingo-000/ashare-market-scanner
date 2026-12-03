@@ -6,7 +6,7 @@
     "main_sz": "2026-12-02"
   },
   "source": "AKShare.stock_zh_a_hist_pre_min_em",
-  "collection_time_bj": "2026-12-03T22:00:19+08:00",
+  "collection_time_bj": "2026-12-03T22:01:05+08:00",
   "auction_window": "09:15-09:25",
   "expected_minute_snapshots_per_stock": 11,
   "supplemental_source_row": "09:26 (may carry the final 09:25 opening-match fields)",
@@ -16,7 +16,7 @@
   "error_stock_count": 1,
   "not_attempted_stock_count": 71,
   "no_auction_rows_stock_count": 0,
-  "saved_rows": 23,
+  "saved_rows": 35,
   "coverage_rate": 0.013699,
   "status": "PARTIAL",
   "data_file": "auction_daily/2026-12-03.csv",
