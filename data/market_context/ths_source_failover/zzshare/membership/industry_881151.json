@@ -1,0 +1,192 @@
+{
+  "kind": "industry",
+  "code": "881151",
+  "name": "机场航运",
+  "date": "2026-12-02",
+  "data": {
+    "date": "2026-12-02",
+    "items": [
+      {
+        "stock_code": "000089",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "深圳机场",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "000099",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "中信海直",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "002928",
+        "time_in": "2018-03-02",
+        "plate_type": 24,
+        "stock_name": "华夏航空",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:13",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600004",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "白云机场",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600009",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "上海机场",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600029",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "南方航空",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600115",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "中国东航",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600221",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "海航控股",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600515",
+        "time_in": "2022-04-29",
+        "plate_type": 24,
+        "stock_name": "海南机场",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:13",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600591",
+        "time_in": "2008-10-17",
+        "plate_type": 24,
+        "stock_name": "",
+        "time_out": "2010-01-25",
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "600897",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "厦门空港",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "601021",
+        "time_in": "2015-01-21",
+        "plate_type": 24,
+        "stock_name": "春秋航空",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "601111",
+        "time_in": "2005-01-01",
+        "plate_type": 24,
+        "stock_name": "中国国航",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      },
+      {
+        "stock_code": "603885",
+        "time_in": "2015-05-27",
+        "plate_type": 24,
+        "stock_name": "吉祥航空",
+        "time_out": null,
+        "plate_name": "机场航运",
+        "plate_code": "881151",
+        "time": "2026-12-02T19:12:00",
+        "time_update": "2026-12-02T19:12:12",
+        "membership_coverage_start": "2008-06-02"
+      }
+    ],
+    "coverage": {
+      "source": "supermind",
+      "industry_query": "classification_code",
+      "start_date": "2005-01-04",
+      "end_date": "2026-12-02",
+      "baseline_date": "2005-01-01",
+      "sha256": "26fd1a2d3c2d035f89fe6bb8ddf773a38f7757ea4636fb8e80f414b0d1f5e0a7",
+      "board_count": 948,
+      "member_intervals": 140445,
+      "interval": "[time_in,time_out)",
+      "membership_start_date": "2008-05-28",
+      "uncovered_member_boards": 4
+    }
+  }
+}
