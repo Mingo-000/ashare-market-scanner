@@ -44,12 +44,7 @@ def build_eligible_universe(rows, target_board: str):
         code = row.get("code", "")
         name = row.get("code_name", "")
         mapped_board = board_for_code(code)
-        if (
-            mapped_board == target_board
-            and row.get("tradeStatus") == "1"
-            and "ST" not in name.upper()
-            and "退" not in name
-        ):
+        if is_eligible_stock(code, name, row.get("tradeStatus", ""), target_board):
             stock_meta[code] = {"code": code, "name": name, "board": mapped_board}
 
     universe = sorted(stock_meta.values(), key=lambda item: item["code"])
