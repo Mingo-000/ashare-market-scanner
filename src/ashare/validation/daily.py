@@ -35,8 +35,18 @@ def validate_daily_values(row: dict) -> DailyValidationResult:
             malformed.append(field)
             malformed_prices.add(field)
 
-    # Match legacy behavior: numeric volume/amount are checked for negativity
-    # and parse errors only. Do not add integer-only or OHLC-shape constraints.
+    status = str(row.get("tradestatus", "")).strip()
+
+    # Preserve the legacy ordering and rule: only confirmed suspended rows
+    # with all four valid OHLC values are checked for exact OHLC equality.
+    if (
+        status == "0"
+        and len(parsed) == 4
+        and not malformed_prices
+        and len(set(parsed.values())) != 1
+    ):
+        malformed.append("suspended_ohlc_not_identical")
+
     for field in ("volume", "amount"):
         raw = row.get(field)
         if raw is None or str(raw).strip() == "":
@@ -48,23 +58,11 @@ def validate_daily_values(row: dict) -> DailyValidationResult:
         except (TypeError, ValueError):
             malformed.append(field)
 
-    status = str(row.get("tradestatus", "")).strip()
     if status not in ("0", "1"):
         malformed.append("tradestatus")
-
-    # Legacy BaoStock rule: for a confirmed suspended row, all four valid
-    # OHLC values must be identical. This check is deliberately not generalized
-    # into a new high/low consistency rule for all trading rows.
-    if (
-        status == "0"
-        and len(parsed) == 4
-        and not malformed_prices
-        and len(set(parsed.values())) != 1
-    ):
-        malformed.append("suspended_ohlc_not_identical")
 
     return DailyValidationResult(
         valid=not missing and not malformed,
         missing_fields=tuple(sorted(set(missing))),
-        malformed_fields=tuple(sorted(set(malformed))),
+        malformed_fields=tuple(malformed),
     )
