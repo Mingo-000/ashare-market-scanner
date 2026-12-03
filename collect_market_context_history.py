@@ -370,7 +370,7 @@ def collect_sector_data(audit, sectors, trade_dates):
         "files_saved":saved_kline,"sectors_without_history":missing_kline,
         "date_coverage":kline_coverage,"incomplete_dates":kline_missing_dates,
         "status":"PASS" if not missing_kline and not kline_missing_dates else "PARTIAL"})
-    flow_missing_dates = [x for x in flow_coverage if x["missing_count"] or x["received_sectors"] == 0]
+    flow_missing_dates = [x for x in flow_coverage if x["missing_count"] or x["received_sectors"] == 0 or x["industry_received"] == 0 or x["concept_received"] == 0]
     audit["sector_capital_flow"].update({"rows_total":sum(map(len,flow_by_date.values())),
         "dates_with_data":len(flow_by_date),"files_saved":saved_flow,
         "sectors_without_flow":missing_flow,"date_coverage":flow_coverage,
