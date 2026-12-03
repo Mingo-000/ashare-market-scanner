@@ -57,7 +57,7 @@
 ## 2026-12-03 — 静态核对与策略分支同步
 
 - 静态重新读取并解析develop中的8份JSON Schema，均为有效JSON。
-- 静态读取4个测试文件，共15个测试函数（contracts 5、daily normalization 5、provider 3、real-data fixture 1；以上加总为14，fixture文件本身不含测试函数；实际总数以文件定义为准）。
+- 静态读取4个测试文件，共14个测试函数（contracts 5、daily normalization 5、provider 3、real-data fixture 1）。
 - 抽查main的14:40 workflow，trigger仍为 `repository_dispatch`；未触发任何workflow。
 - PR #8已将最新共享基础模块、兼容性修正、离线测试、真实数据fixture和台账同步到strategy-dev；PR已合并，未合并到main。
 - 以上为静态文件/分支核验，不代表pytest执行通过。
