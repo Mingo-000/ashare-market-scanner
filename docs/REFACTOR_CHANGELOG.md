@@ -215,3 +215,12 @@
 - 重申暂停生产任务门禁，不允许以自主控制为由启动未授权的正式采集/选股/回测/邮件。
 - 复核develop清单：19个YAML workflow、1个txt说明文件、32个根目录Python脚本。已有清单只属于初审，删除前仍需逐项核对全分支引用及替代入口。
 - 未删除程序或workflow；未触发workflow或竞价采集；main/data未改动。
+
+
+## 2026-12-03 — 撤销全局workflow暂停与竞价采集样本验证
+
+- 恢复main、develop、strategy-dev、dev/phase、fix、run、test/afternoon、test/star、test/ths各分支暂停前的workflow触发配置；test/auction保留隔离PR自动测试。
+- main恢复14:42四板块尾盘扫描和15:30四板块日更；四个单板块日更维持原先仅手动启动的配置。非main副本的star-5min push限制为main。
+- 五只主板涨停样本竞价采集通过：AKShare和东方财富均5/5，09:15–09:25每只11条；09:21/09:22交叉一致；09:26最终撮合价格、成交量、成交额5/5完全一致。
+- 修正东方财富普通交易时段数据误算竞价数据、Artifact命名、汇总统计类型错误；新增全量主板涨停池筛选模式，当前运行47107987539。
+- 所有竞价测试数据只上传Artifact；未写data/main，未合并PR，未发正式邮件。
