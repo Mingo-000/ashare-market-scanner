@@ -10,7 +10,7 @@ permissions:
   contents: write
 concurrency:
   group: market-context-history-backfill
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   backfill:
     runs-on: ubuntu-latest
@@ -28,6 +28,8 @@ jobs:
           python-version: "3.11"
       - name: Install data clients
         run: pip install baostock requests
+      - name: Validate collector syntax
+        run: python -m py_compile collect_market_context_history.py
       - name: Incrementally collect missing stock, sector, concept and capital-flow data
         run: python collect_market_context_history.py
       - name: Persist only newly created data and audit report
@@ -42,7 +44,7 @@ jobs:
             exit 0
           fi
           git commit -m "Backfill missing stock and Eastmoney sector history"
-          for attempt in 1 2 3 4 5; do
+          for attempt in 1 2 3 4; do
             git pull --rebase origin test/star-60session-100pct
             if git push origin HEAD:test/star-60session-100pct; then exit 0; fi
             echo "Push attempt ${attempt} failed; rebasing before retry."
