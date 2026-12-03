@@ -39,7 +39,7 @@ jobs:
       - name: Verify five-stock pool and probe auction sources
         run: |
           python -m py_compile scripts/auction_probe.py
-          python scripts/auction_probe.py --signal-date 2026-12-02 --auction-date 2026-12-03 --data-root data_ro/data/boards
+          python scripts/auction_probe.py --signal-date 2026-12-02 --prior-date 2026-12-01 --auction-date 2026-12-03 --pool-mode full --data-root data_ro/data/boards
       - name: Upload raw source responses and audit
         if: always()
         uses: actions/upload-artifact@v4
