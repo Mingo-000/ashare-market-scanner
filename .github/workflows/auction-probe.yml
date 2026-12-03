@@ -1,8 +1,9 @@
 name: Isolated Auction Data Probe (2026-12-03)
 on:
-  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
     branches:
-      - test/auction-20261203-probe
+      - develop
     paths:
       - ".github/workflows/auction-probe.yml"
       - "scripts/auction_probe.py"
