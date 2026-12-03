@@ -98,7 +98,8 @@ def main():
         time.sleep(0.3)
         try:
             secid = ("1." if stock["board"] == "main_sh" else "0.") + code
-            params = {"secid": secid, "ndays": 1, "iscr": 1, "iscca": 0,
+            params = {"secid": secid, "ndays": "1", "iscr": "1", "iscca": "0",
+                      "ut": "fa5fd1943c7b386f172d6893dbfba10b", "_": "1623766962675",
                       "fields1": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",
                       "fields2": "f51,f52,f53,f54,f55,f56,f57,f58"}
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
