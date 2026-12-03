@@ -55,7 +55,7 @@ def main():
     pool = verify_pool(Path(a.data_root), a.signal_date)
     (out / "verified_sample_pool.json").write_text(json.dumps(list(pool.values()), ensure_ascii=False, indent=2), encoding="utf-8")
 
-    ak_rows, em_rows = [], []
+    ak_rows, em_rows, em_final_rows = [], [], []
     audit = {"signal_date": a.signal_date, "auction_date": a.auction_date,
              "stock_pool": list(pool.values()), "sources": {},
              "expected_minutes_0915_0925": EXPECTED_TIMES,
@@ -88,22 +88,50 @@ def main():
         time.sleep(0.3)
         try:
             secid = ("1." if stock["board"] == "main_sh" else "0.") + code
-            params = {"secid": secid, "ndays": "1", "iscr": "0", "iscca": "0",
+            params = {"secid": secid, "ndays": 1, "iscr": 1, "iscca": 0,
                       "fields1": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",
-                      "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61"}
-            resp = requests.get("https://push2.eastmoney.com/api/qt/stock/trends2/get", params=params,
-                                headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-            resp.raise_for_status()
-            payload = resp.json()
+                      "fields2": "f51,f52,f53,f54,f55,f56,f57,f58"}
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
+                       "Accept": "application/json,text/plain,*/*", "Referer": "https://quote.eastmoney.com/"}
+            payload = None
+            last_error = None
+            with requests.Session() as session:
+                session.headers.update(headers)
+                for attempt in range(3):
+                    try:
+                        resp = session.get("https://push2.eastmoney.com/api/qt/stock/trends2/get", params=params, timeout=20)
+                        resp.raise_for_status()
+                        payload = resp.json()
+                        if payload.get("data") is None:
+                            raise RuntimeError("Eastmoney response data is null")
+                        break
+                    except (requests.RequestException, ValueError, RuntimeError) as exc:
+                        last_error = exc
+                        if attempt < 2:
+                            time.sleep(0.6 * (2 ** attempt))
+                if payload is None:
+                    raise RuntimeError(f"Eastmoney failed after 3 attempts: {last_error!r}")
             (out / f"eastmoney_trends_{code}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             trends = (payload.get("data") or {}).get("trends") or []
-            matched = [line for line in trends if str(line).startswith(a.auction_date) and len(str(line).split(",")) > 1 and "09:15" <= str(line).split(",")[0][-5:] <= "09:25"]
+            day_rows = [str(line) for line in trends if str(line).startswith(a.auction_date)]
+            minute_rows = [line for line in day_rows if len(line.split(",")) > 1 and "09:15" <= line.split(",")[0][-5:] <= "09:25"]
+            final_row = next((line for line in day_rows if line.startswith(a.auction_date + " 09:26,")), None)
             em_rows.extend([{"code": code, "name": stock["name"], "board": stock["board"],
-                             "source": "Eastmoney trends2/get", "raw_trend": line} for line in matched])
-            item.update({"eastmoney_status": "PASS" if matched else "NO_MATCHING_DATE_ROWS",
-                         "eastmoney_trend_rows_total": len(trends), "eastmoney_auction_rows": len(matched),
-                         "eastmoney_first_auction_row": matched[0] if matched else "",
-                         "eastmoney_last_auction_row": matched[-1] if matched else ""})
+                             "source": "Eastmoney trends2/get", "logical_time": line.split(",")[0][-5:], "raw_trend": line} for line in minute_rows])
+            if final_row:
+                cells = final_row.split(",")
+                em_final_rows.append({"code": code, "name": stock["name"], "board": stock["board"],
+                                      "source": "Eastmoney trends2/get", "logical_auction_time": "09:25",
+                                      "source_time": "09:26", "auction_price_f53": cells[2] if len(cells) > 2 else "",
+                                      "auction_volume_hands_f56": cells[5] if len(cells) > 5 else "",
+                                      "auction_amount_yuan_f57": cells[6] if len(cells) > 6 else "", "raw_trend": final_row})
+            observed = [line.split(",")[0][-5:] for line in minute_rows]
+            missing = [f"09:{m:02d}" for m in range(15, 26) if f"09:{m:02d}" not in observed]
+            item.update({"eastmoney_status": "PASS" if len(minute_rows) == 11 and final_row else "PARTIAL",
+                         "eastmoney_trend_rows_total": len(trends), "eastmoney_auction_rows": len(minute_rows),
+                         "eastmoney_missing_minutes": missing, "eastmoney_final_0926_row": final_row or "",
+                         "eastmoney_first_auction_row": minute_rows[0] if minute_rows else "",
+                         "eastmoney_last_auction_row": minute_rows[-1] if minute_rows else ""})
         except Exception as e:
             item.update({"eastmoney_status": "ERROR", "eastmoney_error": repr(e)})
         audit["sources"][code] = item
@@ -111,10 +139,11 @@ def main():
         time.sleep(0.3)
 
     pd.DataFrame(ak_rows).to_csv(out / "akshare_auction_0915_0925.csv", index=False, encoding="utf-8-sig")
-    pd.DataFrame(em_rows).to_csv(out / "eastmoney_auction_raw_rows.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(em_rows).to_csv(out / "eastmoney_auction_0915_0925.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(em_final_rows).to_csv(out / "eastmoney_final_match_0926.csv", index=False, encoding="utf-8-sig")
     audit["akshare_complete_stocks"] = sum(v.get("akshare_status") == "PASS" for v in audit["sources"].values())
     audit["akshare_partial_or_failed"] = len(pool) - audit["akshare_complete_stocks"]
-    audit["eastmoney_stocks_with_auction_rows"] = sum(v.get("eastmoney_auction_rows", 0) > 0 for v in audit["sources"].values())
+    audit["eastmoney_stocks_with_auction_rows"] = sum(v.get("eastmoney_auction_rows", 0) == 11 and v.get("eastmoney_final_0926_row") for v in audit["sources"].values())
     audit["status"] = "PASS" if audit["akshare_complete_stocks"] == len(pool) else "PARTIAL_OR_SOURCE_LIMITATION"
     (out / "auction_probe_audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(audit, ensure_ascii=False, indent=2), flush=True)
