@@ -79,3 +79,6 @@
 - 设计并验收09:25实时竞价采集与15:30收盘任务的正式链路。
 
 本项目是研究与决策辅助工具，不构成自动交易系统或投资建议。
+
+- [工作流依赖审计](docs/WORKFLOW_INVENTORY.md)
+- [数据Schema与接口审计](docs/DATA_SCHEMA_AUDIT.md)
