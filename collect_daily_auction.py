@@ -165,6 +165,14 @@ def main():
                 })
             print("Source appears rate-limited; stop further requests to avoid extending the ban.", flush=True)
             break
+        if audit["status"] == "no_auction_rows_for_trade_date":
+            for pending in pool[i:]:
+                stock_audits.append({
+                    "board": pending["board"], "code": pending["code"], "name": pending["name"],
+                    "status": "not_attempted_no_current_day_data", "rows": 0
+                })
+            print("No current-day auction rows; stop the batch (likely a non-trading day or source not updated).", flush=True)
+            break
         time.sleep(0.25)
 
     data_path = OUT_DIR / f"{trade_date}.csv"
