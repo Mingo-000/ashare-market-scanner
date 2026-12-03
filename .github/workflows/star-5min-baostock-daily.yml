@@ -1,8 +1,6 @@
 name: STAR Market - Daily Full-Day 5-Minute BaoStock Archive
 
 on:
-  schedule:
-    - cron: "30 3 * * 1-5"
   workflow_dispatch:
   push:
     paths:
