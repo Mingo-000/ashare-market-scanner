@@ -222,3 +222,20 @@ GitHub Actions与ChatGPT Automations独立。历史Automation状态快照：
 
 ## 13. 新窗口接续步骤
 先读PROJECT_STATUS.md和本文件；再查GitHub最新Actions、main和测试分支HEAD、实际报告与CSV。任何历史结论都要重新核验，不可将聊天中的旧状态当作当前事实。
+
+
+## 14. 2026-12-03 深市主板 Run 47006629129 最终核验（追加记录）
+
+本节在初始档案写入后，根据最新Actions状态、job steps、日志和测试分支报告补充；优先级高于“读取时in_progress”的早期快照。
+
+- Run：47006629129；workflow：Half-Year Backfill 3/4 - Shenzhen Main Board；最终status=completed，conclusion=failure；job ID 143913383747。
+- Job步骤：checkout、Python设置、BaoStock安装、清理目录均成功；第6步“Collect 2026-06-01 through 2026-12-02 and enforce 100 percent coverage”失败；第7步报告提交成功；第8步artifact上传成功。
+- Artifact：main_sz-half-year-validation-4，ID 15672744947，大小2260 bytes，SHA256 6059ba074173afd1de3d3dd90cbb035ae47fc2de8c0d38f6320f573f35740afc。
+- 测试分支报告：output/main_sz_baostock_report.json；commit日志显示报告提交到test分支，commit cd248cf（完整SHA需再查询）。
+- 报告关键字段：verdict=NEEDS_REVIEW；universe_count=1420；交易日126；expected_stock_session_records=178920；valid_expected_stock_session_records=178794；actual_valid_rows=178520；pre_ipo_placeholder_rows=274；valid_rows_including_placeholders=178794；stock_session_coverage=0.999296（99.9296%）；missing_sessions_total=126；api_or_processing_errors=1；duplicate_rows=0；invalid_rows=0；persisted_valid_rows=0。
+- 唯一失败股票：sz.000856 冀东装备。BaoStock查询报“网络接收错误。”，3次尝试后仍失败；导致126个交易日缺失。request_retries=3，request_timeouts=0。其余1419只股票有响应。
+- 这不是“数据基本通过”：用户要求100%，99.9296%不通过；且persisted_valid_rows=0，workflow未提交日线CSV，只提交了质量报告。不能把178520有效行情行误说成已落盘。
+- 日志报告说明股票池按2026-12-02冻结，排除ST和退市标记；上市日前经独立ipoDate校验填-1；上市日及之后要求真实日线。这一点与早期main分支脚本片段看起来不同，说明实际运行checkout的测试分支代码有不同实现；今后以Run实际checkout的测试分支SHA和报告为准。
+- 由于该workflow conclusion=failure，按当前3/4→4/4接力条件，创业板不应自动启动。必须查询Actions确认，不能推断。
+- 下一步待办：只针对sz.000856冀东装备补查BaoStock历史日线和接口稳定性；核实上市日期/停牌状态/历史记录是否可合法完整取得。不得伪造行情或把126个缺失日期填成-1（它是已上市股票，上市前占位规则不适用）。确认数据源或重试方案后，对深市主板重跑并达到100%，再让创业板接力。
+
