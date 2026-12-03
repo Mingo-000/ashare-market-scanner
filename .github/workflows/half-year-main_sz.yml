@@ -3,7 +3,7 @@ on:
   workflow_run:
     workflows: ["Half-Year Backfill 2/4 - Shanghai Main Board"]
     types: [completed]
-    branches: ["test/star-60session-100pct"]
+    branches: ["main"]
 permissions:
   contents: write
 concurrency:
