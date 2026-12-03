@@ -1,3 +1,21 @@
+# 操作通知约定（2026-12-04）
+
+- **CONFIRMED_REQUIREMENT:** 每次启动任何项目任务（包括 GitHub Actions 工作流、数据采集、回测、策略优化、独立测试等），启动后立即向用户发送对应的可点击链接。
+- GitHub Actions 任务优先发送本次具体 Run 页面链接；若尚未生成 Run ID，则先发送对应 Workflow 页面链接，Run 创建后补发具体 Run 链接。
+- 需要区分“代码/工作流已创建”“任务已触发”“任务正在运行”“任务已完成”，不得把提交代码或创建工作流描述成任务已启动。
+- 每次任务结束或失败，更新台账中的状态、Run 链接、结果和下一步；失败时说明已知原因，未知则明确标记待排查。
+- 本约定适用于后续所有项目任务，不限于本次板块映射任务。
+
+## 当前任务：2026-12-02 股票—板块/概念映射
+
+- **CONFIRMED_REQUIREMENT:** 只按 2026-12-02 的行业板块及概念成分股名单建立静态映射；不按日期查询，不生成历史成员变动表。
+- **IMPLEMENTED:** 独立分支 `task/board-membership-20261202`；脚本 `build_stock_board_mapping.py`；工作流 `.github/workflows/stock-board-mapping-20261202.yml`。
+- **VERIFIED_EXECUTION:** Run [47152074738](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47152074738) 已触发，但启动后失败；当前未生成映射结果。Job 日志接口未能返回可用日志，失败原因待排查。
+- **TODO_OR_BLOCKED:** 修复工作流启动失败；采集缺失的 2026-12-02 板块成分名单；生成每只股票对应的行业和概念映射表；统计映射覆盖率和未匹配股票。
+- **保护要求:** 不修改已验证的四板块半年日线数据，不触碰既有日更工作流；复用有效成分文件，避免无必要覆盖。
+
+---
+
 # Latest status — 2026-12-03 Beijing time
 
 ## Daily auction collection — current active task
