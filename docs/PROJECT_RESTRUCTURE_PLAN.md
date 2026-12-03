@@ -293,3 +293,36 @@ PR进入 main / 发布版本
 ### 9.7 本次重构的执行边界
 
 用户已同意按上述架构方向整理和重构，也同意移除经确认不再需要的脚本。当前所有工作流继续保持暂停。现阶段继续做只读依赖审计、数据契约审计和迁移设计；在完成依赖审计前不批量删除脚本，不改动权威数据，不运行采集/回测/选股/邮件。新建分支、迁移代码和删除文件将按审计结果分批实施并留下可审查的变更记录；任何会改变历史数据或正式交易规则的操作仍需单独确认。
+
+
+## 10. 第二轮只读审计结果（2026-12-03）
+
+本节记录实际检查到的main工作流、Python依赖、分支代码差异和data样本；更详细清单见：
+- [工作流依赖审计](WORKFLOW_INVENTORY.md)
+- [数据Schema审计](DATA_SCHEMA_AUDIT.md)
+- [脚本依赖与退役候选](SCRIPT_INVENTORY.md)
+
+### 已确认的关键问题
+1. main有19个workflow；四个单板块日更重复调用同一个采集器；四个半年回补工作流在test分支串行执行，并在运行前清空对应板块目录。
+2. 14:40生产workflow checkout test/star而非main或dev/phase-gated分支；main扫描器默认14:45/98%覆盖，但test/star版本默认14:40；开发分支pipeline_stages才实现14:35–14:40、每板缺失率严格小于1%的五阶段门禁。pipeline_stages没有接入生产workflow。
+3. 五阶段模块仍依赖包含采集/策略/评分/图表/邮件的scan_four_boards_afternoon；测试产物还在output/test_inputs下，没有run_id隔离。TEST_MODE必须显式设置，不能默认认为安全。
+4. 15:30 workflow已分成校验、四板块matrix采集、artifact汇总、分析邮件、data持久化等job，但分析/邮件和数据写入仍耦合；需重构为独立可复用模块。
+5. v2回测将研究报告写回main；v3将回测/优化和竞价数据写回test/star；市场上下文回补写回test/star；创业板修复写回main。均需改为研究产物隔离或data申请写入。
+6. data分支实际日线CSV为10列，THS板块CSV为7列；config/market_context_schema.json是Eastmoney设计schema，与现有THS数据不一致。data分支没有5分钟和竞价数据。
+7. `collect_market_context_history.py`混合多个数据集采集；`replay_star_historical.py`和`replay_four_boards_historical.py`含邮件路径；回测必须默认无SMTP。
+8. 主要脚本依赖和可退役候选已登记于SCRIPT_INVENTORY。当前未删除脚本。
+
+### 分支代码差异
+- 当前main没有`pipeline_stages.py`、`collect_historical_auction.py`和`tests/`；这些只在dev/test分支出现。
+- main 14:40 workflow运行的是test/star分支代码，不能将main脚本、test脚本和dev五阶段代码视为同一版本。
+- fetch_board_history、scan_four_boards_afternoon、replay_daily_v2、optimize_daily_v3在main/dev/test/fix分支存在不同blob版本；必须先做差异比较和固定样本回归，再选定迁移基线。
+- 不创建新分支、不删除历史分支、不合并/重置分支；待最终迁移图审查后执行。
+
+### 下一阶段
+1. 完成所有根目录脚本的引用/文档命令/输出目录审计，锁定删除清单。
+2. 建立正式schema文件与字段校验器，尤其是PRE_LISTING -1、成交量股/手单位和Asia/Shanghai时间戳。
+3. 固定data commit，定义一组可重复回放的黄金样本和策略基准结果。
+4. 提交迁移图：旧脚本→新模块、旧workflow→新workflow、旧分支→目标分支。
+5. 用户确认迁移图后，再建立develop/strategy-dev并开始代码迁移和清理。
+
+所有工作流继续暂停；本轮没有执行采集、选股、回测、优化或邮件。
