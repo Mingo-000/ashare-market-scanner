@@ -7,7 +7,7 @@
 - **Actions state checked after the pause:** in-progress runs = 0; queued runs = 0.
 - This is a trigger-level pause, not deletion of workflows or Actions history. A deliberate `repository_dispatch` event could still start a workflow; none will be sent during restructuring.
 - **Data protection:** the `data` branch HEAD remains `ee3c2996a92e05941d923d076a19d4f63d903c6c`; no data file was moved, overwritten, deleted, or recollected.
-- **Current code branch heads after parking triggers:**
+- **Code branch heads immediately after parking trigger changes (before subsequent documentation-only commits):**
   - `main`: `e22ac3369c9d8960b8e235e66fc1edaf9a6bb459`
   - `dev/phase-gated-afternoon-1440`: `49fe14e17c66004f403175b4dc2e5c56c634e865`
   - `test/afternoon-1440-independent`: `9e79a15214b9e87e59b37213b18bc454da59a398`
@@ -15,6 +15,7 @@
   - `test/ths-source-failover`: `7083dc9faf710401191424b368a3741db0b8aa6c`
   - Three `fix/*` branches and the `run/2026-12-02-four-board-1445` branch are also parked; see GitHub branch heads.
 - Current architecture inventory and target plan: [docs/PROJECT_RESTRUCTURE_PLAN.md](docs/PROJECT_RESTRUCTURE_PLAN.md).
+- First-pass script inventory: [docs/SCRIPT_INVENTORY.md](docs/SCRIPT_INVENTORY.md).
 - **Next step:** continue read-only code/data/workflow inventory, define data contracts and branch consolidation; do not resume workflows or alter the data branch until explicitly authorized.
 
 ---
