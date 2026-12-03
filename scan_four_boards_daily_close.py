@@ -52,26 +52,25 @@ def evaluate(board,stock,hist,trade_date):
     dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
     close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
     upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
+    # Build the next-day auction pool from every main-board closing limit-up,
+    # while separately tagging whether the stock also passed A or B.
+    limit_price=round(float(prev.close)*1.10+1e-9,2)
+    limit_up=abs(float(today.close)-limit_price)<=0.011
+    if not limit_up: return None,"not_close_limit_up"
     base=(today.close>today.open and today.close>prev.close and
           P["today_vs_prevday_min"]<=vol_ratio<=P["today_vs_prevday_max"] and
           shrink is not None and shrink<=P["yesterday_volume_ratio_max"] and
           P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"] and
           upper<=P["upper_shadow_ratio_max"] and today.close>today.low)
-    if not base: return None,"base_filter_not_met"
     a_hist=prior.tail(5)
     weak=(len(a_hist)==5 and a_hist.close.iloc[-1]<a_hist.close.iloc[0] and
           a_hist.volume.tail(2).mean()<a_hist.volume.head(3).mean())
-    a_pass=bool(weak and close_pos>=P["close_position_a_min"])
+    a_pass=bool(base and weak and close_pos>=P["close_position_a_min"])
     b_hist=prior.tail(5)
     brange=(float(b_hist.high.max())-float(b_hist.low.min()))/max(float(b_hist.close.mean()),0.01)*100
     contract=(b_hist.volume.tail(2).mean()<b_hist.volume.head(3).mean())
-    b_pass=bool(brange<=P["b_range_max_pct"] and contract and
+    b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and
                 today.close>=b_hist.close.mean() and close_pos>=P["close_position_b_min"])
-    if not (a_pass or b_pass): return None,"ab_pattern_not_met"
-    # Main-board universe only; ST names have already been excluded.
-    limit_price=round(float(prev.close)*1.10+1e-9,2)
-    limit_up=abs(float(today.close)-limit_price)<=0.011
-    if not limit_up: return None,"ab_pass_but_not_close_limit_up"
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])+["涨停"]
     return {"signal_date":trade_date,"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],
       "name":name,"types":types,"pattern_A":a_pass,"pattern_B":b_pass,"limit_up_close":True,
@@ -80,7 +79,8 @@ def evaluate(board,stock,hist,trade_date):
       "volume_ratio":vol_ratio,"yesterday_volume_ratio":shrink,"ma5":ma5,"ma5_deviation_pct":dev,
       "close_position":close_pos,"upper_shadow_ratio":upper,
       "pattern":"；".join((["A：近期走弱缩量后探底回升"] if a_pass else [])+
-                         (["B：区间缩量整理后转强"] if b_pass else [])+["收盘涨停"])}, "candidate"
+                         (["B：区间缩量整理后转强"] if b_pass else [])+["收盘涨停"])},
+      ("candidate" if (a_pass or b_pass) else "limit_up_only")
 
 def make_chart(rec,history):
     d=history.tail(60).copy()
@@ -152,7 +152,7 @@ def send_email(date,candidates,boards,all_rows,candidate_csv,all_csv):
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
-    all_rows=[]; candidates=[]; board_data={}
+    all_rows=[]; candidates=[]; limit_up_rows=[]; board_data={}
     for board in BOARDS:
         print("LOAD",board,flush=True)
         try:
@@ -162,7 +162,10 @@ def main():
                 for _,s in universe.iterrows():
                     code=str(s["code"]); rec,reason=evaluate(board,s.to_dict(),histories.get(code),date)
                     row={"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],"name":s["name"],"screening_result":reason}
-                    if rec: row.update(rec); rec["full_code"]=code; candidates.append(rec)
+                    if rec:
+                        row.update(rec); rec["full_code"]=code
+                        limit_up_rows.append(rec)
+                        if rec["pattern_A"] or rec["pattern_B"]: candidates.append(rec)
                     all_rows.append(row)
         except Exception as e:
             board_data[board]={"universe":0,"history":{},"status":"FAILED","error":repr(e)}
@@ -173,8 +176,9 @@ def main():
     save_csv(candidate_csv,candidates); save_csv(all_csv,all_rows)
     # Keep the compact candidate file for the next trading day's 09:25 auction workflow.
     save_csv(OUT/"close_candidates.csv",candidates)
-    report={"trade_date":date,"selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集候选；不设置日常覆盖率门槛",
-      "candidate_count":len(candidates),"main_board_universe_rows":len(all_rows),
+    save_csv(OUT/"limit_up_candidates.csv",limit_up_rows)
+    report={"trade_date":date,"selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:25竞价分析；不设置日常覆盖率门槛",
+      "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
