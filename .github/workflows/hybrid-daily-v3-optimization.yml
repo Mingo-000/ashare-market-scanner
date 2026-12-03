@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 180
     env:
       ENABLE_PAID_AUCTION_API: "false"
-      ASHAREAPI_API_KEY: ${{ secrets.ASHAREAPI_API_KEY }}
+      MEOZ_API_KEY: ${{ secrets.MEOZ_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
