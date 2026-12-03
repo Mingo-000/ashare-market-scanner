@@ -43,3 +43,12 @@
 - 测试覆盖默认请求字段、frequency=d、adjustflag=3、日期参数、一次失败后的logout/login/2秒退避，以及三次失败后的终止行为。
 - 测试只锁定旧版已存在的请求参数与重试语义；未改变provider正式默认参数，也未调用外部数据源。
 - **测试未运行**：目前仅确认测试文件已写入develop；pytest/CI和真实数据golden comparison仍待执行。
+
+
+## 2026-12-03 — 四板块真实日线样本与诊断顺序兼容
+
+- 从data分支commit `ee3c2996a92e05941d923d076a19d4f63d903c6c`只读抽取2026-12-02四板块各一条日线记录，加入develop的 `tests/fixtures/daily_baostock_2026-12-02.json`。
+- fixture记录原始data CSV blob SHA；未修改data分支任何文件。
+- 新增 `tests/test_daily_data_fixtures.py`，验证四板块样本经过normalizer后数值不漂移。该测试尚未运行。
+- 将validator的异常字段顺序调整为旧版处理顺序，避免重构后诊断输出排序发生无意变化。
+- 未执行pytest、采集、扫描、回测、优化或邮件；没有切换旧入口。
