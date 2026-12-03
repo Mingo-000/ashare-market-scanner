@@ -107,3 +107,12 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - Current state (2026-12-03 Beijing): 09:25 live auction workflow/analysis/email is not yet deployed; 14:40 is IN_PROGRESS. Its main workflow explicitly checks out `test/star-60session-100pct`; the 14:40 script now has provisional 100-point scoring, scored email body, and full-universe CSV diagnostics (script commit `f49d33fa`). Unit tests were added and wired before the scan step, but no Actions run has executed them yet; do not treat this as validated. A/B strategy equivalence and end-to-end email remain open. 15:30 remains TODO_OR_BLOCKED. Track each item by AUC/PM/CL IDs in the ledger.
 - Email rule: only strategy-passing recommendations in the body; all screened stocks, including failures, remain in CSV attachments with score, component scores, pass/fail state, and failure reasons.
 - Initial tail-end score weights: A/B pattern 30, volume structure 25, MA5 position 20, candle quality 15, price position/trend 10. These are provisional ranking weights, not probabilities; tune after backtesting. Auction scoring is separate; >3% auction gain is the initial hard skip threshold pending historical optimization.
+
+
+## 2026-12-03 重构方向确认（最新）
+用户已确认按 `docs/PROJECT_RESTRUCTURE_PLAN.md` 第9节执行模块化重构，并同意经依赖审计确认后移除不再需要的脚本。新增硬性要求：
+- 采集、校验、特征、策略分析评分、回测、动态模型优化、报告分别独立；采集程序不得夹带选股/打分/邮件。
+- 动态模型优化单独运行，输出版本化候选参数；候选参数必须交由独立策略回测验证，不能直接改正式参数。
+- 测试、研究、优化产生的CSV/图表/报告/参数全部与正式数据和报告隔离。
+- 新功能/新策略走独立开发与测试工作流；测试和回归通过、发布门禁批准后才允许进入main正式工作分支。
+- 当前仍保持全部工作流暂停。继续只读依赖和数据契约审计；未获进一步指示前不运行采集、回测、选股、优化或邮件，不删除数据或历史分支。
