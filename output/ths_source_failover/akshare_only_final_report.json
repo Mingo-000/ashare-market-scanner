@@ -1,5 +1,5 @@
 {
-  "created_at_beijing": "2026-12-03T13:43:13.167989+08:00",
+  "created_at_beijing": "2026-12-03T13:47:46.023060+08:00",
   "period": {
     "start": "2026-06-01",
     "end": "2026-12-02"
@@ -9,53 +9,16 @@
   "industry_count": 90,
   "concept_count": 375,
   "expected_records": 58590,
-  "received_records": 58086,
-  "record_coverage_pct": 99.1398,
-  "successful_boards": 461,
-  "resumed_complete_boards": 281,
-  "failed_boards": 4,
+  "received_records": 58590,
+  "record_coverage_pct": 100.0,
+  "successful_boards": 465,
+  "resumed_complete_boards": 461,
+  "failed_boards": 0,
   "unprocessed_boards": 0,
-  "elapsed_seconds": 473.0,
+  "elapsed_seconds": 31.9,
   "capital_flow_status": "NOT_COLLECTED",
   "historical_membership_status": "NOT_COLLECTED_BY_AKSHARE_THS",
-  "errors": [
-    {
-      "kind": "concept",
-      "code": "309274",
-      "name": "2026三季报预增",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 38/126 trading days; missing 88')",
-      "partial_rows": 38
-    },
-    {
-      "kind": "concept",
-      "code": "309269",
-      "name": "MLCC概念",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 82/126 trading days; missing 44')",
-      "partial_rows": 82
-    },
-    {
-      "kind": "concept",
-      "code": "309268",
-      "name": "玻璃基板",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 104/126 trading days; missing 22')",
-      "partial_rows": 104
-    },
-    {
-      "kind": "concept",
-      "code": "309267",
-      "name": "2026中报预增",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 106/126 trading days; missing 20')",
-      "partial_rows": 106
-    }
-  ],
+  "errors": [],
   "results": [
     {
       "kind": "industry",
@@ -2028,1477 +1991,1293 @@
       "kind": "concept",
       "code": "300075",
       "name": "禽流感",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302045",
       "name": "区块链",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301292",
       "name": "染料",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300316",
       "name": "燃料电池",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302035",
       "name": "人工智能",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309119",
       "name": "人形机器人",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308517",
       "name": "人造肉",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301166",
       "name": "人脸识别",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300900",
       "name": "融资融券",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308467",
       "name": "柔性屏(折叠屏)",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308810",
       "name": "柔性直流输电",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300983",
       "name": "乳业",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301602",
       "name": "赛马概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301402",
       "name": "上海国企改革",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301128",
       "name": "上海自贸区",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309130",
       "name": "商业航天",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301636",
       "name": "深股通",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300106",
       "name": "生物疫苗",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308989",
       "name": "生物质能发电",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301171",
       "name": "深圳国企改革",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300180",
       "name": "时空大数据",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "307512",
       "name": "石墨电极",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300337",
       "name": "石墨烯",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300023",
       "name": "食品安全",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301050",
       "name": "手机游戏",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300345",
       "name": "水利",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "307826",
       "name": "水泥概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308801",
       "name": "数据安全",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309037",
       "name": "数据确权",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309060",
       "name": "数据要素",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308642",
       "name": "数据中心(AIDC)",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301997",
       "name": "数字货币",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308870",
       "name": "数字经济",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308479",
       "name": "数字孪生",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309050",
       "name": "数字水印",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308525",
       "name": "数字乡村",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309118",
       "name": "AI视频",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300862",
       "name": "ST板块",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309068",
       "name": "算力租赁",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300351",
       "name": "钛白粉概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300795",
       "name": "太赫兹",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300931",
       "name": "碳交易",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300352",
       "name": "碳纤维",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308728",
       "name": "碳中和",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300845",
       "name": "特钢概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300353",
       "name": "特高压",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302010",
       "name": "腾讯概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302674",
       "name": "特色小镇",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301121",
       "name": "特斯拉概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301229",
       "name": "天津自贸区",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300358",
       "name": "天然气",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301605",
       "name": "体育产业",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301577",
       "name": "金属铜",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309127",
       "name": "同花顺出海50",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308718",
       "name": "同花顺漂亮100",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309062",
       "name": "同花顺中特估100",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309125",
       "name": "铜缆高速连接",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308901",
       "name": "统一大市场",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308992",
       "name": "TOPCON电池",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300858",
       "name": "土地流转",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308862",
       "name": "托育服务",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300925",
       "name": "土壤修复",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308630",
       "name": "网红经济",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300019",
       "name": "网络游戏",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302142",
       "name": "网约车",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308300",
       "name": "MCU芯片",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300722",
       "name": "卫星导航",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300806",
       "name": "文化传媒概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308791",
       "name": "WiFi 6",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300378",
       "name": "物联网",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300889",
       "name": "无人机",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301286",
       "name": "无人驾驶",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "304756",
       "name": "无人零售",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300374",
       "name": "污水处理",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300723",
       "name": "无线充电",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308612",
       "name": "无线耳机",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308717",
       "name": "物业管理",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302182",
       "name": "雄安新区",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300836",
       "name": "乡村振兴",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309004",
       "name": "先进封装",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308636",
       "name": "消毒剂",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308384",
       "name": "消费电子概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300809",
       "name": "小金属概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301278",
       "name": "小米概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309106",
       "name": "小米汽车",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301543",
       "name": "细胞免疫治疗",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309020",
       "name": "信创",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309086",
       "name": "星闪概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300870",
       "name": "新股与次新股",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300386",
       "name": "新疆振兴",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300008",
       "name": "新能源汽车",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301085",
       "name": "芯片概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301377",
       "name": "信托概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300756",
       "name": "网络安全",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300841",
       "name": "新型城镇化",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309089",
       "name": "新型工业化",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301362",
       "name": "新型烟草(电子烟)",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300382",
       "name": "稀土永磁",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309042",
       "name": "血氧仪",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308761",
       "name": "虚拟电厂",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308794",
       "name": "虚拟数字人",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301699",
       "name": "虚拟现实",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308733",
       "name": "牙科医疗",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308560",
       "name": "烟草",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301576",
       "name": "养鸡",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301494",
       "name": "养老概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301546",
       "name": "央企国企改革",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "307904",
       "name": "盐湖提锂",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301252",
       "name": "眼科医疗",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309061",
       "name": "液冷服务器",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300402",
       "name": "页岩气",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301365",
       "name": "一带一路",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300188",
       "name": "移动支付",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308712",
       "name": "医美概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309065",
       "name": "英伟达概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308984",
       "name": "一体化压铸",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301505",
       "name": "医疗器械概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301279",
       "name": "有机硅概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308818",
       "name": "幽门螺杆菌概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308752",
       "name": "元宇宙",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301491",
       "name": "粤港澳大湾区",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301572",
       "name": "玉米",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308634",
       "name": "云办公",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300419",
       "name": "云计算",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308624",
       "name": "云游戏",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300917",
       "name": "语音技术",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308814",
       "name": "预制菜",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301565",
       "name": "医药电商",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301227",
       "name": "在线教育",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301713",
       "name": "中船系",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302046",
       "name": "化债概念(AMC概念)",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300642",
       "name": "智慧城市",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308841",
       "name": "智慧灯杆",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308606",
       "name": "智慧政务",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301175",
       "name": "智能穿戴",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300037",
       "name": "智能电网",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300920",
       "name": "智能家居",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301797",
       "name": "智能物流",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300682",
       "name": "智能医疗",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302131",
       "name": "智能音箱",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309092",
       "name": "智能座舱",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308172",
       "name": "知识产权保护",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301539",
       "name": "职业教育",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308854",
       "name": "中俄贸易概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301541",
       "name": "中韩自贸区",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308690",
       "name": "中芯国际概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300704",
       "name": "中字头股票",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308740",
       "name": "专精特新",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300435",
       "name": "转基因",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "308697",
       "name": "注册制次新股",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300451",
       "name": "猪肉",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301715",
       "name": "证金持股",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301455",
       "name": "摘帽",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "305794",
       "name": "装配式建筑",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "301100",
       "name": "足球概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "302034",
       "name": "租售同权",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "306398",
       "name": "自由贸易港",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300127",
       "name": "3D打印",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "300843",
       "name": "5G",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309055",
       "name": "6G概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309274",
       "name": "2026三季报预增",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 38/126 trading days; missing 88')",
-      "partial_rows": 38
+      "status": "OK",
+      "rows": 126,
+      "attempts": 1
     },
     {
       "kind": "concept",
       "code": "309269",
       "name": "MLCC概念",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 82/126 trading days; missing 44')",
-      "partial_rows": 82
+      "status": "OK",
+      "rows": 126,
+      "attempts": 1
     },
     {
       "kind": "concept",
       "code": "309268",
       "name": "玻璃基板",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 104/126 trading days; missing 22')",
-      "partial_rows": 104
+      "status": "OK",
+      "rows": 126,
+      "attempts": 1
     },
     {
       "kind": "concept",
       "code": "309267",
       "name": "2026中报预增",
-      "attempts": 4,
-      "status": "FAILED",
-      "error": "RuntimeError('coverage mismatch: got 106/126 trading days; missing 20')",
-      "partial_rows": 106
+      "status": "OK",
+      "rows": 126,
+      "attempts": 1
     },
     {
       "kind": "concept",
       "code": "309264",
       "name": "AI应用",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309261",
       "name": "雅下水电概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309187",
       "name": "中国AI 50",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309185",
       "name": "兵装重组概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309184",
       "name": "DeepSeek概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309183",
       "name": "AI智能体",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309182",
       "name": "小红书概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309177",
       "name": "同花顺新质50",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309174",
       "name": "IP经济(谷子经济)",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309170",
       "name": "华为盘古",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309169",
       "name": "华为数字能源",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309167",
       "name": "华为手机",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309164",
       "name": "智谱AI",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309155",
       "name": "房屋检测",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309154",
       "name": "西部大开发",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309152",
       "name": "AI眼镜",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309151",
       "name": "光纤概念",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309136",
       "name": "同花顺果指数",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309135",
       "name": "维生素",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     },
     {
       "kind": "concept",
       "code": "309134",
       "name": "财税数字化",
-      "status": "OK",
-      "rows": 126,
-      "attempts": 1
+      "status": "RESUMED_COMPLETE",
+      "rows": 126
     }
   ]
 }
