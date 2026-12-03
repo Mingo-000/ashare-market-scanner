@@ -1,9 +1,5 @@
 name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'workflow-tests/launch-14-40-validation.txt'
   workflow_dispatch:
   schedule:
     - cron: "42 6 * * 1-5"
