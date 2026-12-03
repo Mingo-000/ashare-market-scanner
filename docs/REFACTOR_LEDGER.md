@@ -1,6 +1,7 @@
 # 重构项目台账（当前唯一进度入口）
 
 更新时间：2026-12-03（北京时间）
+当前分支HEAD（更新前）：develop `cc43e026`；strategy-dev `c4a0260c`；main `47d1690d`；data `ee3c2996`。每次提交后以GitHub分支HEAD为准。
 当前工作分支：`develop`；策略研究分支：`strategy-dev`
 仓库：`Mingo-000/ashare-market-scanner`
 
@@ -48,7 +49,7 @@
 
 ## 四、当前日线拆分的兼容性注意事项
 
-旧入口：根目录 `fetch_board_history.py`（以main当前版本作为本轮对照基线，具体SHA见变更日志）。
+旧入口：根目录 `fetch_board_history.py`（main分支blob SHA `a6675c0416cfef21f06d06665456b199a8ca198e`）。完整参数、数据源、重试、校验、输出及回归清单见[日线采集旧版基线](DAILY_COLLECTOR_BASELINE.md)。
 
 已拆分但未接线：
 - `src/ashare/providers/baostock.py`
