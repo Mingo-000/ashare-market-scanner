@@ -362,6 +362,14 @@ def main():
         print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}",flush=True)
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
     report["overall_status"]="PASS" if all(x["status"]=="PASS" for x in report["boards"]) else "PARTIAL_OR_FAILED"
+    if report["overall_status"] != "PASS":
+        for board_result in report["boards"]:
+            board_result["candidate_count_before_global_gate"] = board_result.get("candidate_count", 0)
+            board_result["candidates_suppressed_by_global_gate"] = board_result.get("candidate_count", 0)
+            board_result["candidate_count"] = 0
+            board_result["candidates"] = []
+        report["candidate_total"] = 0
+        report["global_gate_reason"] = "At least one board failed strict 100% target-bar coverage; suppress all candidate recommendations."
     csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING"; write_reports(report)
     try: report["email_status"]=send_email(report,csv_paths)
