@@ -27,30 +27,28 @@ def test_repairs_only_confirmed_suspended_flat_ohlc():
     assert diagnostics["repaired_suspended_zero_volume_amount"]
 
 
-def test_does_not_repair_suspended_row_with_nonflat_ohlc():
+def test_suspended_nonflat_ohlc_is_rejected_even_when_volume_is_present():
     raw = {
         "date": "2026-12-02", "open": "10", "high": "11", "low": "9",
-        "close": "10", "volume": "", "amount": "", "tradestatus": "0",
+        "close": "10", "volume": "100", "amount": "1000", "tradestatus": "0",
     }
     record, diagnostics = normalize_baostock_daily_row(raw, "sh.600000", "sample")
     assert record["row_status"] == "invalid"
-    assert not diagnostics["repaired_suspended_zero_volume_amount"]
+    assert "suspended_ohlc_not_identical" in diagnostics["malformed_fields"]
 
 
-def test_rejects_impossible_daily_high_low():
+def test_numeric_fractional_volume_remains_accepted_like_legacy():
+    result = validate_daily_values({
+        "open": 10, "high": 11, "low": 9, "close": 10.5,
+        "volume": 1.5, "amount": 100, "tradestatus": "1",
+    })
+    assert result.valid
+
+
+def test_no_new_ohlc_shape_rule_for_trading_rows():
+    # Legacy checked positive numeric OHLC values, not high/low relationships.
     result = validate_daily_values({
         "open": 10, "high": 9, "low": 11, "close": 10,
         "volume": 100, "amount": 1000, "tradestatus": "1",
     })
-    assert not result.valid
-    assert "high" in result.malformed_fields
-    assert "low" in result.malformed_fields
-
-
-def test_fractional_share_volume_is_invalid():
-    raw = {
-        "date": "2026-12-02", "open": "10", "high": "11", "low": "9",
-        "close": "10.5", "volume": "1.5", "amount": "100", "tradestatus": "1",
-    }
-    record, _ = normalize_baostock_daily_row(raw, "sh.600000", "sample")
-    assert record["row_status"] == "invalid"
+    assert result.valid
