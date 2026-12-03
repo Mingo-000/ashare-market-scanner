@@ -39,7 +39,7 @@
 | 数据契约初稿 | IN_PROGRESS | 8份JSON Schema；仍需逐字段与旧程序/真实CSV核对 |
 | BaoStock provider拆分 | IN_PROGRESS | 并行适配器已建立；尚未接入旧入口 |
 | 日线标准化/校验拆分 | IN_PROGRESS | 已对照旧代码发现差异，并将验证规则回调至旧版接受口径 |
-| 日线固定样本回归 | TODO | 尚未从GitHub分支checkout执行完整pytest/golden comparison |
+| 日线固定样本回归 | IN_PROGRESS | 已增加离线BaoStock provider契约测试和日线规则测试；尚未从GitHub分支checkout执行pytest，也未完成真实data样本逐行对照 |
 | 5分钟/竞价/板块采集拆分 | TODO | 未迁移 |
 | 特征/策略/评分拆分 | TODO | 未迁移；任何策略参数不得改动 |
 | 回测/优化拆分 | TODO | 未迁移；不得开始参数搜索 |
@@ -89,6 +89,12 @@
 4. 仅在兼容性回归通过后，再拆分股票池/交易日历/存储/report等子职责；原参数和行为保持不变。
 5. 以同样方式拆分5分钟、竞价、板块概念采集，再拆分析/策略/回测/报告。
 6. 最后才重构workflow和release gate；恢复生产必须另行获得用户明确指令。
+
+## 七、最新已知提交
+- main: `47d1690d7ac4c4d293b4fdabfddc1ce9894c480e`（本轮未修改）
+- data: `ee3c2996a92e05941d923d076a19d4f63d903c6c`（本轮未修改）
+- develop: 本次台账/基线/离线provider测试完成后，以GitHub当前HEAD为准
+- strategy-dev: `c4a0260c14b52bcdf4ad61f199a59aae696553dd`（本轮未修改）
 
 ## 七、标签说明
 
