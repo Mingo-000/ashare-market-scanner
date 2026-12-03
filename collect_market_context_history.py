@@ -261,8 +261,6 @@ def collect_sector_data(audit, sectors, trade_dates):
     flow_by_date = defaultdict(list)
     missing_kline = []
     missing_flow = []
-    member_rows = []
-    member_errors = []
     kline_first_date = {}
     flow_first_date = {}
     for i, sector in enumerate(sectors, 1):
@@ -316,27 +314,7 @@ def collect_sector_data(audit, sectors, trade_dates):
                 missing_flow.append(code)
         except Exception as exc:
             missing_flow.append({"code":code,"error":repr(exc)})
-        # Save a current membership snapshot only. It must never be used as historical membership.
-        try:
-            fs = "b:" + code + "+f:!50"
-            first = east_json(clist_url(fs, "f12,f13,f14", 1, 1000))
-            md = first.get("data") or {}
-            total = int(md.get("total") or 0)
-            rows = list(md.get("diff") or [])
-            pages = max(1, (total+999)//1000)
-            for page in range(2,pages+1):
-                more = east_json(clist_url(fs, "f12,f13,f14", page, 1000))
-                rows.extend(((more.get("data") or {}).get("diff") or []))
-            if total and len(rows) < total:
-                member_errors.append({"sector_code":code,"expected":total,"received":len(rows)})
-            for x in rows:
-                member_rows.append({"snapshot_date":AS_OF,"source":"eastmoney_current_snapshot",
-                    "sector_type":sector["sector_type"],"sector_code":code,
-                    "sector_name":sector["sector_name"],"stock_code":x.get("f12"),
-                    "market":x.get("f13"),"stock_name":x.get("f14"),
-                    "historical_membership":False,"collected_at":NOW.isoformat()})
-        except Exception as exc:
-            member_errors.append({"sector_code":code,"error":repr(exc)})
+        # Historical constituents are unavailable from this endpoint; avoid current-snapshot look-ahead.
         if i % 25 == 0:
             print(f"Eastmoney sectors progress {i}/{len(sectors)}", flush=True)
         time.sleep(0.12)
@@ -377,10 +355,6 @@ def collect_sector_data(audit, sectors, trade_dates):
         if not fp.exists() and date not in flow_incomplete_set and flow_by_date.get(date):
             write_csv(fp, sorted(flow_by_date[date],key=lambda x:x["sector_code"]), flow_fields)
             saved_flow += 1
-    member_path = CTX / "members" / f"current_{AS_OF}.csv"
-    if member_rows and not member_path.exists():
-        write_csv(member_path, member_rows, ["snapshot_date","source","sector_type","sector_code",
-            "sector_name","stock_code","market","stock_name","historical_membership","collected_at"])
     kline_missing_dates = [x for x in kline_coverage if x["missing_count"] or x["received_sectors"] == 0]
     audit["sector_daily"].update({"sectors_total":len(sectors),
         "rows_total":sum(map(len,kline_by_date.values())),"dates_with_data":len(kline_by_date),
@@ -394,11 +368,10 @@ def collect_sector_data(audit, sectors, trade_dates):
         "incomplete_dates":flow_missing_dates,
         "status":"PASS" if not missing_flow and not flow_missing_dates else "PARTIAL",
         "methodology":"Vendor-calculated order-size flow; not actual institutional ownership flow"})
-    audit["sector_membership"].update({"current_snapshot_rows":len(member_rows),
-        "current_snapshot_file":str(member_path.relative_to(ROOT)) if member_rows else None,
-        "current_snapshot_errors":member_errors,
+    audit["sector_membership"].update({
+        "status":"NOT_COLLECTED",
         "historical_membership_backfill":"NOT_AVAILABLE_FROM_CURRENT_EASTMONEY_CONSTITUENT_ENDPOINT",
-        "warning":"Current membership snapshot is not historical membership and must not be backfilled into prior dates."})
+        "warning":"Current membership snapshots are deliberately not fetched or backfilled; avoid look-ahead bias."})
 
 def main():
     audit = {"created_at":NOW.isoformat(),"period":{"start":START_DATE,"end":END_DATE},
