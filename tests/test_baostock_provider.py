@@ -106,3 +106,57 @@ def test_provider_stops_after_three_attempts():
     assert sleeps == [2, 4]
     assert client.logout_calls == 2
     assert client.login_calls == 2
+
+
+class ReadErrorQuery(FakeQuery):
+    def next(self):
+        if self._index < len(self._rows):
+            return True
+        self.error_code = "1"
+        self.error_msg = "read failed"
+        return False
+
+
+class RaisingBaoStock(FakeBaoStock):
+    def query_history_k_data_plus(self, *args, **kwargs):
+        self.query_calls.append((args, kwargs))
+        result = self.queries.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def test_provider_retries_after_read_error():
+    client = FakeBaoStock([
+        ReadErrorQuery([["2026-12-02", "sh.600000", "10.5"]]),
+        FakeQuery([["2026-12-02", "sh.600000", "10.5"]]),
+    ])
+    sleeps = []
+    provider = BaoStockDailyProvider(client=client, sleep=sleeps.append)
+
+    rows, error, retries = provider.fetch_daily_rows(
+        "sh.600000", "2026-12-02", "2026-12-02"
+    )
+
+    assert error is None
+    assert retries == 1
+    assert len(rows) == 1
+    assert sleeps == [2]
+
+
+def test_provider_retries_after_transport_exception():
+    client = RaisingBaoStock([
+        TimeoutError("network timeout"),
+        FakeQuery([["2026-12-02", "sh.600000", "10.5"]]),
+    ])
+    sleeps = []
+    provider = BaoStockDailyProvider(client=client, sleep=sleeps.append)
+
+    rows, error, retries = provider.fetch_daily_rows(
+        "sh.600000", "2026-12-02", "2026-12-02"
+    )
+
+    assert error is None
+    assert retries == 1
+    assert len(rows) == 1
+    assert sleeps == [2]
