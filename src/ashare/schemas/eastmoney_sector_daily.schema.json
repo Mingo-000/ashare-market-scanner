@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/eastmoney-sector-daily/v1",
+  "title": "Eastmoney sector daily bar (proposed; source not yet accepted)",
+  "type": "object",
+  "required": ["date", "sector_code", "sector_name", "sector_type", "open", "high", "low", "close", "volume", "volume_unit", "amount", "amount_unit", "source", "row_status"],
+  "properties": {
+    "date": {"type": "string", "format": "date"},
+    "sector_code": {"type": "string"},
+    "sector_name": {"type": "string"},
+    "sector_type": {"enum": ["industry", "concept"]},
+    "open": {"type": "number"},
+    "high": {"type": "number"},
+    "low": {"type": "number"},
+    "close": {"type": "number"},
+    "volume": {"type": "number", "minimum": 0},
+    "volume_unit": {"type": "string", "description": "Must be confirmed from the selected Eastmoney endpoint"},
+    "amount": {"type": "number", "minimum": 0},
+    "amount_unit": {"const": "CNY"},
+    "source": {"const": "eastmoney"},
+    "row_status": {"enum": ["valid", "missing", "source_error", "invalid"]}
+  },
+  "additionalProperties": false
+}
