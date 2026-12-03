@@ -150,6 +150,26 @@ def read_dates(path):
     except Exception:
         return set()
 
+def pad_pre_availability(rows, trading_days):
+    """Represent dates before a board first has published history as -1 rows."""
+    if not rows:
+        return rows
+    by_date = {r["date"]: r for r in rows}
+    available = sorted(by_date)
+    first_day = available[0]
+    if first_day not in trading_days:
+        raise RuntimeError(f"first available date {first_day} is not in trading calendar")
+    first_idx = trading_days.index(first_day)
+    expected_suffix = set(trading_days[first_idx:])
+    if set(by_date) != expected_suffix:
+        missing = sorted(expected_suffix - set(by_date))
+        raise RuntimeError(f"missing dates after first available date: {len(missing)}")
+    padded = []
+    for day in trading_days[:first_idx]:
+        padded.append({field: (day if field == "date" else -1) for field in FIELDS})
+    padded.extend(by_date[d] for d in trading_days[first_idx:])
+    return padded
+
 def write_csv(path, rows):
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("w", newline="", encoding="utf-8-sig") as f:
@@ -200,11 +220,11 @@ def main():
                 if time.monotonic() - started >= TOTAL_TIMEOUT:
                     break
                 try:
-                    rows = fetch_one(board)
+                    rows = pad_pre_availability(fetch_one(board), trading_days)
                     got = {x["date"] for x in rows}
                     missing = sorted(expected_set - got)
                     if got != expected_set:
-                        raise RuntimeError(f"coverage mismatch: got {len(got)}/{len(expected_set)} trading days; missing {len(missing)}")
+                        raise RuntimeError(f"coverage mismatch after pre-availability padding: got {len(got)}/{len(expected_set)} trading days; missing {len(missing)}")
                     write_csv(path, rows)
                     success += 1
                     board_result.update({"status": "OK", "rows": len(rows), "attempts": attempt})
@@ -222,19 +242,6 @@ def main():
                         "error": last_error, "created_at_beijing": stamp()
                     })
             results.append(board_result)
-        done = len(results)
-        if done % max(1, total // 10) == 0 or done == total:
-            progress = {
-                "updated_at_beijing": stamp(), "completed_boards": done, "total_boards": total,
-                "progress_pct": round(done * 100 / total, 2), "successful_boards": success,
-                "resumed_complete": resumed, "failed_boards": len(errors),
-                "elapsed_seconds": round(time.monotonic() - started, 1),
-                "estimated_remaining_seconds": round((time.monotonic() - started) / done * (total - done), 1),
-                "industry_done": sum(x["kind"] == "industry" for x in results),
-                "concept_done": sum(x["kind"] == "concept" for x in results),
-            }
-            print(json.dumps(progress, ensure_ascii=False), flush=True)
-            atomic_json(OUT / "akshare_only_progress.json", {**progress, "results": results, "errors": errors})
     expected_records = total * len(trading_days)
     received_records = sum(len(read_dates(DAILY / (safe_key(b) + ".csv")) & expected_set) for b in boards)
     report = {
