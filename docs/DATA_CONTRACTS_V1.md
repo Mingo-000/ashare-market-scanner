@@ -17,6 +17,8 @@
 | 5分钟K线 | 盘中测试曾使用Tencent；现有数据仓库尚无已验收历史5分钟数据 | `intraday_5m.schema.json`；明确bar_start/bar_end/available_at；目标14:35–14:40 |
 | 集合竞价 | Meoz采集脚本仅在开发/测试分支，data尚无已验收竞价历史 | `auction_snapshot.schema.json`；匹配/未匹配量单位为手，金额单位人民币元 |
 | THS行业/概念日线 | 现有CSV七列：date/OHLC/volume/amount | `ths_sector_daily.schema.json`；标准化时补齐板块代码/名称/类型、单位、来源和状态 |
+| 东方财富板块日线 | 尚未验收 | `eastmoney_sector_daily.schema.json`；独立于THS schema，成交量单位必须先由具体接口确认 |
+| 资金流 | 尚未采集/验收 | `capital_flow_observation.schema.json`；保留来源定义的metric_code和unit，不允许用成交额/成交量推算资金流 |
 | 行业/概念成分关系 | 现有关系文件覆盖不完整，非逐日完整快照 | `membership_relation.schema.json`；必须保留观测时间与有效区间，不得将缺失关系推断为不属于板块 |
 | 数据清单 | 当前manifest字段仍需统一 | `manifest.schema.json`；每个数据集批次记录行数、状态分布和版本定位 |
 
