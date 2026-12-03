@@ -21,9 +21,9 @@ P=CFG["params"]
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
 HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
-TIMEOUT=(5,12); MIN_COVERAGE=1.0; TARGET_TIME=os.getenv("TARGET_TIME","14:45"); TARGET_INTERVAL_START=os.getenv("TARGET_INTERVAL_START","14:40"); INTERVAL_LABEL=f"{TARGET_INTERVAL_START}-{TARGET_TIME}"
+TIMEOUT=(5,12); MIN_COVERAGE=0.98; TARGET_TIME=os.getenv("TARGET_TIME","14:45")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
- "session_open","session_high","session_low","session_close","today_cum_volume_to_target_time","today_cum_volume_raw","intraday_volume_factor",
+ "session_open","session_high","session_low","session_close","today_cum_volume_to_1445","today_cum_volume_raw","intraday_volume_factor",
  "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
@@ -97,7 +97,7 @@ def evaluate(stock,bars,hist,trade_date):
     lower=(min(op,cl)-lo)/rng
     upper=(hi-max(op,cl))/rng
     tests=[
-      (f"阳线（截至{TARGET_TIME}价格>当日开盘）",cl>op),
+      ("阳线（截至14:45收盘>当日开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
       ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=vol_multiple<=P["today_vs_prevday_max"]),
       ("昨日成交量/此前3个交易日全天均量≤0.85",prev_shrink<=P["yesterday_volume_ratio_max"]),
@@ -118,7 +118,7 @@ def evaluate(stock,bars,hist,trade_date):
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
       "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
       "bar_close":t["close"],"bar_volume":t["volume"]*volume_factor,"bar_volume_raw":t["volume"],"intraday_volume_factor":volume_factor,"session_open":op,"session_high":hi,"session_low":lo,
-      "session_close":cl,"today_cum_volume_to_target_time":today_vol,"today_cum_volume_raw":today_vol_raw,"intraday_volume_factor":volume_factor,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
+      "session_close":cl,"today_cum_volume_to_1445":today_vol,"today_cum_volume_raw":today_vol_raw,"intraday_volume_factor":volume_factor,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
       "previous_3day_avg_volume":yesterday_prev3,"yesterday_vs_previous_3day_avg_multiple":prev_shrink,
       "ma5":ma5,"ma5_deviation_pct":dev,"lower_shadow_ratio":lower,"upper_shadow_ratio":upper,
       "close_position":pos,"base_pass":base,"pattern_A_pass":a_pass,"pattern_B_pass":b_pass,
@@ -266,16 +266,16 @@ def send_email(report,csv_paths):
     recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
     d=report["trade_date"]
     msg=MIMEMultipart("mixed")
-    msg["Subject"]=f"A股五分钟K线采集时效性测试｜{INTERVAL_LABEL}｜{d}"
+    msg["Subject"]=f"A股尾盘筛选｜三个月日线图｜{d}"
     msg["From"]=user; msg["To"]=", ".join(recipients)
     related=MIMEMultipart("related"); alt=MIMEMultipart("alternative")
     total=report["candidate_total"]
-    plain=[f"A股五分钟K线采集时效性测试：{d} {INTERVAL_LABEL}",f"四板块全市场候选：{total}只。",
-           f"本次仅验证{INTERVAL_LABEL}五分钟K线采集时效和邮件链路，不构成买卖建议。",
-           "邮件正文展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细请查看两个CSV附件。"]
+    plain=[f"A股尾盘筛选日期：{d}",f"全市场候选：{total}只。",
+           "邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细请查看两个CSV附件。",
+           "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。"]
     html=["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
-          f"<h2>A股五分钟K线采集时效性测试｜{d} {INTERVAL_LABEL}</h2>",
-          f"<p>四板块全市场候选：<b>{total}只</b>。本次仅验证{INTERVAL_LABEL}五分钟K线采集时效和邮件链路，不构成买卖建议。全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
+          f"<h2>A股尾盘筛选｜{d}</h2>",
+          f"<p>全市场候选：<b>{total}只</b>。邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
           "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
     images=[]
     for b in report["boards"]:
@@ -318,24 +318,24 @@ def write_reports(report):
     clean={k:v for k,v in report.items()}
     for b in clean["boards"]: b.pop("validation_rows",None)
     (OUT/"four_board_afternoon_report.json").write_text(json.dumps(clean,ensure_ascii=False,indent=2),encoding="utf-8")
-    md=[f"# A股四大板块五分钟K线测试 {report['trade_date']}｜{INTERVAL_LABEL}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
+    md=[f"# A股四大板块尾盘筛选 {report['trade_date']}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
         md += [f"- 覆盖率：{b['coverage']:.2%}；状态：{b['status']}；候选：{b['candidate_count']}",""]
         for c in b.get("candidates",[]):
             md += [f"### {c['code']} {c['name']}（{'/'.join(c['types'])}）",
-              f"- {TARGET_TIME}价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
-              f"- 当日截至{TARGET_TIME}累计量/昨全天：{c['today_vs_previous_day_volume_multiple']:.2f}倍；昨量/此前3日均量：{c['yesterday_vs_previous_3day_avg_multiple']:.2f}倍",
+              f"- 14:45价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
+              f"- 当日截至14:45累计量/昨全天：{c['today_vs_previous_day_volume_multiple']:.2f}倍；昨量/此前3日均量：{c['yesterday_vs_previous_3day_avg_multiple']:.2f}倍",
               f"- 下影线：{c['lower_shadow_ratio']:.1%}；上影线：{c['upper_shadow_ratio']:.1%}；收盘位置：{c['close_position']:.1%}",
               f"- 形态解读：{c['pattern']}",
               (f"![{c['code']} {c['name']} 11/26 intraday chart]({c['chart_file']})" if c.get('chart_file') else "- 分时图未生成"),""]
-    md += ["## 参数","- 当日截至目标K线结束时刻累计成交量/前一交易日全天成交量：1.1–3.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求目标时刻价格高于当日最低价","- 上影线比例：≤45%","- 验证CSV：四板块逐股目标五分钟K线及衍生指标，临时附件。"]
+    md += ["## 参数","- 当日截至采集时间累计成交量/前一交易日全天成交量：1.1–3.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:45价格高于当日最低价","- 上影线比例：≤45%","- 验证CSV：四板块逐股14:45 OHLCV及衍生指标，临时附件。"]
     (OUT/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
 def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE",now.strftime("%Y-%m-%d"))
-    report={"trade_date":trade_date,"target_interval":INTERVAL_LABEL,"target_bar_end_time":TARGET_TIME,
+    report={"trade_date":trade_date,"target_interval":"14:40-14:45","target_bar_end_time":TARGET_TIME,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"boards":[]}
     for board in BOARDS:
