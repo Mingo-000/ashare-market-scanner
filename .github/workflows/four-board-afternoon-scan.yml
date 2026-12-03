@@ -1,12 +1,12 @@
-name: Four Board - Consolidated Afternoon Strategy Scan
+name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 7 * * 1-5"
+    - cron: "42 6 * * 1-5"
 permissions:
   contents: write
 concurrency:
-  group: four-board-afternoon-strategy-scan
+  group: four-board-1440-strategy-scan
   cancel-in-progress: false
 jobs:
   scan:
@@ -30,20 +30,6 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install requests pandas matplotlib
-      - name: Wait until 15:30 Beijing time for the consolidated report
-        run: |
-          python - <<'PY'
-          import os, time
-          from datetime import datetime, timedelta, timezone
-          bj = timezone(timedelta(hours=8))
-          now = datetime.now(bj)
-          hh, mm = map(int, os.environ["WAIT_UNTIL_BEIJING"].split(":"))
-          target = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-          if now < target:
-              seconds = (target - now).total_seconds()
-              print(f"Waiting {seconds:.0f}s until {target.isoformat()}", flush=True)
-              time.sleep(seconds)
-          PY
       - name: Collect, analyze four boards and send one consolidated email
         run: python scan_four_boards_afternoon.py
       - name: Persist consolidated report
