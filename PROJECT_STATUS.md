@@ -132,3 +132,7 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 根目录存在一批无workflow直接调用的旧scanner/供应商探测脚本，已列入退役候选；未删除任何脚本。
 
 本轮仍为只读审计和文档整理：没有触发workflow，没有采集/选股/回测/优化/邮件，没有改动data分支。当前下一步是补全文档/跨分支引用审计并形成最终迁移与删除清单；在清单审阅前不进行大规模代码移动、删文件或创建新分支。
+
+
+## 2026-12-03 迁移地图已形成
+已新增[docs/REFACTOR_MIGRATION_MAP.md](docs/REFACTOR_MIGRATION_MAP.md)，覆盖旧脚本到新模块、旧workflow到新workflow、分支职责、动态优化→独立回测→release、测试产物隔离和九阶段验收流程。当前等待按该地图实施；未创建分支、未删除文件、未移动代码、未修改data、未恢复工作流。
