@@ -391,3 +391,5 @@ if __name__ == "__main__":
         provider_worker(sys.argv[2])
     else:
         main()
+
+# Workflow registration trigger: isolated THS source failover branch.
