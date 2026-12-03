@@ -136,6 +136,17 @@ def main():
                                       "source_time": "09:26", "auction_price_f53": cells[2] if len(cells) > 2 else "",
                                       "auction_volume_hands_f56": cells[5] if len(cells) > 5 else "",
                                       "auction_amount_yuan_f57": cells[6] if len(cells) > 6 else "", "raw_trend": final_row})
+                ak_final = item.get("akshare_final_0926_row") or {}
+                checks = {
+                    "price_match": bool(ak_final) and Decimal(str(ak_final.get("收盘"))) == Decimal(cells[2]),
+                    "volume_match": bool(ak_final) and Decimal(str(ak_final.get("成交量"))) == Decimal(cells[5]),
+                    "amount_match": bool(ak_final) and Decimal(str(ak_final.get("成交额"))) == Decimal(cells[6]),
+                }
+                item["final_match_crosscheck"] = checks
+                item["final_match_crosscheck_pass"] = all(checks.values())
+            else:
+                item["final_match_crosscheck"] = {"price_match": False, "volume_match": False, "amount_match": False}
+                item["final_match_crosscheck_pass"] = False
             observed = [line.split(",")[0][-5:] for line in minute_rows]
             missing = [f"09:{m:02d}" for m in range(15, 26) if f"09:{m:02d}" not in observed]
             item.update({"eastmoney_status": "PASS" if len(minute_rows) == 11 and final_row else "PARTIAL",
@@ -155,8 +166,9 @@ def main():
     pd.DataFrame(em_final_rows).to_csv(out / "eastmoney_final_match_0926.csv", index=False, encoding="utf-8-sig")
     audit["akshare_complete_stocks"] = sum(v.get("akshare_status") == "PASS" for v in audit["sources"].values())
     audit["akshare_partial_or_failed"] = len(pool) - audit["akshare_complete_stocks"]
-    audit["eastmoney_stocks_with_auction_rows"] = sum(v.get("eastmoney_auction_rows", 0) == 11 and v.get("eastmoney_final_0926_row") for v in audit["sources"].values())
-    audit["status"] = "PASS" if audit["akshare_complete_stocks"] == len(pool) else "PARTIAL_OR_SOURCE_LIMITATION"
+    audit["eastmoney_stocks_with_auction_rows"] = sum(bool(v.get("eastmoney_auction_rows", 0) == 11 and v.get("eastmoney_final_0926_row")) for v in audit["sources"].values())
+    audit["cross_source_final_match_stocks"] = sum(bool(v.get("final_match_crosscheck_pass")) for v in audit["sources"].values())
+    audit["status"] = "PASS" if audit["akshare_complete_stocks"] == len(pool) and audit["eastmoney_stocks_with_auction_rows"] == len(pool) and audit["cross_source_final_match_stocks"] == len(pool) else "PARTIAL_OR_SOURCE_LIMITATION"
     (out / "auction_probe_audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(audit, ensure_ascii=False, indent=2), flush=True)
     if audit["akshare_complete_stocks"] == 0 and audit["eastmoney_stocks_with_auction_rows"] == 0:
