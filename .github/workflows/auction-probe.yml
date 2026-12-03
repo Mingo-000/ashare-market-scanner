@@ -1,8 +1,7 @@
 name: Isolated Auction Data Probe (2026-12-03)
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches: [develop]
+  push:
+    branches: [test/auction-20261203-probe]
     paths:
       - "scripts/auction_probe.py"
       - ".github/workflows/auction-probe.yml"
@@ -13,7 +12,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: github.head_ref == 'test/auction-20261203-probe'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
