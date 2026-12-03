@@ -1,6 +1,6 @@
 from ashare.constants import INTRADAY_TARGET_END, INTRADAY_TARGET_START, PRE_LISTING
 from ashare.validation.coverage import CoverageResult
-from ashare.validation.listing import is_pre_listing, usable_market_value
+from ashare.validation.listing import build_pre_listing_placeholder, is_pre_listing, usable_market_value
 
 
 def test_pre_listing_sentinel_is_not_usable():
@@ -28,3 +28,11 @@ def test_coverage_rejects_invalid_denominator():
         pass
     else:
         raise AssertionError("zero expected rows must be rejected")
+
+    
+def test_pre_listing_placeholder_marks_every_market_field_minus_one():
+    row = build_pre_listing_placeholder("2026-06-01", "sh.688001", "sample")
+    assert row["row_status"] == "pre_listing"
+    assert all(row[field] == -1 for field in ("open", "high", "low", "close", "volume", "amount", "tradestatus"))
+    assert not usable_market_value(row["close"])
+    assert not usable_market_value(None)
