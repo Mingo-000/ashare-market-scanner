@@ -3,20 +3,138 @@
   "$id": "ashare/daily-stock/v1",
   "title": "A-share daily stock bar",
   "type": "object",
-  "required": ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "tradestatus", "row_status"],
+  "required": [
+    "date",
+    "code",
+    "name",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "tradestatus",
+    "row_status"
+  ],
   "properties": {
-    "date": {"type": "string", "format": "date"},
-    "code": {"type": "string"},
-    "name": {"type": "string"},
-    "open": {"type": "number"},
-    "high": {"type": "number"},
-    "low": {"type": "number"},
-    "close": {"type": "number"},
-    "volume": {"type": "integer", "minimum": 0, "description": "BaoStock share count; not lots"},
-    "amount": {"type": "number", "minimum": 0, "description": "RMB"},
-    "tradestatus": {"type": ["integer", "string"]},
-    "row_status": {"enum": ["valid", "pre_listing", "missing", "source_error", "invalid"]},
-    "source": {"type": "string"}
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "code": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "open": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "-1 only for pre-listing placeholder"
+    },
+    "high": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "-1 only for pre-listing placeholder"
+    },
+    "low": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "-1 only for pre-listing placeholder"
+    },
+    "close": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "-1 only for pre-listing placeholder"
+    },
+    "volume": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Share count; -1 only for pre-listing placeholder"
+    },
+    "amount": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": -1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "-1 only for pre-listing placeholder"
+    },
+    "tradestatus": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "row_status": {
+      "enum": [
+        "valid",
+        "pre_listing",
+        "missing",
+        "source_error",
+        "invalid"
+      ]
+    },
+    "source": {
+      "type": "string"
+    }
   },
   "additionalProperties": false
 }
