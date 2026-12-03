@@ -319,19 +319,28 @@ def collect_sector_data(audit, sectors, trade_dates):
             print(f"Eastmoney sectors progress {i}/{len(sectors)}", flush=True)
         time.sleep(0.12)
 
+    sector_types = {x["sector_code"]:x["sector_type"] for x in sectors}
     kline_coverage = []
     flow_coverage = []
     for date in trade_dates:
         expected_k = {code for code, first in kline_first_date.items() if first <= date}
         received_k = {row["sector_code"] for row in kline_by_date.get(date, [])}
         missing_k = sorted(expected_k - received_k)
+        received_k_by_type = {kind:sum(1 for code in received_k if sector_types.get(code)==kind)
+                              for kind in ("industry","concept")}
         kline_coverage.append({"date":date,"expected_active_sectors":len(expected_k),
-            "received_sectors":len(received_k),"missing_count":len(missing_k),"missing_sample":missing_k[:20]})
+            "received_sectors":len(received_k),"industry_received":received_k_by_type["industry"],
+            "concept_received":received_k_by_type["concept"],
+            "missing_count":len(missing_k),"missing_sample":missing_k[:20]})
         expected_f = {code for code, first in flow_first_date.items() if first <= date}
         received_f = {row["sector_code"] for row in flow_by_date.get(date, [])}
         missing_f = sorted(expected_f - received_f)
+        received_f_by_type = {kind:sum(1 for code in received_f if sector_types.get(code)==kind)
+                              for kind in ("industry","concept")}
         flow_coverage.append({"date":date,"expected_active_sectors":len(expected_f),
-            "received_sectors":len(received_f),"missing_count":len(missing_f),"missing_sample":missing_f[:20]})
+            "received_sectors":len(received_f),"industry_received":received_f_by_type["industry"],
+            "concept_received":received_f_by_type["concept"],
+            "missing_count":len(missing_f),"missing_sample":missing_f[:20]})
 
     kline_fields = ["trade_date","source","sector_type","sector_code","sector_name","open","close","high","low",
                     "volume","amount","amplitude_pct","change_pct","change_amount","turnover_rate",
@@ -355,7 +364,7 @@ def collect_sector_data(audit, sectors, trade_dates):
         if not fp.exists() and date not in flow_incomplete_set and flow_by_date.get(date):
             write_csv(fp, sorted(flow_by_date[date],key=lambda x:x["sector_code"]), flow_fields)
             saved_flow += 1
-    kline_missing_dates = [x for x in kline_coverage if x["missing_count"] or x["received_sectors"] == 0]
+    kline_missing_dates = [x for x in kline_coverage if x["missing_count"] or x["received_sectors"] == 0 or x["industry_received"] == 0 or x["concept_received"] == 0]
     audit["sector_daily"].update({"sectors_total":len(sectors),
         "rows_total":sum(map(len,kline_by_date.values())),"dates_with_data":len(kline_by_date),
         "files_saved":saved_kline,"sectors_without_history":missing_kline,
