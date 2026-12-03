@@ -7,6 +7,7 @@
 - 已从 develop 建立 `strategy-dev` 策略研究分支。
 - 在 develop 建立 `src/ashare` 包骨架，按 providers、collectors、schemas、validation、storage、features、strategies、backtest、optimization、reporting 分层。
 - 建立第一批纯函数数据契约测试：上市前 -1 占位值隔离、14:35–14:40目标窗口、覆盖率严格小于1%的门禁。
+- 从旧的fetch_board_history逻辑中提取lazy-loaded BaoStock provider、日线row normalizer和逐行validator；保留最多3次请求尝试、挂起股票OHLC相同才允许将空volume/amount修复为0的旧规则。
 - 建立日线、5分钟、竞价、THS板块日线、成分关系和manifest六份JSON Schema初稿，并在数据契约文档中标明旧CSV与新标准化格式的差异。
 - strategy-dev增加实验上下文版本契约，要求固定代码commit、data commit、配置版本及训练/验证/样本外区间。
 - 添加 pyproject.toml，明确 Python 3.11+ 与 pytest 配置。
@@ -17,7 +18,7 @@
 - 尚未创建或启用新的 GitHub Actions 工作流。
 - 尚未删除旧脚本或旧工作流。
 - 尚未执行历史回测、参数优化、数据采集或邮件发送。
-- 本轮仅完成远端文件写入与静态核对；尚未在CI或隔离Python环境实际运行pytest。
+- 已通过GitHub API重新读取并检查六份JSON Schema均可解析；实际pytest仍未在CI或隔离Python环境运行。旧采集脚本尚未切换到新provider，迁移仍处于并行实现阶段。
 - 尚未将任何代码合并到 main。
 
 ## 下一步
