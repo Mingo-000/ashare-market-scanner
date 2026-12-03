@@ -7,7 +7,9 @@
 - 已从 develop 建立 `strategy-dev` 策略研究分支。
 - 在 develop 建立 `src/ashare` 包骨架，按 providers、collectors、schemas、validation、storage、features、strategies、backtest、optimization、reporting 分层。
 - 建立第一批纯函数数据契约测试：上市前 -1 占位值隔离、14:35–14:40目标窗口、覆盖率严格小于1%的门禁。
-- 新增离线BaoStock provider契约测试，覆盖默认请求参数和旧版重试流程；测试使用fake client，不连接真实数据源。
+- 新增离线BaoStock provider契约测试，覆盖默认请求参数、查询失败、读取失败、传输异常和旧版重试流程；测试使用fake client，不连接真实数据源。
+- 新增旧CSV无损序列化adapter，保留原始数值文本与小数尾零；真实四板块样本测试逐字段验证输出文本。
+- 当前静态测试函数共23个；未执行pytest。
 - 从data分支只读提取四板块各一条2026-12-02真实日线样本，建立固定fixture及数值不漂移测试；data分支未修改。
 - 从旧的fetch_board_history逻辑中提取lazy-loaded BaoStock provider、日线row normalizer和逐行validator；保留最多3次请求尝试、挂起股票OHLC相同才允许将空volume/amount修复为0的旧规则。
 - 建立8份JSON Schema初稿（日线、5分钟、竞价、THS板块、成分关系、manifest、东方财富板块、资金流），并在数据契约文档中标明旧CSV与新标准化格式的差异。
