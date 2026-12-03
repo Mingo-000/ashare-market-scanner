@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/membership-relation/v1",
+  "title": "Sector membership relation",
+  "type": "object",
+  "required": ["sector_code", "sector_name", "sector_type", "stock_code", "source", "observed_at", "membership_valid_from", "membership_valid_to"],
+  "properties": {
+    "sector_code": {"type": "string"},
+    "sector_name": {"type": "string"},
+    "sector_type": {"enum": ["industry", "concept"]},
+    "stock_code": {"type": "string"},
+    "source": {"type": "string"},
+    "observed_at": {"type": "string"},
+    "membership_valid_from": {"type": ["string", "null"]},
+    "membership_valid_to": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}
