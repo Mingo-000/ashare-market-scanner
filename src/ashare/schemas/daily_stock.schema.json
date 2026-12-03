@@ -134,6 +134,39 @@
     },
     "source": {
       "type": "string"
+    },
+    "source_values": {
+      "type": "object",
+      "required": [
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount"
+      ],
+      "properties": {
+        "open": {
+          "type": "string"
+        },
+        "high": {
+          "type": "string"
+        },
+        "low": {
+          "type": "string"
+        },
+        "close": {
+          "type": "string"
+        },
+        "volume": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Original source text retained for exact legacy CSV serialization; volume and amount are trimmed as in the legacy writer."
     }
   },
   "additionalProperties": false
