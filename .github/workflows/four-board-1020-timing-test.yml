@@ -1,0 +1,50 @@
+name: One-off Four Board 10:20-10:25 Kline Timing Test
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/four-board-1020-timing-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: four-board-1020-timing-test
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Shanghai
+      TARGET_INTERVAL_START: "10:20"
+      TARGET_TIME: "10:25"
+      TRADE_DATE: "2026-12-03"
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: test/star-60session-100pct
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas matplotlib
+      - name: Collect four boards, screen and send timing-test email
+        run: python -u scan_four_boards_afternoon.py
+      - name: Upload test reports, CSVs and charts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-board-1020-1025-timing-test-${{ github.run_number }}
+          path: |
+            output/four_board_afternoon_report.json
+            output/four_board_afternoon_report.md
+            output/全市场逐股筛选结果.csv
+            output/候选股票明细.csv
+            output/charts/**
+          if-no-files-found: warn
+          retention-days: 14
