@@ -234,6 +234,7 @@ def build_events(board_data,dates,contexts):
                 base={"date":day,"board":board,"code":code,"name":name,"day_return_pct":dayret,
                       "volume_ratio":vr,"prev_volume_shrink":shrink,"ma5_deviation_pct":dev,
                       "upper_shadow":upper,"close_position":closepos,"prior5_range_pct":prior_range,
+                      "bullish_candle":cl>op,"close_gt_prev_close":cl>pc,
                       "pattern_A":a,"pattern_B":b,"limit_up_close":lim,
                       "board_breadth":bctx["breadth"],"board_median_return":bctx["median_return"],
                       "board_mean_return":bctx["mean_return"],"board_volume_ratio":bctx["volume_ratio"],
@@ -262,14 +263,14 @@ def config_pool(path,count=3000):
     rng=random.Random(20261202+(0 if path=="same_day_close" else 100))
     out=[]; seen=set()
     vals={
-      "vol_min":[1.0,1.15,1.3,1.5],"vol_max":[2.5,3.5,4.5,5.5],
-      "shrink_max":[.70,.80,.90,1.00],"dev_max":[3,4.5,6,8],
-      "upper_max":[.20,.35,.50,.65],"close_min":[.55,.65,.75,.85],
-      "ret_min":[-1.0,-.25,.25,1.0],"market_min":[0,25,40,55,70],
+      "vol_min":[1.1,1.2,1.3,1.5],"vol_max":[2.5,3.0,3.5],
+      "shrink_max":[.70,.80,.85],"dev_max":[3,4.5,6],
+      "upper_max":[.20,.35,.45],"close_min":[.60,.65,.70,.75],
+      "ret_min":[0.0,.25,.5,1.0],"market_min":[0,25,40,55,70],
       "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],
       "industry_breadth_min":[0,25,40,55,70],"concept_breadth_min":[0,25,40,55,70],
       "industry_median_min":[-2,-1,0,.5],"concept_median_min":[-2,-1,0,.5],
-      "industry_flow_min":[-20,-10,0,10],"concept_flow_min":[-20,-10,0,10],"pattern":["either","A","B","none"],
+      "industry_flow_min":[-20,-10,0,10],"concept_flow_min":[-20,-10,0,10],"pattern":["either","A","B"],
       "profile":list(PROFILES),"top_n":[3,5,10]
     }
     for _ in range(count*3):
@@ -307,6 +308,7 @@ def selected_by_day(events,config,path,days):
     groups=defaultdict(list)
     for e in events:
         if e["path"]!=path or e["date"] not in days or e.get("net_1d_pct") is None: continue
+        if not e["bullish_candle"] or not e["close_gt_prev_close"]: continue
         if e["volume_ratio"]<config["vol_min"] or e["volume_ratio"]>config["vol_max"]: continue
         if e["prev_volume_shrink"]>config["shrink_max"]: continue
         if e["ma5_deviation_pct"]<0 or e["ma5_deviation_pct"]>config["dev_max"]: continue
