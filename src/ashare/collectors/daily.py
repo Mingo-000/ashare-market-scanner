@@ -10,8 +10,9 @@ def normalize_baostock_daily_row(
 ) -> tuple[dict, dict]:
     """Normalize one BaoStock row and return (record, diagnostics).
 
-    Preserves the legacy rule that a confirmed suspended row may have blank
-    volume/amount repaired to zero only when all OHLC values are valid and equal.
+    Numeric values are provided for internal calculations. source_values
+    retains exact legacy CSV field text, including decimal trailing zeros,
+    so the storage adapter can reproduce the old CSV representation.
     """
     row = dict(raw)
     status = str(row.get("tradestatus", "")).strip()
@@ -48,6 +49,14 @@ def _build_record(row: dict, code: str, name: str) -> tuple[dict, dict]:
         "tradestatus": str(row.get("tradestatus", "")).strip(),
         "row_status": "valid",
         "source": "baostock",
+        "source_values": {
+            "open": row.get("open", ""),
+            "high": row.get("high", ""),
+            "low": row.get("low", ""),
+            "close": row.get("close", ""),
+            "volume": str(row.get("volume", "")).strip(),
+            "amount": str(row.get("amount", "")).strip(),
+        },
     }
     validation = validate_daily_values(normalized)
     if not validation.valid:
