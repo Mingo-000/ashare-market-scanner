@@ -60,8 +60,8 @@
 
 ## 4. 工作流触发状态与边界（2026-12-03更新）
 
-- main的19个YAML工作流已恢复为全局暂停前的原触发配置；不再统一使用`repository_dispatch`。
-- 四板块14:40扫描恢复工作日14:42（北京时间）定时；四板块15:30日更恢复工作日15:30（北京时间）定时。已移除过期的一次性16:30补跑cron。
-- 四个单板块日更在全局暂停前就已暂停schedule、仅保留`workflow_dispatch`，此次按原样恢复，不擅自增加定时触发。
-- develop保留隔离竞价PR测试入口；非正式分支后续测试可由助手自主触发。避免在develop直接启用会读写正式资源的旧生产workflow副本，需逐个确认分支过滤和写入目标后再恢复。
+- 全局暂停已撤销。main、develop、strategy-dev、dev/phase-gated、fix、run、test/afternoon、test/star、test/ths等分支的工作流触发器已恢复到各自暂停前配置；test/auction使用隔离PR测试入口。
+- main四板块14:40扫描恢复工作日14:42（北京时间）定时；15:30日更恢复工作日15:30（北京时间）。已移除过期的一次性16:30补跑cron。四个单板块日更此前已暂停schedule、仅保留`workflow_dispatch`，按原配置恢复。
+- 非main分支的`star-5min-baostock-daily.yml` push触发限制为main，避免历史/开发分支的提交误启动写入正式归档的任务。
 - data分支无workflow目录，仍只读。恢复触发器不代表所有任务已运行或验收；每个运行结果仍以Actions run和artifact核验为准。
+- 本轮没有启动半年历史回补、正式选股或正式邮件；测试workflow只读data并上传Artifact。
