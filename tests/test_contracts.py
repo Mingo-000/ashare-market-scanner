@@ -29,7 +29,7 @@ def test_coverage_rejects_invalid_denominator():
     else:
         raise AssertionError("zero expected rows must be rejected")
 
-    
+
 def test_pre_listing_placeholder_marks_every_market_field_minus_one():
     row = build_pre_listing_placeholder("2026-06-01", "sh.688001", "sample")
     assert row["row_status"] == "pre_listing"
