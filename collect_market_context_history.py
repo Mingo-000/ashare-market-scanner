@@ -350,9 +350,9 @@ def collect_sector_data(audit, sectors, trade_dates):
                    "main_net_inflow_pct","flow_methodology","collected_at"]
     saved_kline, saved_flow = 0, 0
     kline_incomplete_set = {x["date"] for x in kline_coverage
-                            if x["missing_count"] or x["received_sectors"] == 0}
+                            if x["missing_count"] or x["received_sectors"] == 0 or x["industry_received"] == 0 or x["concept_received"] == 0}
     flow_incomplete_set = {x["date"] for x in flow_coverage
-                           if x["missing_count"] or x["received_sectors"] == 0}
+                           if x["missing_count"] or x["received_sectors"] == 0 or x["industry_received"] == 0 or x["concept_received"] == 0}
     for date in trade_dates:
         kp = CTX / "daily" / (date + ".csv")
         fp = CTX / "capital_flow" / (date + ".csv")
