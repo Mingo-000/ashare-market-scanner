@@ -16,40 +16,92 @@ jobs:
       BOARD: "main_sh"
       HISTORY_DAYS: "1"
     steps:
-      - uses: actions/checkout@v4
+      # Program code and collector always come from main.
+      - name: Checkout program code
+        uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+
+      # Authoritative baseline and write target are isolated in a second checkout.
+      - name: Checkout authoritative data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data-store
+          fetch-depth: 0
+
+      - name: Restore this board's historical baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "data/boards/${BOARD}/daily"
+          test -d "data-store/data/boards/${BOARD}/daily"
+          cp -a "data-store/data/boards/${BOARD}/daily/." "data/boards/${BOARD}/daily/"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Install BaoStock
         run: pip install baostock
+
       - name: Fetch and validate latest completed session (after 15:30 Beijing)
         run: python fetch_board_history.py
-      - name: Persist this board's daily data safely
+
+      # Only a previously absent date file may be added. Existing historical
+      # date files are byte-compared and are never overwritten in data branch.
+      - name: Append validated daily data to data branch
         if: success()
         shell: bash
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/${BOARD}/"
-          git add -f "output/main_sh_baostock_report.json"
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
+          set -euo pipefail
+          REPORT="output/${BOARD}_baostock_report.json"
+          TARGET_DATE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["as_of_date"])' "$REPORT")"
+          SOURCE_CSV="data/boards/${BOARD}/daily/${TARGET_DATE}.csv"
+          TARGET_DIR="data-store/data/boards/${BOARD}/daily"
+          TARGET_CSV="${TARGET_DIR}/${TARGET_DATE}.csv"
+
+          test -s "$SOURCE_CSV"
+          mkdir -p "$TARGET_DIR"
+          if [ -f "$TARGET_CSV" ]; then
+            if ! cmp -s "$SOURCE_CSV" "$TARGET_CSV"; then
+              echo "::error::Historical date already exists and differs: ${BOARD}/${TARGET_DATE}; refusing overwrite."
+              exit 1
+            fi
+            echo "Date already exists and is byte-identical; no historical overwrite."
+          else
+            cp "$SOURCE_CSV" "$TARGET_CSV"
+            echo "Appended new trading date: ${TARGET_DATE}"
+          fi
+
+          # universe.csv is a current snapshot, not a historical daily bar file.
+          cp "data/boards/${BOARD}/universe.csv" "data-store/data/boards/${BOARD}/universe.csv"
+          mkdir -p "data-store/output"
+          cp "$REPORT" "data-store/output/${BOARD}_baostock_report.json"
+
+          git -C data-store config user.name "github-actions[bot]"
+          git -C data-store config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C data-store add "data/boards/${BOARD}/universe.csv"
+          git -C data-store add "data/boards/${BOARD}/daily/${TARGET_DATE}.csv"
+          git -C data-store add "output/${BOARD}_baostock_report.json"
+
+          if git -C data-store diff --cached --quiet; then
+            echo "No new data or report changes."
             exit 0
           fi
-          git commit -m "Update main_sh daily market data"
-          for attempt in 1 2 3 4 5; do
-            git pull --rebase origin main
-            if git push origin HEAD:main; then
+
+          git -C data-store commit -m "Append ${BOARD} daily data ${TARGET_DATE}"
+          for attempt in 1 2 3; do
+            git -C data-store pull --rebase origin data
+            if git -C data-store push origin HEAD:data; then
               exit 0
             fi
-            echo "Push attempt ${attempt} failed; retrying after rebase."
-            sleep 3
+            echo "Push attempt ${attempt} failed; retrying."
           done
-          echo "Unable to push after five attempts."
+          echo "::error::Unable to push data branch after three attempts."
           exit 1
+
       - name: Upload board report
         if: always()
         uses: actions/upload-artifact@v4
