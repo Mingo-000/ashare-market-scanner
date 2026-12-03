@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 output/
 .env
+
+# Isolated non-production artifacts
+artifacts/test/
+artifacts/research/
+artifacts/release/
