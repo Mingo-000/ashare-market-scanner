@@ -95,3 +95,10 @@
 - main的14:40 workflow仍为 `repository_dispatch`；没有恢复任何工作流。
 - main HEAD仍为 `47d1690d...`，data HEAD仍为 `ee3c2996...`；develop HEAD随文档更新。strategy-dev尚待同步本轮共享模块。
 - 仅为静态核对，不代表Python语法检查或pytest通过。
+
+
+## 2026-12-03 — strategy-dev共享模块同步（PR #9）
+
+- PR #9：`develop` → `strategy-dev`，已合并，merge commit `be7768458e07d4d5e77cc6aeeb398d3c1ade7602`。
+- 同步内容：无损日线CSV adapter、source_values schema、真实样本文本一致性测试、provider失败重试测试和日线校验边界测试。
+- 仅同步共享基础模块；没有进行策略调参、回测或优化。
