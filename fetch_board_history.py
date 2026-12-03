@@ -313,7 +313,15 @@ def main():
             except Exception as e: report["logout_error"]=repr(e)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    if report.get("fatal_error") is not None or report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
+    # Daily incremental updates persist every valid row and must not block
+    # downstream selection because a small number of symbols are missing.
+    # Historical backfills keep the strict 100% gate unless explicitly opted in.
+    allow_partial = os.getenv("ALLOW_INCOMPLETE_DAILY", "false").lower() == "true"
+    if report.get("fatal_error") is not None:
+        raise SystemExit("Data collection failed: "+str(report.get("fatal_error")))
+    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE" and not allow_partial:
         raise SystemExit("Data collection quality gate failed: "+str(report.get("verdict")))
+    if allow_partial and report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
+        print("DAILY_PARTIAL_DATA_PERSISTED: continuing with valid records; see report diagnostics.", flush=True)
 
 if __name__=="__main__": main()
