@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "created_at_beijing": "2026-12-03",
+  "source_branch": "test/ths-source-failover",
+  "source_commit": "50d8b5ca3d77de4767194f6feb822f7af152ef82",
+  "date_range": {
+    "start": "2026-06-01",
+    "end": "2026-12-02",
+    "trading_days": 126
+  },
+  "stock_daily": {
+    "files": 504,
+    "stocks": 5032,
+    "expected_records": 634032,
+    "actual_real_bars": 631861,
+    "pre_ipo_placeholders": 2171,
+    "coverage": "100%",
+    "missing": 0,
+    "invalid": 0,
+    "errors": 0,
+    "duplicates": 0,
+    "by_board": {
+      "star": {
+        "stocks": 608,
+        "real_bars": 75914,
+        "pre_ipo_placeholders": 694
+      },
+      "main_sh": {
+        "stocks": 1634,
+        "real_bars": 205626,
+        "pre_ipo_placeholders": 258
+      },
+      "main_sz": {
+        "stocks": 1420,
+        "real_bars": 178646,
+        "pre_ipo_placeholders": 274
+      },
+      "chinext": {
+        "stocks": 1370,
+        "real_bars": 171675,
+        "pre_ipo_placeholders": 945
+      }
+    }
+  },
+  "ths_board_daily": {
+    "files": 465,
+    "industries": 90,
+    "concepts": 375,
+    "trading_days": 126,
+    "expected_records": 58590,
+    "received_records": 58590,
+    "coverage": "100%",
+    "source": "AKShare THS daily interface"
+  },
+  "membership": {
+    "files": 216,
+    "total_boards": 465,
+    "coverage_percent": 46.45,
+    "status": "PARTIAL",
+    "query_date": "2026-12-02",
+    "warning": "Not 126-day point-in-time membership snapshots."
+  },
+  "capital_flow": "NOT_COLLECTED",
+  "eastmoney_sector_history": "NOT_VERIFIED_NOT_INCLUDED",
+  "notes": [
+    "Source data files retain their original Git blob SHA-1s.",
+    "No existing source or test branch was modified.",
+    "No daily workflows were modified or switched."
+  ]
+}
