@@ -58,7 +58,7 @@ def parse_time(v):
 def fetch(stock,trade_date):
     sym=("sh" if stock["sec_code"].startswith("sh.") else "sz")+stock["code"]
     last_error=None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             r=requests.get(URL,params={"param":f"{sym},m5,,,640"},headers=HEADERS,timeout=TIMEOUT)
             r.raise_for_status(); node=(r.json().get("data",{}).get(sym,{}) or {})
@@ -77,9 +77,9 @@ def fetch(stock,trade_date):
             return stock,bars,{"raw":len(raw),"parsed":len(bars),"bad":bad,"attempts":attempt+1}
         except Exception as exc:
             last_error=repr(exc)
-            if attempt<2:
+            if attempt<3:
                 time.sleep(0.6*(attempt+1))
-    raise RuntimeError(f"{stock['code']} failed after 3 attempts: {last_error}")
+    raise RuntimeError(f"{stock['code']} failed after 4 attempts (3 retries): {last_error}")
 
 def evaluate(stock,bars,hist,trade_date):
     day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME]
