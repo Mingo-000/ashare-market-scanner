@@ -134,3 +134,29 @@
 - PR #10已合并：股票池纯函数拆分及兼容性测试（merge commit `1e9e8edc43c2769e4172cc604a57562f9cad4570`）。
 - PR #11已合并：交易日历纯函数拆分、股票池辅助模块和兼容性测试（merge commit `37f0578a6b5f476c3310f98e469d0c106743403f`）。
 - strategy-dev只同步共享基础模块；没有启动策略开发、参数优化或回测。
+
+
+## 2026-12-03 — A/B/C/D架构确认与全项目静态审计
+
+### 用户确认的架构边界
+- A层：数据准备，采集、校验、存储一体；数据验收发布后形成权威版本，B/C/D只读。
+- B层：数据分析和结果推送；读取A层数据，接收C正式参数和D正式发布策略。
+- C层：批量回测和动态模型优化；只读A层，优化产生候选参数，独立回测验收后才交付B。
+- D层：策略开发；只读A层，代码/配置/测试/结果文件独立隔离，成熟后经release发布到B。
+
+### 本轮只读审计
+- 重新读取main、data、develop、strategy-dev四分支目录树及HEAD。
+- 读取脚本资产清单、工作流清单、项目重构计划、数据契约、数据治理、日常自动化台账和主要工作流/脚本。
+- 发现当前代码仍是providers/collectors/validation/storage/features/strategies/backtest/optimization/reporting平级骨架，尚未形成A/B/C/D。
+- A层目前采集/校验/存储分散，5分钟采集混在扫描器中，日线入口兼顾日更和历史回补。
+- B层旧扫描器混合采集、分析、评分、图表、CSV和SMTP；新B模块基本为空壳。
+- C层回测和优化程序存在重复实现；研究workflow把回测、竞价采集、优化耦合；C→B正式参数包和独立验证通道未建立。
+- D层缺少独立沙盒、专属产物目录和release门禁；strategy-dev当前主要承载研究/优化，不应直接等同D。
+- 工作流存在跨分支调用和职责混合；当前仍全部暂停。
+
+### 文档更新
+- 新建`docs/ARCHITECTURE_ABCD.md`，作为用户确认的最高层架构规范。
+- 更新`docs/REFACTOR_LEDGER.md`，将ABCD作为唯一架构边界和项目状态入口。
+- 更新`docs/REFACTOR_PROGRESS.md`，登记当前差距和下一步。
+- 本轮只提交文档；未移动/删除代码或数据，未调整workflow，未修改main/data，未运行pytest、采集、回测、优化或邮件。
+- 本轮提交：架构规范 `1bff7391796fb545496b605fba0964ca3bc7e457`；台账 `7ae0c28606cc3afff0e7f1c8d86f9f46382e6c7e`；进度 `e2596ee9f0dda23c56c0aaffd47e01b6fe99deb1`。
