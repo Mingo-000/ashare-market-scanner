@@ -60,6 +60,7 @@ def main():
              "stock_pool": list(pool.values()), "sources": {},
              "expected_minutes_0915_0925": EXPECTED_TIMES,
              "notes": ["AKShare pre-minute endpoint is documented as current-trading-day only.",
+                       "Eastmoney trends2/get minute trends are filtered to 09:15-09:25 only; regular 09:30-15:00 rows are not auction data.",
                        "09:15-09:25 source-reported rows are virtual auction snapshots; volume/amount are not assumed to be actual matched trades.",
                        "09:25 final matched result is evaluated separately from minute snapshots."]}
     for code, stock in pool.items():
@@ -96,7 +97,7 @@ def main():
             payload = resp.json()
             (out / f"eastmoney_trends_{code}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             trends = (payload.get("data") or {}).get("trends") or []
-            matched = [line for line in trends if str(line).startswith(a.auction_date)]
+            matched = [line for line in trends if str(line).startswith(a.auction_date) and len(str(line).split(",")) > 1 and "09:15" <= str(line).split(",")[0][-5:] <= "09:25"]
             em_rows.extend([{"code": code, "name": stock["name"], "board": stock["board"],
                              "source": "Eastmoney trends2/get", "raw_trend": line} for line in matched])
             item.update({"eastmoney_status": "PASS" if matched else "NO_MATCHING_DATE_ROWS",
