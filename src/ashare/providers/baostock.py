@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import socket
 import time
-from typing import Callable, Iterable
+from typing import Callable
 
 
 class BaoStockDailyProvider:
