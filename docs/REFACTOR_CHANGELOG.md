@@ -61,3 +61,11 @@
 - 抽查main的14:40 workflow，trigger仍为 `repository_dispatch`；未触发任何workflow。
 - PR #8已将最新共享基础模块、兼容性修正、离线测试、真实数据fixture和台账同步到strategy-dev；PR已合并，未合并到main。
 - 以上为静态文件/分支核验，不代表pytest执行通过。
+
+
+## 2026-12-03 — 测试执行环境检查
+
+- 尝试从GitHub克隆develop分支并安装项目测试依赖，以直接执行pytest。
+- 克隆失败：当前运行环境无法解析 `github.com`（DNS/network unavailable），因此没有执行pytest，也没有对测试结果作任何PASS声明。
+- 现有GitHub Actions workflow仍全部暂停；本轮没有为测试擅自恢复或新增自动触发。
+- 下一步：继续完善离线fixtures和静态检查；实际pytest需在可访问GitHub的隔离环境执行，或经用户明确同意后建立仅限develop PR的CI验证入口。
