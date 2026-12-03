@@ -1,0 +1,24 @@
+# 重构实施进度
+
+更新时间：2026-12-03（北京时间）
+
+## 已完成
+- 已从 main 的盘点文档提交建立 `develop` 集成分支。
+- 已从 develop 建立 `strategy-dev` 策略研究分支。
+- 在 develop 建立 `src/ashare` 包骨架，按 providers、collectors、schemas、validation、storage、features、strategies、backtest、optimization、reporting 分层。
+- 建立第一批纯函数数据契约测试：上市前 -1 占位值隔离、14:35–14:40目标窗口、覆盖率严格小于1%的门禁。
+- 添加 pyproject.toml，明确 Python 3.11+ 与 pytest 配置。
+
+## 未完成 / 禁止误判为完成
+- 尚未迁移任何旧脚本的生产逻辑。
+- 尚未接入任何外部行情接口。
+- 尚未创建或启用新的 GitHub Actions 工作流。
+- 尚未删除旧脚本或旧工作流。
+- 尚未执行历史回测、参数优化、数据采集或邮件发送。
+- 尚未将任何代码合并到 main。
+
+## 下一步
+1. 在 GitHub Actions 保持暂停的前提下，执行本地/隔离测试并检查新包可导入。
+2. 为日线、5分钟、竞价、板块日线、成分关系和资金流分别建立字段级 schema。
+3. 复核候选归档脚本的跨分支引用、文档和命令引用；未完成复核前不删除。
+4. 分模块迁移 provider / collector / validator，并以固定样本与旧逻辑做回归。
