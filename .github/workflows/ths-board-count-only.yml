@@ -1,0 +1,29 @@
+name: THS Board Count Only
+on:
+  push:
+    branches:
+      - test/ths-source-failover
+    paths:
+      - "tools/ths_board_count_only.py"
+      - ".github/workflows/ths-board-count-only.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ths-board-count-only
+  cancel-in-progress: false
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install AKShare
+        run: python -m pip install --disable-pip-version-check akshare
+      - name: Count THS industry and concept boards only
+        run: python tools/ths_board_count_only.py
