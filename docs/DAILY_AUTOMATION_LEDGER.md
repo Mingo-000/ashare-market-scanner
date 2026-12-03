@@ -195,3 +195,14 @@
 - 新功能/新策略使用独立开发分支和测试工作流；必须通过单元、集成、schema、历史回放/策略回测和release-gate人工批准后，才可进入main。
 - 生产编排层只负责按顺序调用已发布模块，不包含采集/策略/评分业务逻辑。
 - 当前仍处于项目级暂停；以上是已确认的目标架构，不代表已经完成代码迁移、脚本删除、工作流创建或测试验收。
+
+
+## 2026-12-03 第二轮审计记录（北京时间）
+- 审计main当前19个workflow，记录触发、checkout ref、执行脚本、SMTP、artifact和git写入目标，详见`docs/WORKFLOW_INVENTORY.md`。
+- 审计main 32个Python脚本的imports、入口、文件IO和外部数据源，更新`docs/SCRIPT_INVENTORY.md`。
+- 检查dev/test/fix/run主要分支Python文件列表及SHA；确认`pipeline_stages.py`、`collect_historical_auction.py`和单测未进入main，且各分支采集/扫描/回测脚本存在不同版本。
+- 检查data分支真实CSV样本及DATA_MANIFEST；新增`docs/DATA_SCHEMA_AUDIT.md`。个股日线10列、THS板块日线7列；data分支无5分钟/竞价数据；市场上下文设计schema与THS实际数据schema不同。
+- 已识别workflow写错分支、研究结果污染main/test、邮件耦合回测、14:40生产workflow checkout错位、测试产物缺少run_id隔离等问题。
+- 已列出无workflow直接调用的旧scanner/供应商探测脚本退役候选；尚未删除任何脚本。
+- 所有工作流仍暂停；本轮未触发任何workflow或repository_dispatch，未运行采集/选股/回测/优化/邮件，未修改data分支。
+- 下一步：完成跨分支/文档/命令引用复核，产出旧→新模块和workflow迁移图、逐项删除清单；用户审阅后再创建develop/strategy-dev和实施代码迁移。
