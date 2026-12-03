@@ -82,7 +82,14 @@ provider拆分必须保留字段、参数、重试顺序、返回语义和诊断
 | 新内部记录增加source/row_status | 设计新增 | 只能作为内部标准化字段，不改变旧CSV |
 | 新schema是标准化层结构，不等于旧CSV结构 | 已记录 | 必须使用显式adapter，不覆盖旧格式 |
 
-## 7. 回归验收要求
+## 7. 已建立的真实样本fixture
+
+- fixture文件：`tests/fixtures/daily_baostock_2026-12-02.json`。
+- 来源：data分支commit `ee3c2996a92e05941d923d076a19d4f63d903c6c`，四个板块各取一条真实日线记录。
+- 原始CSV blob SHA记录在fixture metadata中；data分支只读，未修改。
+- 对应测试：`tests/test_daily_data_fixtures.py`。测试尚未运行，当前仅完成fixture创建和静态核对。
+
+## 8. 回归验收要求
 
 至少覆盖：
 - 正常交易日行；
