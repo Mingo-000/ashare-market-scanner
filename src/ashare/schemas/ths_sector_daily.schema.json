@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/ths-sector-daily/v1",
+  "title": "THS industry or concept daily bar",
+  "type": "object",
+  "required": ["date", "sector_code", "sector_name", "sector_type", "open", "high", "low", "close", "volume", "amount", "volume_unit", "amount_unit", "source", "row_status"],
+  "properties": {
+    "date": {"type": "string", "format": "date"},
+    "sector_code": {"type": "string"},
+    "sector_name": {"type": "string"},
+    "sector_type": {"enum": ["industry", "concept"]},
+    "open": {"type": "number"},
+    "high": {"type": "number"},
+    "low": {"type": "number"},
+    "close": {"type": "number"},
+    "volume": {"type": "number", "minimum": 0},
+    "amount": {"type": "number", "minimum": 0},
+    "volume_unit": {"type": "string"},
+    "amount_unit": {"type": "string"},
+    "source": {"type": "string"},
+    "row_status": {"enum": ["valid", "missing", "source_error", "invalid"]}
+  },
+  "additionalProperties": false
+}
