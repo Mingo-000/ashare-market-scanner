@@ -55,7 +55,7 @@ def main():
     pool = verify_pool(Path(a.data_root), a.signal_date)
     (out / "verified_sample_pool.json").write_text(json.dumps(list(pool.values()), ensure_ascii=False, indent=2), encoding="utf-8")
 
-    ak_rows, em_rows, em_final_rows = [], [], []
+    ak_rows, ak_final_rows, em_rows, em_final_rows = [], [], [], []
     audit = {"signal_date": a.signal_date, "auction_date": a.auction_date,
              "stock_pool": list(pool.values()), "sources": {},
              "expected_minutes_0915_0925": EXPECTED_TIMES,
@@ -66,8 +66,17 @@ def main():
     for code, stock in pool.items():
         item = {"code": code, "name": stock["name"], "board": stock["board"]}
         try:
-            df = ak.stock_zh_a_hist_pre_min_em(symbol=code, start_time="09:15:00", end_time="09:26:00")
-            if df is None or df.empty: raise RuntimeError("AKShare returned empty dataframe")
+            df = None
+            last_error = None
+            for attempt in range(3):
+                try:
+                    df = ak.stock_zh_a_hist_pre_min_em(symbol=code, start_time="09:15:00", end_time="09:26:00")
+                    if df is None or df.empty: raise RuntimeError("AKShare returned empty dataframe")
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    if attempt < 2: time.sleep(1.0 * (2 ** attempt))
+            if df is None: raise RuntimeError(f"AKShare failed after 3 attempts: {last_error!r}")
             records = []
             for row in df.to_dict("records"):
                 rec = {k: cv(v) for k, v in row.items()}
@@ -79,10 +88,11 @@ def main():
             ak_rows.extend(auc)
             observed = [str(r.get("时间", ""))[-8:] for r in auc]
             missing = [t for t in EXPECTED_TIMES if t not in observed]
-            final = next((r for r in auc if str(r.get("时间", "")).endswith("09:25:00")), {})
-            item.update({"akshare_status": "PASS" if not missing else "PARTIAL",
+            final = next((r for r in day_rows if str(r.get("时间", "")).endswith("09:26:00")), {})
+            if final: ak_final_rows.append(final)
+            item.update({"akshare_status": "PASS" if not missing and final else "PARTIAL",
                          "akshare_rows_0915_0925": len(auc), "akshare_missing_minutes": missing,
-                         "akshare_0925_row": final, "akshare_returned_rows_total": len(records)})
+                         "akshare_final_0926_row": final, "akshare_returned_rows_total": len(records)})
         except Exception as e:
             item.update({"akshare_status": "ERROR", "akshare_error": repr(e)})
         time.sleep(0.3)
@@ -139,6 +149,7 @@ def main():
         time.sleep(0.3)
 
     pd.DataFrame(ak_rows).to_csv(out / "akshare_auction_0915_0925.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(ak_final_rows).to_csv(out / "akshare_final_match_0926.csv", index=False, encoding="utf-8-sig")
     pd.DataFrame(em_rows).to_csv(out / "eastmoney_auction_0915_0925.csv", index=False, encoding="utf-8-sig")
     pd.DataFrame(em_final_rows).to_csv(out / "eastmoney_final_match_0926.csv", index=False, encoding="utf-8-sig")
     audit["akshare_complete_stocks"] = sum(v.get("akshare_status") == "PASS" for v in audit["sources"].values())
