@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/capital-flow-observation/v1",
+  "title": "Capital-flow observation (provider-neutral; source not yet accepted)",
+  "type": "object",
+  "required": ["trade_date", "instrument_type", "instrument_code", "metric_code", "metric_value", "unit", "source", "observed_at", "row_status"],
+  "properties": {
+    "trade_date": {"type": "string", "format": "date"},
+    "instrument_type": {"enum": ["stock", "industry", "concept", "market"]},
+    "instrument_code": {"type": "string"},
+    "instrument_name": {"type": "string"},
+    "metric_code": {"type": "string", "description": "Provider-defined metric identifier; preserve original semantics"},
+    "metric_value": {"type": "number"},
+    "unit": {"type": "string"},
+    "currency": {"type": ["string", "null"]},
+    "direction": {"enum": ["inflow", "outflow", "net", "not_applicable", null]},
+    "source": {"type": "string"},
+    "observed_at": {"type": "string"},
+    "row_status": {"enum": ["valid", "missing", "source_error", "invalid"]}
+  },
+  "additionalProperties": false
+}
