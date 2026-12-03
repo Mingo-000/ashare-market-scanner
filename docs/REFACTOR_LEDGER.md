@@ -39,8 +39,9 @@
 | 数据契约初稿 | IN_PROGRESS | 8份JSON Schema；仍需逐字段与旧程序/真实CSV核对 |
 | BaoStock provider拆分 | IN_PROGRESS | 并行适配器已建立；尚未接入旧入口 |
 | 日线标准化/校验拆分 | IN_PROGRESS | 已对照旧代码发现差异，并将验证规则回调至旧版接受口径 |
+| 交易日历规则拆分 | IN_PROGRESS | 新增纯函数模块，提取交易日标记、截止日期过滤、1/10/11/60窗口校验、尾部截取和原错误文本；未接入旧入口，测试未运行 |
 | 股票池规则拆分 | IN_PROGRESS | 新增纯函数模块，提取旧版板块映射、ST/退市/停牌过滤、代码去重排序和四板块最小数量门槛；未接入旧入口，测试未运行 |
-| 日线固定样本回归 | IN_PROGRESS | 已增加旧CSV无损序列化adapter，保留原始数值文本与尾随小数位；四板块真实样本测试现逐字段比较旧CSV文本；provider测试补充读取失败/传输异常重试；日线校验测试补充缺量额、负数、非法tradestatus和非数字价格边界；新增股票池纯函数拆分及兼容性测试；尚未实际运行pytest；静态核对测试函数共23个（contracts 5、daily normalization 12、provider 5、real-data fixture 1） |
+| 日线固定样本回归 | IN_PROGRESS | 已增加旧CSV无损序列化adapter，保留原始数值文本与尾随小数位；四板块真实样本测试现逐字段比较旧CSV文本；provider测试补充读取失败/传输异常重试；日线校验测试补充缺量额、负数、非法tradestatus和非数字价格边界；新增股票池和交易日历纯函数拆分及兼容性测试；尚未实际运行pytest；静态核对测试函数共23个（contracts 5、daily normalization 12、provider 5、real-data fixture 1） |
 | 5分钟/竞价/板块采集拆分 | TODO | 未迁移 |
 | 特征/策略/评分拆分 | TODO | 未迁移；任何策略参数不得改动 |
 | 回测/优化拆分 | TODO | 未迁移；不得开始参数搜索 |
