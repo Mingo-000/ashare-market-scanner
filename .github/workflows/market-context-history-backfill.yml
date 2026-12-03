@@ -1,5 +1,11 @@
 name: Incremental Stock and Eastmoney Sector History Backfill
-on: repository_dispatch
+on:
+  push:
+    branches: [main]
+    paths:
+      - collect_market_context_history.py
+      - .github/workflows/market-context-history-backfill.yml
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency:

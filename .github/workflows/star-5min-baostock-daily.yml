@@ -1,6 +1,12 @@
 name: STAR Market - Daily Full-Day 5-Minute BaoStock Archive
 
-on: repository_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/star-5min-baostock-daily.yml"
+
 permissions:
   contents: write
 

@@ -1,5 +1,12 @@
 name: Six-Month Hybrid Replay and Dynamic Model Optimization
-on: repository_dispatch
+on:
+  workflow_run:
+    workflows:
+      - Incremental Stock and Eastmoney Sector History Backfill
+    types:
+      - completed
+    branches:
+      - main
 permissions:
   contents: write
 concurrency:

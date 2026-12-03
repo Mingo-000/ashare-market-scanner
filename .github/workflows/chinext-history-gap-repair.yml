@@ -1,6 +1,13 @@
 name: ChiNext Historical Daily Gap Repair
 
-on: repository_dispatch
+on:
+  push:
+    branches: [main]
+    paths:
+      - "repair_chinext_history_gaps.py"
+      - ".github/workflows/chinext-history-gap-repair.yml"
+  workflow_dispatch:
+
 permissions:
   contents: write
 

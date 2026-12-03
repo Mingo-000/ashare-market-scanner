@@ -1,5 +1,11 @@
 name: Hybrid Daily V2 Replay
-on: repository_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - replay_daily_v2.py
+      - .github/workflows/hybrid-daily-v2-replay.yml
 permissions:
   contents: write
 concurrency:

@@ -1,6 +1,14 @@
 name: THS Board History AKShare Only
 
-on: repository_dispatch
+on:
+  push:
+    branches:
+      - test/ths-source-failover
+    paths:
+      - collect_ths_board_akshare_only.py
+      - .github/workflows/ths-board-akshare-only.yml
+  workflow_dispatch:
+
 permissions:
   contents: write
 
