@@ -7,6 +7,7 @@
 - 已从 develop 建立 `strategy-dev` 策略研究分支。
 - 在 develop 建立 `src/ashare` 包骨架，按 providers、collectors、schemas、validation、storage、features、strategies、backtest、optimization、reporting 分层。
 - 建立第一批纯函数数据契约测试：上市前 -1 占位值隔离、14:35–14:40目标窗口、覆盖率严格小于1%的门禁。
+- 新增离线BaoStock provider契约测试，覆盖默认请求参数和旧版重试流程；测试使用fake client，不连接真实数据源。
 - 从旧的fetch_board_history逻辑中提取lazy-loaded BaoStock provider、日线row normalizer和逐行validator；保留最多3次请求尝试、挂起股票OHLC相同才允许将空volume/amount修复为0的旧规则。
 - 建立8份JSON Schema初稿（日线、5分钟、竞价、THS板块、成分关系、manifest、东方财富板块、资金流），并在数据契约文档中标明旧CSV与新标准化格式的差异。
 - strategy-dev增加实验上下文版本契约，要求固定代码commit、data commit、配置版本及训练/验证/样本外区间。
@@ -24,7 +25,7 @@
 - 尚未将任何代码合并到 main。
 
 ## 下一步
-1. 已固定旧版日线采集脚本blob SHA，并登记数据源、输入、输出、参数、校验和副作用；下一步建立golden fixtures。
+1. 已固定旧版日线采集脚本blob SHA，并登记数据源、输入、输出、参数、校验和副作用；已新增离线provider fake-client测试，下一步建立真实数据golden fixtures。
 2. 建立golden fixtures，对provider、normalizer、validator做逐字段回归；核对CSV序列化精度。
 3. 只有等价性通过后，才继续拆分股票池、交易日历、持久化和报告职责；不接入正式入口。
 4. 后续按相同方式拆分5分钟、竞价、板块概念和分析模块。
