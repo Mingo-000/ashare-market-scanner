@@ -21,7 +21,6 @@ src/ashare/
     auction.py
     ths_sector_daily.py
     sector_membership.py
-    capital_flow.py
   schemas/
     daily.py
     intraday_5m.py
@@ -92,8 +91,8 @@ artifacts/                 # 运行时目录，不提交main/data
 
 约束：
 - `providers`只封装接口和原始响应解析，不决定策略。
-- `collectors`只采集、规范化并写入指定暂存位置，不做策略评分。
-- `validation`只校验数据并返回结构化质量报告/门禁结果。
+- A层将采集、校验和CSV存储作为一个完整业务流程；数据源适配仅作为内部实现，不再把采集/校验/存储定义成平级业务层。
+- A层在采集流程内完成校验和覆盖率门禁，通过后保存并发布数据版本。
 - `features`只对已验收输入计算特征，不请求外部行情。
 - `strategies`只做硬条件、评分和排序，不采集、不回测、不发邮件。
 - `backtest`只读取固定数据、策略和参数版本，按成交模型模拟交易。
@@ -118,7 +117,7 @@ artifacts/                 # 运行时目录，不提交main/data
 | `replay_hybrid_55day.py` | backtest/walk_forward | 合并到统一回测引擎，保留历史结果作对照 |
 | `replay_star_historical.py` | backtest/walk_forward | 移除邮件路径；依赖新策略接口后退役 |
 | `optimize_daily_v3.py` | optimization/parameter_search | 只输出候选参数及实验manifest；候选参数交给独立backtest |
-| `collect_market_context_history.py` | collectors/ths_sector_daily、sector_membership、capital_flow等 | 按数据集拆分；未采集/未验收的数据不接入策略 |
+| `collect_market_context_history.py` | A层行业/概念行情与成分数据准备 | 按数据集拆分；未采集/未验收的数据不接入策略 |
 | `collect_historical_auction.py`（仅dev/test） | collectors/auction + providers/meoz | 迁移到独立竞价采集；逐分钟快照与09:25最终值分schema |
 | `repair_chinext_history_gaps.py` | scripts/ops/repair_daily_gaps.py | 保留运维修复功能；输出隔离修复包，验收后才允许写data |
 | `diagnose_star_5min_and_collect_baostock.py` | collectors/intraday_5m + diagnostics/source_compare | 采集和来源比较拆开；新collector替代后退役旧入口 |
@@ -165,7 +164,7 @@ artifacts/                 # 运行时目录，不提交main/data
 | `four-board-daily-close.yml` | 拆成日线采集、校验、收盘交集策略、报告、邮件、单写入data |
 | `hybrid-daily-v2-replay.yml` | `strategy-backtest.yml`，手动/PR触发，结果写research artifacts |
 | `hybrid-daily-v3-optimization.yml` | 拆成`dynamic-model-optimization.yml`和`strategy-backtest.yml`，候选参数必须经过独立回测 |
-| `market-context-history-backfill.yml` | 拆分行业/概念行情、成分快照、资金流collector；手动回补 |
+| `market-context-history-backfill.yml` | 补齐行业/概念行情与成分关系；不采集资金流；手动回补 |
 | `market-context-source-audit.yml` | 保留手动只读diagnostics |
 | `star-5min-baostock-daily.yml` | 替换为通用intraday collector；来源对比另做diagnostics；测试时不发送邮件 |
 | `star-chart-validation.yml` | 迁移为CI图表单元/集成测试 |
@@ -272,3 +271,12 @@ artifacts/                 # 运行时目录，不提交main/data
 - 启动采集、选股、回测、优化、邮件或Release。
 
 下一步实施从阶段1开始，但在新分支创建和大批量文件迁移前，应先审阅本迁移地图及删除候选；之后按阶段提交PR和验收证据。
+
+
+## 9. 最新数据范围约束（2026-12-03）
+
+- 行业/概念成分股需要补齐：90个行业、375个概念；当前已有90份行业关系文件、126份概念关系文件，概念缺249份；历史逐日快照完整性待核。
+- 个股集合竞价：先验证免费历史数据源；不满足半年全市场需求时，再比较低价付费方案。
+- 四板块个股5分钟K线只保留每日14:35–14:40采集和CSV存储，不采集半年历史；回测使用日线收盘数据。
+- 不采集个股、行业、概念资金流。
+- 采集与CSV存储一体化归属A层；data分支已有历史数据保持不动。所有workflow继续暂停。
