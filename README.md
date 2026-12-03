@@ -62,6 +62,7 @@
 
 - [当前项目状态](PROJECT_STATUS.md)
 - [项目重构计划与资产盘点](docs/PROJECT_RESTRUCTURE_PLAN.md)
+- [Python脚本与工作流调用清单](docs/SCRIPT_INVENTORY.md)
 - [每日自动化任务台账](docs/DAILY_AUTOMATION_LEDGER.md)
 - [仓库分支与数据管理规范](docs/REPOSITORY_DATA_GOVERNANCE.md)
 - [历史数据盘点（旧版记录）](docs/DATA_INVENTORY_2026-12-03.md)
