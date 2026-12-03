@@ -1,18 +1,26 @@
 # Current state — 2026-12-03 Beijing time
 
+## 当前重构状态（2026-12-03，北京时间）
 
-## Current refactor execution — 2026-12-03 17:38+08:00
+**当前唯一进度入口：** [docs/REFACTOR_LEDGER.md](docs/REFACTOR_LEDGER.md)
 
-- All existing workflows remain paused; no collection, scan, backtest, optimization, or email task has been started.
-- Created `develop` from the audited main snapshot and `strategy-dev` from develop. Both branches are isolated from main.
-- `develop` now contains the modular `src/ashare` package skeleton, first-pass dataset JSON Schemas, a data-contract document, a lazy BaoStock provider adapter, daily-row normalization/validation, pre-listing placeholder construction, and initial tests.
-- `strategy-dev` contains immutable experiment provenance requirements and research guardrails. PR #5 merged the latest shared data-contract and daily-normalization foundation into strategy-dev. Every experiment must pin code commit, data commit, config version, and train/validation/out-of-sample date ranges.
-- The legacy daily collector has not been switched to the new provider yet; the extracted adapter/normalizer currently runs in parallel. No legacy script or workflow has been deleted. No production rules, historical data, or main-branch code have been changed.
-- **Test status:** six JSON schemas parse successfully. A local isolated mirror of the initial contract/normalization tests passed 10/10; this was not a checkout of the GitHub branch, so branch-level CI/pytest remains pending. Do not label the GitHub branch as CI-passing.
+**最高约束：** 只做结构重构，不改变主体功能、数据源、参数、字段语义、单位、计算口径、策略规则和输出行为。发现问题先记录，未经批准不修复。详见[重构硬性规则](docs/REFACTOR_RULES.md)。
 
-Current implementation notes: [docs/REFACTOR_PROGRESS.md](docs/REFACTOR_PROGRESS.md), [docs/DATA_CONTRACTS_V1.md](docs/DATA_CONTRACTS_V1.md). Current branch heads: main `47d1690d`, data `ee3c2996`, develop `cb09457e`, strategy-dev `c4a0260c`.
+- `develop`：当前重构主分支；模块骨架、8份schema、BaoStock provider及日线标准化/校验初稿已建立。
+- `strategy-dev`：策略研究隔离分支；当前不做策略调参，只同步共享基础模块。
+- `main`与`data`：保持冻结/只读；不修改生产代码和权威历史数据。
+- 所有workflow继续暂停；没有运行采集、扫描、回测、优化或邮件。
+- 日线新模块没有接入旧入口；固定样本回归尚未完成；不得视为验收或生产可用。
+- 本轮发现并纠正了新validator相对旧逻辑增加的volume整数限制及OHLC形状限制；旧逻辑的停牌OHLC一致性检查已保留。完整回归仍待执行。
+
+## 本轮新建台账
+- [重构项目台账](docs/REFACTOR_LEDGER.md)
+- [重构硬性规则](docs/REFACTOR_RULES.md)
+- [重构变更日志](docs/REFACTOR_CHANGELOG.md)
+- [重构实施进度](docs/REFACTOR_PROGRESS.md)
 
 ---
+
 
 ## Project-wide pause and restructuring
 
