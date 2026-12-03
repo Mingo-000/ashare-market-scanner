@@ -1,0 +1,78 @@
+{
+  "fixture_type": "read_only_snapshot",
+  "source_branch": "data",
+  "source_commit": "ee3c2996a92e05941d923d076a19d4f63d903c6c",
+  "trade_date": "2026-12-02",
+  "source_csvs": {
+    "star": {
+      "path": "data/boards/star/daily/2026-12-02.csv",
+      "blob_sha": "eb49058f07fd154c4684b350b844a3b0a4b93761"
+    },
+    "main_sh": {
+      "path": "data/boards/main_sh/daily/2026-12-02.csv",
+      "blob_sha": "ef03bc55ba115f77d3e69eb0dd27fb1689cc5031"
+    },
+    "main_sz": {
+      "path": "data/boards/main_sz/daily/2026-12-02.csv",
+      "blob_sha": "bdb1c38dbd34436be6ae7cef5781ec4d4f6fed48"
+    },
+    "chinext": {
+      "path": "data/boards/chinext/daily/2026-12-02.csv",
+      "blob_sha": "f9506d4061c8c04b2aee00f7793272a0602b6d07"
+    }
+  },
+  "rows": [
+    {
+      "board": "star",
+      "date": "2026-12-02",
+      "code": "sh.688001",
+      "name": "华兴源创",
+      "open": "37.4000",
+      "high": "38.9700",
+      "low": "37.3700",
+      "close": "38.0000",
+      "volume": "7069480",
+      "amount": "270026345.1300",
+      "tradestatus": "1"
+    },
+    {
+      "board": "main_sh",
+      "date": "2026-12-02",
+      "code": "sh.600000",
+      "name": "浦发银行",
+      "open": "10.1700",
+      "high": "10.3800",
+      "low": "10.1000",
+      "close": "10.2600",
+      "volume": "72897662",
+      "amount": "749426325.1900",
+      "tradestatus": "1"
+    },
+    {
+      "board": "main_sz",
+      "date": "2026-12-02",
+      "code": "sz.000001",
+      "name": "平安银行",
+      "open": "12.1100",
+      "high": "12.1600",
+      "low": "12.0400",
+      "close": "12.1100",
+      "volume": "121681861",
+      "amount": "1472524022.0900",
+      "tradestatus": "1"
+    },
+    {
+      "board": "chinext",
+      "date": "2026-12-02",
+      "code": "sz.300001",
+      "name": "特锐德",
+      "open": "28.7700",
+      "high": "29.1500",
+      "low": "28.2500",
+      "close": "28.3800",
+      "volume": "13042447",
+      "amount": "373072112.4600",
+      "tradestatus": "1"
+    }
+  ]
+}
