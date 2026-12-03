@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/intraday-5m/v1",
+  "title": "A-share five-minute bar",
+  "type": "object",
+  "required": ["trade_date", "code", "bar_start", "bar_end", "timezone", "open", "high", "low", "close", "volume", "volume_unit", "source", "row_status"],
+  "properties": {
+    "trade_date": {"type": "string", "format": "date"},
+    "code": {"type": "string"},
+    "bar_start": {"type": "string"},
+    "bar_end": {"type": "string"},
+    "available_at": {"type": "string"},
+    "timezone": {"const": "Asia/Shanghai"},
+    "open": {"type": "number"},
+    "high": {"type": "number"},
+    "low": {"type": "number"},
+    "close": {"type": "number"},
+    "volume": {"type": "number", "minimum": 0},
+    "volume_unit": {"enum": ["share", "lot"]},
+    "amount": {"type": "number", "minimum": 0},
+    "amount_unit": {"const": "CNY"},
+    "source": {"type": "string"},
+    "row_status": {"enum": ["valid", "missing", "source_error", "invalid"]}
+  },
+  "additionalProperties": false
+}
