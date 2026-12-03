@@ -263,6 +263,8 @@ def collect_sector_data(audit, sectors, trade_dates):
     missing_flow = []
     member_rows = []
     member_errors = []
+    kline_first_date = {}
+    flow_first_date = {}
     for i, sector in enumerate(sectors, 1):
         code = sector["sector_code"]
         secid = "90." + code
@@ -277,6 +279,7 @@ def collect_sector_data(audit, sectors, trade_dates):
                 date = p[0]
                 if date < START_DATE or date > END_DATE:
                     continue
+                kline_first_date[code] = min(date, kline_first_date.get(code, date))
                 kline_by_date[date].append({
                     "trade_date":date,"source":"eastmoney","sector_type":sector["sector_type"],
                     "sector_code":code,"sector_name":sector["sector_name"],
@@ -298,6 +301,7 @@ def collect_sector_data(audit, sectors, trade_dates):
                 date = p[0]
                 if date < START_DATE or date > END_DATE:
                     continue
+                flow_first_date[code] = min(date, flow_first_date.get(code, date))
                 flow_by_date[date].append({
                     "trade_date":date,"source":"eastmoney_vendor_calculated",
                     "sector_type":sector["sector_type"],"sector_code":code,
@@ -337,6 +341,20 @@ def collect_sector_data(audit, sectors, trade_dates):
             print(f"Eastmoney sectors progress {i}/{len(sectors)}", flush=True)
         time.sleep(0.12)
 
+    kline_coverage = []
+    flow_coverage = []
+    for date in trade_dates:
+        expected_k = {code for code, first in kline_first_date.items() if first <= date}
+        received_k = {row["sector_code"] for row in kline_by_date.get(date, [])}
+        missing_k = sorted(expected_k - received_k)
+        kline_coverage.append({"date":date,"expected_active_sectors":len(expected_k),
+            "received_sectors":len(received_k),"missing_count":len(missing_k),"missing_sample":missing_k[:20]})
+        expected_f = {code for code, first in flow_first_date.items() if first <= date}
+        received_f = {row["sector_code"] for row in flow_by_date.get(date, [])}
+        missing_f = sorted(expected_f - received_f)
+        flow_coverage.append({"date":date,"expected_active_sectors":len(expected_f),
+            "received_sectors":len(received_f),"missing_count":len(missing_f),"missing_sample":missing_f[:20]})
+
     kline_fields = ["trade_date","source","sector_type","sector_code","sector_name","open","close","high","low",
                     "volume","amount","amplitude_pct","change_pct","change_amount","turnover_rate",
                     "source_timestamp","collected_at"]
@@ -357,12 +375,18 @@ def collect_sector_data(audit, sectors, trade_dates):
     if member_rows and not member_path.exists():
         write_csv(member_path, member_rows, ["snapshot_date","source","sector_type","sector_code",
             "sector_name","stock_code","market","stock_name","historical_membership","collected_at"])
+    kline_missing_dates = [x for x in kline_coverage if x["missing_count"]]
     audit["sector_daily"].update({"sectors_total":len(sectors),
         "rows_total":sum(map(len,kline_by_date.values())),"dates_with_data":len(kline_by_date),
-        "files_saved":saved_kline,"sectors_without_history":missing_kline,"status":"PASS" if not missing_kline else "PARTIAL"})
+        "files_saved":saved_kline,"sectors_without_history":missing_kline,
+        "date_coverage":kline_coverage,"incomplete_dates":kline_missing_dates,
+        "status":"PASS" if not missing_kline and not kline_missing_dates else "PARTIAL"})
+    flow_missing_dates = [x for x in flow_coverage if x["missing_count"]]
     audit["sector_capital_flow"].update({"rows_total":sum(map(len,flow_by_date.values())),
         "dates_with_data":len(flow_by_date),"files_saved":saved_flow,
-        "sectors_without_flow":missing_flow,"status":"PASS" if not missing_flow else "PARTIAL",
+        "sectors_without_flow":missing_flow,"date_coverage":flow_coverage,
+        "incomplete_dates":flow_missing_dates,
+        "status":"PASS" if not missing_flow and not flow_missing_dates else "PARTIAL",
         "methodology":"Vendor-calculated order-size flow; not actual institutional ownership flow"})
     audit["sector_membership"].update({"current_snapshot_rows":len(member_rows),
         "current_snapshot_file":str(member_path.relative_to(ROOT)) if member_rows else None,
