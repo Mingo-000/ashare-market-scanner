@@ -1,0 +1,27 @@
+# 重构变更日志
+
+> 只记录实际发生的重构操作。所有时间均为北京时间。每条记录必须能追溯到分支、文件和commit。
+
+## 2026-12-03 — 本轮约束补充与兼容性复核
+
+### 用户新增确认
+- 所有重构/拆分必须留下简洁记录，保证新对话可通过台账恢复上下文。
+- 程序主体功能保持不变；数据源、参数、计算口径和业务行为均不得擅自修改。
+
+### 本轮代码核对
+- 对照旧版 `fetch_board_history.py` 与develop中新建的BaoStock provider、daily normalizer/validator。
+- 发现新validator曾引入旧代码没有的两项限制：volume必须为整数、所有交易日OHLC必须满足high/low关系；这会改变旧程序的接受结果。
+- 发现旧程序对tradestatus=0且四个有效OHLC不完全相同的记录会标为异常；新validator原先未完整保留该规则。
+- 已在develop调整validator和测试，使规则回到旧程序已知的接受口径；日线schema的volume类型改为number以匹配旧版数值接受方式。
+- 此调整属于重构兼容性修正，不是批准增加新的数据质量规则。
+- 新模块尚未接入旧入口；没有运行数据采集、没有改动data/main、没有恢复workflow。
+
+### 尚未验收
+- 未直接从GitHub develop checkout执行pytest。
+- 未用真实固定样本逐行比较旧/新输出。
+- 尚未验证数值类型转换后写CSV是否保持旧版文本精度/格式。
+- BaoStock provider尚需逐项对照旧实现的模块导入副作用、socket timeout设置时机、字段、复权参数、重试与错误文本。
+- 因此本轮日线拆分仍标记IN_PROGRESS，不得切换正式入口。
+
+### 当前下一步
+建立旧版日线采集的golden fixtures与副作用清单，再做离线逐字段回归；任何差异只登记，不自行改变原功能。
