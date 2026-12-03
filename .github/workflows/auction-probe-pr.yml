@@ -1,0 +1,50 @@
+name: Isolated Auction Probe PR Runner
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - develop
+    paths:
+      - "scripts/auction_probe.py"
+      - ".github/workflows/auction-probe.yml"
+permissions:
+  contents: read
+concurrency:
+  group: isolated-auction-probe-pr
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.head_ref == 'test/auction-20261203-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated test code
+        uses: actions/checkout@v4
+        with:
+          ref: test/auction-20261203-probe
+      - name: Checkout read-only A-layer daily data
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data_ro
+          fetch-depth: 1
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install public data client
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install akshare pandas requests
+      - name: Verify five-stock pool and probe auction sources
+        run: |
+          python -m py_compile scripts/auction_probe.py
+          python scripts/auction_probe.py --signal-date 2026-12-02 --auction-date 2026-12-03 --data-root data_ro/data/boards
+      - name: Upload raw source responses and audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auction-probe-2026-12-03-\${{ github.run_number }}
+          path: output/auction_probe/2026-12-03/
+          if-no-files-found: warn
+          retention-days: 30
