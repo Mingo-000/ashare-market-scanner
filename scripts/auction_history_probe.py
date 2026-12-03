@@ -69,7 +69,8 @@ def main():
         w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(pool)
     (out/"november_pool_summary.json").write_text(json.dumps({"month":a.month,"trading_days":len(counts),
         "stock_days":len(pool),"daily_counts":counts},ensure_ascii=False,indent=2),encoding="utf-8")
-    samples=[x for x in pool if x["auction_date"]==a.probe_date][:a.sample_size]
+    day_pool=[x for x in pool if x["auction_date"]==a.probe_date]
+    samples=day_pool[:a.sample_size]
     if not samples: raise RuntimeError(f"No historical pool for {a.probe_date}")
     audit={"month":a.month,"probe_date":a.probe_date,"sample_size":len(samples),"sample_pool":samples,"sources":[]}
     signal_date=samples[0]["signal_date"]
