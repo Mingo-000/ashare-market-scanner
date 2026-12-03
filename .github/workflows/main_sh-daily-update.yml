@@ -1,6 +1,10 @@
 name: Shanghai Main Board - Daily 1-Day Update
 on:
   # Schedule paused until the data-branch append test is verified.
+  push:
+    branches: [main]
+    paths:
+      - 'workflow-tests/main-sh-trigger.txt'
   workflow_dispatch:
 permissions:
   contents: write
