@@ -83,7 +83,9 @@ def api_call(board, body, api_key):
     body = dict(body)
     body["apikey"] = api_key
     last_error = ""
+    attempts = 0
     for attempt in range(3):
+        attempts += 1
         try:
             req = Request(
                 NODES[board],
@@ -93,12 +95,14 @@ def api_call(board, body, api_key):
             )
             with urlopen(req, timeout=35) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-            return decode_items(payload)
+            return decode_items(payload), attempts
         except Exception as exc:
             last_error = repr(exc)
             if attempt < 2:
                 time.sleep(1.0 * (attempt + 1))
-    raise RuntimeError(last_error)
+    error = RuntimeError(last_error)
+    error.api_attempts = attempts
+    raise error
 
 
 def collect_date_board(day, board, candidates, api_key):
@@ -116,13 +120,14 @@ def collect_date_board(day, board, candidates, api_key):
             }
         }
         try:
-            rows = api_call(board, body, api_key)
-            request_count += 1
+            rows, calls = api_call(board, body, api_key)
+            request_count += calls
             for row in rows:
                 code = str(row.get("symbol", "")).zfill(6)
                 if code in snapshots:
                     snapshots[code][minute] = row
         except Exception as exc:
+            request_count += getattr(exc, "api_attempts", 0)
             errors.append({"date": day, "board": board, "minute": minute, "error": repr(exc)})
         time.sleep(0.15)
 
@@ -133,10 +138,11 @@ def collect_date_board(day, board, candidates, api_key):
             "fields": FINAL_FIELDS,
             "params": {"tradedate": day.replace("-", ""), "symbols": symbols}
         }
-        final_rows = api_call(board, body, api_key)
-        request_count += 1
+        final_rows, calls = api_call(board, body, api_key)
+        request_count += calls
         final_map = {str(r.get("symbol", "")).zfill(6): r for r in final_rows}
     except Exception as exc:
+        request_count += getattr(exc, "api_attempts", 0)
         errors.append({"date": day, "board": board, "minute": "0925_final", "error": repr(exc)})
 
     results = []
