@@ -122,3 +122,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# PR synchronization trigger after isolated runner registration.
