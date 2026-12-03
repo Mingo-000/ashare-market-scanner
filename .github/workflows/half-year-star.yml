@@ -1,9 +1,5 @@
 name: Half-Year Backfill 1/4 - STAR
-on:
-  workflow_dispatch:
-  push:
-    branches: ["test/star-60session-100pct"]
-    paths: [".github/workflows/launch-half-year-chain.txt"]
+on: repository_dispatch
 permissions:
   contents: write
 concurrency:
