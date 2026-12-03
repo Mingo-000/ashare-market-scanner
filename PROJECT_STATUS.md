@@ -1,3 +1,20 @@
+# Latest status — 2026-12-03 Beijing time
+
+## Daily auction collection — current active task
+
+- **CONFIRMED_REQUIREMENT:** historical auction backfill is paused; do not continue historical auction API probing unless requested again.
+- **CONFIRMED_REQUIREMENT:** collect current-day 09:15–09:25 auction snapshots each trading day for Shanghai/Shenzhen main-board stocks that closed limit-up on the previous trading session; exclude ST/delisting names.
+- **Implementation:** `collect_daily_auction.py`; workflow `.github/workflows/daily-main-board-auction.yml`, scheduled for 09:26 Beijing time (01:26 UTC), weekdays, with manual dispatch and an isolated push-triggered validation.
+- **Storage target:** authoritative `data` branch, independent folder `data/auction_daily/`; per trade date, preserve raw minute snapshots (`YYYY-MM-DD.csv`), previous-session candidate pool (`YYYY-MM-DD_pool.csv`), and per-stock collection report (`YYYY-MM-DD_report.json`).
+- **Data meaning:** AKShare `stock_zh_a_hist_pre_min_em` current-day feed; retain source fields and timestamps, including 09:25 opening match snapshot. This is not historical order-book reconstruction.
+- **Data quality:** 11 expected minute timestamps per stock (09:15–09:25). Partial/missing records are retained and explicitly audited; do not silently claim full coverage.
+- **Protection:** existing half-year daily datasets and four-board daily workflows are not modified by this collection.
+- **Current state:** implementation committed; awaiting isolated GitHub Actions execution and validation before marking the first daily capture verified.
+
+> The earlier “project-wide pause and restructuring” section below is a historical snapshot and is superseded for this newly authorized daily auction workflow. Other workflows remain governed by their existing schedules/configuration; this task does not bulk-enable or rewrite them.
+
+---
+
 # Current state — 2026-12-03 Beijing time
 
 ## Project-wide pause and restructuring
