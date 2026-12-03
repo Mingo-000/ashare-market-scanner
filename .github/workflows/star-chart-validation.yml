@@ -1,10 +1,5 @@
 name: STAR Daily Chart Validation
-on:
-  push:
-    paths:
-      - "validate_daily_chart.py"
-      - "scan_star_afternoon.py"
-      - ".github/workflows/star-chart-validation.yml"
+on: repository_dispatch
 permissions:
   contents: read
 concurrency:

@@ -1,11 +1,5 @@
 name: Market Context Source Feasibility Audit
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - audit_market_context_sources.py
-      - .github/workflows/market-context-source-audit.yml
+on: repository_dispatch
 permissions:
   contents: read
 concurrency:
