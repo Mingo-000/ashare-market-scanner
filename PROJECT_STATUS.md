@@ -7,10 +7,10 @@
 - Created `develop` from the audited main snapshot and `strategy-dev` from develop. Both branches are isolated from main.
 - `develop` now contains the modular `src/ashare` package skeleton, first-pass dataset JSON Schemas, a data-contract document, a lazy BaoStock provider adapter, daily-row normalization/validation, pre-listing placeholder construction, and initial tests.
 - `strategy-dev` contains immutable experiment provenance requirements and research guardrails. PR #5 merged the latest shared data-contract and daily-normalization foundation into strategy-dev. Every experiment must pin code commit, data commit, config version, and train/validation/out-of-sample date ranges.
-- No legacy script or workflow has been deleted or migrated yet. No production rules, historical data, or main-branch code have been changed.
+- The legacy daily collector has not been switched to the new provider yet; the extracted adapter/normalizer currently runs in parallel. No legacy script or workflow has been deleted. No production rules, historical data, or main-branch code have been changed.
 - **Test status:** six JSON schemas parse successfully. A local isolated mirror of the initial contract/normalization tests passed 10/10; this was not a checkout of the GitHub branch, so branch-level CI/pytest remains pending. Do not label the GitHub branch as CI-passing.
 
-Current implementation notes: [docs/REFACTOR_PROGRESS.md](docs/REFACTOR_PROGRESS.md), [docs/DATA_CONTRACTS_V1.md](docs/DATA_CONTRACTS_V1.md). Current branch heads: main `47d1690d`, data `ee3c2996`, develop `b5ea7699`, strategy-dev `c4d02de6`.
+Current implementation notes: [docs/REFACTOR_PROGRESS.md](docs/REFACTOR_PROGRESS.md), [docs/DATA_CONTRACTS_V1.md](docs/DATA_CONTRACTS_V1.md). Current branch heads: main `47d1690d`, data `ee3c2996`, develop `cb09457e`, strategy-dev `c4a0260c`.
 
 ---
 
