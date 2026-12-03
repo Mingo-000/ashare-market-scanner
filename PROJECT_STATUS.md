@@ -4,17 +4,21 @@ Last updated: 2026-12-03 (Beijing time)
 
 > Detailed cross-chat decision history: [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md). This file is the short live dashboard; update it after every meaningful operation. Read both files when continuing in a new chat.
 
-## Live execution dashboard — 2026-12-03
+## Live execution dashboard — 2026-12-03 (Beijing time)
 
 - Current repository: Mingo-000/ashare-market-scanner.
-- Default branch: main. Historical collection jobs checkout and write to test/star-60session-100pct. Always inspect both branches explicitly.
-- Current main HEAD at last verification: de808f75d62d8926e6df5e194825a0d6e26e6fd7.
-- Latest half-year job: Run 47006629129 — Half-Year Backfill 3/4 - Shenzhen Main Board; attempt 1 failed 100% gate; attempt 2 was rerun via failed-job rerun and is currently queued (checked 2026-12-03 09:26 Beijing). It clears and overwrites only the Shenzhen daily directory and universe file on test/star-60session-100pct. Collection step failed the 100% gate. Report: NEEDS_REVIEW, 1,420 stocks × 126 sessions, coverage 99.9296%, one API failure (sz.000856 冀东装备) causing 126 missing sessions; persisted_valid_rows=0. Only the report was committed; no validated Shenzhen daily CSV was committed. Artifact ID 15672744947. Since this run failed, ChiNext should not be auto-triggered under the current success-only chain; verify Actions to confirm.
-- This is the third board's Shenzhen Main Board collection, not a separate unrelated workflow. The commit title “Allow validated Shenzhen collection launch trigger” describes the trigger fix.
-- Four-board half-year range: 2026-06-01 through 2026-12-02; order star → main_sh → main_sz → chinext; each board must independently pass 100% quality gate before the next begins.
-- User requirements: fixed 2026-12-02 reference universe, exclude ST, pre-listing dates use -1, real quotes from listing date onward, 100% coverage, report anomalies before remediation. Verify the actual script on the collection branch satisfies these requirements.
-- Previously reported STAR and Shanghai results (608/126/76,608 and 1,634/126/205,884 respectively) remain REPORTED_NOT_REVERIFIED until confirmed against the corresponding reports, CSVs and commits.
-- Immediate next step: monitor attempt 2; verify the new report, full data persistence and commit. If Shenzhen passes, the pre-agreed serial chain automatically triggers ChiNext; if it fails, ChiNext is skipped. Do not claim overwrite complete before file and commit verification.
+- Default branch: main. Historical collection jobs checkout and write to `test/star-60session-100pct`. Always inspect both branches explicitly.
+- Main branch trigger/config commit for this chain: `de808f75d62d8926e6df5e194825a0d6e26e6fd7`.
+- Latest collection branch HEAD after the 3/4 and 4/4 commits: `61db0326cd0d1e1a60bdfa4153c2e6fd25554d35`.
+- **Four-board half-year collection is now verified complete on `test/star-60session-100pct`** for 2026-06-01 through 2026-12-02. Each board has 126 daily CSV files plus `universe.csv`; each board report says `PASS_100_PERCENT_COVERAGE`.
+- STAR: 608 stocks × 126 sessions = 76,608 expected records; 75,914 actual quote rows + 694 pre-IPO placeholders; 0 missing, duplicate, invalid, or API errors; 76,608 persisted.
+- Shanghai Main: 1,634 × 126 = 205,884 expected; 205,626 actual quote rows + 258 pre-IPO placeholders; 0 missing, duplicate, invalid, or API errors; 205,884 persisted.
+- Shenzhen Main: Run 47006629129 attempt 2, job 143930313611, completed/success. 1,420 × 126 = 178,920 expected; 178,646 actual quote rows + 274 pre-IPO placeholders; 0 missing, duplicate, invalid, or API errors; 178,920 persisted. The prior failed `sz.000856` 冀东装备 was recovered and its rows were verified in both 2026-06-01 and 2026-12-02 CSVs.
+- ChiNext: Run 47015745035 attempt 1, completed/success after the Shenzhen pass. 1,370 × 126 = 172,620 expected; 171,675 actual quote rows + 945 pre-IPO placeholders; 0 missing, duplicate, invalid, or API errors; 172,620 persisted.
+- Shenzhen data commit: `a4448af2949b17c5dd3995a9d3706135101c15f4`. ChiNext data commit / current collection branch HEAD: `61db0326cd0d1e1a60bdfa4153c2e6fd25554d35`.
+- Shenzhen report contains one metric inconsistency requiring code/report cleanup: `valid_rows=0` while `actual_valid_rows=178646`, `valid_expected_stock_session_records=178920`, `stock_session_coverage=1.0`, and `persisted_valid_rows=178920`. The 100% gate passed and the committed CSVs exist; treat `actual_valid_rows` and the complete-grid/persistence fields as the report's meaningful counters, and fix the stale `valid_rows` counter before future runs.
+- The earlier failed Shenzhen attempt 1 is superseded by attempt 2; its 99.9296% result must not be used as the final board status.
+- Next: preserve this verified dataset; inspect the actual collection-branch script/version and run the agreed replay only after checking its data assumptions. Do not overwrite these datasets without the user's instruction.
 
 ## Evidence and status labels
 
