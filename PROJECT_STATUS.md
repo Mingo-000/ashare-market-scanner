@@ -5,12 +5,12 @@
 
 - All existing workflows remain paused; no collection, scan, backtest, optimization, or email task has been started.
 - Created `develop` from the audited main snapshot and `strategy-dev` from develop. Both branches are isolated from main.
-- `develop` now contains the modular `src/ashare` package skeleton, first-pass dataset JSON Schemas, a data-contract document, pure-function validation helpers, and initial tests.
-- `strategy-dev` contains immutable experiment provenance requirements and research guardrails. Every experiment must pin code commit, data commit, config version, and train/validation/out-of-sample date ranges.
+- `develop` now contains the modular `src/ashare` package skeleton, first-pass dataset JSON Schemas, a data-contract document, a lazy BaoStock provider adapter, daily-row normalization/validation, pre-listing placeholder construction, and initial tests.
+- `strategy-dev` contains immutable experiment provenance requirements and research guardrails. PR #5 merged the latest shared data-contract and daily-normalization foundation into strategy-dev. Every experiment must pin code commit, data commit, config version, and train/validation/out-of-sample date ranges.
 - No legacy script or workflow has been deleted or migrated yet. No production rules, historical data, or main-branch code have been changed.
 - **Test status:** files were written and remotely re-fetched/compared at the API level; pytest has not yet been executed against the GitHub branch. Do not label the new package as test-passing until a real isolated test run is performed.
 
-Current implementation notes: [docs/REFACTOR_PROGRESS.md](docs/REFACTOR_PROGRESS.md), [docs/DATA_CONTRACTS_V1.md](docs/DATA_CONTRACTS_V1.md).
+Current implementation notes: [docs/REFACTOR_PROGRESS.md](docs/REFACTOR_PROGRESS.md), [docs/DATA_CONTRACTS_V1.md](docs/DATA_CONTRACTS_V1.md). Current branch heads: main `47d1690d`, data `ee3c2996`, develop `b5ea7699`, strategy-dev `c4d02de6`.
 
 ---
 
