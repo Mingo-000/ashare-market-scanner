@@ -93,8 +93,8 @@
 ## 七、最新已知提交
 - main: `47d1690d7ac4c4d293b4fdabfddc1ce9894c480e`（本轮未修改）
 - data: `ee3c2996a92e05941d923d076a19d4f63d903c6c`（本轮未修改）
-- develop: `5b07e66fdb6ccc972be171fbcdeefdae94ed447d`
-- strategy-dev: PR #8已同步develop共享基础，合并后HEAD以GitHub当前ref为准
+- develop: `88054de09e8c814853908d5accdcca73fd93d978`（台账本次更新前的代码/文档快照）
+- strategy-dev: `ca2e341ad4e7939e9094e2d5de1e4cc72f077764`（PR #8已同步共享基础模块）
 
 ## 七、标签说明
 
