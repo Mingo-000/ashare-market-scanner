@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/auction-snapshot/v1",
+  "title": "A-share opening auction snapshot",
+  "type": "object",
+  "required": ["trade_date", "code", "snapshot_time", "timezone", "source", "row_status"],
+  "properties": {
+    "trade_date": {"type": "string", "format": "date"},
+    "code": {"type": "string"},
+    "snapshot_time": {"type": "string"},
+    "timezone": {"const": "Asia/Shanghai"},
+    "matched_price": {"type": ["number", "null"]},
+    "matched_volume": {"type": ["number", "null"], "minimum": 0},
+    "matched_volume_unit": {"const": "lot"},
+    "matched_amount": {"type": ["number", "null"], "minimum": 0},
+    "matched_amount_unit": {"const": "CNY"},
+    "unmatched_volume": {"type": ["number", "null"], "minimum": 0},
+    "unmatched_volume_unit": {"const": "lot"},
+    "unmatched_direction": {"enum": ["buy", "sell", "none", null]},
+    "source": {"type": "string"},
+    "row_status": {"enum": ["valid", "missing", "source_error", "invalid"]}
+  },
+  "additionalProperties": false
+}
