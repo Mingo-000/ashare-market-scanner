@@ -46,7 +46,7 @@ def test_rejects_impossible_daily_high_low():
     assert "high" in result.malformed_fields
     assert "low" in result.malformed_fields
 
-    
+
 def test_fractional_share_volume_is_invalid():
     raw = {
         "date": "2026-12-02", "open": "10", "high": "11", "low": "9",
