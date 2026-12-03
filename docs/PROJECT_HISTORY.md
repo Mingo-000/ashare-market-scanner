@@ -254,3 +254,60 @@ GitHub Actions与ChatGPT Automations独立。历史Automation状态快照：
 - 4/4创业板workflow监听3/4深市workflow_run completed，并且仅在conclusion=success时运行。因此若本次深市通过100%门禁并成功结束，既定串行链会自动触发创业板；若深市失败，创业板会跳过。此行为符合此前用户确认的四工作流串行接力约定。
 - 当前状态：重跑已排队，尚未开始/尚无新结果。不可提前宣称覆盖完成。下一步检查attempt 2日志、质量报告、测试分支数据文件与commit，再判断是否接力。
 
+
+
+## 16. 2026-12-03 深市主板重跑通过，创业板自动接力并完成（四板块半年采集验收）
+
+本节依据GitHub Actions最新Run、job日志、质量JSON、测试分支Git树、CSV文件及commit核验。它覆盖并纠正第14、15节中“深市失败/重跑排队”的旧状态。
+
+### 深市主板重跑（3/4）
+
+- Run：`47006629129`，workflow：`Half-Year Backfill 3/4 - Shenzhen Main Board`，attempt=2；job ID `143930313611`。
+- 最终状态：run completed/success；采集步骤、100%门禁、提交数据、上传artifact均成功。
+- 开始时间：2026-12-03T01:26:10Z（北京时间09:26:10）；报告记录采集开始时间为北京时间09:26:29。
+- 报告：`output/main_sz_baostock_report.json`；`verdict=PASS_100_PERCENT_COVERAGE`。
+- 股票池1420只，交易日126天，预期股票-交易日记录178,920；实际行情行178,646；上市日前占位274；有效记录含占位178,920；覆盖率1.0。
+- 缺失0、重复0、无效0、API/处理错误0、超时0、重试0；成功处理1420/1420只股票。
+- 持久化记录178,920；日志明确显示“100% gate passed; staging fresh board data”，并创建126个交易日CSV及universe.csv。
+- 先前失败股票`sz.000856`冀东装备已恢复。抽查2026-06-01和2026-12-02两个日CSV均找到该股票真实行情记录（非-1占位）。
+- 数据commit：`a4448af2949b17c5dd3995a9d3706135101c15f4`；日志显示128 files changed、180,615 insertions、161 deletions。数据已推送至`test/star-60session-100pct`。
+- Artifact：`main_sz-half-year-validation-4`，ID `15676700746`，SHA256 `2ae00e2b1fe47d8de6b467edc745a13f2b300102673ba032bb3c16247c7d329`。
+- 耗时：报告`elapsed_seconds=1823.8`（约30分24秒），请求耗时1665.0秒。
+- **报告字段异常需修复**：JSON中的`valid_rows=0`，但同一报告`actual_valid_rows=178646`、`valid_expected_stock_session_records=178920`、`stock_session_coverage=1.0`、`persisted_valid_rows=178920`，并且CSV实际存在。初步判断`valid_rows`是未更新的旧计数器；本轮100%门禁和实际数据持久化均通过，但后续应修复该报告字段，避免误读。
+
+### 创业板自动接力（4/4）
+
+- 深市Run成功后，既定success-only workflow_run串行触发创业板；不是人工启动，也没有与深市并行。
+- Run：`47015745035`，workflow：`Half-Year Backfill 4/4 - ChiNext`，attempt=1；job ID `143944654042`。
+- 最终状态：completed/success；采集、100%门禁、数据提交、artifact上传全部成功。
+- 报告：`output/chinext_baostock_report.json`；`verdict=PASS_100_PERCENT_COVERAGE`。
+- 股票池1370只，126个交易日，预期172,620条；实际行情171,675条；上市日前占位945条；有效记录含占位172,620；覆盖率1.0。
+- 缺失0、重复0、无效0、API/处理错误0；持久化172,620条。
+- 日志显示创建126个交易日CSV、universe.csv及报告文件；数据commit：`61db0326cd0d1e1a60bdfa4153c2e6fd25554d35`。
+- Artifact：`chinext-half-year-validation-5`，ID `15678007326`，SHA256 `db1ae9e29f9d42bcbe981931eba27ae501f8c2156d9808083b60ee193d78bc33`。
+- 耗时：`elapsed_seconds=1264`（约21分04秒），请求耗时1141.7秒。
+
+### 四板块本轮最终验收快照
+
+| 板块 | 股票数 | 交易日 | 预期记录 | 实际行情 | 上市前占位 | 覆盖率 | 缺失/错误 | 持久化 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 科创板 | 608 | 126 | 76,608 | 75,914 | 694 | 100% | 0 | 76,608 |
+| 沪市主板 | 1,634 | 126 | 205,884 | 205,626 | 258 | 100% | 0 | 205,884 |
+| 深市主板 | 1,420 | 126 | 178,920 | 178,646 | 274 | 100% | 0 | 178,920 |
+| 创业板 | 1,370 | 126 | 172,620 | 171,675 | 945 | 100% | 0 | 172,620 |
+| **合计** | **5,032** | **126** | **634,032** | **623,861** | **2,171** | **100%** | **0** | **634,032** |
+
+- 测试分支Git树核对：四个板块各自均有126个`daily/*.csv`文件，并有`universe.csv`；深市与创业板各自目录文件数为127（126日CSV+universe.csv）。
+- 抽查深市2026-12-02日CSV共1421行（含header，即1420条记录）；universe.csv同样1421行（含header）。创业板对应两文件各1371行（含header，即1370条记录）。
+- 当前测试分支HEAD：`61db0326cd0d1e1a60bdfa4153c2e6fd25554d35`，包含深市commit及后续创业板commit。
+- 这次完成只证明四板块日线数据层按本轮报告口径100%覆盖并持久化；不代表行业/概念数据、资金流数据、5分钟数据已补齐，也不代表选股模型或回测已验收。
+
+### 下一步
+
+1. 保留当前四板块数据快照，不要再次清理或覆盖。
+2. 检查测试分支实际执行的`fetch_board_history.py`及报告生成逻辑，修复深市报告`valid_rows=0`计数器不一致；修复前不要改变本轮已验收数据。
+3. 核实四板块报告中的股票池、ST/退市排除、上市日期边界及停牌处理实现。
+4. 再检查55日/混合回测的输入依赖、行业/概念历史数据缺口和成交假设，确认无误后才启动后续回测。
+5. 所有结论必须继续区分数据采集覆盖率与策略回测有效性。
+
+状态标签：四板块半年日线采集 = VERIFIED_EXECUTION；深市旧失败attempt 1 = SUPERSEDED；深市attempt 2及创业板Run = VERIFIED_EXECUTION；深市报告`valid_rows`字段异常 = TODO_OR_BLOCKED（仅报告口径修复，不影响本轮已提交数据）。
