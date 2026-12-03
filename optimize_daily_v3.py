@@ -411,6 +411,7 @@ def main():
              "best_by_path":best,
              "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
                             "Industry/concept features are daily market-wide aggregates; no historical constituent mapping exists, so these are not stock-specific sector labels.",
+                            "Full-session daily volume ratio is not equivalent to the 14:45 cumulative volume ratio; this is a daily-proxy backtest.",
                             "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
     (OUT/"v3_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     report=["# A股动态参数优化 V3","",
@@ -419,6 +420,7 @@ def main():
       "- 训练集：前 %d 个信号日；样本外测试集：最后 %d 个信号日（不参与参数选择）"%(split,len(signal_dates)-split),
       "- 目标函数同时考虑训练集日均净收益、日胜率、Profit Factor 和最大回撤；另设最少交易数门槛。",
       "- 两条交易路径分别优化，不混合排名。成本按双边佣金、卖出印花税、过户费及每边10bps滑点估算。",
+      "- 本轮使用全天日线成交量代理，不能等同于14:45累计量比；结果用于半年形态研究，不冒充历史尾盘五分钟实盘回放。",
       "- 板块环境使用四板块个股横截面广度、中位涨幅、成交量比、成交额变化和5日中位涨幅趋势；成交额变化不等于资金净流入。",
       "- 已纳入行业/概念日线强弱、上涨广度、前10%强势板块表现及东方财富供应商计算的主力净流入/成交额比值。",
       "- 行业/概念数据为市场级聚合；缺少历史成分映射，不把当前成分股回填为历史成分。资金流为供应商按单笔规模估算，不等于交易所确认的机构净流入。",""]
