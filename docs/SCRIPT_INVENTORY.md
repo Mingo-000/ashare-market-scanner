@@ -101,3 +101,60 @@
 5. **最后清理旧入口**：`scanner.py`、`initialize_history.py`、`scan_star_afternoon.py`等只有在调用关系和结果对照完成后，才能迁移或归档。
 
 以上是静态代码结构发现，不代表已经确认所有脚本的真实依赖关系或运行正确性。
+
+
+## 8. 第二轮源代码与工作流依赖审计（静态，不执行）
+
+### 8.1 主要调用关系
+
+- `fetch_board_history.py`：四个单板块日更workflow、四个半年回补workflow、15:30四板块workflow都调用；一个入口承担BaoStock采集、行级数据校验、CSV写入和报告生成。
+- `scan_four_boards_afternoon.py`：14:40 workflow直接调用；`replay_four_boards_historical.py`、`replay_hybrid_55day.py`和开发分支`pipeline_stages.py`依赖它；`probe_historical_5m_providers.py`也导入它。它同时包含Tencent 5m请求、日线读取、A/B判断、评分、图表、CSV和SMTP。
+- `scan_star_afternoon.py`：`replay_star_historical.py`和`validate_daily_chart.py`依赖它；自身也包含Tencent 5m请求、策略、图表、CSV和邮件。
+- `scan_four_boards_daily_close.py`：15:30 workflow调用；脚本内同时读取数据、执行收盘策略、生成图表/CSV并发邮件。
+- `replay_star_historical.py`：导入`scan_star_afternoon.py`及`fetch_board_history.fetch_stock_rows`；回测脚本仍含SMTP邮件能力，研究运行不应默认发邮件。
+- `replay_daily_v2.py`与`optimize_daily_v3.py`：独立实现历史筛选/收益/涨跌停规则；存在规则重复，必须抽取共享交易规则并做逐样本回归，不能直接合并后宣称等价。
+- `pipeline_stages.py`：仅在`dev/phase-gated-afternoon-1440`；实现五阶段编排，但仍依赖包含采集和邮件能力的`scan_four_boards_afternoon.py`，且未被main生产workflow调用。
+- `validate_daily_chart.py`：通过import scan_star复用图表逻辑；说明图表组件应先从策略扫描器抽离，才能独立测试。
+- `collect_market_context_history.py`：一个脚本内同时引入BaoStock、requests、行业/概念/股票相关采集路径；应拆成不同dataset collector，共享provider和storage接口。
+- `diagnose_star_5min_and_collect_baostock.py`：采集科创板5分钟数据并比较来源/生成诊断产物；当前workflow还在脚本外发送邮件和写main，不符合单一职责。
+- `fetch_intraday_snapshot.py`：Eastmoney全市场时点快照，不是原生5分钟K线；目前没有main workflow直接调用。
+- `repair_chinext_history_gaps.py`：有独立历史修复workflow，属于运维修复工具，应保留，但目标应改为隔离修复结果并申请写入data。
+- `collect_historical_auction.py`：只在dev/test分支存在，v3研究workflow调用；不是main已发布模块。
+
+### 8.2 按后续处置分类
+
+**核心功能保留并迁移到模块：**
+- 日线采集：`fetch_board_history.py`（拆出纯collector与独立validator）；`repair_chinext_history_gaps.py`（保留为运维修复入口）。
+- 5分钟采集：从`scan_four_boards_afternoon.py`抽取Tencent provider/collector；`diagnose_star_5min_and_collect_baostock.py`保留为来源审计证据，待新collector替代后退役。
+- 市场上下文：`collect_market_context_history.py`拆分成行业、概念、成分、资金流等独立dataset collector；未验证的dataset不进入生产。
+- 策略：将四板块和科创板策略规则抽成纯函数；收盘交集逻辑独立；不在策略模块里请求网络或发邮件。
+- 回测/优化：保留`replay_daily_v2.py`与`optimize_daily_v3.py`作为对照基准，完成共享成交模型和参数候选验证后再替换；三套历史replay入口先归入研究工具，后续统一。
+- 竞价：保留dev/test分支的`collect_historical_auction.py`作为Meoz数据格式参考；需独立采集/校验模块后才能发布。
+
+**高优先级退役/归档候选（main没有workflow直接调用，静态扫描也未发现其他Python模块导入）：**
+- `scanner.py`：早期独立扫描器；当前无workflow直接调用、无已检查Python模块import它，优先级最高的退役候选。
+- 供应商探测脚本：`probe_alternative_sources.py`、`probe_baostock_1100_1105.py`、`probe_baostock_5min.py`、`probe_eastmoney_5min.py`、`probe_eastmoney_star_all_5min.py`、`probe_mairui_5min.py`、`probe_mootdx_star_5min.py`、`probe_pytdx_star_5min.py`、`probe_star_5min_providers.py`、`probe_today_quotes.py`。
+- 一次性研究/验证：`benchmark_baostock_batch.py`、`compare_eastmoney_star_endpoints.py`、`investigate_blank_volume.py`、`validate_alternative_sources.py`。
+- `probe_historical_5m_providers.py`虽然没有workflow直接调用，但import了scan_four_boards_afternoon；迁移provider接口后与其他探测脚本一起归档。
+- 这些脚本的结果/报告若有长期参考价值，应保留报告或将结论写入数据源登记表；不应继续作为日常项目根目录入口。
+
+**必须先迁移依赖再退役：**
+- `scan_star_afternoon.py`：被历史回放和图表验证导入。
+- `scan_four_boards_afternoon.py`：被14:40、历史回放、五阶段编排和provider探测导入。
+- `scan_four_boards_daily_close.py`：15:30 workflow直接调用。
+- `initialize_history.py`：没有main workflow直接调用，但可能是历史初始化/不同数据源唯一路径；先比较字段和历史数据来源。
+- `replay_four_boards_historical.py`、`replay_hybrid_55day.py`、`replay_star_historical.py`：保留历史实验结果，待新backtest统一后再退役。
+- `validate_daily_chart.py`和`audit_market_context_sources.py`：当前分别被chart-validation和source-audit workflow调用；可迁移到tests/tools后再移除旧根目录入口。
+
+### 8.3 代码质量/安全边界发现
+
+1. 采集脚本`fetch_board_history.py`目前同时完成请求、校验、持久化、报告；建议拆成`BaoStockDailyProvider`、`DailyCollector`、`DailyValidator`、`DataWriter`。
+2. 当前扫描脚本的SMTP函数和策略/数据获取在同一模块，测试调用错误入口就可能触发正式邮件。新架构应让report生成与email发送成为两个明确入口；测试依赖中不得注入SMTP secrets。
+3. `replay_star_historical.py`、`replay_four_boards_historical.py`具有发邮件路径；所有backtest默认必须无网络、无SMTP。
+4. main分支当前没有`tests/`目录；单测存在于dev/test分支，正式发布不能仅凭workflow在其他branch运行过测试就放行。
+5. `config/market_context_schema.json`是设计中的Eastmoney schema，与data分支现有THS七列CSV不匹配；必须分开命名/版本。
+6. main当前32个Python文件并非都属于生产功能；根目录应只保留少量命令入口，诊断/实验应移至tools或归档后删除。
+
+### 8.4 删除前置检查
+
+上述“退役/归档候选”不是已删除清单。正式删除前还要检查文档命令、跨分支workflow、GitHub Actions旧版本依赖和输出证据，并先将可复用结论归档。当前没有删除任何脚本。
