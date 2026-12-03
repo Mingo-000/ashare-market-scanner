@@ -171,11 +171,11 @@ def main():
     new_data = pd.concat(records, ignore_index=True) if records else pd.DataFrame()
     if data_path.exists() and not new_data.empty:
         # Merge same-day retries without discarding already captured stocks.
-        old = pd.read_csv(data_path, encoding="utf-8-sig")
+        old = pd.read_csv(data_path, dtype={"code": str}, encoding="utf-8-sig")
         key_cols = [c for c in ("trade_date", "board", "code", "时间") if c in old.columns and c in new_data.columns]
-        if key_cols:
-            old = old[~old.set_index(key_cols).index.isin(new_data.set_index(key_cols).index)]
         new_data = pd.concat([old, new_data], ignore_index=True, sort=False)
+        if key_cols:
+            new_data = new_data.drop_duplicates(subset=key_cols, keep="last")
     if not new_data.empty:
         sort_cols = [c for c in ("board", "code", "时间") if c in new_data.columns]
         new_data = new_data.sort_values(sort_cols)
