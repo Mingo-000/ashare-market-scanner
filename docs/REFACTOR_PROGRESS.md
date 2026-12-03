@@ -18,7 +18,7 @@
 - 尚未创建或启用新的 GitHub Actions 工作流。
 - 尚未删除旧脚本或旧工作流。
 - 尚未执行历史回测、参数优化、数据采集或邮件发送。
-- 已通过GitHub API重新读取并检查六份JSON Schema均可解析；实际pytest仍未在CI或隔离Python环境运行。旧采集脚本尚未切换到新provider，迁移仍处于并行实现阶段。
+- 已通过GitHub API重新读取并检查八份JSON Schema均可解析；本地隔离镜像的契约/日线归一化测试10/10通过，但未直接从GitHub分支checkout运行，正式CI仍待建立。旧采集脚本尚未切换到新provider，迁移仍处于并行实现阶段。
 - 尚未将任何代码合并到 main。
 
 ## 下一步
