@@ -39,7 +39,7 @@
 | 数据契约初稿 | IN_PROGRESS | 8份JSON Schema；仍需逐字段与旧程序/真实CSV核对 |
 | BaoStock provider拆分 | IN_PROGRESS | 并行适配器已建立；尚未接入旧入口 |
 | 日线标准化/校验拆分 | IN_PROGRESS | 已对照旧代码发现差异，并将验证规则回调至旧版接受口径 |
-| 日线固定样本回归 | IN_PROGRESS | 已增加离线BaoStock provider契约测试、日线规则测试，并从data分支只读复制4个板块的2026-12-02真实日线样本作为fixture；尚未从GitHub分支checkout执行pytest；静态核对已确认8份schema可解析、14个测试函数文件已写入 |
+| 日线固定样本回归 | IN_PROGRESS | 已增加旧CSV无损序列化adapter，保留原始数值文本与尾随小数位；四板块真实样本测试现逐字段比较旧CSV文本；provider测试补充读取失败/传输异常重试；尚未实际运行pytest |
 | 5分钟/竞价/板块采集拆分 | TODO | 未迁移 |
 | 特征/策略/评分拆分 | TODO | 未迁移；任何策略参数不得改动 |
 | 回测/优化拆分 | TODO | 未迁移；不得开始参数搜索 |
@@ -61,7 +61,7 @@
 - 旧代码未强制volume必须是整数；新模块不得新增整数限制。
 - 旧代码没有对所有交易日K线增加high/low关系检查；新模块不得新增该限制。
 - 旧代码对tradestatus=0且OHLC有效但不完全相同的行判为异常；新模块必须保持此规则。
-- 新模块将数值转换为Python数值类型；接入CSV写入前，必须验证序列化精度/格式不造成原始数据变化。
+- 新模块将数值转换为Python数值类型；已增加source_values原文保留及legacy CSV adapter，测试已覆盖四板块真实样本与尾随小数位，但尚未实际运行pytest。
 - provider默认字段、frequency=d、adjustflag=3、最大尝试次数3、socket timeout 30秒和退避间隔必须与对照基线逐项核对；不得自行改参数。
 - 任何新标准化字段（source、row_status等）只允许存在于新内部契约；不得静默改变旧CSV列结构。
 
@@ -95,6 +95,13 @@
 - data: `ee3c2996a92e05941d923d076a19d4f63d903c6c`（本轮未修改）
 - develop: 以GitHub当前HEAD为准；台账/变更日志记录每次快照，避免在台账中重复维护易过期的自引用SHA
 - strategy-dev: `ca2e341ad4e7939e9094e2d5de1e4cc72f077764`（PR #8已同步共享基础模块）
+
+## 七、当前本轮执行记录（2026-12-03，北京时间）
+- 新增 `src/ashare/storage/daily.py`，提供旧版CSV列顺序和原始数值文本无损输出adapter。
+- 日线normalizer保留source_values；内部数值仍供计算使用，旧CSV写出使用原始文本，避免float往返丢失尾随小数位。
+- daily schema要求source_values；四板块2026-12-02真实样本测试增加旧CSV文本逐字段比较。
+- BaoStock provider测试增加读取阶段失败和传输异常后的重试场景。
+- 本轮改动均在develop；没有接入旧入口、没有采集真实接口、没有执行pytest。
 
 ## 七、标签说明
 
