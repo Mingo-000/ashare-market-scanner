@@ -14,7 +14,8 @@
     "volume",
     "amount",
     "tradestatus",
-    "row_status"
+    "row_status",
+    "source_values"
   ],
   "properties": {
     "date": {
