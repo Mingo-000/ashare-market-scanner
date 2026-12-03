@@ -185,3 +185,13 @@
 - 工作流调用关系初步确认：四个单板块日更workflow重复调用`fetch_board_history.py`；半年回补workflow通过`workflow_run`接力；14:40 main workflow实际checkout `test/star-60session-100pct`，不是当前五阶段开发分支；15:30 workflow混合承担采集、分析、邮件和data持久化。
 - 新增/更新文档：`docs/PROJECT_RESTRUCTURE_PLAN.md`、`docs/SCRIPT_INVENTORY.md`、`README.md`、`PROJECT_STATUS.md`、`docs/REPOSITORY_DATA_GOVERNANCE.md`。
 - 第一轮分类仅基于脚本名、README和workflow调用；源代码逐行依赖、重复函数、输入输出路径和数据单位审查仍未完成。不得据此删除脚本或改变策略。
+
+
+## 2026-12-03 用户确认的重构补充
+- 用户同意移除经全仓依赖审计确认不再需要的脚本；删除前必须确认无workflow/import/subprocess/文档/跨分支引用，并保留替代入口及变更记录。
+- 架构必须按单一职责拆分：采集只采集；校验只校验；分析只做特征/策略判断/评分/推荐；回测只验证；动态模型优化只产生候选参数；报告只格式化既有结果。
+- 新增独立动态模型优化工作流，输出版本化候选参数，再由独立策略回测工作流使用固定data commit、代码commit和配置版本验证；优化器不得直接更新正式参数。
+- 测试/研究/优化的CSV、图表、报告、参数和日志均写入独立产物区，按run_id/experiment_id隔离；不得写入data权威分支或触发正式邮件。
+- 新功能/新策略使用独立开发分支和测试工作流；必须通过单元、集成、schema、历史回放/策略回测和release-gate人工批准后，才可进入main。
+- 生产编排层只负责按顺序调用已发布模块，不包含采集/策略/评分业务逻辑。
+- 当前仍处于项目级暂停；以上是已确认的目标架构，不代表已经完成代码迁移、脚本删除、工作流创建或测试验收。
