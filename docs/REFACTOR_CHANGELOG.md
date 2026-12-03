@@ -25,3 +25,13 @@
 
 ### 当前下一步
 建立旧版日线采集的golden fixtures与副作用清单，再做离线逐字段回归；任何差异只登记，不自行改变原功能。
+
+
+## 2026-12-03 — 台账与旧版日线基线补齐
+
+- 新建 `docs/REFACTOR_LEDGER.md`：当前唯一进度入口，记录分支职责、阶段状态、约定和下一步。
+- 新建 `docs/REFACTOR_RULES.md`：将“只重构结构、不改变主体功能/数据源/参数/口径”设为强制规则。
+- 新建 `docs/REFACTOR_CHANGELOG.md`：本文件作为逐次操作记录。
+- 新建 `docs/DAILY_COLLECTOR_BASELINE.md`：固定main版 `fetch_board_history.py` blob SHA `a6675c04...`，登记BaoStock请求字段、frequency/adjustflag、日期参数、股票池过滤、重试、停牌规则、CSV输出、覆盖率门禁和回归场景。
+- 更新README和PROJECT_STATUS，使新对话优先从重构台账恢复上下文；旧历史快照保留为历史记录，不再作为当前执行指令。
+- 本轮未修改main/data，未运行任何业务workflow或数据任务；新日线模块仍未接入旧入口。
