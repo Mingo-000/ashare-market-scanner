@@ -9,12 +9,12 @@ Last updated: 2026-12-03 (Beijing time)
 - Current repository: Mingo-000/ashare-market-scanner.
 - Default branch: main. Historical collection jobs checkout and write to test/star-60session-100pct. Always inspect both branches explicitly.
 - Current main HEAD at last verification: de808f75d62d8926e6df5e194825a0d6e26e6fd7.
-- Current active half-year job at last verification: Run 47006629129 — Half-Year Backfill 3/4 - Shenzhen Main Board; workflow .github/workflows/half-year-main_sz.yml; event push; status in_progress at the time checked.
+- Latest half-year job: Run 47006629129 — Half-Year Backfill 3/4 - Shenzhen Main Board; final status completed / failure. Collection step failed the 100% gate. Report: NEEDS_REVIEW, 1,420 stocks × 126 sessions, coverage 99.9296%, one API failure (sz.000856 冀东装备) causing 126 missing sessions; persisted_valid_rows=0. Only the report was committed; no validated Shenzhen daily CSV was committed. Artifact ID 15672744947. Since this run failed, ChiNext should not be auto-triggered under the current success-only chain; verify Actions to confirm.
 - This is the third board's Shenzhen Main Board collection, not a separate unrelated workflow. The commit title “Allow validated Shenzhen collection launch trigger” describes the trigger fix.
 - Four-board half-year range: 2026-06-01 through 2026-12-02; order star → main_sh → main_sz → chinext; each board must independently pass 100% quality gate before the next begins.
 - User requirements: fixed 2026-12-02 reference universe, exclude ST, pre-listing dates use -1, real quotes from listing date onward, 100% coverage, report anomalies before remediation. Verify the actual script on the collection branch satisfies these requirements.
-- Previously reported STAR and Shanghai results (608/126/76,608 and 1,634/126/205,884 respectively) are conversation-reported figures and still require confirmation against this run's reports, CSVs and commits.
-- Immediate next step: verify Run 47006629129 status, logs, report, artifact and commit; then verify whether ChiNext was automatically triggered. Do not claim completion from status alone.
+- Previously reported STAR and Shanghai results (608/126/76,608 and 1,634/126/205,884 respectively) remain REPORTED_NOT_REVERIFIED until confirmed against the corresponding reports, CSVs and commits.
+- Immediate next step: investigate the single failed stock sz.000856 using its exact report/log context; do not fabricate or placeholder post-IPO prices. Re-run Shenzhen to 100% before allowing ChiNext. Verify that ChiNext has not started.
 
 ## Evidence and status labels
 
