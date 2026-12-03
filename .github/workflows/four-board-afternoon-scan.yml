@@ -1,5 +1,8 @@
 name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
-on: repository_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "42 6 * * 1-5"
 permissions:
   contents: write
 concurrency:
