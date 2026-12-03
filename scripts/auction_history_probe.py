@@ -5,7 +5,7 @@ from pathlib import Path
 import akshare as ak
 import requests
 
-BOARDS = ("main_sh", "main_sz")  # Re-run after artifact-name fix
+BOARDS = ("main_sh", "main_sz")  # Re-run after pool-crosscheck scope fix
 def read_csv(path):
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
