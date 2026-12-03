@@ -32,11 +32,6 @@ def load_prior_limit_up_pool(trade_date):
     board_dates = {}
     for board in BOARDS:
         base = DATA_ROOT / "boards" / board
-        universe_path = base / "universe.csv"
-        if not universe_path.exists():
-            raise RuntimeError(f"Missing universe file: {universe_path}")
-        universe = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig").fillna("")
-        universe = universe[universe["board"].eq(board)].drop_duplicates("code")
         files = sorted((base / "daily").glob("*.csv"))
         if not files:
             raise RuntimeError(f"No daily history files for {board}")
@@ -47,25 +42,24 @@ def load_prior_limit_up_pool(trade_date):
         hist["date"] = pd.to_datetime(hist["date"], errors="coerce")
         for col in ("open", "high", "low", "close", "volume"):
             hist[col] = pd.to_numeric(hist[col], errors="coerce")
-        hist = hist.dropna(subset=["date", "close"]).sort_values(["code", "date"])
+        hist = hist.dropna(subset=["date", "code", "close"]).sort_values(["code", "date"])
         hist = hist.drop_duplicates(["code", "date"], keep="last")
         hist = hist[hist["date"] < pd.Timestamp(trade_date)]
         if hist.empty:
             raise RuntimeError(f"No prior-session bars for {board} before {trade_date}")
         latest = hist["date"].max()
         board_dates[board] = latest.strftime("%Y-%m-%d")
-        by_code = {str(code): g.tail(2) for code, g in hist.groupby("code")}
-        for stock in universe.to_dict("records"):
-            code = str(stock["code"])
-            name = str(stock["name"])
-            if "ST" in name.upper() or "退" in name:
+        # The latest daily CSV itself is the authoritative stock universe; this
+        # avoids depending on a separate universe.csv file being present.
+        for code, rows in hist.groupby("code"):
+            rows = rows.tail(2).sort_values("date")
+            if len(rows) != 2:
                 continue
-            rows = by_code.get(code)
-            if rows is None or len(rows) != 2:
-                continue
-            rows = rows.sort_values("date")
             today, prev = rows.iloc[-1], rows.iloc[-2]
             if today["date"] != latest or pd.isna(prev["close"]) or float(prev["close"]) <= 0:
+                continue
+            name = str(today.get("name", ""))
+            if "ST" in name.upper() or "退" in name:
                 continue
             limit_price = round(float(prev["close"]) * 1.10 + 1e-9, 2)
             if abs(float(today["close"]) - limit_price) <= 0.011:
@@ -73,8 +67,8 @@ def load_prior_limit_up_pool(trade_date):
                     "trade_date": trade_date,
                     "signal_date": latest.strftime("%Y-%m-%d"),
                     "board": board,
-                    "code": code.split(".")[-1],
-                    "full_code": code,
+                    "code": str(code).split(".")[-1],
+                    "full_code": str(code),
                     "name": name,
                     "previous_close": float(prev["close"]),
                     "signal_close": float(today["close"]),
