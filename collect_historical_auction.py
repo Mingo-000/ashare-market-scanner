@@ -144,7 +144,8 @@ def main():
     dates = [p.stem for p in daily_files]
     next_date = {dates[i]: dates[i + 1] for i in range(len(dates) - 1)}
     existing = read_csv(OUT)
-    done = {(r.get("code"), r.get("auction_date")) for r in existing}
+    done = {(r.get("code"), r.get("auction_date")) for r in existing
+            if r.get("status") == "PASS_PRICE_VOLUME_SNAPSHOTS"}
     pool = {}
     for row in read_csv(CANDIDATES):
         board = row.get("board", "")
@@ -173,17 +174,22 @@ def main():
             results.append(future.result())
             if i % 25 == 0:
                 print("Auction historical progress %d/%d" % (i, len(todo)), flush=True)
-    combined = existing + results
+    merged = {(r.get("code"), r.get("auction_date")): r for r in existing}
+    for row in results:
+        merged[(row.get("code"), row.get("auction_date"))] = row
+    combined = list(merged.values())
     write_csv(OUT, combined)
     counts = {}
     for row in results:
         counts[row.get("status", "UNKNOWN")] = counts.get(row.get("status", "UNKNOWN"), 0) + 1
+    complete = {(r.get("code"), r.get("auction_date")) for r in combined
+                if r.get("status") == "PASS_PRICE_VOLUME_SNAPSHOTS"}
     audit.update({
-        "status": "PASS" if results and all(r.get("status") == "PASS_PRICE_VOLUME_SNAPSHOTS" for r in results) else "PARTIAL",
+        "status": "PASS" if set(pool.keys()).issubset(complete) else ("NO_ELIGIBLE_EVENTS" if not pool else "PARTIAL"),
         "candidate_pool": len(pool), "already_collected": len(done),
         "requested_this_run": len(todo), "collected_this_run": len(results),
-        "status_counts": counts, "output": str(OUT.relative_to(ROOT)),
-        "unmatched_order_volume_available": False
+        "complete_records": len(complete), "status_counts": counts,
+        "output": str(OUT.relative_to(ROOT)), "unmatched_order_volume_available": False
     })
     (AUDIT_DIR / "historical_auction_audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(audit, ensure_ascii=False), flush=True)
