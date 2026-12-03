@@ -17,11 +17,11 @@ jobs:
     timeout-minutes: 360
     env:
       START_DATE: "2026-06-01"
-      END_DATE: "2026-12-01"
+      END_DATE: "2026-12-02"
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: test/star-60session-100pct
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -43,8 +43,8 @@ jobs:
           fi
           git commit -m "Backfill missing stock and Eastmoney sector history"
           for attempt in 1 2 3 4 5; do
-            git pull --rebase origin main
-            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin test/star-60session-100pct
+            if git push origin HEAD:test/star-60session-100pct; then exit 0; fi
             echo "Push attempt ${attempt} failed; rebasing before retry."
             sleep 5
           done

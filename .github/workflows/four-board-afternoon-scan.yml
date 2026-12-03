@@ -1,11 +1,5 @@
 name: Four Board - Consolidated Afternoon Strategy Scan
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/four-board-afternoon-scan.yml'
-      - 'scan_four_boards_afternoon.py'
-      - 'config.json'
   schedule:
     - cron: '47 6 * * 1-5'
   workflow_dispatch:
@@ -20,7 +14,6 @@ jobs:
     timeout-minutes: 45
     env:
       TARGET_TIME: "14:45"
-      TRADE_DATE: "2026-12-02"
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
@@ -29,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: test/star-60session-100pct
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -47,8 +40,8 @@ jobs:
           git add -f output/four_board_afternoon_report.json output/four_board_afternoon_report.md
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Save four-board afternoon screening report"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git pull --rebase origin test/star-60session-100pct
+          git push origin HEAD:test/star-60session-100pct
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4

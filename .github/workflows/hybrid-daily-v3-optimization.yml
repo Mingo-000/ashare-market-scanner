@@ -1,54 +1,62 @@
-name: Hybrid Daily V3 Parameter Optimization
+name: Six-Month Hybrid Replay and Dynamic Model Optimization
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - optimize_daily_v3.py
-      - .github/workflows/hybrid-daily-v3-optimization.yml
+  workflow_run:
+    workflows:
+      - Incremental Stock and Eastmoney Sector History Backfill
+    types:
+      - completed
+    branches:
+      - main
 permissions:
   contents: write
 concurrency:
-  group: ashare-hybrid-daily-v3-optimization
+  group: ashare-six-month-research
   cancel-in-progress: false
 jobs:
-  optimize:
+  research:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: test/star-60session-100pct
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run parallel V3 parameter search on existing 60-session CSV data
+      - name: Validate Python syntax
+        run: python -m py_compile replay_daily_v2.py optimize_daily_v3.py collect_market_context_history.py scan_four_boards_afternoon.py
+      - name: Replay six months of A/B candidates and both execution paths
+        run: python replay_daily_v2.py
+      - name: Optimize dynamic parameters with industry and concept context
         run: python optimize_daily_v3.py
-      - name: Persist V3 optimization results
+      - name: Persist six-month research outputs to the data branch
         if: success()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f output/hybrid_55day_v3/
+          git add -f output/hybrid_55day_v2/ output/hybrid_55day_v3/
           if git diff --cached --quiet; then
-            echo "No V3 output changes."
+            echo "No six-month research output changes."
             exit 0
           fi
-          git commit -m "Publish V3 dynamic parameter optimization results"
-          for attempt in 1 2 3 4 5; do
-            git pull --rebase origin main
-            if git push origin HEAD:main; then exit 0; fi
-            echo "Push attempt \${attempt} failed; rebasing before retry."
+          git commit -m "Publish six-month A/B replay and sector-aware optimization"
+          for attempt in 1 2 3; do
+            git pull --rebase origin test/star-60session-100pct
+            if git push origin HEAD:test/star-60session-100pct; then exit 0; fi
+            echo "Push attempt ${attempt} failed; rebasing before retry."
             sleep 3
           done
           exit 1
-      - name: Upload V3 optimization reports
+      - name: Upload six-month replay and optimization reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hybrid-daily-v3-\${{ github.run_number }}
-          path: output/hybrid_55day_v3/
-          if-no-files-found: error
+          name: six-month-ab-research-${{ github.run_number }}
+          path: |
+            output/hybrid_55day_v2/
+            output/hybrid_55day_v3/
+          if-no-files-found: warn
           retention-days: 90
