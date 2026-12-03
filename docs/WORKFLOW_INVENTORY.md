@@ -1,0 +1,66 @@
+# 工作流依赖审计（2026-12-03）
+
+状态：全体工作流保持暂停；本文件是对 main 当前19个 YAML 工作流的静态审计，不代表执行或验收。
+
+## 1. 当前工作流清单与问题
+
+| 当前工作流 | 当前职责/实际行为 | 主要问题 | 目标处理 |
+|---|---|---|---|
+| `chinext-daily-update.yml` | 单独采集创业板日线；checkout main代码和data数据分支；追加到data | 与其他三个单板块日更重复 | 合并进唯一四板块日更采集编排，板块采集可并行、统一单写入 |
+| `main_sh-daily-update.yml` | 单独采集沪市主板日线并追加data | 同上 | 同上 |
+| `main_sz-daily-update.yml` | 单独采集深市主板日线并追加data | 同上 | 同上 |
+| `star-daily-update.yml` | 单独采集科创板日线并追加data | 同上 | 同上 |
+| `half-year-star.yml` | 半年科创板回补；checkout test/star；删除该分支目标目录后重采并写回测试分支 | 破坏性清理；测试分支混合代码/数据；与其他回补工作流重复 | 合并成单一手动历史回补入口；临时工作区；显式日期/板块参数；只写隔离回补区，验收后申请data追加 |
+| `half-year-main_sh.yml` | 半年沪市主板回补；由workflow_run条件串接 | 同上；串接链依赖不清晰 | 同上 |
+| `half-year-main_sz.yml` | 半年深市主板回补；由push/workflow_run条件触发 | 同上；push可能触发意外链路 | 同上 |
+| `half-year-chinext.yml` | 半年创业板回补；由workflow_run条件触发 | 同上 | 同上 |
+| `four-board-afternoon-scan.yml` | checkout test/star；运行编译/单测，然后直接运行扫描脚本；扫描脚本本身采集5m、分析、打分、制图、发邮件；再将报告push回test/star | 工作流与脚本重复承担采集/分析/报告/邮件；正式收件人凭据进入测试分支执行；原始输入/测试报告未形成独立run目录 | 拆成collect-intraday、validate、analyze-score、report；TEST_MODE默认强制，测试工作流不注入正式SMTP secrets |
+| `four-board-daily-close.yml` | 先做合成样本校验；四板块matrix采集；artifact汇总；运行15:30策略和邮件；最后写入data | 已有分阶段雏形，但采集/分析/邮件/持久化仍耦合；一个job使用always路径时需防止不完整数据进入分析/写入 | 保留为编排思路，拆为独立复用工作流；单独校验数据门禁；报告与邮件分开；data单写入 |
+| `hybrid-daily-v2-replay.yml` | 运行日线回测并把研究结果commit到main | 研究产物污染正式代码分支 | 改为strategy-dev手动回测；结果放artifacts/research或实验存储 |
+| `hybrid-daily-v3-optimization.yml` | checkout test/star；依次回测、采集历史竞价、参数优化；把回测/优化/竞价数据写回test/star | 多职责混合；数据采集与优化耦合；研究产物和数据混放；未形成候选参数→独立回测验证的门禁 | 拆为dynamic-model-optimization与strategy-backtest；优化只输出候选参数；回测读取固定版本独立验证 |
+| `market-context-history-backfill.yml` | checkout test/star；运行市场上下文采集；写入股票/板块数据及报告到test/star | 把采集数据写入代码测试分支；脚本涵盖多个数据集和来源 | 按行业/概念行情、成分快照、资金流分别采集；统一data manifest；手动回补 |
+| `market-context-source-audit.yml` | 只读数据源可行性审计，上传artifact | 职责基本单一，但属于诊断，不是日常生产 | 保留为手动diagnostics或CI工具 |
+| `star-5min-baostock-daily.yml` | 运行诊断+科创板5分钟归档脚本；脚本内比较来源、保存数据、发邮件；写回main | 采集/源对比/邮件耦合；5分钟归档写入代码分支；邮件在always路径执行 | 采集模块只写隔离原始数据；来源审计独立；正式归档经数据门禁写data；报告单独生成 |
+| `star-chart-validation.yml` | 合成日线数据图表验证并上传artifact | 验证脚本import scan_star_afternoon，耦合生产扫描模块 | 保留测试目的；图表函数迁到reporting/charts，测试不依赖完整策略脚本 |
+| `ths-board-akshare-only.yml` | checkout test/ths-source-failover；单源采集并写回测试分支 | 数据采集与代码分支混合 | 保留来源验证证据；经schema/覆盖验收后再写data |
+| `ths-board-source-failover.yml` | checkout test/ths-source-failover；来源1失败后尝试来源2；写回测试分支 | 同上；两条THS工作流重复 | 合并成一个source adapter/failover collector；测试与正式数据分离 |
+
+## 2. 静态确认的关键依赖问题
+
+1. main的14:40 workflow checkout的是`test/star-60session-100pct`，不是main，也不是`dev/phase-gated-afternoon-1440`。
+2. main分支的`scan_four_boards_afternoon.py`默认TARGET_TIME为14:45、MIN_COVERAGE为0.98；test/star版本默认14:40，且策略脚本本身仍包含采集、策略、评分、图表和SMTP。main workflow注入TARGET_TIME=14:40，因此运行行为受checkout分支代码控制，不能根据main同名脚本推断。
+3. `pipeline_stages.py`仅存在于`dev/phase-gated-afternoon-1440`，未被main的14:40 workflow调用。该模块有五阶段编排、14:35–14:40快照、严格小于1%缺失门禁、测试邮件抑制与输出验收，但仍import `scan_four_boards_afternoon.py`；raw snapshots和报告写在`output/`，还没有run_id级别的正式产物隔离。TEST_MODE必须显式设为1才抑制邮件，不能把默认运行视为安全测试。
+4. `tests/test_afternoon_pipeline.py`和`tests/test_afternoon_scan.py`存在于dev/test分支，不存在于当前main树。workflow在test/star checkout上运行测试，不能说明main代码已通过测试。
+5. `collect_historical_auction.py`存在于dev/test分支，不在main当前树；v3 workflow checkout test/star因此能找到，但不能把该脚本当成main已发布模块。
+6. `hybrid-daily-v2-replay.yml`将研究结果写回main；`hybrid-daily-v3-optimization.yml`将研究结果和竞价数据写入test/star；两者都不符合研究产物隔离原则。
+7. `chinext-history-gap-repair.yml`把修复后的数据和报告写回main，而不是data权威分支。
+8. 目前四个单板块日更工作流是少数已经采用“main代码 + data分支数据”的分离模式；应保留这个边界并改为单写入者。
+
+## 3. 目标工作流拓扑
+
+日常数据链：
+`collect-daily-data` → `validate-dataset` → `append-to-data`
+
+14:40链：
+`collect-intraday-5m` → `validate-dataset`（所有板块采集结束后仅计算一次覆盖率）→ `analyze-and-score` → `generate-report` → `production-email`（仅正式环境）
+
+15:30链：
+`collect-daily-data` → `validate-dataset` → `analyze-close-limitup` → `generate-report` → `production-email` → `append-to-data`
+
+09:25链：
+`collect-auction` → `validate-dataset` → `analyze-auction` → `generate-report` → `production-email`
+
+研究链：
+`dynamic-model-optimization` → 候选参数版本 → `strategy-backtest`（固定data commit、策略commit、参数版本）→ 样本外验收 → 待发布PR
+
+开发发布链：
+`feature/*` → `ci-validation` → `develop`/ `strategy-dev` → 集成回归和历史回放 → `release-gate` → 人工批准 → `main`
+
+编排工作流只负责依赖顺序，不包含采集、策略、评分、回测或邮件业务逻辑。测试/研究工作流不得取得正式SMTP secrets或写data/main。
+
+## 4. 暂停状态与边界
+
+- main当前19个YAML工作流均为`on: repository_dispatch`。
+- 其他含工作流的代码/实验分支也处于同类触发暂停；data分支无workflow目录。
+- 本审计没有触发任何workflow、没有发送repository_dispatch、没有采集数据、没有回测、没有选股或邮件。
+- 当前只更新文档。删除旧workflow、创建新workflow、恢复任何触发器，均在后续迁移计划审查后逐项实施。
