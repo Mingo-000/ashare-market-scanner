@@ -18,7 +18,9 @@ Last updated: 2026-12-03 (Beijing time)
 - Shenzhen data commit: `a4448af2949b17c5dd3995a9d3706135101c15f4`. ChiNext data commit / current collection branch HEAD: `61db0326cd0d1e1a60bdfa4153c2e6fd25554d35`.
 - Shenzhen report contains one metric inconsistency requiring code/report cleanup: `valid_rows=0` while `actual_valid_rows=178646`, `valid_expected_stock_session_records=178920`, `stock_session_coverage=1.0`, and `persisted_valid_rows=178920`. The 100% gate passed and the committed CSVs exist; treat `actual_valid_rows` and the complete-grid/persistence fields as the report's meaningful counters, and fix the stale `valid_rows` counter before future runs.
 - The earlier failed Shenzhen attempt 1 is superseded by attempt 2; its 99.9296% result must not be used as the final board status.
-- Next: preserve this verified dataset; inspect the actual collection-branch script/version and run the agreed replay only after checking its data assumptions. Do not overwrite these datasets without the user's instruction.
+- One-off 5-minute timing test completed: Run 47020077188, 2026-12-03 10:20–10:25 Tencent native 5m bar, all 4 boards. Workflow success and SMTP accepted email with 2 inline daily charts; artifact 15678494004. Data quality was PARTIAL_OR_FAILED: 5,029/5,032 target bars (99.9404%); missing 603030 全筑股份, 000877 天山股份, 688059 华锐精密; zero request errors and zero timestamp parse errors. Only ChiNext met 100% and yielded 2 email candidates. End-to-end workflow start to SMTP acceptance about 4m54s. Existing daily datasets were not modified.
+- Temporary test workflow was deleted after completion; test-branch scan script restored to original blob SHA b73d5fc782647a1a228e32a86acee178546f590c. Test code commit 4ba6f0fac11b3699ed44a8ddedf91fa566d1bbcc; temporary workflow removal commit ce0fa90792e86d2b7f5b341a83b5a0dcefbd2b37.
+- Next: preserve the verified half-year daily dataset; first analyze the three missing 10:25 bars and whether the timing test should retry/mark suspensions; then proceed to the user's second task only after they specify/confirm it. Do not overwrite daily datasets.
 
 ## Evidence and status labels
 
