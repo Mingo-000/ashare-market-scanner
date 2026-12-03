@@ -177,3 +177,11 @@
 - 需比较历史分支差异，确定正式代码与历史档案的收敛方案。
 - develop、strategy-dev等目标分支仅在方案确认后创建；旧分支不删除。
 - 不恢复任何工作流，直到用户明确授权。
+
+
+### 资产盘点进展补充
+
+- 新增`docs/SCRIPT_INVENTORY.md`，对main中的32个Python脚本按数据采集、策略扫描、回测优化、数据源探测/诊断做了第一轮分类，并标注了待核对的重复入口。
+- 工作流调用关系初步确认：四个单板块日更workflow重复调用`fetch_board_history.py`；半年回补workflow通过`workflow_run`接力；14:40 main workflow实际checkout `test/star-60session-100pct`，不是当前五阶段开发分支；15:30 workflow混合承担采集、分析、邮件和data持久化。
+- 新增/更新文档：`docs/PROJECT_RESTRUCTURE_PLAN.md`、`docs/SCRIPT_INVENTORY.md`、`README.md`、`PROJECT_STATUS.md`、`docs/REPOSITORY_DATA_GOVERNANCE.md`。
+- 第一轮分类仅基于脚本名、README和workflow调用；源代码逐行依赖、重复函数、输入输出路径和数据单位审查仍未完成。不得据此删除脚本或改变策略。
