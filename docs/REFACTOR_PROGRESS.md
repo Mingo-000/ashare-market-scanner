@@ -11,7 +11,7 @@
 - 从data分支只读提取四板块各一条2026-12-02真实日线样本，建立固定fixture及数值不漂移测试；data分支未修改。
 - 从旧的fetch_board_history逻辑中提取lazy-loaded BaoStock provider、日线row normalizer和逐行validator；保留最多3次请求尝试、挂起股票OHLC相同才允许将空volume/amount修复为0的旧规则。
 - 建立8份JSON Schema初稿（日线、5分钟、竞价、THS板块、成分关系、manifest、东方财富板块、资金流），并在数据契约文档中标明旧CSV与新标准化格式的差异。
-- strategy-dev增加实验上下文版本契约，要求固定代码commit、data commit、配置版本及训练/验证/样本外区间。
+- strategy-dev增加实验上下文版本契约，要求固定代码commit、data commit、配置版本及训练/验证/样本外区间；PR #8已同步最新共享模块。
 - 添加 pyproject.toml，明确 Python 3.11+ 与 pytest 配置。
 - 新增[重构项目台账](REFACTOR_LEDGER.md)、[重构硬性规则](REFACTOR_RULES.md)、[重构变更日志](REFACTOR_CHANGELOG.md)和[日线采集旧版基线](DAILY_COLLECTOR_BASELINE.md)，将用户最新要求设为重构最高约束。
 - 对照旧版fetch_board_history.py发现新validator曾增加旧版没有的volume整数限制和普遍OHLC形状检查；已移除这些新增限制，并恢复旧版停牌OHLC一致性规则。
