@@ -8,7 +8,7 @@
 - This is a trigger-level pause, not deletion of workflows or Actions history. A deliberate `repository_dispatch` event could still start a workflow; none will be sent during restructuring.
 - **Data protection:** the `data` branch HEAD remains `ee3c2996a92e05941d923d076a19d4f63d903c6c`; no data file was moved, overwritten, deleted, or recollected.
 - **Code branch heads immediately after parking trigger changes (before subsequent documentation-only commits):**
-  - `main`: `e22ac3369c9d8960b8e235e66fc1edaf9a6bb459`
+  - `main` at pause snapshot: `e22ac3369c9d8960b8e235e66fc1edaf9a6bb459`; documentation-only audit commits have since advanced main to `2ab8648eefb4ba47a940cc99d8b226b7ac798560`
   - `dev/phase-gated-afternoon-1440`: `49fe14e17c66004f403175b4dc2e5c56c634e865`
   - `test/afternoon-1440-independent`: `9e79a15214b9e87e59b37213b18bc454da59a398`
   - `test/star-60session-100pct`: `c58a8d31665d0e13465242cdf260aaee56c3dfe8`
@@ -16,11 +16,11 @@
   - Three `fix/*` branches and the `run/2026-12-02-four-board-1445` branch are also parked; see GitHub branch heads.
 - Current architecture inventory and target plan: [docs/PROJECT_RESTRUCTURE_PLAN.md](docs/PROJECT_RESTRUCTURE_PLAN.md).
 - First-pass script inventory: [docs/SCRIPT_INVENTORY.md](docs/SCRIPT_INVENTORY.md).
-- **First-pass inventory complete:** current data assets, 32 Python scripts, 19 main workflows and their major cross-branch references have been catalogued. See [restructure plan](docs/PROJECT_RESTRUCTURE_PLAN.md) and [script inventory](docs/SCRIPT_INVENTORY.md). **Next:** complete source-level call graph, data schema/unit audit, and exact workflow read/write map; then present the staged refactor implementation. Do not resume workflows or alter the data branch until explicitly authorized.
+- **Second-pass static audit complete:** main's 19 workflows, 32 Python scripts, major branch code differences, and actual daily/THS CSV schemas have been reviewed. See [workflow inventory](docs/WORKFLOW_INVENTORY.md), [data schema audit](docs/DATA_SCHEMA_AUDIT.md), [script inventory](docs/SCRIPT_INVENTORY.md), and [restructure plan](docs/PROJECT_RESTRUCTURE_PLAN.md). **Next:** finish cross-branch/document/command reference verification and produce the final migration/deletion map. No workflows or business tasks may resume during this stage.
 
 ---
 
-# Project Status — A-share Daily Scanner and Replay
+# Historical execution snapshot — pre-project-pause (2026-12-03)\n\nThe following execution dashboard records the state before the user requested the project-wide pause. It is retained as historical evidence and must not be interpreted as current instructions to run collection or scanning. The current state is the project-wide pause and restructuring section above.\n\n# Project Status — A-share Daily Scanner and Replay
 
 Last updated: 2026-12-03 (Beijing time)
 
