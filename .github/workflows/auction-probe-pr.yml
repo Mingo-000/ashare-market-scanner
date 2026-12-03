@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: auction-probe-2026-12-03-\${{ github.run_number }}
+          name: auction-probe-2026-12-03-${{ github.run_number }}
           path: output/auction_probe/2026-12-03/
           if-no-files-found: warn
           retention-days: 30
