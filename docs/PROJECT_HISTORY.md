@@ -365,3 +365,15 @@ GitHub Actions与ChatGPT Automations独立。历史Automation状态快照：
 - 下一步先分析3只缺失目标bar的原因，再处理用户提出的第二项任务；在用户说明第二项内容前，不自行开展。
 - 状态标签：一次性测试运行与邮件SMTP接受 = VERIFIED_EXECUTION；全市场100%目标bar覆盖 = NOT_MET；缺失原因 = TODO_OR_BLOCKED；最终邮件收件箱送达 = REPORTED_NOT_VERIFIED。
 
+
+
+## 18. 2026-12-03 数据分支与数据仓库盘点
+
+- 用户同意建立分支/数据管理规范，并要求盘点现有分支和数据，同时核验数据状态。
+- 规范文档：`docs/REPOSITORY_DATA_GOVERNANCE.md`，commit `056455110bf4f449d81c88cfcef3c9764e4e2cda`。
+- 盘点报告：`docs/DATA_INVENTORY_2026-12-03.md`，commit `bd261e0e7af3850cca9511bda26fc2d8d6794fdf`。
+- 核验结果：`test/ths-source-failover`包含四板块126个交易日个股日线（每板块126份CSV），另有90个行业+375个概念共465份THS板块日线CSV，报告覆盖58,590/58,590（100%）。四板块个股日线总股票池5,032只、应有634,032条记录，真实行情631,861条、上市前-1占位2,171条，四板块报告均PASS、缺失/无效/API错误/重复均为0。
+- 同一分支另有216份板块成分关系JSON（90行业+126概念），仅占465个板块的46.45%，且不是126天逐日成分快照；资金流未采集。THS日线来源为AKShare THS接口，不是东方财富板块数据。
+- 当前main分支data目录仅有8个.gitkeep、0份日线CSV；四板块日更工作流当前checkout/push main。历史半年数据位于测试分支，日更写入目标与历史数据基线未统一。
+- 当前尚无data分支。本轮只做盘点和文档记录，没有创建data分支、迁移/删除/覆盖数据、修改日更工作流或重采历史数据。建议以`test/ths-source-failover`为数据迁移候选源，先做hash/行数/日期复核，再创建干净data分支并设计main代码读取data、日更只向data追加的流程。
+- 详细分支统计、报告数字、Actions Run ID、未完成数据范围及迁移方案见`docs/DATA_INVENTORY_2026-12-03.md`。
