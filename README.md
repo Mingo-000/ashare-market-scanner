@@ -82,7 +82,8 @@
 
 - [重构项目台账](docs/REFACTOR_LEDGER.md)：唯一当前进度入口。
 - [重构硬性规则](docs/REFACTOR_RULES.md)：明确禁止改变主体功能、数据源、参数和计算口径。
-- [重构变更日志](docs/REFACTOR_CHANGELOG.md)：逐次记录文件、提交、测试和未完成事项。
+- [重构变更日志](docs/REFACTOR_CHANGELOG.md)
+- [日线采集旧版基线](docs/DAILY_COLLECTOR_BASELINE.md)：逐次记录文件、提交、测试和未完成事项。
 - 当前日线provider/collector/validator仍处于并行拆分阶段，未接入旧入口，未完成固定样本回归。
 - 不运行任何业务任务；所有workflow继续暂停。
 
