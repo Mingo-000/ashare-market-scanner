@@ -79,3 +79,10 @@
 - 新增测试覆盖小数尾零保留、CSV列顺序、停牌空量额修复、无效行禁止写出；四板块真实样本测试增加原始CSV文本逐字段一致性断言。
 - BaoStock provider测试新增read error与transport exception的重试覆盖。
 - 这些改动只增加内部兼容适配和测试，不更改旧入口、数据源、参数、业务过滤或生产CSV；实际pytest尚未执行。
+
+
+## 2026-12-03 — 日线校验边界测试补充
+
+- 扩展 `tests/test_daily_normalization.py`：交易状态为1时缺少volume、负volume/amount、非法tradestatus、非数字OHLC均有独立断言。
+- 测试仅固定旧程序已存在的拒绝规则，不增加新的校验条件。
+- 测试文件已提交，尚未执行pytest。
