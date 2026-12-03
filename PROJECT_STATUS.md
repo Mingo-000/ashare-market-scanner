@@ -175,3 +175,14 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 
 ## 2026-12-03 迁移地图已形成
 已新增[docs/REFACTOR_MIGRATION_MAP.md](docs/REFACTOR_MIGRATION_MAP.md)，覆盖旧脚本到新模块、旧workflow到新workflow、分支职责、动态优化→独立回测→release、测试产物隔离和九阶段验收流程。当前等待按该地图实施；未创建分支、未删除文件、未移动代码、未修改data、未恢复工作流。
+
+
+## 2026-12-04 映射任务排障更新
+
+- **RUN_47152074738:** 失败；job 未分配 Runner（runner_id=0），steps 为空，无可下载日志。
+- **FIX_COMMIT:** `b4b57bbac03c0b3d46603adca27f33d5c0cc0390`，修正 artifact 名称中的 GitHub expression 转义。
+- **RUN_47152656648:** 再次失败；仍为 runner_id=0、steps 为空，无日志。
+- **FIX_COMMIT:** `28413fdb6c164a6de44201094693c86381986b2b`，改用 ubuntu-22.04 并移除 concurrency group。
+- **RUN_47152887607:** 第三次运行失败；仍未分配 Runner（runner_id=0），没有执行任何 step。运行链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47152887607
+- **当前结论:** 已排除脚本执行阶段错误；三次均在 Runner 分配前终止，且日志服务无日志可取。当前阻塞点是 GitHub Actions job/runner 启动层，尚无证据指向 ZZShare 或映射代码。未生成映射 CSV/JSON，不得视为成功。
+- **下一步:** 先恢复该仓库此分支工作流的 Runner 分配能力；恢复后继续执行同一映射脚本，不改动四板块半年日线数据及日更工作流。
