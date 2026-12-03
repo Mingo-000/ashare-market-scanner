@@ -72,7 +72,7 @@ def evaluate(board,stock,hist,trade_date):
     b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and
                 today.close>=b_hist.close.mean() and close_pos>=P["close_position_b_min"])
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])+["涨停"]
-    return {"signal_date":trade_date,"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],
+    return ({"signal_date":trade_date,"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],
       "name":name,"types":types,"pattern_A":a_pass,"pattern_B":b_pass,"limit_up_close":True,
       "open":float(today.open),"high":float(today.high),"low":float(today.low),"close":float(today.close),
       "volume":float(today.volume),"previous_close":float(prev.close),"limit_price":limit_price,
@@ -80,7 +80,7 @@ def evaluate(board,stock,hist,trade_date):
       "close_position":close_pos,"upper_shadow_ratio":upper,
       "pattern":"；".join((["A：近期走弱缩量后探底回升"] if a_pass else [])+
                          (["B：区间缩量整理后转强"] if b_pass else [])+["收盘涨停"])},
-      ("candidate" if (a_pass or b_pass) else "limit_up_only")
+      ("candidate" if (a_pass or b_pass) else "limit_up_only"))
 
 def make_chart(rec,history):
     d=history.tail(60).copy()
