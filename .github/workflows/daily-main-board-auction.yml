@@ -1,0 +1,68 @@
+name: Daily Main Board Auction Collection
+on:
+  schedule:
+    # 09:26 Beijing time, after the 09:25 opening call auction match.
+    - cron: "26 1 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-main-board-auction
+  cancel-in-progress: false
+jobs:
+  collect-and-persist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Checkout authoritative daily data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data-store
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install auction data dependencies
+        run: pip install "akshare>=1.20.73" pandas
+      - name: Compile collector
+        run: python -m py_compile collect_daily_auction.py
+      - name: Collect today's 09:15-09:25 auction snapshots for prior-day main-board limit-ups
+        env:
+          DATA_ROOT: ${{ github.workspace }}/data-store/data
+        run: python collect_daily_auction.py
+      - name: Persist auction data to data branch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d data-store/data/auction_daily ]; then
+            echo "No auction output directory was produced."
+            exit 1
+          fi
+          git -C data-store config user.name "github-actions[bot]"
+          git -C data-store config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C data-store add data/auction_daily
+          if git -C data-store diff --cached --quiet; then
+            echo "No new auction data to commit."
+            exit 0
+          fi
+          git -C data-store commit -m "Save daily main-board auction snapshots"
+          for attempt in 1 2 3; do
+            git -C data-store pull --rebase origin data
+            if git -C data-store push origin HEAD:data; then exit 0; fi
+            echo "Push attempt $attempt failed."
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-main-board-auction-${{ github.run_number }}
+          path: data-store/data/auction_daily/
+          if-no-files-found: warn
+          retention-days: 90
