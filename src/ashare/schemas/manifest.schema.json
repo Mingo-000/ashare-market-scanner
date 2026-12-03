@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/dataset-manifest/v1",
+  "title": "Dataset collection manifest",
+  "type": "object",
+  "required": ["dataset", "schema_version", "source", "code_commit", "data_commit", "collected_at", "timezone", "expected_rows", "received_rows", "missing_rows", "row_status_counts"],
+  "properties": {
+    "dataset": {"type": "string"},
+    "schema_version": {"type": "string"},
+    "source": {"type": "string"},
+    "code_commit": {"type": "string"},
+    "data_commit": {"type": ["string", "null"]},
+    "config_version": {"type": "string"},
+    "collected_at": {"type": "string"},
+    "timezone": {"const": "Asia/Shanghai"},
+    "expected_rows": {"type": "integer", "minimum": 0},
+    "received_rows": {"type": "integer", "minimum": 0},
+    "missing_rows": {"type": "integer", "minimum": 0},
+    "row_status_counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "artifact_uri": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}
