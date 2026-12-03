@@ -94,8 +94,8 @@ def main():
             pool_row=next((x for x in day_pool if x["code"].endswith(sample_code)),None)
             if not pool_row:
                 continue
-            hist=ak.stock_zh_a_hist(symbol=sample_code,period="daily",start_date=signal_date.replace("-",""),
-                                    end_date=signal_date.replace("-",""),adjust="")
+            hist=ak.stock_zh_a_hist_em(symbol=sample_code,period="daily",start_date=signal_date.replace("-",""),
+                                       end_date=signal_date.replace("-",""),adjust="")
             records=hist.to_dict("records") if hist is not None else []
             diagnostics.append({"code":sample_code,"a_layer_previous_close":pool_row["previous_close"],
                 "a_layer_signal_close":pool_row["signal_close"],"akshare_daily_rows":records[:1]})
