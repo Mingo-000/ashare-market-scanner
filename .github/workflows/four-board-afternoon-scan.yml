@@ -1,15 +1,11 @@
 name: Four Board - Consolidated Afternoon Strategy Scan
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'workflow-tests/launch-four-board-scan.txt'
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
   group: four-board-afternoon-strategy-scan
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   scan:
     runs-on: ubuntu-latest
