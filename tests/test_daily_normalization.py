@@ -52,3 +52,54 @@ def test_no_new_ohlc_shape_rule_for_trading_rows():
         "volume": 100, "amount": 1000, "tradestatus": "1",
     })
     assert result.valid
+
+
+def test_legacy_csv_adapter_preserves_source_precision_and_column_order():
+    from ashare.storage.daily import DAILY_CSV_FIELDS, to_legacy_daily_csv_row
+
+    raw = {
+        "date": "2026-12-02", "open": "37.4000", "high": "38.9700",
+        "low": "37.3700", "close": "38.0000", "volume": "7069480.000",
+        "amount": "270026345.1300", "tradestatus": "1",
+    }
+    record, _ = normalize_baostock_daily_row(raw, "sh.688001", "华兴源创")
+    serialized = to_legacy_daily_csv_row(record)
+
+    assert tuple(serialized) == DAILY_CSV_FIELDS
+    assert serialized["open"] == "37.4000"
+    assert serialized["high"] == "38.9700"
+    assert serialized["volume"] == "7069480.000"
+    assert serialized["amount"] == "270026345.1300"
+
+
+def test_legacy_csv_adapter_preserves_legacy_suspended_zero_repair():
+    from ashare.storage.daily import to_legacy_daily_csv_row
+
+    raw = {
+        "date": "2026-12-02", "open": "10.0000", "high": "10.0000",
+        "low": "10.0000", "close": "10.0000", "volume": "",
+        "amount": "", "tradestatus": "0",
+    }
+    record, diagnostics = normalize_baostock_daily_row(raw, "sh.600000", "sample")
+    serialized = to_legacy_daily_csv_row(record)
+
+    assert diagnostics["repaired_suspended_zero_volume_amount"]
+    assert serialized["volume"] == "0"
+    assert serialized["amount"] == "0"
+
+
+def test_legacy_csv_adapter_refuses_invalid_records():
+    from ashare.storage.daily import to_legacy_daily_csv_row
+
+    raw = {
+        "date": "2026-12-02", "open": "", "high": "11", "low": "9",
+        "close": "10", "volume": "100", "amount": "1000", "tradestatus": "1",
+    }
+    record, _ = normalize_baostock_daily_row(raw, "sh.600000", "sample")
+    assert record["row_status"] == "invalid"
+    try:
+        to_legacy_daily_csv_row(record)
+    except ValueError as exc:
+        assert "only valid daily records" in str(exc)
+    else:
+        raise AssertionError("invalid daily records must not be serialized")
