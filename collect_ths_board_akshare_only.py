@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Manual start trigger: run the approved AKShare-only THS six-month board history collection.
 """AKShare-only Tonghuashun industry/concept board daily history collector.
 
 Resumes complete CSVs from the previous interrupted AKShare run.
