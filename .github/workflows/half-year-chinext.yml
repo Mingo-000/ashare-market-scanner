@@ -1,9 +1,5 @@
 name: Half-Year Backfill 4/4 - ChiNext
-on:
-  workflow_run:
-    workflows: ["Half-Year Backfill 3/4 - Shenzhen Main Board"]
-    types: [completed]
-    branches: ["main"]
+on: repository_dispatch
 permissions:
   contents: write
 concurrency:

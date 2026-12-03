@@ -1,9 +1,5 @@
 name: Four Board - 15:30 Daily Close Collection and Main Board Intersection
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "30 7 * * 1-5"
-    - cron: "30 8 * * 1-5" # one-time make-up run for 2026-12-03 16:30 Beijing; remove after it completes
+on: repository_dispatch
 permissions:
   contents: write
 concurrency:

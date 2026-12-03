@@ -1,7 +1,5 @@
 name: ChiNext - Daily 1-Day Update
-on:
-  # Schedule paused until the data-branch append test is verified.
-  workflow_dispatch:
+on: repository_dispatch
 permissions:
   contents: write
 concurrency:
