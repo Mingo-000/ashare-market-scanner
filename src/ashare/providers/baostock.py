@@ -6,6 +6,7 @@ occur when an explicit provider method is invoked.
 
 from __future__ import annotations
 
+import socket
 import time
 from typing import Callable, Iterable
 
@@ -16,12 +17,16 @@ class BaoStockDailyProvider:
         client=None,
         max_attempts: int = 3,
         sleep: Callable[[float], None] = time.sleep,
+        socket_timeout: int = 30,
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be at least 1")
         self._client = client
         self.max_attempts = max_attempts
         self._sleep = sleep
+        if socket_timeout <= 0:
+            raise ValueError("socket_timeout must be positive")
+        self.socket_timeout = socket_timeout
 
     @property
     def client(self):
@@ -52,6 +57,7 @@ class BaoStockDailyProvider:
         """Return (rows, error, retries_used), preserving bounded retry semantics."""
         last_error = None
         for attempt in range(1, self.max_attempts + 1):
+            socket.setdefaulttimeout(self.socket_timeout)
             try:
                 query = self.client.query_history_k_data_plus(
                     code, fields, start_date, end_date,
