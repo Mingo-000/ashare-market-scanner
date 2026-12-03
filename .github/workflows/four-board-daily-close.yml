@@ -28,14 +28,14 @@ jobs:
           python - <<'PY'
           import pandas as pd
           from scan_four_boards_daily_close import evaluate
-          dates=pd.date_range("2026-11-26", periods=5, freq="B")
+          dates=pd.date_range("2026-11-25", periods=6, freq="B")
           prior=pd.DataFrame({
               "date":dates,
-              "open":[10.0,9.8,9.6,9.4,9.2],
-              "high":[10.2,10.0,9.8,9.6,9.4],
-              "low":[9.8,9.6,9.4,9.2,9.0],
-              "close":[10.0,9.8,9.6,9.4,9.2],
-              "volume":[1000,1000,1000,700,700],
+              "open":[10.2,10.0,9.8,9.6,9.4,9.2],
+              "high":[10.4,10.2,10.0,9.8,9.6,9.4],
+              "low":[10.0,9.8,9.6,9.4,9.2,9.0],
+              "close":[10.2,10.0,9.8,9.6,9.4,9.2],
+              "volume":[1000,1000,1000,1000,700,700],
           })
           today=pd.DataFrame([{"date":pd.Timestamp("2026-12-03"),"open":9.4,"high":10.12,
               "low":9.3,"close":10.12,"volume":840}])
