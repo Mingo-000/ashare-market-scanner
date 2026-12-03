@@ -1,5 +1,9 @@
 name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'workflow-tests/launch-14-40-validation.txt'
   workflow_dispatch:
   schedule:
     - cron: "42 6 * * 1-5"
@@ -29,10 +33,15 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install requests pandas matplotlib
+      - name: Compile scanner and run focused unit tests
+        run: |
+          python -m py_compile scan_four_boards_afternoon.py
+          python -m unittest discover -s tests -p 'test_afternoon_scan.py' -v
       - name: Collect, analyze four boards and send one consolidated email
+        if: github.event_name != 'push'
         run: python scan_four_boards_afternoon.py
       - name: Persist consolidated report
-        if: always()
+        if: always() && github.event_name != 'push'
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
@@ -43,7 +52,7 @@ jobs:
           git pull --rebase origin test/star-60session-100pct
           git push origin HEAD:test/star-60session-100pct
       - name: Upload report
-        if: always()
+        if: always() && github.event_name != 'push'
         uses: actions/upload-artifact@v4
         with:
           name: four-board-afternoon-scan-${{ github.run_number }}
