@@ -111,3 +111,11 @@
 - 静态检查确认daily schema是有效JSON且source_values为必需字段；main 14:40 workflow仍保持repository_dispatch暂停状态。
 - main和data分支未修改；无workflow、采集、选股、回测、优化、邮件操作。
 - 当前日线模块仍是并行实现，未接入旧采集入口，不能视为验收完成。
+
+
+## 2026-12-03 — 股票池纯函数拆分（并行实现）
+
+- 新增 `src/ashare/collectors/universe.py`，提取旧版BaoStock股票代码板块映射、交易状态/ST/退市名称过滤、按code去重（后出现记录覆盖前记录）、排序、四板块计数和最小股票数门槛。
+- 规则逐项对照main版 `fetch_board_history.py`：沪主板1000、深主板900、科创板400、创业板900；板块正则和过滤表达式保持原样。
+- 新增 `tests/test_universe_compatibility.py`，覆盖四板块代码映射、无效代码、ST/退市/停牌过滤、重复code覆盖顺序、排序、数量门槛及原错误文本。
+- 新模块未接入旧入口；没有更改股票池、数据源、参数或运行行为。测试未运行。
