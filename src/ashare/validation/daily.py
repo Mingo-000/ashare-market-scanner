@@ -33,7 +33,10 @@ def validate_daily_values(row: dict) -> DailyValidationResult:
             missing.append(field)
             continue
         try:
-            if float(raw) < 0:
+            numeric_value = float(raw)
+            if numeric_value < 0:
+                malformed.append(field)
+            if field == "volume" and not numeric_value.is_integer():
                 malformed.append(field)
         except (TypeError, ValueError):
             malformed.append(field)
