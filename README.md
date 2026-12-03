@@ -52,3 +52,10 @@ BaoStock为公开行情接口；盘中行情使用东方财富公开行情接口
 - 报告、候选CSV和邮件内嵌的个股K线图会保存为GitHub Actions产物；报告文件也会提交回仓库。
 - 自动邮件需在仓库 Settings → Secrets and variables → Actions 配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`EMAIL_TO`。未配置时只生成报告，不会发送邮件。
 - GitHub Actions定时任务可能延迟启动；本流程不保证14:50前必达。策略仍属于未完成历史回测的规则初筛，不构成买卖指令。
+
+
+## 仓库治理与数据档案
+
+- [分支与数据管理规范](docs/REPOSITORY_DATA_GOVERNANCE.md)
+- [2026-12-03 数据仓库现状盘点](docs/DATA_INVENTORY_2026-12-03.md)
+- [项目历史档案](docs/PROJECT_HISTORY.md)
