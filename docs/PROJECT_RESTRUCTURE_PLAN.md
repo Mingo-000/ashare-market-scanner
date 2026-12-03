@@ -13,8 +13,8 @@
 |---|---|---|
 | `main` | 主代码、工作流、项目文档 | 保留为正式代码入口；整理后才恢复生产触发 |
 | `data` | 权威历史数据分支 | 保留；只允许追加通过验收的数据和manifest |
-| `test/ths-source-failover` | 半年个股/THS数据的历史来源快照 | 冻结为数据来源证据，不再作为日常开发分支 |
 | `test/star-60session-100pct` | 半年四板块个股日线历史快照 | 冻结为历史来源/对照分支 |
+| `test/ths-source-failover` | 半年个股与THS行业/概念数据来源快照 | 冻结为数据来源证据，不再作为日常开发分支 |
 | `dev/phase-gated-afternoon-1440` | 14:40五阶段调度改造 | 保留为当前14:40重构实验，不直接发布 |
 | `test/afternoon-1440-independent` | 独立测试历史分支 | 冻结；保留测试与运行证据 |
 | `test/ths-source-failover` | THS来源测试及历史数据来源 | 冻结；保留数据与来源证据 |
