@@ -9,8 +9,8 @@ def is_pre_listing(value: object) -> bool:
 
 
 def usable_market_value(value: object) -> bool:
-    """Pre-listing placeholders must never enter indicators or backtests."""
-    return not is_pre_listing(value)
+    """Reject pre-listing and absent values before feature/backtest calculations."""
+    return value is not None and str(value).strip() != "" and not is_pre_listing(value)
 
 
 def build_pre_listing_placeholder(date: str, code: str, name: str) -> dict:
