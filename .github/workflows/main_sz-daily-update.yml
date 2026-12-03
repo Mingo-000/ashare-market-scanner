@@ -1,7 +1,6 @@
 name: Shenzhen Main Board - Daily 1-Day Update
 on:
-  schedule:
-    - cron: "30 7 * * 1-5"
+  # Schedule paused until the data-branch append test is verified.
   workflow_dispatch:
 permissions:
   contents: write
