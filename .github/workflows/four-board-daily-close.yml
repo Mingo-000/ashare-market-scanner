@@ -143,7 +143,7 @@ jobs:
             [ ! -s "data/boards/$board/universe.csv" ] || cp "data/boards/$board/universe.csv" "data-store/data/boards/$board/universe.csv"
           done
           mkdir -p data-store/output
-          for f in output/four_board_daily_close_report.json output/close_candidates.csv output/沪深主板AB与收盘涨停交集.csv output/沪深主板全市场逐股筛选结果.csv; do
+          for f in output/four_board_daily_close_report.json output/close_candidates.csv output/limit_up_candidates.csv output/沪深主板AB与收盘涨停交集.csv output/沪深主板全市场逐股筛选结果.csv; do
             [ ! -s "$f" ] || cp "$f" "data-store/output/$(basename "$f")"
           done
           git -C data-store config user.name "github-actions[bot]"
@@ -164,6 +164,7 @@ jobs:
           path: |
             output/four_board_daily_close_report.json
             output/close_candidates.csv
+            output/limit_up_candidates.csv
             output/沪深主板AB与收盘涨停交集.csv
             output/沪深主板全市场逐股筛选结果.csv
             output/close_*.png
