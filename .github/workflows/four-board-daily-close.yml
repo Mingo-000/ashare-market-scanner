@@ -10,7 +10,20 @@ concurrency:
   group: four-board-daily-close
   cancel-in-progress: false
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile daily collector and close scanner
+        run: python -m py_compile fetch_board_history.py scan_four_boards_daily_close.py
+
   collect:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
