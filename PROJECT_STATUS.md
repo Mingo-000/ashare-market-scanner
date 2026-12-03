@@ -4,12 +4,16 @@
 
 - **CONFIRMED_REQUIREMENT:** historical auction backfill is paused; do not continue historical auction API probing unless requested again.
 - **CONFIRMED_REQUIREMENT:** collect current-day 09:15–09:25 auction snapshots each trading day for Shanghai/Shenzhen main-board stocks that closed limit-up on the previous trading session; exclude ST/delisting names.
-- **Implementation:** `collect_daily_auction.py`; workflow `.github/workflows/daily-main-board-auction.yml`, scheduled for 09:26 Beijing time (01:26 UTC), weekdays, with manual dispatch and an isolated push-triggered validation.
+- **Implementation:** `collect_daily_auction.py`; workflow `.github/workflows/daily-main-board-auction.yml`, scheduled for 09:27 Beijing time (01:27 UTC), weekdays, with manual dispatch and an isolated push-triggered validation.
 - **Storage target:** authoritative `data` branch, independent folder `data/auction_daily/`; per trade date, preserve raw minute snapshots (`YYYY-MM-DD.csv`), previous-session candidate pool (`YYYY-MM-DD_pool.csv`), and per-stock collection report (`YYYY-MM-DD_report.json`).
 - **Data meaning:** AKShare `stock_zh_a_hist_pre_min_em` current-day feed; retain source fields and timestamps, including 09:25 opening match snapshot. This is not historical order-book reconstruction.
 - **Data quality:** 11 expected minute timestamps per stock (09:15–09:25). Partial/missing records are retained and explicitly audited; do not silently claim full coverage.
 - **Protection:** existing half-year daily datasets and four-board daily workflows are not modified by this collection.
-- **Current state:** implementation committed; awaiting isolated GitHub Actions execution and validation before marking the first daily capture verified.
+- **VERIFIED_EXECUTION (partial):** 2026-12-03 run 47117951054 derived 73 prior-day main-board limit-up stocks (37 SH + 36 SZ). Only 600130 returned all 11 required snapshots; 72 requests failed with JSONDecodeError/empty response. Partial CSV, pool, and report were committed to data branch at `dca04ed` under `data/auction_daily/`.
+- **VERIFIED_EXECUTION (rate-limit probe):** four parallel runner shards each retrieved the first symbol but the second symbol in each shard failed with the same JSONDecodeError. Parallelizing a small batch did not resolve the source limitation.
+- **Collector safeguards:** now stops further requests after the first suspected source-limit response instead of spending 15+ minutes retrying every remaining symbol; partial data is persisted and the workflow is marked failed, not counted as a complete day.
+- **Additional source row:** keep 09:15–09:25 as the required 11-minute window and retain 09:26 as a supplemental row because it may carry the final 09:25 match fields; this does not change the 11-row completeness threshold.
+- **Current state:** daily schedule is configured, but full-pool capture is not yet verified. AKShare's current Eastmoney Push2 pre-market endpoint is not reliable for a 73-stock batch from the GitHub runner. Do not claim full coverage; next decision is a suitable higher-capacity source or a user-authorized provider/API.
 
 > The earlier “project-wide pause and restructuring” section below is a historical snapshot and is superseded for this newly authorized daily auction workflow. Other workflows remain governed by their existing schedules/configuration; this task does not bulk-enable or rewrite them.
 
