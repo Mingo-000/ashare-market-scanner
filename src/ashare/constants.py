@@ -1,0 +1,7 @@
+"""Shared data-contract constants."""
+
+PRE_LISTING = -1
+TIMEZONE_SHANGHAI = "Asia/Shanghai"
+INTRADAY_TARGET_START = "14:35"
+INTRADAY_TARGET_END = "14:40"
+INTRADAY_MAX_MISSING_RATE = 0.01
