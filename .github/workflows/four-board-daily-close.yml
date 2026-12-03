@@ -19,8 +19,38 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install close-scan test dependencies
+        run: pip install pandas matplotlib
       - name: Compile daily collector and close scanner
         run: python -m py_compile fetch_board_history.py scan_four_boards_daily_close.py
+      - name: Verify A/B intersection and limit-up-only pool behavior
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          from scan_four_boards_daily_close import evaluate
+          dates=pd.date_range("2026-11-26", periods=5, freq="B")
+          prior=pd.DataFrame({
+              "date":dates,
+              "open":[10.0,9.8,9.6,9.4,9.2],
+              "high":[10.2,10.0,9.8,9.6,9.4],
+              "low":[9.8,9.6,9.4,9.2,9.0],
+              "close":[10.0,9.8,9.6,9.4,9.2],
+              "volume":[1000,1000,1000,700,700],
+          })
+          today=pd.DataFrame([{"date":pd.Timestamp("2026-12-03"),"open":9.4,"high":10.12,
+              "low":9.3,"close":10.12,"volume":840}])
+          hist=pd.concat([prior,today],ignore_index=True)
+          stock={"code":"sh.600001","name":"测试股份"}
+          rec,reason=evaluate("main_sh",stock,hist,"2026-12-03")
+          assert rec and reason=="candidate" and rec["pattern_A"] and rec["limit_up_close"]
+          limit_only=today.copy(); limit_only.loc[0,"volume"]=700
+          rec2,reason2=evaluate("main_sh",stock,pd.concat([prior,limit_only],ignore_index=True),"2026-12-03")
+          assert rec2 and reason2=="limit_up_only" and not rec2["pattern_A"] and not rec2["pattern_B"]
+          not_limit=today.copy(); not_limit.loc[0,"close"]=9.936
+          rec3,reason3=evaluate("main_sh",stock,pd.concat([prior,not_limit],ignore_index=True),"2026-12-03")
+          assert rec3 is None and reason3=="not_close_limit_up"
+          print("PASS: (A OR B) AND limit-up intersection; all limit-ups retained for next-day auction pool.")
+          PY
 
   collect:
     needs: validate
