@@ -100,7 +100,7 @@ def load_data():
                              "rows_loaded":row_count,"first_file_date":min(date_files),
                              "last_file_date":max(date_files)}
     common=sorted(set.intersection(*date_sets))
-    if len(common)<60:
+    if len(common)<126:
         raise RuntimeError("Only %d common trading-date files across four boards; need 126"%len(common))
     return board_data,common[-126:],source_audit
 
