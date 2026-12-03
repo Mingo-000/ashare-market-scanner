@@ -239,3 +239,18 @@ GitHub Actions与ChatGPT Automations独立。历史Automation状态快照：
 - 由于该workflow conclusion=failure，按当前3/4→4/4接力条件，创业板不应自动启动。必须查询Actions确认，不能推断。
 - 下一步待办：只针对sz.000856冀东装备补查BaoStock历史日线和接口稳定性；核实上市日期/停牌状态/历史记录是否可合法完整取得。不得伪造行情或把126个缺失日期填成-1（它是已上市股票，上市前占位规则不适用）。确认数据源或重试方案后，对深市主板重跑并达到100%，再让创业板接力。
 
+
+
+## 15. 2026-12-03 深市主板重跑（覆盖旧数据）
+
+- 用户指令：重跑一遍深市的数据，覆盖已保存的深市数据。
+- 执行方式：对原失败Run 47006629129的失败job执行GitHub Actions rerun job，不是只重跑失败步骤中的网络请求；job会从头执行。
+- 原Run attempt 1的job ID：143913383747。
+- 调用rerun_workflow_job返回success=true。
+- Run 47006629129现为run_attempt=2，status=queued，conclusion=null；开始时间2026-12-03T01:26:10Z（北京时间09:26:10）。
+- 本次job会再次执行“Prepare clean board directory”：删除test/star-60session-100pct分支的data/boards/main_sz/daily和data/boards/main_sz/universe.csv，然后重建目录并重新采集2026-06-01至2026-12-02；不会清理其他板块。
+- 100%门禁保持不变：verdict PASS_100_PERCENT_COVERAGE、coverage=1、missing=0、invalid=0、API/processing errors=0，才会提交深市CSV；否则只提交失败报告，不把不完整数据当作有效结果。
+- 本轮唯一已知故障点仍是sz.000856冀东装备上次网络接收错误；重跑能验证是否为瞬时网络故障。若再次失败，需单独排查数据源/接口，不得填假数据。
+- 4/4创业板workflow监听3/4深市workflow_run completed，并且仅在conclusion=success时运行。因此若本次深市通过100%门禁并成功结束，既定串行链会自动触发创业板；若深市失败，创业板会跳过。此行为符合此前用户确认的四工作流串行接力约定。
+- 当前状态：重跑已排队，尚未开始/尚无新结果。不可提前宣称覆盖完成。下一步检查attempt 2日志、质量报告、测试分支数据文件与commit，再判断是否接力。
+
