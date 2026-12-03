@@ -1,7 +1,5 @@
 name: Four Board - Consolidated Afternoon Strategy Scan
 on:
-  schedule:
-    - cron: '47 6 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: write
