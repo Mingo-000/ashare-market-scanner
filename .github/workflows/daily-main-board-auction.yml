@@ -6,7 +6,7 @@ on:
       - .github/workflows/daily-main-board-auction.yml
   schedule:
     # 09:26 Beijing time, after the 09:25 opening call auction match.
-    - cron: "26 1 * * 1-5"
+    - cron: "27 1 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: write
