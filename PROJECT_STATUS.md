@@ -16,7 +16,7 @@
   - Three `fix/*` branches and the `run/2026-12-02-four-board-1445` branch are also parked; see GitHub branch heads.
 - Current architecture inventory and target plan: [docs/PROJECT_RESTRUCTURE_PLAN.md](docs/PROJECT_RESTRUCTURE_PLAN.md).
 - First-pass script inventory: [docs/SCRIPT_INVENTORY.md](docs/SCRIPT_INVENTORY.md).
-- **Next step:** continue read-only code/data/workflow inventory, define data contracts and branch consolidation; do not resume workflows or alter the data branch until explicitly authorized.
+- **First-pass inventory complete:** current data assets, 32 Python scripts, 19 main workflows and their major cross-branch references have been catalogued. See [restructure plan](docs/PROJECT_RESTRUCTURE_PLAN.md) and [script inventory](docs/SCRIPT_INVENTORY.md). **Next:** complete source-level call graph, data schema/unit audit, and exact workflow read/write map; then present the staged refactor implementation. Do not resume workflows or alter the data branch until explicitly authorized.
 
 ---
 
