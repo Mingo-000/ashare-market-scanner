@@ -35,3 +35,11 @@
 - 新建 `docs/DAILY_COLLECTOR_BASELINE.md`：固定main版 `fetch_board_history.py` blob SHA `a6675c04...`，登记BaoStock请求字段、frequency/adjustflag、日期参数、股票池过滤、重试、停牌规则、CSV输出、覆盖率门禁和回归场景。
 - 更新README和PROJECT_STATUS，使新对话优先从重构台账恢复上下文；旧历史快照保留为历史记录，不再作为当前执行指令。
 - 本轮未修改main/data，未运行任何业务workflow或数据任务；新日线模块仍未接入旧入口。
+
+
+## 2026-12-03 — 日线provider离线契约测试
+
+- 新增 `tests/test_baostock_provider.py`，使用fake client，不访问真实BaoStock接口。
+- 测试覆盖默认请求字段、frequency=d、adjustflag=3、日期参数、一次失败后的logout/login/2秒退避，以及三次失败后的终止行为。
+- 测试只锁定旧版已存在的请求参数与重试语义；未改变provider正式默认参数，也未调用外部数据源。
+- **测试未运行**：目前仅确认测试文件已写入develop；pytest/CI和真实数据golden comparison仍待执行。
