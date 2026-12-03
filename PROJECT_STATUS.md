@@ -1,3 +1,24 @@
+# Current state — 2026-12-03 Beijing time
+
+## Project-wide pause and restructuring
+
+- **User-confirmed objective:** pause all automation and reorganize the existing data, branches, scripts, and workflows before any further collection or strategy execution.
+- **Workflow pause:** all 154 workflow YAML files across the 9 code/test branches have had their triggers parked on `repository_dispatch` only. Schedule, push, manual `workflow_dispatch`, and `workflow_run` chaining are no longer configured. The `data` branch contains no workflow directory.
+- **Actions state checked after the pause:** in-progress runs = 0; queued runs = 0.
+- This is a trigger-level pause, not deletion of workflows or Actions history. A deliberate `repository_dispatch` event could still start a workflow; none will be sent during restructuring.
+- **Data protection:** the `data` branch HEAD remains `ee3c2996a92e05941d923d076a19d4f63d903c6c`; no data file was moved, overwritten, deleted, or recollected.
+- **Current code branch heads after parking triggers:**
+  - `main`: `e22ac3369c9d8960b8e235e66fc1edaf9a6bb459`
+  - `dev/phase-gated-afternoon-1440`: `49fe14e17c66004f403175b4dc2e5c56c634e865`
+  - `test/afternoon-1440-independent`: `9e79a15214b9e87e59b37213b18bc454da59a398`
+  - `test/star-60session-100pct`: `c58a8d31665d0e13465242cdf260aaee56c3dfe8`
+  - `test/ths-source-failover`: `7083dc9faf710401191424b368a3741db0b8aa6c`
+  - Three `fix/*` branches and the `run/2026-12-02-four-board-1445` branch are also parked; see GitHub branch heads.
+- Current architecture inventory and target plan: [docs/PROJECT_RESTRUCTURE_PLAN.md](docs/PROJECT_RESTRUCTURE_PLAN.md).
+- **Next step:** continue read-only code/data/workflow inventory, define data contracts and branch consolidation; do not resume workflows or alter the data branch until explicitly authorized.
+
+---
+
 # Project Status — A-share Daily Scanner and Replay
 
 Last updated: 2026-12-03 (Beijing time)
