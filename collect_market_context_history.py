@@ -362,26 +362,32 @@ def collect_sector_data(audit, sectors, trade_dates):
                    "small_net_inflow","medium_net_inflow","large_net_inflow","super_large_net_inflow",
                    "main_net_inflow_pct","flow_methodology","collected_at"]
     saved_kline, saved_flow = 0, 0
+    kline_incomplete_set = {x["date"] for x in kline_coverage
+                            if x["missing_count"] or x["received_sectors"] == 0}
+    flow_incomplete_set = {x["date"] for x in flow_coverage
+                           if x["missing_count"] or x["received_sectors"] == 0}
     for date in trade_dates:
         kp = CTX / "daily" / (date + ".csv")
         fp = CTX / "capital_flow" / (date + ".csv")
-        if not kp.exists() and kline_by_date.get(date):
+        # Promote only fully validated date files; partial rows remain in the audit,
+        # so a later rerun can repair them instead of freezing an incomplete CSV.
+        if not kp.exists() and date not in kline_incomplete_set and kline_by_date.get(date):
             write_csv(kp, sorted(kline_by_date[date],key=lambda x:x["sector_code"]), kline_fields)
             saved_kline += 1
-        if not fp.exists() and flow_by_date.get(date):
+        if not fp.exists() and date not in flow_incomplete_set and flow_by_date.get(date):
             write_csv(fp, sorted(flow_by_date[date],key=lambda x:x["sector_code"]), flow_fields)
             saved_flow += 1
     member_path = CTX / "members" / f"current_{AS_OF}.csv"
     if member_rows and not member_path.exists():
         write_csv(member_path, member_rows, ["snapshot_date","source","sector_type","sector_code",
             "sector_name","stock_code","market","stock_name","historical_membership","collected_at"])
-    kline_missing_dates = [x for x in kline_coverage if x["missing_count"]]
+    kline_missing_dates = [x for x in kline_coverage if x["missing_count"] or x["received_sectors"] == 0]
     audit["sector_daily"].update({"sectors_total":len(sectors),
         "rows_total":sum(map(len,kline_by_date.values())),"dates_with_data":len(kline_by_date),
         "files_saved":saved_kline,"sectors_without_history":missing_kline,
         "date_coverage":kline_coverage,"incomplete_dates":kline_missing_dates,
         "status":"PASS" if not missing_kline and not kline_missing_dates else "PARTIAL"})
-    flow_missing_dates = [x for x in flow_coverage if x["missing_count"]]
+    flow_missing_dates = [x for x in flow_coverage if x["missing_count"] or x["received_sectors"] == 0]
     audit["sector_capital_flow"].update({"rows_total":sum(map(len,flow_by_date.values())),
         "dates_with_data":len(flow_by_date),"files_saved":saved_flow,
         "sectors_without_flow":missing_flow,"date_coverage":flow_coverage,
