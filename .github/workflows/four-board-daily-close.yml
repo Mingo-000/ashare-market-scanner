@@ -137,7 +137,31 @@ jobs:
           python-version: "3.11"
       - name: Install analysis dependencies
         run: pip install pandas matplotlib
+      - name: Confirm that today's date is a completed trading session
+        id: market_day
+        shell: bash
+        run: |
+          TODAY="$(TZ=Asia/Shanghai date +%F)"
+          LATEST="$(python - <<'PY'
+          import glob,json
+          dates=[]
+          for p in glob.glob("collected/output/*_baostock_report.json"):
+              try:
+                  d=json.load(open(p,encoding="utf-8")).get("as_of_date","")
+                  if d: dates.append(d)
+              except Exception:
+                  pass
+          print(max(dates) if dates else "")
+          PY
+          )"
+          if [ "$LATEST" = "$TODAY" ]; then
+            echo "is_trading_day=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_trading_day=false" >> "$GITHUB_OUTPUT"
+            echo "No fresh completed trading-session data for $TODAY; skip email scan."
+          fi
       - name: Screen close data; email only (A OR B) AND close limit-up on Shanghai/Shenzhen main boards
+        if: steps.market_day.outputs.is_trading_day == 'true'
         run: python scan_four_boards_daily_close.py
       - name: Persist new daily bars and close report to data branch without overwriting existing dates
         if: always()
