@@ -16,7 +16,7 @@
   "error_stock_count": 1,
   "not_attempted_stock_count": 71,
   "no_auction_rows_stock_count": 0,
-  "saved_rows": 35,
+  "saved_rows": 12,
   "coverage_rate": 0.013699,
   "status": "PARTIAL",
   "data_file": "auction_daily/2026-12-03.csv",
@@ -552,5 +552,6 @@
       "status": "not_attempted_source_rate_limit",
       "rows": 0
     }
-  ]
+  ],
+  "data_file_rows_after_deduplication": 12
 }
