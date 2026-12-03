@@ -103,3 +103,42 @@ def test_legacy_csv_adapter_refuses_invalid_records():
         assert "only valid daily records" in str(exc)
     else:
         raise AssertionError("invalid daily records must not be serialized")
+
+
+def test_trading_row_requires_volume_and_amount():
+    result = validate_daily_values({
+        "open": "10", "high": "11", "low": "9", "close": "10",
+        "volume": "", "amount": "1000", "tradestatus": "1",
+    })
+    assert not result.valid
+    assert "volume" in result.missing_fields
+
+
+def test_negative_volume_or_amount_is_rejected():
+    for field in ("volume", "amount"):
+        row = {
+            "open": "10", "high": "11", "low": "9", "close": "10",
+            "volume": "100", "amount": "1000", "tradestatus": "1",
+        }
+        row[field] = "-1"
+        result = validate_daily_values(row)
+        assert not result.valid
+        assert field in result.malformed_fields
+
+
+def test_invalid_tradestatus_is_rejected():
+    result = validate_daily_values({
+        "open": "10", "high": "11", "low": "9", "close": "10",
+        "volume": "100", "amount": "1000", "tradestatus": "2",
+    })
+    assert not result.valid
+    assert "tradestatus" in result.malformed_fields
+
+
+def test_non_numeric_price_is_rejected():
+    result = validate_daily_values({
+        "open": "bad", "high": "11", "low": "9", "close": "10",
+        "volume": "100", "amount": "1000", "tradestatus": "1",
+    })
+    assert not result.valid
+    assert "open" in result.malformed_fields
