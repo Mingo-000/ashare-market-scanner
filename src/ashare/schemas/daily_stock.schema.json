@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ashare/daily-stock/v1",
+  "title": "A-share daily stock bar",
+  "type": "object",
+  "required": ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "tradestatus", "row_status"],
+  "properties": {
+    "date": {"type": "string", "format": "date"},
+    "code": {"type": "string"},
+    "name": {"type": "string"},
+    "open": {"type": "number"},
+    "high": {"type": "number"},
+    "low": {"type": "number"},
+    "close": {"type": "number"},
+    "volume": {"type": "integer", "minimum": 0, "description": "BaoStock share count; not lots"},
+    "amount": {"type": "number", "minimum": 0, "description": "RMB"},
+    "tradestatus": {"type": ["integer", "string"]},
+    "row_status": {"enum": ["valid", "pre_listing", "missing", "source_error", "invalid"]},
+    "source": {"type": "string"}
+  },
+  "additionalProperties": false
+}
