@@ -1,0 +1,62 @@
+name: Cloud Code Bootstrap
+
+on:
+  workflow_call:
+    outputs:
+      code_root:
+        description: Verified cloud code directory for this workflow SHA
+        value: ${{ jobs.bootstrap.outputs.code_root }}
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    outputs:
+      code_root: ${{ steps.install.outputs.code_root }}
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+    steps:
+      - name: Verify cloud storage and install exact code SHA
+        id: install
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -d "$ASHARE_DATA_ROOT" || { echo "::error::Cloud data root missing"; exit 1; }
+          CODE_BASE="/var/lib/ashare-cloud-assets/runtime/code"
+          TARGET_SHA="$GITHUB_SHA"
+          CODE_ROOT="$CODE_BASE/$TARGET_SHA"
+          mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
+          if [ -d "$CODE_ROOT/.git" ]; then
+            ACTUAL_SHA="$(git -C "$CODE_ROOT" rev-parse HEAD)"
+            test "$ACTUAL_SHA" = "$TARGET_SHA" || { echo "::error::Existing SHA directory mismatch"; exit 1; }
+            echo "VERSION_MATCH=true"
+          elif [ -e "$CODE_ROOT" ]; then
+            echo "::error::Code path exists but is not a valid checkout"; exit 1
+          else
+            STAGE="$(mktemp -d "$CODE_BASE/.stage-$GITHUB_RUN_ID-XXXXXX")"
+            trap 'rm -rf "$STAGE"' EXIT
+            AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
+            git -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
+            CLONED_SHA="$(git -C "$STAGE/repo" rev-parse HEAD)"
+            if [ "$CLONED_SHA" != "$TARGET_SHA" ]; then
+              git -c http.extraheader="$AUTH_HEADER" -C "$STAGE/repo" fetch --depth 1 origin "$TARGET_SHA"
+              git -C "$STAGE/repo" checkout --detach "$TARGET_SHA"
+            fi
+            test "$(git -C "$STAGE/repo" rev-parse HEAD)" = "$TARGET_SHA"
+            mv "$STAGE/repo" "$CODE_ROOT"
+            rmdir "$STAGE"
+            trap - EXIT
+          fi
+          echo "code_root=$CODE_ROOT" >> "$GITHUB_OUTPUT"
+          echo "CODE_SHA=$TARGET_SHA"
+          echo "DATA_ROOT=$ASHARE_DATA_ROOT"
