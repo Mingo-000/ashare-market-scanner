@@ -242,3 +242,6 @@
 - **Four single-board daily update workflows:** use cloud Runner reusable bootstrap; collector reads canonical cloud pool. No GitHub data-branch writeback.
 - Cloud results are written under `/var/lib/ashare-cloud-assets/runtime/results`; GitHub keeps code and workflow definitions only.
 - Changes staged on `integrate/four-board-universe-to-main`; not yet merged into `main`. This branch contains selected universe integration only, not the full refactor branch.
+
+
+- **补充更新（2026-12-05）：**创业板历史缺口修复程序现从云端 `data_root()/boards/chinext/universe.csv` 读取股票池，并把修复数据和报告留在云端；其工作流改为手动触发、云端 Runner，不再自动随代码推送执行，也不再写回 GitHub data/main 分支。科创板图表验证改用云端 Runner，最新验证 Run [47417576565](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47417576565) 成功。迁移期间由旧工作流触发的失败运行不代表新工作流失败；新工作流尚未执行实际修复任务。
