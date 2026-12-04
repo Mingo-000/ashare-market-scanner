@@ -1,68 +1,41 @@
 name: ChiNext Historical Daily Gap Repair
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "repair_chinext_history_gaps.py"
-      - ".github/workflows/chinext-history-gap-repair.yml"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: chinext-historical-daily-gap-repair
   cancel-in-progress: false
 
 jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
   repair:
-    runs-on: ubuntu-latest
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
+    env:
+      BOARD: chinext
+      ASHARE_TASK: chinext-gap-repair
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Install BaoStock
-        run: pip install baostock
-
-      - name: Repair and classify missing ChiNext daily bars
-        run: python repair_chinext_history_gaps.py
-
-      - name: Persist repaired data and quality report
-        if: success()
-        shell: bash
+      - name: Install BaoStock only when unavailable
+        run: python -c "import baostock" 2>/dev/null || python -m pip install baostock
+      - name: Compile and repair using canonical cloud universe
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "data/boards/chinext/daily/"
-          git add -f "output/chinext_gap_repair_report.json"
-          if git diff --cached --quiet; then
-            echo "No new validated rows or report changes."
-            exit 0
-          fi
-          git commit -m "Repair and classify ChiNext historical daily gaps"
-          for attempt in 1 2 3 4 5; do
-            git pull --rebase origin main
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            echo "Push attempt ${attempt} failed; rebasing before retry."
-            sleep 3
-          done
-          exit 1
-
-      - name: Upload repair report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: chinext-historical-gap-repair
-          path: output/chinext_gap_repair_report.json
-          if-no-files-found: warn
-          retention-days: 30
+          set -euo pipefail
+          python -m py_compile repair_chinext_history_gaps.py storage_paths.py
+          python repair_chinext_history_gaps.py
