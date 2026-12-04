@@ -132,3 +132,6 @@
 
 
 - **补充更新（2026-12-05）：**创业板历史缺口修复程序现从云端 `data_root()/boards/chinext/universe.csv` 读取股票池，并把修复数据和报告留在云端；其工作流改为手动触发、云端 Runner，不再自动随代码推送执行，也不再写回 GitHub data/main 分支。科创板图表验证改用云端 Runner，最新验证 Run [47417576565](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47417576565) 成功。迁移期间由旧工作流触发的失败运行不代表新工作流失败；新工作流尚未执行实际修复任务。
+
+
+- **定时2策略版本保护补充（2026-12-05）：**台账指定的14:40评分版扫描脚本不是main旧版。已从历史提交 `1f5a1ea6316a3e779e16a25631cf78e2e8a17961` 恢复独立策略代码分支 `task/afternoon-1440-strategy`（脚本原始blob `a2225cb8f22141ef757bb2d0d006bcaae0120aab`），保留14:40窗口、A/B资格逻辑及100分排序评分；仅增加 `storage_paths.universe_path` / `data_root` 读取和云端结果目录。main的定时2 workflow通过 `_cloud-code-bootstrap.yml` 的 `code_ref` 精确获取该分支最新SHA执行，不再误跑main上的旧扫描脚本。原引用 `test/star-60session-100pct` 已不在GitHub分支列表，因此不再依赖这个失效引用。
