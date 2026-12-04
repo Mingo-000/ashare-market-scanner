@@ -1,0 +1,106 @@
+name: Cloud data migration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloud-migration.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-data-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout program branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: migration-main
+          fetch-depth: 1
+
+      - name: Checkout complete data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: migration-data
+          fetch-depth: 1
+
+      - name: Stage, verify and install cloud assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="/opt/actions-runner"
+          TARGET="$ROOT/ashare-market-scanner"
+          STAGE="$ROOT/.ashare-market-scanner.stage-$GITHUB_RUN_ID"
+          MAIN="$GITHUB_WORKSPACE/migration-main"
+          DATA="$GITHUB_WORKSPACE/migration-data"
+
+          test ! -e "$TARGET" || { echo "目标目录已存在，停止以免覆盖：$TARGET"; exit 1; }
+          test ! -e "$STAGE"
+          test -d "$MAIN/output"
+          test -d "$DATA/data"
+          mkdir -p "$STAGE/program" "$STAGE/data" "$STAGE/output" "$STAGE/metadata"
+
+          # 程序分支：只复制程序和配置，排除历史输出、数据及 Git 元数据。
+          tar -C "$MAIN" --exclude='./.git' --exclude='./data' --exclude='./output' -cf - . | tar -C "$STAGE/program" -xf -
+          # 数据分支：完整迁移全部数据文件。
+          cp -a "$DATA/data/." "$STAGE/data/"
+          # 主分支：完整迁移全部历史输出和报告。
+          cp -a "$MAIN/output/." "$STAGE/output/"
+
+          # 保留数据分支随附的清单、说明、采集工具和测试，不丢弃任何分支资产。
+          cp "$DATA/DATA_MANIFEST.json" "$STAGE/metadata/"
+          cp "$DATA/README_DATA.md" "$STAGE/metadata/"
+          mkdir -p "$STAGE/program/data_branch_tools"
+          find "$DATA" -maxdepth 1 -type f ! -name 'DATA_MANIFEST.json' ! -name 'README_DATA.md' -exec cp -t "$STAGE/program/data_branch_tools" {} +
+          if [ -d "$DATA/tests" ]; then cp -a "$DATA/tests" "$STAGE/program/data_branch_tools/"; fi
+
+          compare_tree() {
+            diff -u \
+              <(cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum) \
+              <(cd "$2" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+          }
+          compare_program() {
+            diff -u \
+              <(cd "$1" && find . -type f ! -path './.git/*' ! -path './data/*' ! -path './output/*' -print0 | sort -z | xargs -0 sha256sum) \
+              <(cd "$2" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+          }
+
+          compare_tree "$DATA/data" "$STAGE/data"
+          compare_tree "$MAIN/output" "$STAGE/output"
+          compare_program "$MAIN" "$STAGE/program"
+
+          MAIN_SHA="$(git -C "$MAIN" rev-parse HEAD)"
+          DATA_SHA="$(git -C "$DATA" rev-parse HEAD)"
+          DATA_FILES="$(find "$STAGE/data" -type f | wc -l)"
+          OUTPUT_FILES="$(find "$STAGE/output" -type f | wc -l)"
+          PROGRAM_FILES="$(find "$STAGE/program" -type f | wc -l)"
+          DATA_BYTES="$(du -sb "$STAGE/data" | cut -f1)"
+          OUTPUT_BYTES="$(du -sb "$STAGE/output" | cut -f1)"
+
+          cat > "$STAGE/metadata/MIGRATION_MANIFEST.txt" <<EOF
+          migrated_at_utc=$(date -u +%FT%TZ)
+          main_sha=$MAIN_SHA
+          data_sha=$DATA_SHA
+          data_files=$DATA_FILES
+          data_bytes=$DATA_BYTES
+          output_files=$OUTPUT_FILES
+          output_bytes=$OUTPUT_BYTES
+          program_files=$PROGRAM_FILES
+          verification=sha256_all_files_passed
+          EOF
+
+          mv "$STAGE" "$TARGET"
+          echo "MIGRATION_SUCCESS"
+          echo "target=$TARGET"
+          cat "$TARGET/metadata/MIGRATION_MANIFEST.txt"
+
+          # 仅清理上次工作流遗留的 checkout；不动 Runner、系统环境或代理配置。
+          rm -rf "$GITHUB_WORKSPACE/code" "$GITHUB_WORKSPACE/data-store" "$GITHUB_WORKSPACE/.git"
