@@ -1,0 +1,69 @@
+name: One-time - Four Board 14:40 Scan for 2026-12-03 and 2026-12-04
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/one-time-afternoon-1440-20261203-04.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-afternoon-1440-20261203-04
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: task/afternoon-1440-strategy
+  scan:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 100
+    env:
+      TARGET_TIME: "14:40"
+      ASHARE_TASK: afternoon-historical-scan
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install scan dependencies only when unavailable
+        run: |
+          python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+      - name: Compile and run strategy/path tests
+        run: |
+          set -euo pipefail
+          python -m py_compile scan_four_boards_afternoon.py storage_paths.py
+          python -m unittest discover -s tests -p 'test_afternoon_scan.py' -v
+          python -m unittest discover -s tests -p 'test_storage_paths.py' -v
+      - name: Run both historical dates independently and preserve both result folders
+        run: |
+          set -uo pipefail
+          overall=0
+          for date in 2026-12-03 2026-12-04; do
+            echo "===== FOUR-BOARD 14:40 SCAN: $date ====="
+            if ASHARE_RUN_ID="${GITHUB_RUN_ID}-$date" TRADE_DATE="$date" python scan_four_boards_afternoon.py; then
+              echo "DATE_RESULT=$date SUCCESS"
+            else
+              code=$?
+              echo "DATE_RESULT=$date FAILED exit=$code"
+              overall=1
+            fi
+          done
+          exit "$overall"
