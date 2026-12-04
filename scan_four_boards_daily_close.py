@@ -11,11 +11,11 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from storage_paths import data_root, universe_path
+from storage_paths import data_root, universe_path, results_root
 from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"; OUT.mkdir(exist_ok=True)
+OUT=results_root("four-board-daily-close")
 BJ=timezone(timedelta(hours=8))
 CFG=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
 P=CFG["params"]
