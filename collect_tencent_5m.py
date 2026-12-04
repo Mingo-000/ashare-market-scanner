@@ -37,26 +37,36 @@ def parse_time(value):
 
 
 def load_universe(board):
-    path = Path("data") / "boards" / board / "universe.csv"
-    if not path.exists():
-        raise FileNotFoundError("missing universe file: " + str(path))
+    base = Path("data") / "boards" / board
+    universe_path = base / "universe.csv"
+    # Some historical board datasets do not carry a separate universe.csv.
+    # In that case, use the latest daily snapshot as the authoritative pool.
+    if universe_path.exists():
+        source_path = universe_path
+    else:
+        daily_files = sorted((base / "daily").glob("*.csv"))
+        if not daily_files:
+            raise FileNotFoundError("missing universe.csv and daily snapshots for " + board)
+        source_path = daily_files[-1]
     rows = []
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+    with source_path.open("r", encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
-            if row.get("board") != board:
+            row_board = str(row.get("board", board)).strip()
+            if row_board and row_board != board:
                 continue
             sec_code = str(row.get("code", "")).strip()
             code = sec_code.split(".")[-1]
             if code.isdigit():
+                prefix = sec_code.split(".")[0] if "." in sec_code else ("sh" if board in ("main_sh", "star") else "sz")
                 rows.append({
                     "code": code,
                     "name": str(row.get("name", "")).strip(),
-                    "sec_code": sec_code,
+                    "sec_code": prefix + "." + code,
                     "board": board,
                 })
     if not rows:
-        raise RuntimeError(board + ": empty universe")
-    return sorted(rows, key=lambda item: item["code"])
+        raise RuntimeError(board + ": empty universe from " + str(source_path))
+    return sorted({item["code"]: item for item in rows}.values(), key=lambda item: item["code"])
 
 
 def fetch_one(stock, trade_date, cutoff, attempts=3):
