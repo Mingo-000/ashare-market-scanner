@@ -11,3 +11,24 @@ Validated historical data only; strategy code and workflows remain on main.
 Rules: preserve historical files; daily updates append new trading-date files only; validate before accepting; do not overwrite historical dates. Workflows must be separately tested before switching to this branch.
 
 See DATA_MANIFEST.json. Source snapshot: test/ths-source-failover @ 50d8b5ca3d77de4767194f6feb822f7af152ef82.
+
+
+## 数据采集程序（分支内维护）
+
+采集程序与权威原始数据统一保存在本分支。当前迁入：
+
+- `fetch_board_history.py`：四板块日线增量/历史采集。
+- `collect_market_context_history.py`：行业、概念等市场上下文历史采集（数据源及数据集仍需按契约拆分）。
+- `repair_chinext_history_gaps.py`：创业板历史日线缺口修复。
+- `fetch_intraday_snapshot.py`：盘中报价快照；它不是5分钟K线。
+- `collect_tencent_5m.py`：四板块腾讯原生5分钟原始数据采集，按交易日保存到 `data/boards/<board>/intraday_5m/`。
+
+依赖清单：`requirements.txt`。
+
+### 5分钟数据说明
+
+5分钟数据保存原始成交量字段，不在采集阶段做策略计算或评分；科创板与其他板块的成交量单位分别在元数据中标注为股/手。时间戳保留数据源原值并使用北京时间。当前采集脚本尚未完成真实接口运行和字段验收，因此新生成数据不得自动视为正式验收数据。
+
+### 边界
+
+本分支只负责采集、原始数据落盘、采集状态及数据质量所需元数据。不得在此分支执行A/B选股、评分、报告排版、邮件推送、回测或参数优化。所有正式工作流仍按项目暂停规则保持停用，迁移本身不启动任务。
