@@ -2,6 +2,11 @@ name: Cloud Code Bootstrap
 
 on:
   workflow_call:
+    inputs:
+      code_ref:
+        description: Optional branch whose exact latest commit should be executed
+        required: false
+        type: string
     outputs:
       code_root:
         description: Verified cloud code directory for this workflow SHA
@@ -28,11 +33,20 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          CODE_REF_INPUT: ${{ inputs.code_ref }}
         run: |
           set -euo pipefail
           test -d "$ASHARE_DATA_ROOT" || { echo "::error::Cloud data root missing"; exit 1; }
           CODE_BASE="/var/lib/ashare-cloud-assets/runtime/code"
-          TARGET_SHA="$GITHUB_SHA"
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
+          CODE_REF="${CODE_REF_INPUT:-${GITHUB_REF_NAME:-main}}"
+          if [ -n "$CODE_REF_INPUT" ]; then
+            TARGET_SHA="$(git -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
+            test -n "$TARGET_SHA" || { echo "::error::Unable to resolve code branch $CODE_REF"; exit 1; }
+          else
+            TARGET_SHA="$GITHUB_SHA"
+          fi
           CODE_ROOT="$CODE_BASE/$TARGET_SHA"
           mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
           if [ -d "$CODE_ROOT/.git" ]; then
@@ -44,9 +58,7 @@ jobs:
           else
             STAGE="$(mktemp -d "$CODE_BASE/.stage-$GITHUB_RUN_ID-XXXXXX")"
             trap 'rm -rf "$STAGE"' EXIT
-            AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-            AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
-            git -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
+            git -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
             CLONED_SHA="$(git -C "$STAGE/repo" rev-parse HEAD)"
             if [ "$CLONED_SHA" != "$TARGET_SHA" ]; then
               git -c http.extraheader="$AUTH_HEADER" -C "$STAGE/repo" fetch --depth 1 origin "$TARGET_SHA"
