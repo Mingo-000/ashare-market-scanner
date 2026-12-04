@@ -53,3 +53,8 @@ See DATA_MANIFEST.json. Source snapshot: test/ths-source-failover @ 50d8b5ca3d77
 - `collect_tencent_5m.py` 优先读取 `data/boards/<board>/universe.csv`。
 - 若某板块没有独立股票池文件，则从该板块最新一份日线CSV生成股票池，避免只有沪市主板存在 `universe.csv` 时其他板块采集直接失败。
 - 此修正已提交；仍需在云Runner上做四板块只读/小样本接口测试后，才能作为正式采集入口。
+
+## 测试
+
+- `tests/test_auction_final_only.py`：验证仅保留09:25最终撮合行，09:24和09:26不会被当作竞价结果。
+- 测试文件已提交，尚未在云Runner或CI执行；不能视为已通过验收。
