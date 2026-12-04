@@ -1,0 +1,35 @@
+name: Validate Four-Board Universe Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "storage_paths.py"
+      - "refresh_four_board_universe.py"
+      - "fetch_board_history.py"
+      - "scan_four_boards_afternoon.py"
+      - "scan_four_boards_daily_close.py"
+      - "scan_star_afternoon.py"
+      - "repair_chinext_history_gaps.py"
+      - "tests/test_storage_paths.py"
+      - ".github/workflows/universe-*.yml"
+      - ".github/workflows/_cloud-*-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile all universe consumers
+        run: |
+          set -euo pipefail
+          python -m py_compile storage_paths.py refresh_four_board_universe.py fetch_board_history.py scan_four_boards_afternoon.py scan_four_boards_daily_close.py scan_star_afternoon.py repair_chinext_history_gaps.py
+      - name: Test canonical path behavior
+        run: python -m unittest discover -s tests -p 'test_storage_paths.py' -v
