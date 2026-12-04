@@ -11,6 +11,7 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from storage_paths import data_root, universe_path
 from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
@@ -22,8 +23,8 @@ BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板",
 MAIN=("main_sh","main_sz")
 
 def load_board(board):
-    base=ROOT/"data/boards"/board
-    u=pd.read_csv(base/"universe.csv",dtype=str,encoding="utf-8-sig").fillna("")
+    base=data_root()/"boards"/board
+    u=pd.read_csv(universe_path(board),dtype=str,encoding="utf-8-sig").fillna("")
     u=u[u.board.eq(board)].drop_duplicates("code")
     files=sorted((base/"daily").glob("*.csv"))
     if not files: raise RuntimeError(f"{board}: no daily data")
