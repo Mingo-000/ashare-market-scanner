@@ -29,7 +29,7 @@ jobs:
 
           REPO="${GITHUB_REPOSITORY}"
           RUNNER_USER="$(id -un)"
-          ASSET_ROOT="/var/lib/ashare-cloud-assets"
+          ASSET_ROOT="/var/tmp/ashare-cloud-assets"
           TARGET="${ASSET_ROOT}/current"
           STAGE="${ASSET_ROOT}/.stage-${GITHUB_RUN_ID}"
           REPO_DIR="${STAGE}/repository/repo.git"
@@ -37,21 +37,15 @@ jobs:
           ASSET_DIR="${STAGE}/branch-assets"
 
           echo "===== SAFE PREFLIGHT ====="
-          echo "runner_user=$(id -un)"
           echo "runner_user=$RUNNER_USER"
           echo "asset_root=$ASSET_ROOT"
           echo "target=$TARGET"
           echo "proxy_https=${HTTPS_PROXY:+SET}"
           if [ ! -d "$ASSET_ROOT" ]; then
-            if sudo -n true 2>/dev/null; then
-              sudo -n install -d -o "$RUNNER_USER" -g "$(id -gn)" -m 0750 "$ASSET_ROOT"
-            else
-              echo "STOP: dedicated asset directory is absent and passwordless sudo is unavailable; no migration files copied."
-              exit 1
-            fi
+            mkdir -m 700 -p "$ASSET_ROOT"
           fi
           if [ ! -w "$ASSET_ROOT" ]; then
-            echo "STOP: Runner user cannot write to dedicated asset root $ASSET_ROOT; no migration files copied."
+            echo "STOP: Runner user cannot write to $ASSET_ROOT; no migration files copied."
             exit 1
           fi
           if [ -e "$TARGET" ]; then
@@ -251,6 +245,7 @@ jobs:
           unavailable=[x[0] for x in legacy if x[2]!="PRESERVED"]
           manifest={
             "repository":os.environ["REPO"],
+            "installed_path":os.environ["TARGET"],
             "created_at_utc":subprocess.check_output(["date","-u","+%Y-%m-%dT%H:%M:%SZ"],text=True).strip(),
             "github_run_id":os.environ["GITHUB_RUN_ID"],
             "current_refs_verified":refs,
