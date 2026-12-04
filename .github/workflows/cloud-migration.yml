@@ -59,9 +59,9 @@ jobs:
           # 保留数据分支随附的清单、说明、采集工具和测试，不丢弃任何分支资产。
           cp "$DATA/DATA_MANIFEST.json" "$STAGE/metadata/"
           cp "$DATA/README_DATA.md" "$STAGE/metadata/"
-          mkdir -p "$STAGE/program/data_branch_tools"
-          find "$DATA" -maxdepth 1 -type f ! -name 'DATA_MANIFEST.json' ! -name 'README_DATA.md' -exec cp -t "$STAGE/program/data_branch_tools" {} +
-          if [ -d "$DATA/tests" ]; then cp -a "$DATA/tests" "$STAGE/program/data_branch_tools/"; fi
+          mkdir -p "$STAGE/metadata/data_branch_tools"
+          find "$DATA" -maxdepth 1 -type f ! -name 'DATA_MANIFEST.json' ! -name 'README_DATA.md' -exec cp -t "$STAGE/metadata/data_branch_tools" {} +
+          if [ -d "$DATA/tests" ]; then cp -a "$DATA/tests" "$STAGE/metadata/data_branch_tools/"; fi
 
           compare_tree() {
             diff -u \
