@@ -1,0 +1,26 @@
+{
+  "board": "chinext",
+  "repair_started_beijing": "2026-12-02T15:49:53.227549+08:00",
+  "date_range": {
+    "start": "2026-09-01",
+    "end": "2026-12-01",
+    "sessions": 60
+  },
+  "universe_count": 1369,
+  "stocks_with_gaps_before": 8,
+  "missing_pairs_before": 129,
+  "requeried_stocks": 8,
+  "recovered_rows": 0,
+  "invalid_source_rows": 0,
+  "query_errors": [],
+  "classification_counts": {
+    "NOT_LISTED_YET": 129
+  },
+  "eligible_missing_after_repair": 0,
+  "unresolved_examples": [],
+  "coverage_after_repair_pct": 100.0,
+  "quality_status": "COMPLETE_NO_UNRESOLVED_ELIGIBLE_GAPS",
+  "repair_finished_beijing": "2026-12-02T16:41:50.591779+08:00",
+  "elapsed_seconds": 3119.0,
+  "note": "Only validated BaoStock rows were added. Existing valid rows were preserved. Pre-IPO, explicitly suspended, post-delisting, and not-in-daily-universe dates were classified separately and were not filled with synthetic prices. Current universe is used; this is not a historical membership reconstruction."
+}
