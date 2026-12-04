@@ -129,3 +129,6 @@
 - Updated consumers: `fetch_board_history.py` (reads pool and no longer independently regenerates/replaces it), `scan_four_boards_afternoon.py`, `scan_four_boards_daily_close.py`, `scan_star_afternoon.py`, `repair_chinext_history_gaps.py`. Historical replay programs call these readers transitively. Live Eastmoney candidate-only `scanner.py` and one-time legacy `initialize_history.py` remain independent data-source workflows, not consumers of the per-board canonical pool.
 - Four-board afternoon scan and daily-close workflows now run on the cloud Runner and retain their existing schedule times; four per-board daily update workflows use the cloud runner bootstrap and canonical pool. Scan/collection results are stored under cloud runtime results, not committed to GitHub.
 - Integration branch: `integrate/four-board-universe-to-main`; only selected universe functionality and required cloud execution paths are included. The broad `refactor/cloud-first-storage` branch is not merged.
+
+
+- **补充更新（2026-12-05）：**创业板历史缺口修复程序现从云端 `data_root()/boards/chinext/universe.csv` 读取股票池，并把修复数据和报告留在云端；其工作流改为手动触发、云端 Runner，不再自动随代码推送执行，也不再写回 GitHub data/main 分支。科创板图表验证改用云端 Runner，最新验证 Run [47417576565](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47417576565) 成功。迁移期间由旧工作流触发的失败运行不代表新工作流失败；新工作流尚未执行实际修复任务。
