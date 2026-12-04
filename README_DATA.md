@@ -46,3 +46,10 @@ See DATA_MANIFEST.json. Source snapshot: test/ths-source-failover @ 50d8b5ca3d77
 
 
 任务1程序版本：`collect_daily_auction.py` 最新修改提交 `ffe2246607131d136195fec0d95459099a6291e9`。真实数据源字段和09:25行返回情况仍待独立验收。
+
+
+### 5分钟采集股票池兼容修正
+
+- `collect_tencent_5m.py` 优先读取 `data/boards/<board>/universe.csv`。
+- 若某板块没有独立股票池文件，则从该板块最新一份日线CSV生成股票池，避免只有沪市主板存在 `universe.csv` 时其他板块采集直接失败。
+- 此修正已提交；仍需在云Runner上做四板块只读/小样本接口测试后，才能作为正式采集入口。
