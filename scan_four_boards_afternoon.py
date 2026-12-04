@@ -10,11 +10,12 @@ from email.mime.text import MIMEText
 from pathlib import Path
 import requests
 import pandas as pd
+from storage_paths import data_root, universe_path, results_root
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"; OUT.mkdir(exist_ok=True)
+OUT=results_root("four-board-afternoon-scan")
 BJ=timezone(timedelta(hours=8))
 CFG=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
 P=CFG["params"]
@@ -28,7 +29,7 @@ DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_lo
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
 def load_universe(board):
-    f=ROOT/f"data/boards/{board}/universe.csv"
+    f=universe_path(board)
     d=pd.read_csv(f,dtype=str,encoding="utf-8-sig").fillna("")
     d=d[d["board"].eq(board)].drop_duplicates("code")
     rows=[]
@@ -39,7 +40,7 @@ def load_universe(board):
     return sorted(rows,key=lambda x:x["code"])
 
 def load_history(board):
-    files=sorted((ROOT/f"data/boards/{board}/daily").glob("*.csv"))
+    files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
     if not files: raise RuntimeError(f"{board}: no daily history CSV files")
     d=pd.concat([pd.read_csv(f,dtype={"code":str},encoding="utf-8-sig") for f in files],ignore_index=True)
     d["date"]=pd.to_datetime(d["date"],errors="coerce")

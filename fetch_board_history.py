@@ -4,6 +4,7 @@ import csv, json, re, time, os, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
+from storage_paths import data_root, universe_path, results_root
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -20,7 +21,7 @@ BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
 if BOARD not in VALID_BOARDS:
     raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
-OUT=Path("output"); OUT.mkdir(exist_ok=True)
+OUT=results_root("board-daily-collection")
 REPORT=OUT/(BOARD+"_baostock_report.json")
 FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
 PRICE_FIELDS=("open","high","low","close")
@@ -102,27 +103,34 @@ def main():
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        # Fast collection path: query the current board universe once.
-        # Historical stock-session coverage is audited only AFTER all daily bars
-        # have been fetched and persisted, so audit latency cannot delay collection.
-        latest_pool=bs.query_all_stock(day=dates[-1])
-        if latest_pool.error_code!="0":
-            raise RuntimeError("Current stock list failed for "+dates[-1]+": "+latest_pool.error_msg)
-        stock_meta={}
-        while latest_pool.next():
-            x=dict(zip(latest_pool.fields,latest_pool.get_row_data()))
-            code=x.get("code",""); name=x.get("code_name",""); b=board(code)
-            if b==BOARD and x.get("tradeStatus")=="1" and "ST" not in name.upper() and "退" not in name:
-                stock_meta[code]={"code":code,"name":name,"board":b}
-        if latest_pool.error_code!="0":
-            raise RuntimeError("Current stock list read failed: "+latest_pool.error_msg)
+        # Use the canonical four-board universe refreshed at 10:00 Beijing time.
+        pool_file=universe_path(BOARD)
+        if not pool_file.is_file():
+            raise RuntimeError("Canonical universe file is missing: "+str(pool_file))
+        with pool_file.open(newline="",encoding="utf-8-sig") as f:
+            stock_meta={}
+            for row in csv.DictReader(f):
+                code=(row.get("code") or "").strip()
+                name=(row.get("name") or "").strip()
+                board_name=(row.get("board") or "").strip()
+                if code and name and board_name==BOARD:
+                    if code in stock_meta:
+                        raise RuntimeError("Duplicate code in canonical universe: "+code)
+                    stock_meta[code]={"code":code,"name":name,"board":BOARD}
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
+        manifest_path=data_root()/"universe"/"current_manifest.json"
+        universe_date=None
+        if manifest_path.is_file():
+            try:
+                universe_date=json.loads(manifest_path.read_text(encoding="utf-8")).get("as_of_date")
+            except Exception:
+                universe_date=None
         report.update({"universe_count":len(universe),"board_counts":counts,
-                       "collection_universe_date":dates[-1]})
+                       "collection_universe_date":universe_date})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
         if len(universe)<minimums[BOARD]:
-            raise RuntimeError("Eligible "+BOARD+" universe unexpectedly small: "+str(len(universe))+
+            raise RuntimeError("Canonical "+BOARD+" universe unexpectedly small: "+str(len(universe))+
                                " (minimum "+str(minimums[BOARD])+")")
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
         valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
@@ -256,14 +264,11 @@ def main():
         no_data=sum(1 for x in results if x["rows"]==0)
         zero_data_stocks=[{"code":x["code"],"name":x["name"]} for x in results if x["rows"]==0]
         duplicate=sum(1 for x in results if x["duplicate_dates"])
-        daily=Path("data/boards")/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
+        daily=data_root()/"boards"/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        latest_codes=set(stock_meta)
-        latest_universe=[stock_meta[c] for c in sorted(latest_codes)]
-        with (Path("data/boards")/BOARD/"universe.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=["code","name","board"]); w.writeheader(); w.writerows(latest_universe)
+        # The canonical universe is read-only during daily-bar collection.
         # Persist immediately after collection/validation; no later audit can block saving.
         merged_by_key={}
         for d in dates:

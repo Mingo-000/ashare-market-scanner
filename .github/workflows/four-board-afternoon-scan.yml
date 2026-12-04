@@ -4,57 +4,46 @@ on:
   schedule:
     - cron: "42 6 * * 1-5"
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: four-board-1440-strategy-scan
   cancel-in-progress: false
 jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
   scan:
-    runs-on: ubuntu-latest
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 45
     env:
       TARGET_TIME: "14:40"
+      ASHARE_TASK: afternoon-scan
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
       EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: test/star-60session-100pct
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install dependencies
-        run: pip install requests pandas matplotlib
-      - name: Compile scanner and run focused unit tests
+      - name: Install scan dependencies only when unavailable
         run: |
-          python -m py_compile scan_four_boards_afternoon.py
-          python -m unittest discover -s tests -p 'test_afternoon_scan.py' -v
-      - name: Collect, analyze four boards and send one consolidated email
-        if: github.event_name != 'push'
+          python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+      - name: Compile scanner and test canonical data paths
+        run: |
+          set -euo pipefail
+          python -m py_compile scan_four_boards_afternoon.py storage_paths.py
+          python -m unittest discover -s tests -p 'test_storage_paths.py' -v
+      - name: Scan four boards and save report/charts in cloud
         run: python scan_four_boards_afternoon.py
-      - name: Persist consolidated report
-        if: always() && github.event_name != 'push'
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f output/four_board_afternoon_report.json output/four_board_afternoon_report.md
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Save four-board afternoon screening report"
-          git pull --rebase origin test/star-60session-100pct
-          git push origin HEAD:test/star-60session-100pct
-      - name: Upload report
-        if: always() && github.event_name != 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: four-board-afternoon-scan-${{ github.run_number }}
-          path: |
-            output/four_board_afternoon_report.json
-            output/four_board_afternoon_report.md
-            output/charts/**
-          if-no-files-found: warn
-          retention-days: 30

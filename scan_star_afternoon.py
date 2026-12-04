@@ -13,10 +13,10 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from storage_paths import data_root, universe_path, results_root
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "output"
-OUT.mkdir(exist_ok=True)
+OUT = results_root("star-afternoon-scan")
 BJ = timezone(timedelta(hours=8))
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 P = CFG["params"]
@@ -25,8 +25,8 @@ HEADERS = {
     "Referer": "https://gu.qq.com/",
     "Accept": "application/json,text/plain,*/*",
 }
-UNIVERSE_FILE = ROOT / "data/boards/star/universe.csv"
-DAILY_DIR = ROOT / "data/boards/star/daily"
+UNIVERSE_FILE = universe_path("star")
+DAILY_DIR = data_root() / "boards/star/daily"
 WAIT_UNTIL = os.getenv("WAIT_UNTIL", "14:46")
 SKIP_WAIT = os.getenv("SKIP_WAIT", "false").lower() == "true"
 TARGET_MODE = os.getenv("TARGET_MODE", "auto")

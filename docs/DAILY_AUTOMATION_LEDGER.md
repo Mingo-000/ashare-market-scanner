@@ -230,3 +230,15 @@
 
 ## 2026-12-03 迁移地图登记
 新增`docs/REFACTOR_MIGRATION_MAP.md`，列明旧脚本迁移/退役候选、旧workflow合并方案、目标模块、分支模型、动态优化和独立回测门禁、测试/研究/release产物隔离及阶段验收标准。当前未开始代码迁移、脚本删除或分支创建。
+
+
+## Four-board universe refresh and consumers (2026-12-05)
+
+- **10:00 Beijing daily refresh:** `.github/workflows/universe-refresh-daily.yml`, cron `0 2 * * 1-5` UTC; cloud Runner; skips non-trading days. It fetches all four board lists, validates minimum counts/duplicates, stages all files, then updates the canonical files under cloud `data/boards/{board}/universe.csv`. Manual one-time initializer: `.github/workflows/universe-initialize-cloud.yml`.
+- **Initial cloud pool verified:** as-of 2026-12-04; main_sh=1,633, main_sz=1,420, chinext=1,370, star=607, total=5,030; run [47414649329](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47414649329).
+- **Consumers unified:** `fetch_board_history.py`, `scan_four_boards_afternoon.py`, `scan_four_boards_daily_close.py`, `scan_star_afternoon.py`, `repair_chinext_history_gaps.py`; historical replays inherit the scanner readers. Collector no longer replaces the canonical pool after daily-bar collection.
+- **定时2:** 14:40 four-board scan still scheduled at 14:42 Beijing time; moved to cloud Runner and reads canonical cloud pool.
+- **定时3:** 15:30 daily close still scheduled at 15:30 Beijing time; moved to cloud Runner and reads canonical cloud pool. Existing A/B and limit-up validation retained.
+- **Four single-board daily update workflows:** use cloud Runner reusable bootstrap; collector reads canonical cloud pool. No GitHub data-branch writeback.
+- Cloud results are written under `/var/lib/ashare-cloud-assets/runtime/results`; GitHub keeps code and workflow definitions only.
+- Changes staged on `integrate/four-board-universe-to-main`; not yet merged into `main`. This branch contains selected universe integration only, not the full refactor branch.
