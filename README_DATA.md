@@ -1,6 +1,6 @@
 # A-share authoritative data branch
 
-Validated historical data only; strategy code and workflows remain on main.
+This branch owns raw market data, data collectors, and collection-side schemas. Analysis, reporting, and strategy logic live in their dedicated branches; scheduled orchestration remains outside this data branch.
 
 - 2026-06-01 to 2026-12-02: 126 trading days.
 - Stock daily: 4 boards, 504 CSVs, 5,032 stocks; source reports show 100% coverage.
@@ -22,6 +22,7 @@ See DATA_MANIFEST.json. Source snapshot: test/ths-source-failover @ 50d8b5ca3d77
 - `repair_chinext_history_gaps.py`：创业板历史日线缺口修复。
 - `fetch_intraday_snapshot.py`：盘中报价快照；它不是5分钟K线。
 - `collect_tencent_5m.py`：四板块腾讯原生5分钟原始数据采集，按交易日保存到 `data/boards/<board>/intraday_5m/`。
+- `collect_daily_auction.py`：只采集前一交易日沪深主板收盘涨停股的09:25最终开盘竞价结果及成交量；不保存逐分钟快照。
 
 依赖清单：`requirements.txt`。
 
@@ -42,3 +43,6 @@ See DATA_MANIFEST.json. Source snapshot: test/ths-source-failover @ 50d8b5ca3d77
 - 原始数据文件：`data/auction_daily/<YYYY-MM-DD>.csv`；股票池快照：`<YYYY-MM-DD>_pool.csv`；采集状态：`<YYYY-MM-DD>_report.json`。
 - 保留数据源原始字段，避免在采集阶段改写成交量单位或计算竞价策略指标。分析、涨幅门槛、评分和推荐均由 `analysis` 分支负责。
 - 若数据源没有返回明确的09:25行，标记缺失，不用09:26行冒充09:25最终撮合结果。
+
+
+任务1程序版本：`collect_daily_auction.py` 最新修改提交 `ffe2246607131d136195fec0d95459099a6291e9`。真实数据源字段和09:25行返回情况仍待独立验收。
