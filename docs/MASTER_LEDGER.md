@@ -118,3 +118,14 @@
 
 ---
 本文件只记录稳定规则与关键状态。详细技术过程写入对应专项文档，避免总台账再次膨胀。
+
+
+## Four-board canonical universe refresh (2026-12-05)
+
+- Canonical current stock pools are stored only in cloud data at `ASHARE_DATA_ROOT/boards/{board}/universe.csv`; board keys: `main_sh`, `main_sz`, `chinext`, `star`; columns: `code,name,board`.
+- Cloud refresh script: `refresh_four_board_universe.py`; daily workflow: `.github/workflows/universe-refresh-daily.yml`, scheduled `0 2 * * 1-5` UTC = 10:00 Beijing time. It skips non-trading days and stages/validates all four pools before replacing current files. One-time initializer is manual-only: `.github/workflows/universe-initialize-cloud.yml`.
+- Verified initial cloud snapshot, as of 2026-12-04: main_sh 1,633; main_sz 1,420; chinext 1,370; star 607; total 5,030. Run: https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47414649329.
+- Canonical path API: `storage_paths.universe_path(board)`. Consumers now read the cloud pool when running in cloud mode; local/GitHub-hosted development resolves to the repository `data/boards/{board}/universe.csv` path. Cloud mode fails closed instead of silently falling back.
+- Updated consumers: `fetch_board_history.py` (reads pool and no longer independently regenerates/replaces it), `scan_four_boards_afternoon.py`, `scan_four_boards_daily_close.py`, `scan_star_afternoon.py`, `repair_chinext_history_gaps.py`. Historical replay programs call these readers transitively. Live Eastmoney candidate-only `scanner.py` and one-time legacy `initialize_history.py` remain independent data-source workflows, not consumers of the per-board canonical pool.
+- Four-board afternoon scan and daily-close workflows now run on the cloud Runner and retain their existing schedule times; four per-board daily update workflows use the cloud runner bootstrap and canonical pool. Scan/collection results are stored under cloud runtime results, not committed to GitHub.
+- Integration branch: `integrate/four-board-universe-to-main`; only selected universe functionality and required cloud execution paths are included. The broad `refactor/cloud-first-storage` branch is not merged.
