@@ -29,7 +29,7 @@ jobs:
 
           REPO="${GITHUB_REPOSITORY}"
           RUNNER_USER="$(id -un)"
-          ASSET_ROOT="/var/tmp/ashare-cloud-assets"
+          ASSET_ROOT="/var/lib/ashare-cloud-assets"
           TARGET="${ASSET_ROOT}/current"
           STAGE="${ASSET_ROOT}/.stage-${GITHUB_RUN_ID}"
           REPO_DIR="${STAGE}/repository/repo.git"
