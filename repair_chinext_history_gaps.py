@@ -4,15 +4,14 @@ import csv, json, os, re, time, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
-from storage_paths import data_root, universe_path
+from storage_paths import data_root, universe_path, results_root
 
 socket.setdefaulttimeout(30)
 ROOT = Path(__file__).resolve().parent
 BOARD = "chinext"
-DATA = ROOT / "data" / "boards" / BOARD
+DATA = data_root() / "boards" / BOARD
 DAILY = DATA / "daily"
-OUT = ROOT / "output"
-OUT.mkdir(exist_ok=True)
+OUT = results_root("chinext-gap-repair")
 REPORT_PATH = OUT / "chinext_gap_repair_report.json"
 FIELDS = "date,code,open,high,low,close,volume,amount,tradestatus,isST"
 PRICE_FIELDS = ("open", "high", "low", "close")
