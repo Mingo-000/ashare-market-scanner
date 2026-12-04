@@ -122,6 +122,7 @@ jobs:
 
           echo "===== PRESERVE HISTORICAL SOURCE REFS FROM THE EXISTING INVENTORY ====="
           git -C "$REPO_DIR" show "refs/heads/ops/cloud-runtime-architecture:migration/MIGRATION_PACKAGE_MANIFEST.json" > "$STAGE/metadata/source-inventory-manifest.json"
+          export REPO_DIR STAGE ASSET_DIR AUTH_HEADER
           python3 - <<'PY'
           import json, os, re, subprocess, sys
           repo_dir=os.environ["REPO_DIR"]
