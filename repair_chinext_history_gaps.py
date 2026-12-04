@@ -4,6 +4,7 @@ import csv, json, os, re, time, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
+from storage_paths import data_root, universe_path
 
 socket.setdefaulttimeout(30)
 ROOT = Path(__file__).resolve().parent
@@ -95,7 +96,7 @@ def main():
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
-        universe_rows = read_rows(DATA / "universe.csv")
+        universe_rows = read_rows(universe_path(BOARD))
         universe = {x["code"]: x.get("name", "") for x in universe_rows if x.get("code")}
         date_files = sorted(DAILY.glob("*.csv"))
         dates = [p.stem for p in date_files if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.stem)]
