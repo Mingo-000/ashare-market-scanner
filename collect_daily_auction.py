@@ -183,12 +183,12 @@ def main():
     if data_path.exists() and not new_data.empty:
         # Merge same-day retries without discarding already captured stocks.
         old = pd.read_csv(data_path, dtype={"code": str}, encoding="utf-8-sig")
-        key_cols = [c for c in ("trade_date", "board", "code", "时间") if c in old.columns and c in new_data.columns]
+        key_cols = [c for c in ("trade_date", "board", "code", "auction_result_time") if c in old.columns and c in new_data.columns]
         new_data = pd.concat([old, new_data], ignore_index=True, sort=False)
         if key_cols:
             new_data = new_data.drop_duplicates(subset=key_cols, keep="last")
     if not new_data.empty:
-        sort_cols = [c for c in ("board", "code", "时间") if c in new_data.columns]
+        sort_cols = [c for c in ("board", "code") if c in new_data.columns]
         new_data = new_data.sort_values(sort_cols)
     new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
 
@@ -213,7 +213,7 @@ def main():
         "no_auction_rows_stock_count": no_rows,
         "saved_rows": int(len(new_data)),
         "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
-        "status": "COMPLETE" if complete == len(pool) else ("EMPTY_POOL" if not pool else "PARTIAL"),
+        "status": "EMPTY_POOL" if not pool else ("COMPLETE" if complete == len(pool) else "PARTIAL"),
         "data_file": str(data_path.relative_to(DATA_ROOT)),
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
