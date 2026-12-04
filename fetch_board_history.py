@@ -4,7 +4,7 @@ import csv, json, re, time, os, socket
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
-from storage_paths import data_root, universe_path
+from storage_paths import data_root, universe_path, results_root
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -21,7 +21,7 @@ BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
 if BOARD not in VALID_BOARDS:
     raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
-OUT=Path("output"); OUT.mkdir(exist_ok=True)
+OUT=results_root("board-daily-collection")
 REPORT=OUT/(BOARD+"_baostock_report.json")
 FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
 PRICE_FIELDS=("open","high","low","close")
