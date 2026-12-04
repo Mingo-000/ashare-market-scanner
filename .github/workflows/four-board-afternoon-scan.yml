@@ -11,6 +11,8 @@ concurrency:
 jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: task/afternoon-1440-strategy
   scan:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
@@ -44,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile scan_four_boards_afternoon.py storage_paths.py
+          python -m unittest discover -s tests -p 'test_afternoon_scan.py' -v
           python -m unittest discover -s tests -p 'test_storage_paths.py' -v
       - name: Scan four boards and save report/charts in cloud
         run: python scan_four_boards_afternoon.py
