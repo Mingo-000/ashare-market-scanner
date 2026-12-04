@@ -28,28 +28,23 @@ jobs:
           set -euo pipefail
 
           REPO="${GITHUB_REPOSITORY}"
-          RUNNER_USER="$(id -un)"
-          HOME_ROOT="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
-          if [ -z "$HOME_ROOT" ]; then echo "STOP: no home directory is registered for $RUNNER_USER"; exit 1; fi
-          TARGET="${HOME_ROOT}/ashare-cloud-assets"
-          STAGE="${HOME_ROOT}/.ashare-cloud-assets.stage-${GITHUB_RUN_ID}"
+          ASSET_ROOT="/var/lib"
+          TARGET="${ASSET_ROOT}/ashare-cloud-assets"
+          STAGE="${ASSET_ROOT}/.ashare-cloud-assets.stage-${GITHUB_RUN_ID}"
           REPO_DIR="${STAGE}/repository/repo.git"
           ARTIFACT_DIR="${STAGE}/actions-artifacts"
           ASSET_DIR="${STAGE}/branch-assets"
 
           echo "===== SAFE PREFLIGHT ====="
           echo "runner_user=$(id -un)"
-          echo "runner_home=$HOME_ROOT"
+          echo "asset_root=$ASSET_ROOT"
           echo "target=$TARGET"
           echo "proxy_https=${HTTPS_PROXY:+SET}"
-          case "$HOME_ROOT" in
-            /opt/actions-runner|/opt/actions-runner/*)
-              echo "STOP: HOME resolves inside Runner installation/workspace."
-              exit 1
-              ;;
-          esac
-          test -d "$HOME_ROOT"
-          test -w "$HOME_ROOT"
+          test -d "$ASSET_ROOT"
+          if [ ! -w "$ASSET_ROOT" ]; then
+            echo "STOP: Runner user cannot write to dedicated asset root $ASSET_ROOT; no migration files copied."
+            exit 1
+          fi
           if [ -e "$TARGET" ]; then
             echo "STOP: target already exists; never overwrite: $TARGET"
             exit 1
@@ -58,14 +53,13 @@ jobs:
             echo "STOP: this run's staging path already exists: $STAGE"
             exit 1
           fi
-          FREE_BYTES="$(df -PB1 "$HOME_ROOT" | awk 'NR==2 {print $4}')"
+          FREE_BYTES="$(df -PB1 "$ASSET_ROOT" | awk 'NR==2 {print $4}')"
           MIN_FREE_BYTES=$((3 * 1024 * 1024 * 1024))
           echo "free_bytes=$FREE_BYTES"
           if [ "$FREE_BYTES" -lt "$MIN_FREE_BYTES" ]; then
             echo "STOP: less than 3 GiB free; no migration files copied."
             exit 1
           fi
-          command -v getent
           command -v git
           command -v curl
           command -v python3
