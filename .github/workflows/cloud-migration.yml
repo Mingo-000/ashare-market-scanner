@@ -28,7 +28,9 @@ jobs:
           set -euo pipefail
 
           REPO="${GITHUB_REPOSITORY}"
-          HOME_ROOT="${HOME:?Runner HOME is not set}"
+          RUNNER_USER="$(id -un)"
+          HOME_ROOT="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
+          if [ -z "$HOME_ROOT" ]; then echo "STOP: no home directory is registered for $RUNNER_USER"; exit 1; fi
           TARGET="${HOME_ROOT}/ashare-cloud-assets"
           STAGE="${HOME_ROOT}/.ashare-cloud-assets.stage-${GITHUB_RUN_ID}"
           REPO_DIR="${STAGE}/repository/repo.git"
@@ -63,6 +65,7 @@ jobs:
             echo "STOP: less than 3 GiB free; no migration files copied."
             exit 1
           fi
+          command -v getent
           command -v git
           command -v curl
           command -v python3
@@ -74,6 +77,7 @@ jobs:
           echo "===== CLONE ALL CURRENT BRANCHES AND FULL GIT HISTORY ====="
           AUTH_B64="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
+          export REPO_DIR STAGE ASSET_DIR AUTH_HEADER
           export GIT_TERMINAL_PROMPT=0
           CLONE_START="$(date +%s)"
           git -c http.extraheader="$AUTH_HEADER" clone --mirror "https://github.com/${REPO}.git" "$REPO_DIR"
