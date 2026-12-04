@@ -63,7 +63,7 @@
 - `VERIFIED_EXECUTION`：有实际执行、产物和验收证据。
 - `REPORTED_NOT_REVERIFIED`：历史对话曾报告，但本轮尚未复核。
 - `TODO_OR_BLOCKED`：尚未完成或有明确阻塞。
-- `DISCussed_NOT_DECIDED`：讨论过但未获批准；不得实施。
+- `DISCUSSED_NOT_DECIDED`：讨论过但未获批准；不得实施。
 
 禁止将“已提交”“已创建”“已排队”写成“已完成”。
 
