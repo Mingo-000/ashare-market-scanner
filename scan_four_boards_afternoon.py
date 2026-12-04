@@ -10,12 +10,12 @@ from email.mime.text import MIMEText
 from pathlib import Path
 import requests
 import pandas as pd
-from storage_paths import data_root, universe_path
+from storage_paths import data_root, universe_path, results_root
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"; OUT.mkdir(exist_ok=True)
+OUT=results_root("four-board-afternoon-scan")
 BJ=timezone(timedelta(hours=8))
 CFG=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
 P=CFG["params"]
