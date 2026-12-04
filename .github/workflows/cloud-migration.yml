@@ -28,19 +28,28 @@ jobs:
           set -euo pipefail
 
           REPO="${GITHUB_REPOSITORY}"
-          ASSET_ROOT="/var/lib"
-          TARGET="${ASSET_ROOT}/ashare-cloud-assets"
-          STAGE="${ASSET_ROOT}/.ashare-cloud-assets.stage-${GITHUB_RUN_ID}"
+          RUNNER_USER="$(id -un)"
+          ASSET_ROOT="/var/lib/ashare-cloud-assets"
+          TARGET="${ASSET_ROOT}/current"
+          STAGE="${ASSET_ROOT}/.stage-${GITHUB_RUN_ID}"
           REPO_DIR="${STAGE}/repository/repo.git"
           ARTIFACT_DIR="${STAGE}/actions-artifacts"
           ASSET_DIR="${STAGE}/branch-assets"
 
           echo "===== SAFE PREFLIGHT ====="
           echo "runner_user=$(id -un)"
+          echo "runner_user=$RUNNER_USER"
           echo "asset_root=$ASSET_ROOT"
           echo "target=$TARGET"
           echo "proxy_https=${HTTPS_PROXY:+SET}"
-          test -d "$ASSET_ROOT"
+          if [ ! -d "$ASSET_ROOT" ]; then
+            if sudo -n true 2>/dev/null; then
+              sudo -n install -d -o "$RUNNER_USER" -g "$(id -gn)" -m 0750 "$ASSET_ROOT"
+            else
+              echo "STOP: dedicated asset directory is absent and passwordless sudo is unavailable; no migration files copied."
+              exit 1
+            fi
+          fi
           if [ ! -w "$ASSET_ROOT" ]; then
             echo "STOP: Runner user cannot write to dedicated asset root $ASSET_ROOT; no migration files copied."
             exit 1
