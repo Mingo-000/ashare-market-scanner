@@ -236,6 +236,8 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         "auction_price": "",
         "auction_volume": "",
         "auction_volume_unit": "lots",
+        "source_semantics_status": "PENDING_FULL_POOL_VALIDATION",
+        "source_semantics_basis": "THIRD_PARTY_20_STOCK_SAMPLE_ONLY",
         "auction_amount": "",
         "auction_amount_unit": "UNVERIFIED",
         "previous_close": stock.get("previous_close", ""),
