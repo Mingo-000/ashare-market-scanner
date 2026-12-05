@@ -94,6 +94,7 @@ class FiveMinuteCollectorTests(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertEqual(result["collection_verdict"], "BAOSTOCK_FULL_UNIVERSE_COLLECTED")
             self.assertTrue(result["data_file_created_by_this_run"])
+            self.assertTrue(result["baostock_data_is_canonical"])
             self.assertEqual(result["baostock_rows_total"], 48)
             self.assertTrue(api.logged_in)
             self.assertTrue(api.logged_out)
@@ -115,7 +116,7 @@ class FiveMinuteCollectorTests(unittest.TestCase):
                 report_dir=root / "reports",
                 minimum_universe_count=1,
             )
-            self.assertEqual(result["collection_verdict"], "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN")
+            self.assertEqual(result["collection_verdict"], "EXISTING_DATA_PRESERVED_INCOMPLETE")
             self.assertEqual(path.read_text(encoding="utf-8"), "original immutable data\n")
             self.assertFalse(api.logged_in)
 
@@ -133,7 +134,9 @@ class FiveMinuteCollectorTests(unittest.TestCase):
                 minimum_universe_count=1,
             )
             self.assertEqual(result["collection_verdict"], "BAOSTOCK_PARTIAL_OR_ERRORS")
-            self.assertTrue((root / "data" / f"{date}_5min_baostock.csv").exists())
+            self.assertFalse((root / "data" / f"{date}_5min_baostock.csv").exists())
+            self.assertTrue((root / "reports" / f"{date}_partial.csv").exists())
+            self.assertFalse(result["baostock_data_is_canonical"])
 
 
 if __name__ == "__main__":
