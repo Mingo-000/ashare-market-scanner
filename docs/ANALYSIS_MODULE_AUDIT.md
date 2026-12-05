@@ -247,3 +247,18 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 - 已新增 ashare/strategies/scoring.py::score_afternoon_1440，按权威14:40策略分支 score_record 迁移100分排序公式。
 - 已新增 tests/unit/test_afternoon_scoring.py，含固定样本及旧公式对照；测试等待PR验证。
 - 14:40评分与replay_daily_v2评分、optimize_daily_v3 profile评分保持三个独立口径；未统一、未接入旧入口。
+
+
+## 16. A/B五日纯策略四路径对照（2026-12-05）
+
+已直接检查四条正式路径的代码实现：
+1. 14:40：`task/afternoon-1440-strategy` 分支 `scan_four_boards_afternoon.py`，五个已完成日的历史窗口，信号输入为14:35–14:40目标bar。
+2. 15:30：`scan_four_boards_daily_close.py:evaluate`，五个已完成日的历史窗口，信号输入为完整日线；当前策略交集只筛沪深主板，四板块日线采集不等于四板块策略覆盖。
+3. replay：`replay_daily_v2.py:classify_day`，五个已完成日，信号输入为完整日线。
+4. optimizer：`optimize_daily_v3.py:build_events`，五个已完成日，信号输入为完整日线。
+
+四条路径的A/B原始数学条件一致：首末收盘比较、最近2日均量严格小于前3日均量、B五日高低区间/五日收盘均值、信号价格与收盘位置门槛。共享函数只承担这部分。
+
+发现一个必须隔离的历史实现：根目录旧 `scanner.py` 使用A近8日（末3日量均值与首3日量均值比较）、B近10日（3日对3日缩量及10日区间），不是当前四条正式路径的五日公式。不能为了“统一”而把该旧规则改成五日或让它调用五日函数。
+
+下一步：保持旧入口不动；扩展纯函数适配测试，随后评估各调用方薄适配器的输入映射和返回字段，不接管基础过滤/评分/涨停/交易路径。
