@@ -47,6 +47,7 @@ def load_auction_market_context(
     Historical backfills therefore cannot be misrepresented as data available at
     an earlier simulated auction decision.
     """
+    stock_codes = list(stock_codes)
     decision = _valid_decision(decision_at)
     if decision.strftime("%H:%M") < "09:26" or decision.date().isoformat() <= signal_date:
         raise ValueError("decision_at must be after the signal date and not before 09:26")
