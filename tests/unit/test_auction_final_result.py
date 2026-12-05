@@ -9,6 +9,7 @@ import pandas as pd
 
 from ashare.collectors.auction import (
     fetch_one,
+    normalize_auction_rows,
     persist_final_result_records,
     standardize_final_result,
 )
@@ -61,11 +62,23 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["signal_close"], 4.4)
         self.assertEqual(result["price_field_check"], "MATCH")
         self.assertEqual(result["auction_amount_unit"], "UNVERIFIED")
-        self.assertEqual(result["source_semantics_status"], "PENDING_FULL_POOL_VALIDATION")
-        self.assertEqual(result["source_semantics_basis"], "THIRD_PARTY_20_STOCK_SAMPLE_ONLY")
+        self.assertNotIn("source_semantics_status", result)
         self.assertEqual(result["unmatched_volume"], "")
         self.assertIn("unmatched_side", result["unsupported_fields"])
         self.assertIn("成交额", result["raw_fields_json"])
+
+    def test_normalizer_keeps_only_final_0926_row_and_not_minute_snapshots(self):
+        rows = pd.concat([
+            provider_rows(**{"时间": "2026-12-03 09:25:00", "成交量": 0, "成交额": 0}),
+            provider_rows(),
+        ], ignore_index=True)
+        normalized, audit = normalize_auction_rows(
+            rows, STOCK, "2026-12-03", "2026-12-03T09:27:00+08:00"
+        )
+        self.assertEqual(len(normalized), 1)
+        self.assertEqual(normalized.iloc[0]["时间"], "2026-12-03 09:26:00")
+        self.assertEqual(audit["status"], "complete")
+        self.assertEqual(audit["times"], ["09:26"])
 
     def test_available_at_is_response_receipt_not_batch_start(self):
         class FakeAK:
