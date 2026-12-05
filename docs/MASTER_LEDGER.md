@@ -496,3 +496,12 @@
 - 15:30基础过滤、量比/MA5/影线条件、涨停判定、沪深主板策略范围、候选交集和返回字段未改；只替换A/B重复计算实现。
 - 本次仅重构分支代码；main及正式workflow未改，PR仍Draft。未触发15:30正式任务、行情采集、扫描邮件或真实数据回测。
 - 下一步：将相同适配模式用于历史回放路径，先测试 `classify_day` 完整返回，再单独评估optimizer；14:40权威源仍在task/afternoon-1440-strategy分支，不能拿重构分支旧14:45脚本替代。
+
+
+## 8.32 历史回放A/B调用迁移（待验证，2026-12-05）
+
+- IMPLEMENTED：`replay_daily_v2.py:classify_day` 已改为调用 `evaluate_ab_daily_rows`，复用五日A/B纯策略；回放专属基础过滤、MA5、量比、影线、评分、涨停判断、返回字段和交易路径未改。
+- 将 `OUT.mkdir` 从模块导入时移至 `main()`，避免仅导入分类函数进行单元测试时创建输出目录；脚本正常执行仍会创建输出目录。
+- 新增 `tests/unit/test_replay_daily_ab_integration.py`，验证classify_day的A/B双标签、区间/量能事实、返回字段、涨停状态和基础过滤独立性。
+- TODO_OR_BLOCKED：本次改动等待PR CI；未运行回放主程序、真实行情或任何回测。
+- 15:30路径已通过94项测试；本次回放适配通过后，再单独评估optimizer，不同时批量切换。
