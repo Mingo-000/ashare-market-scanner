@@ -36,7 +36,7 @@ jobs:
       - name: Compile collector and scanner
         run: |
           set -euo pipefail
-          python -m py_compile fetch_board_history.py scan_four_boards_daily_close.py storage_paths.py
+          python -m py_compile fetch_board_history.py scan_four_boards_daily_close.py collect_daily_market_context.py storage_paths.py ashare/collectors/market_context.py
       - name: Verify A/B intersection and limit-up-only pool behavior
         run: |
           python - <<'PY'
