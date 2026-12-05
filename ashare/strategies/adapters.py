@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ashare.strategies.patterns import evaluate_ab_patterns
 from ashare.strategies.scoring import score_afternoon_1440
 
 
@@ -24,4 +25,27 @@ def score_afternoon_record(record: Mapping[str, Any]) -> dict[str, float | None]
         session_open=record.get("session_open", 0),
         session_low=record.get("session_low", 0),
         lower_shadow_ratio=record.get("lower_shadow_ratio", 0),
+    )
+
+
+def evaluate_ab_daily_rows(
+    prior_rows: list[Mapping[str, Any]],
+    *,
+    signal_close: float,
+    close_position: float,
+    a_close_position_min: float,
+    b_close_position_min: float,
+    b_range_max_pct: float,
+) -> dict[str, float | bool]:
+    """Adapt five chronological OHLCV row mappings to the shared A/B rule."""
+    return evaluate_ab_patterns(
+        prior_closes=[row["close"] for row in prior_rows],
+        prior_volumes=[row["volume"] for row in prior_rows],
+        prior_highs=[row["high"] for row in prior_rows],
+        prior_lows=[row["low"] for row in prior_rows],
+        signal_close=signal_close,
+        close_position=close_position,
+        a_close_position_min=a_close_position_min,
+        b_close_position_min=b_close_position_min,
+        b_range_max_pct=b_range_max_pct,
     )
