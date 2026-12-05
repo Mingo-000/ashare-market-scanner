@@ -64,8 +64,7 @@ class MarketContextNormalizationTests(unittest.TestCase):
     def test_current_member_rejects_invalid_blank_code_rows(self):
         row = normalize_member(self.sector, {"f13": "1", "f14": "名称缺失代码"},
                                "2026-12-05", self.collected_at)
-        self.assertIsNotNone(row)
-        self.assertIsNone(row["stock_code"])
+        self.assertIsNone(row)
 
     def test_collector_injection_and_no_import_side_effects(self):
         with tempfile.TemporaryDirectory() as tmp:
