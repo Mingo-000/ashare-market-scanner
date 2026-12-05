@@ -282,3 +282,10 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 ## 19. 14:40评分兼容适配器验证结果（2026-12-05）
 
 PR验证Run [47470263866](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470263866)成功，compileall及88项离线单测全部通过。新增 `score_afternoon_record(record)` 的旧字段映射和输出契约测试通过。适配器尚未接入正式扫描入口。下一阶段按路径逐个验证A/B调用方适配，优先15:30收盘路径，不跨路径批量替换。
+
+
+## 20. 15:30收盘策略A/B调用方首个适配（2026-12-05，待验证）
+
+重构分支的 `scan_four_boards_daily_close.py:evaluate` 已改为调用 `ashare.strategies.adapters.evaluate_ab_daily_rows`，由适配器将前5个完整交易日的OHLCV行映射至 `evaluate_ab_patterns`。原有基础过滤、收盘涨停判定、沪深主板范围及A/B与涨停交集逻辑保持在旧evaluate函数中。
+
+新增测试验证五日窗口、时间顺序、A/B双通过和共同缩量条件。此项仍需CI及完整evaluate固定样本验证；不代表生产工作流已切换，main和正式workflow未修改。
