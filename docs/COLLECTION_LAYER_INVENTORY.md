@@ -73,3 +73,15 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 - 半年度回补workflow仍checkout旧测试分支并执行旧采集入口；它们是历史回补，不可混入日常定时任务。
 - 一次性`initialize_history.py`没有发现当前workflow调用，先保留待历史用途确认。
 - 本盘点没有检查云端主机上的外部cron、systemd timer或手动触发记录；因此不对仓库外任务的启停状态作结论。
+
+
+## 七、采集层第一批代码归位状态（2026-12-05）
+
+本节状态更新覆盖上文对应任务行中的“待迁移”描述：
+
+- 股票池刷新：原`ashare/universe/refresh.py`的外部采集、标准化、原子保存实现已归入`ashare/collectors/universe.py`；纯板块映射/最低数量规则归入`ashare/universe/rules.py`。旧模块成为兼容门面。
+- 股票池workflow：`universe-refresh-daily.yml`和`universe-initialize-cloud.yml`已改为直接调用`python -m ashare.collectors.universe`。10:00 schedule、手动初始化触发、runner、环境变量和数据契约未改变。
+- 创业板缺口修复：完整旧实现已归入`ashare/collectors/daily_repair.py`，直接使用`ashare.storage.paths`；根目录`repair_chinext_history_gaps.py`成为薄兼容CLI。
+- 创业板缺口修复workflow：已改为编译并调用`python -m ashare.collectors.daily_repair`，保留手动触发和原运行环境。
+- 新增`tests/unit/test_daily_repair_collector.py`，覆盖有效交易bar、停牌零量bar、无效OHLC和异常交易状态；仅为离线单元测试，尚未取得CI结果。
+- 本轮未运行BaoStock、未刷新股票池、未执行缺口修复、未触发任何业务workflow。

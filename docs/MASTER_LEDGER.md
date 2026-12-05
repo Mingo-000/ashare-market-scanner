@@ -980,3 +980,12 @@
 - 盘点确认：行业/概念/资金流历史采集已在ashare并由手动历史回补workflow调用；当前未发现每日增量workflow。若14:40分析要使用当日板块/概念强度和资金流，需先补齐时点和日常采集闭环。
 - 半年度回补workflow仍checkout旧测试分支并运行旧采集入口；它们属于按需历史回补，须单独迁入ashare云端，不与日常采集混合。
 - 本次仅新增采集层盘点文档和台账记录；没有改采集业务代码、正式workflow、任务schedule、main/data分支或云端数据，没有触发真实采集、分析、回测、邮件。
+
+
+## 8.74 采集层第一批代码按职责归位（2026-12-05）
+
+- 新增`ashare/collectors/universe.py`，承接股票池外部采集、校验和持久化；新增`ashare/universe/rules.py`保存纯板块映射、板块列表和最低数量规则。
+- `ashare/universe/refresh.py`保留为兼容门面，现有导入契约不变；根目录`refresh_four_board_universe.py`仍是薄兼容入口，不承载业务实现。
+- 将创业板历史日线缺口修复完整实现迁入`ashare/collectors/daily_repair.py`，把存储依赖改为`ashare.storage.paths`；根目录`repair_chinext_history_gaps.py`收敛为薄兼容CLI。
+- 两个股票池workflow改为直接调用`python -m ashare.collectors.universe`；创业板缺口修复workflow改为直接调用`python -m ashare.collectors.daily_repair`。保持原schedule、手动触发、runner、环境参数、板块和业务规则。
+- 新增缺口修复数据校验的离线单元测试；当前仅代码提交，CI待确认。未运行真实采集、股票池刷新、历史修复或任何正式workflow。
