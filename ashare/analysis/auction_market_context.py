@@ -304,9 +304,9 @@ def build_auction_market_context(
             "constituent_change_values": constituent_returns.get(key, []),
             "breadth_member_count": len(members_by_sector.get(key, set())),
             "breadth_sample_count": len(constituent_returns.get(key, [])),
-            "breadth_up_count": sum(1 for value in constituent_returns.get(key, []) if value > 0),
-            "breadth_down_count": sum(1 for value in constituent_returns.get(key, []) if value < 0),
-            "breadth_flat_count": sum(1 for value in constituent_returns.get(key, []) if value == 0),
+            "breadth_up_count": (sum(1 for value in constituent_returns.get(key, []) if value > 0) if constituent_returns.get(key) else None),
+            "breadth_down_count": (sum(1 for value in constituent_returns.get(key, []) if value < 0) if constituent_returns.get(key) else None),
+            "breadth_flat_count": (sum(1 for value in constituent_returns.get(key, []) if value == 0) if constituent_returns.get(key) else None),
             "breadth_coverage_pct": (
                 len(constituent_returns.get(key, [])) / len(members_by_sector.get(key, set())) * 100.0
                 if members_by_sector.get(key) else None
