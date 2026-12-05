@@ -852,3 +852,7 @@
 - 新增代码对应Run [47513376938](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513376938)：compile通过，192项测试中仅1项失败；失败原因为测试断言的错误消息正则文本与实现实际错误消息不一致，不是业务逻辑失败。
 - 已修正该测试断言。当前head为 `a56f5ed9a3018ca2b42621157d502a3c5c882cac`，复验Run [47513486419](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513486419)已创建并排队，等待结果。
 - 在复验通过前，本轮权威日历/快照配对代码状态为 `IMPLEMENTED`，测试状态仍为 `PENDING`；不提前标记验收通过。
+
+
+- 复验Run [47513486419](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513486419)成功：compile通过，192项离线单测全部通过。唯一失败的测试断言已修正；本次无生产数据源调用。
+- 通过验收的代码head为 `a56f5ed9a3018ca2b42621157d502a3c5c882cac`；其后 `dae358d8e58bb3811516a3b4366b3d53f31e68b3` 仅更新主台账文档。PR #17仍Draft、未合并。
