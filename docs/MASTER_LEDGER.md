@@ -232,3 +232,8 @@
 2. 明确日线历史回补与现有 `daily` 模块的关系，避免双重实现和口径漂移。
 3. 再拆分5分钟采集与诊断、盘中快照和只读源诊断。
 4. 最后迁移工作流调用方；保留原触发状态，除非另有明确审批，不擅自启动业务工作流。
+
+
+- `IMPLEMENTED`（市场上下文采集模块首版，待CI验证）：新增 `ashare/collectors/market_context.py`，承接Eastmoney行业/概念分类、历史板块日线、供应商计算资金流及当前成分股快照的完整采集/标准化/校验/存储流程。股票日线历史回补不放入该模块，避免与 `ashare.collectors.daily` 重复。
+- 新模块通过注入式 `fetch_json`、sleep和独立路径支持隔离测试；默认数据落点为统一 `data_root()/market_context/eastmoney_sectors`，诊断报告按运行ID写入 `diagnostics_root()`，不在import时创建数据目录、不调用真实数据源。
+- 新增 `tests/unit/test_market_context.py`，覆盖URL契约、板块K线/资金流标准化、当前成分股非历史标记和采集器依赖注入。此阶段只建立新业务模块和测试；旧混合脚本及其push触发工作流尚未切换，仍保持原样，避免意外历史回补及旧分支写入。不得将本项标记为生产采集已迁移或已验收。
