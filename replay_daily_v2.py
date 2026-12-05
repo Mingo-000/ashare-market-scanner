@@ -6,7 +6,8 @@ from pathlib import Path
 
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.adapters import
+from ashare.reporting.files import write_csv_rows, write_json_report evaluate_ab_daily_rows
 
 BOARDS=("main_sh","main_sz","star","chinext")
 HORIZONS=(1,2,3,5)
@@ -29,16 +30,7 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 def write_csv(path,rows):
-    if not rows:
-        path.write_text("no_data\n",encoding="utf-8")
-        return
-    fields=[]
-    for row in rows:
-        for key in row:
-            if key not in fields: fields.append(key)
-    with path.open("w",newline="",encoding="utf-8-sig") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore")
-        w.writeheader(); w.writerows(rows)
+    write_csv_rows(path,rows)
 
 def metrics(values):
     vals=[x for x in values if x is not None and math.isfinite(x)]
@@ -292,10 +284,10 @@ def main():
                 if vals: day_means.append(sum(vals)/len(vals))
             summary.append({"trade_path":path,"holding_sessions_after_entry":h,
                             "event_weighted":em,"signal_day_equal_weighted":metrics(day_means)})
-    (OUT/"hybrid_daily_v2_summary.json").write_text(json.dumps(
+    write_json_report(OUT/"hybrid_daily_v2_summary.json",
         {"input_data_audit":source_audit,"signal_dates":signal_dates,"warmup_sessions":warmup,
          "forward_sessions_reserved":0,"signal_date_count":len(signal_dates),
-         "performance":summary},ensure_ascii=False,indent=2),encoding="utf-8")
+         "performance":summary})
 
     portfolio=[]
     for n in (3,5,10):
