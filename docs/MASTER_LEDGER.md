@@ -237,3 +237,11 @@
 - `IMPLEMENTED`（市场上下文采集模块首版，待CI验证）：新增 `ashare/collectors/market_context.py`，承接Eastmoney行业/概念分类、历史板块日线、供应商计算资金流及当前成分股快照的完整采集/标准化/校验/存储流程。股票日线历史回补不放入该模块，避免与 `ashare.collectors.daily` 重复。
 - 新模块通过注入式 `fetch_json`、sleep和独立路径支持隔离测试；默认数据落点为统一 `data_root()/market_context/eastmoney_sectors`，诊断报告按运行ID写入 `diagnostics_root()`，不在import时创建数据目录、不调用真实数据源。
 - 新增 `tests/unit/test_market_context.py`，覆盖URL契约、板块K线/资金流标准化、当前成分股非历史标记和采集器依赖注入。此阶段只建立新业务模块和测试；旧混合脚本及其push触发工作流尚未切换，仍保持原样，避免意外历史回补及旧分支写入。不得将本项标记为生产采集已迁移或已验收。
+
+
+## 8.9 日线采集模块导入边界修正与CI状态（2026-12-05）
+
+- `IMPLEMENTED`：检查发现 `ashare/collectors/daily.py` 在模块导入阶段就强制校验 `BOARD`，并提前调用 `results_root()` 创建运行目录。这使日线采集器无法在未配置运行参数时被其他模块安全导入。
+- 已将 `BOARD` 合法性检查移入 `main()`，将报告目录创建延后至 `write_report()`；只调整模块初始化时机，不改变采集业务、字段、阈值、重试、数据路径或报告内容。新增 `tests/unit/test_daily_collector_import.py` 检查未设置 `BOARD` 时模块可导入。原有测试用例及其日期边界条件保持不变。
+- `TODO_OR_BLOCKED`：PR验证Run [47457298855](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47457298855) 最终失败，但日志证实失败发生在 `actions/checkout@v4` 拉取GitHub代码阶段：连接GitHub 443超时/TLS连接中断；Python setup、compileall和单元测试均被跳过。这是Runner到GitHub的网络/传输问题，不是代码测试失败，也不能标记为代码验证通过。
+- 后续提交会触发新的PR验证；仅执行编译和单元测试，不触发任何行情采集、扫描、回测、优化或正式通知。
