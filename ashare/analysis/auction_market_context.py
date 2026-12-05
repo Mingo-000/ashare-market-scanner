@@ -208,6 +208,8 @@ def build_auction_market_context(
 
     expected_codes = {}
     rank_scope = {}
+    universe_expected_count = {}
+    universe_master_complete = {}
     membership_expected_by_sector = {}
     membership_complete_by_sector = {}
     for kind in ("industry", "concept"):
@@ -233,6 +235,10 @@ def build_auction_market_context(
         for item in actual_rows:
             actual_counts[str(item.get("sector_code"))] += 1
         expected_codes[kind] = expected
+        universe_expected_count[kind] = (
+            _num(master_rows[0].get("reported_total")) if master_rows else None
+        )
+        universe_master_complete[kind] = complete
         rank_scope[kind] = (
             "FULL_UNIVERSE" if complete and actual == expected
             and all(count == 1 for count in actual_counts.values())
@@ -399,6 +405,23 @@ def build_auction_market_context(
             "industry_rank": None,
             "industry_rank_5d": None,
             "industry_rank_universe_count": (len(expected_codes["industry"]) if rank_scope["industry"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)),
+            "industry_universe_expected_count": universe_expected_count["industry"],
+            "industry_universe_master_complete": universe_master_complete["industry"],
+            "industry_daily_received_count": sum(
+                1 for item in signal_rows
+                if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None
+            ),
+            "industry_daily_coverage_pct": (
+                sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)
+                / universe_expected_count["industry"] * 100.0
+                if universe_expected_count["industry"] else None
+            ),
+            "industry_flow_received_count": sum(1 for key in flow_by_sector if key[0] == "industry"),
+            "industry_flow_coverage_pct": (
+                sum(1 for key in flow_by_sector if key[0] == "industry")
+                / universe_expected_count["industry"] * 100.0
+                if universe_expected_count["industry"] else None
+            ),
             "industry_rank_scope": rank_scope["industry"],
             "industry_rank_5d_scope": rank5_scope["industry"],
             "industry_rank_5d_universe_count": sum(1 for key in ranks_5d if key[0] == "industry"),
@@ -429,6 +452,23 @@ def build_auction_market_context(
             "concept_rank": None,
             "concept_rank_5d": None,
             "concept_rank_universe_count": (len(expected_codes["concept"]) if rank_scope["concept"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)),
+            "concept_universe_expected_count": universe_expected_count["concept"],
+            "concept_universe_master_complete": universe_master_complete["concept"],
+            "concept_daily_received_count": sum(
+                1 for item in signal_rows
+                if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None
+            ),
+            "concept_daily_coverage_pct": (
+                sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)
+                / universe_expected_count["concept"] * 100.0
+                if universe_expected_count["concept"] else None
+            ),
+            "concept_flow_received_count": sum(1 for key in flow_by_sector if key[0] == "concept"),
+            "concept_flow_coverage_pct": (
+                sum(1 for key in flow_by_sector if key[0] == "concept")
+                / universe_expected_count["concept"] * 100.0
+                if universe_expected_count["concept"] else None
+            ),
             "concept_rank_scope": rank_scope["concept"],
             "concept_rank_5d_scope": rank5_scope["concept"],
             "concept_rank_5d_universe_count": sum(1 for key in ranks_5d if key[0] == "concept"),
