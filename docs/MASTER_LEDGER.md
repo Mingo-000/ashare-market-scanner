@@ -886,3 +886,12 @@
 - 新增固定样本验证：当成分股B的日线比目标股、板块日线和membership快照更晚可用时，最终上下文 `available_at` 必须等于成分股B的可用时间。
 - CI Run [47514451655](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47514451655)成功：compile通过，194项离线单测全部通过。对应代码head `ba32616bcdb5cb6ee2077bbcfe37bd5c3c68c651`。
 - 本轮仍未执行真实采集、回测、优化、邮件或正式workflow；未改main、data分支、历史CSV、云端正式数据或Runner。PR #17仍Draft、未合并。
+
+
+## 2026-12-05 行业/概念数据源字段质量校验
+
+- 板块日线标准化新增日期格式、有限数值、OHLC区间关系、正价格、非负成交量/成交额/振幅/换手率校验；资金流数值字段也必须为有限数值。
+- 非法行不计入有效板块覆盖；按交易日记录异常板块代码和异常行数，并在采集审计中保留异常样本。任何请求窗口内异常行都会使对应日线/资金流数据集状态为PARTIAL，不再因其他正常行覆盖了同一板块而静默标记PASS。
+- 新增离线测试覆盖NaN、Infinity、负成交量、错误OHLC区间、无效资金流数值，以及非法板块K线导致采集状态PARTIAL。
+- CI Run [47514755943](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47514755943)成功：compile通过，197项离线单测全部通过。对应代码head `d9a70b38af7b680fab3abf0592271a0b7b0f167b`。
+- 未触发真实数据源请求或正式workflow；未执行回测、优化、邮件；未修改main、data分支、历史CSV、云端正式数据或Runner。PR #17仍Draft、未合并。
