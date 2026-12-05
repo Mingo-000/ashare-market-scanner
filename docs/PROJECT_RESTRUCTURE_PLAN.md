@@ -458,3 +458,11 @@ PR进入 main / 发布版本
 - replay_daily_v2.py的classify_day已接入公共A/B适配器；保留回放自己的基础过滤、评分、涨停判断和返回契约。
 - 新增classify_day合成集成测试；等待CI。
 - 未运行回放主程序、真实数据或回测；15:30路径不受本次修改影响。
+
+
+## 25. 参数优化A/B调用迁移（2026-12-05，待验证）
+
+- optimize_daily_v3.py的build_events已接入公共A/B适配器，保持原阈值和事件字段。
+- 明确保留无A/B形态的事件，因为selected_by_day仍根据优化参数pattern模式执行后置筛选。
+- 新增build_events完整合成样本测试；等待CI。
+- 优化器main未执行；参数搜索、回测、数据和报告未触发。
