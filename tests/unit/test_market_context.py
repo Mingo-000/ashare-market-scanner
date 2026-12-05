@@ -61,7 +61,7 @@ class MarketContextNormalizationTests(unittest.TestCase):
         self.assertIs(row["historical_membership"], False)
         self.assertEqual(row["source"], "eastmoney_current_snapshot")
 
-    def test_current_member_keeps_legacy_blank_code_rows(self):
+    def test_current_member_rejects_invalid_blank_code_rows(self):
         row = normalize_member(self.sector, {"f13": "1", "f14": "名称缺失代码"},
                                "2026-12-05", self.collected_at)
         self.assertIsNotNone(row)
