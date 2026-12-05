@@ -356,3 +356,10 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 - 对异常输入使用原算术回退；没有改变硬过滤、A/B、涨停标记和输出字段。
 - Run 47474677260通过：compileall及102项离线单测全部通过。
 - 未执行回放主程序或任何真实回测。
+
+
+## 31. optimizer市场/板块横截面特征接入（2026-12-05）
+- optimize_daily_v3.build_context已复用market_breadth纯函数，涵盖上涨广度、上中位数、均值、量比均值、旧成交额变化和五日趋势。
+- 保留上中位数、空样本默认值、空日跳过及成交额不同覆盖集合的历史语义；零/负量比异常回退旧算术。
+- 新增合成build_context测试；Run 47474962307通过，104项离线单测全部通过。
+- 未执行optimizer主程序或参数搜索。
