@@ -29,6 +29,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Report selected Python runtime
+        run: |
+          python --version
+          python -c "import sys; print(sys.executable)"
+          python -m pip --version
       - name: Compile package and compatibility entry points
         run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py
       - name: Run storage contract tests
