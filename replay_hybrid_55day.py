@@ -44,10 +44,10 @@ def daily_evaluate(stock, hist_all, trade_date):
     tests=[
       ("阳线（收盘>开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
-      ("当日全天成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=vol_multiple<=scanner.P["today_vs_prevday_max"]),
-      ("昨日成交量/此前3个交易日全天均量≤0.85",prev_shrink<=scanner.P["yesterday_volume_ratio_max"]),
-      ("MA5乖离率0%–6%",scanner.P["ma5_deviation_min"]<=dev<=scanner.P["ma5_deviation_max"]),
-      ("上影线比例≤45%",upper<=scanner.P["upper_shadow_ratio_max"]),
+      ("当日全天成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=vol_multiple<=P["today_vs_prevday_max"]),
+      ("昨日成交量/此前3个交易日全天均量≤0.85",prev_shrink<=P["yesterday_volume_ratio_max"]),
+      ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"]),
+      ("上影线比例≤45%",upper<=P["upper_shadow_ratio_max"]),
       ("收盘价高于当日最低价",cl>lo),
     ]
     first_failed=next((name for name,ok in tests if not ok),"")
@@ -55,10 +55,10 @@ def daily_evaluate(stock, hist_all, trade_date):
     recent=hist.tail(5)
     weak=(len(recent)==5 and float(recent["close"].iloc[-1])<float(recent["close"].iloc[0])
           and float(recent["volume"].tail(2).mean())<float(recent["volume"].head(3).mean()))
-    a_pass=bool(base and weak and pos>=scanner.P["close_position_a_min"])
+    a_pass=bool(base and weak and pos>=P["close_position_a_min"])
     brange=(float(recent["high"].max())-float(recent["low"].min()))/max(float(recent["close"].mean()),0.01)*100 if len(recent)==5 else 999
     contract=(len(recent)==5 and float(recent["volume"].tail(2).mean())<float(recent["volume"].head(3).mean()))
-    b_pass=bool(base and brange<=scanner.P["b_range_max_pct"] and contract and cl>=float(recent["close"].mean()) and pos>=scanner.P["close_position_b_min"])
+    b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and cl>=float(recent["close"].mean()) and pos>=P["close_position_b_min"])
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])
     if base and not types:first_failed="A/B形态条件未通过"
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
@@ -135,7 +135,7 @@ def main():
         source="5m_1445" if trade_date in recent_dates else "daily_close"
         date_events=[]
         for board in BOARDS:
-            stocks=scanner.load_universe(board)
+            stocks=load_universe(board)
             daily=histories[board]
             bars_map=bars_by_board[board]
             valid=0; candidates=[]; missing=0
@@ -233,7 +233,7 @@ def main():
       "daily_data_sessions_available":len(all_dates),"daily_data_range":{"start":all_dates[0],"end":all_dates[-1]},
       "source_rule":{"latest_trading_sessions":RECENT_M5,"recent_method":f"Tencent native 5m target {TARGET}","older_method":"BaoStock daily OHLCV; entry at daily close"},
       "target_time":TARGET,"min_coverage":MIN_COVERAGE,"universe_scope":"current active board universe; historical delisted/ST membership audit not available",
-      "strategy_parameters":scanner.P,"candidate_event_count":len(all_events),"performance":performance,
+      "strategy_parameters":P,"candidate_event_count":len(all_events),"performance":performance,
       "board_coverage_summary":{"rows":len(board_summaries),"failed_rows":sum(x["status"]!="PASS" for x in board_summaries),
         "min_coverage_pct":min(x["coverage_pct"] for x in board_summaries) if board_summaries else None},
       "market_phase_note":"First pass records breadth, returns and volume context only. Industry/concept historical membership is not yet present; phase labels are intentionally not fabricated.",
