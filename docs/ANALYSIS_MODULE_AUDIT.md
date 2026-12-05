@@ -296,3 +296,8 @@ PR验证Run [47470263866](https://github.com/Mingo-000/ashare-market-scanner/act
 PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470710347)成功，compileall及94项离线单元测试全部通过。新增测试直接调用 `scan_four_boards_daily_close.evaluate`，覆盖A形态与涨停交集、涨停观察池但A/B未通过、非涨停排除。重构分支已将A/B判断委托给公共纯函数，其他筛选条件与输出结构保持原样。
 
 后续先迁移历史回放的A/B调用并测试完整 `classify_day` 输出，再评估optimizer。14:40策略权威源仍为 `task/afternoon-1440-strategy` 分支；重构分支旧14:45文件不是迁移基准。
+
+
+## 22. 历史回放A/B调用适配（2026-12-05，待验证）
+
+重构分支 `replay_daily_v2.py:classify_day` 已使用 `evaluate_ab_daily_rows` 复用公共五日A/B规则。回放原有基础硬过滤、日线量比、MA5、影线、回放专属评分、涨停判断和返回字段仍由classify_day负责。新增集成测试检查完整分类结果。尚未运行回放主程序或真实数据。
