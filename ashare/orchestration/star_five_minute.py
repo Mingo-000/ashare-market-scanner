@@ -69,7 +69,7 @@ def main() -> int:
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     return 0 if report.get("collection_verdict") in (
         "BAOSTOCK_FULL_UNIVERSE_COLLECTED",
-        "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN",
+        "EXISTING_DATA_PRESERVED_FULL",
     ) else 2
 
 
