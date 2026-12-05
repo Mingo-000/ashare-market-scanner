@@ -1,0 +1,85 @@
+import unittest
+
+from ashare.analysis.auction_market_context import build_auction_market_context
+
+
+class AuctionMarketContextTests(unittest.TestCase):
+    def setUp(self):
+        self.signal_date = "2026-12-04"
+        dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+        self.sectors = []
+        for kind, code, base in (
+            ("industry", "BK1001", 1.0),
+            ("industry", "BK1002", -1.0),
+            ("concept", "BK2001", 2.0),
+        ):
+            for i, day in enumerate(dates):
+                self.sectors.append({
+                    "trade_date": day, "sector_type": kind, "sector_code": code,
+                    "change_pct": str(base + i * 0.1), "amount": str(100 + i * 10),
+                    "main_net_inflow": str(1000 + i), "leader_stock_change_pct": str(base + i),
+                    "collected_at": day + "T16:00:00+08:00",
+                })
+        self.members = [
+            {"snapshot_date": self.signal_date, "stock_code": "600001",
+             "sector_type": "industry", "sector_code": "BK1001",
+             "historical_membership": False, "collected_at": "2026-12-04T16:10:00+08:00"},
+            {"snapshot_date": self.signal_date, "stock_code": "600001",
+             "sector_type": "concept", "sector_code": "BK2001",
+             "historical_membership": False, "collected_at": "2026-12-04T16:10:00+08:00"},
+        ]
+
+    def build(self, **kwargs):
+        args = {
+            "signal_date": self.signal_date,
+            "stock_codes": ["600001"],
+            "sector_daily_rows": self.sectors,
+            "membership_rows": self.members,
+            "decision_at": "2026-12-05T09:26:00+08:00",
+        }
+        args.update(kwargs)
+        return build_auction_market_context(**args)[0]
+
+    def test_builds_industry_concept_strength_and_ranks(self):
+        row = self.build()
+        self.assertEqual(row["market_context_status"], "AVAILABLE")
+        self.assertEqual(row["industry_context"], "AVAILABLE")
+        self.assertEqual(row["concept_context"], "AVAILABLE")
+        self.assertAlmostEqual(row["industry_change_1d_pct"], 1.4)
+        self.assertAlmostEqual(row["concept_change_1d_pct"], 2.4)
+        self.assertEqual(row["industry_rank"], 1)
+        self.assertEqual(row["concept_rank"], 1)
+        self.assertEqual(row["available_at"], "2026-12-04T16:10:00+08:00")
+        # Stock-vs-sector features remain null until stock-bar provenance is supplied.
+        self.assertIsNone(row["stock_vs_industry_1d"])
+        self.assertIsNone(row["stock_vs_concept_5d"])
+
+    def test_current_membership_snapshot_is_not_backfilled(self):
+        members = [{**self.members[0], "snapshot_date": "2026-12-05"}]
+        row = self.build(membership_rows=members)
+        self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
+        self.assertIsNone(row["industry_change_1d_pct"])
+
+    def test_membership_collected_after_decision_is_excluded(self):
+        members = [{**self.members[0], "collected_at": "2026-12-05T09:27:00+08:00"}]
+        row = self.build(membership_rows=members)
+        self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
+
+    def test_sector_rows_collected_after_decision_are_excluded(self):
+        sectors = [
+            {**item, "collected_at": "2026-12-05T09:27:00+08:00"}
+            if item["trade_date"] == self.signal_date else item
+            for item in self.sectors
+        ]
+        row = self.build(sector_daily_rows=sectors)
+        self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
+
+    def test_decision_time_must_be_timezone_aware_and_after_0926(self):
+        with self.assertRaises(ValueError):
+            self.build(decision_at="2026-12-05T09:25:00+08:00")
+        with self.assertRaises(ValueError):
+            self.build(decision_at="2026-12-05T09:26:00")
+
+
+if __name__ == "__main__":
+    unittest.main()
