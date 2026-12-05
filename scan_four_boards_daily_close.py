@@ -154,8 +154,8 @@ def send_email(date,candidates,boards,all_rows,candidate_csv,all_csv):
         subject=f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}",
         sender=user,
         recipients=recipients,
-        plain_text="\\n".join(plain),
-        html_text="\\n".join(html),
+        plain_text="\n".join(plain),
+        html_text="\n".join(html),
         inline_images=inline_images,
         attachments=attachments,
     )
