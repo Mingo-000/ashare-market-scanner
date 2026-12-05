@@ -528,3 +528,13 @@
 - VERIFIED_CALLERS：15:30、历史回放、参数优化三条重构分支调用路径已使用evaluate_ab_daily_rows；本轮98项测试覆盖对应集成行为。各自基础过滤、涨停处理、评分、事件筛选及交易路径仍留在原调用方。
 - 14:40边界：权威实现位于task/afternoon-1440-strategy分支，使用14:35—14:40目标bar；重构分支根目录scan_four_boards_afternoon.py仍是旧14:45版本，不能作为14:40迁移基线。因此本轮没有修改该旧文件，也没有宣称14:40调用方已迁移。下一步先把权威14:40业务入口纳入重构分支的正确模块边界，再在该入口使用现有公共适配器；不改变目标bar、量纲换算、基础过滤、评分或报告。
 - 本轮只做CI与静态代码核对；未运行真实行情、扫描、回测、参数搜索、生产邮件或正式任务；未修改main、data、workflow、云端数据或任务状态。
+
+
+## 8.35 权威14:40扫描业务模块迁移（2026-12-05，待验证）
+- VERIFIED_SOURCE：以task/afternoon-1440-strategy分支 scan_four_boards_afternoon.py（源SHA 77bfb63dfea66fe57c7642aca3b8f888cdbac7a4）为唯一业务基线；未使用重构分支旧14:45同名脚本。
+- 新增 ashare/scanners/afternoon_1440.py，将权威14:40扫描完整业务流程迁入业务扫描模块；新增根目录兼容入口 scan_four_boards_afternoon_1440.py。旧根目录 scan_four_boards_afternoon.py 保留不动。
+- 14:40 evaluate 已接入 evaluate_ab_daily_rows，A/B阈值仍读取原config；基础过滤仍在调用方，且仅在base通过后将A/B标签标记为通过。14:35—14:40目标bar、腾讯成交量单位换算、MA5、影线、涨停附加标签、排序、CSV/图表/邮件报告逻辑均保留。
+- 已将旧record评分调用接入已验证的 score_afternoon_record；原 score_record 代码暂留作迁移对照，没有删除。
+- 模块ROOT定位到项目根目录，继续读取现有config.json和云优先storage_paths兼容接口；未复制或改写配置。
+- 新增 tests/unit/test_afternoon_1440_scanner_integration.py，以合成K线验证A/B双通过、14:40截止（忽略14:45后数据）、成交量归一化、基础过滤仍独立生效。该测试等待PR CI，尚未标记通过。
+- 新模块尚未接入正式workflow；未改动任何workflow、main、旧14:45入口、任务时间/状态、云端数据或生产调用。未执行行情请求、正式扫描、邮件或回测。
