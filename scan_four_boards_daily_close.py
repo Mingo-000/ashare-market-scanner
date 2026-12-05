@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """15:30 close scan: four-board daily storage, main-board A/B AND close-limit-up email."""
-import csv, json, os, smtplib, ssl
+import json, os
 from datetime import datetime, timedelta, timezone
-from email.mime.application import MIMEApplication
-from email.mime.image import MIMEImage
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
-from matplotlib.patches import Rectangle
+from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
+from ashare.reporting.files import write_json_report
+from ashare.reporting.daily_close import (
+    make_chart as build_close_chart,
+    save_csv as write_close_csv,
+    send_email as send_close_email,
+)
+from ashare.strategies.adapters import evaluate_ab_daily_rows
 
 ROOT=Path(__file__).resolve().parent
 OUT=results_root("four-board-daily-close")
@@ -46,13 +47,29 @@ def evaluate(board,stock,hist,trade_date):
     prev=prior.iloc[-1]
     if min(float(today.low),float(today.high),float(today.open),float(today.close))<=0 or today.high<=today.low or prev.volume<=0:
         return None,"invalid_daily_bar"
-    vol_ratio=float(today.volume)/float(prev.volume)
+    try:
+        vol_ratio=calc_volume_ratio(float(today.volume),float(prev.volume))
+    except ValueError:
+        vol_ratio=float(today.volume)/float(prev.volume)
     prev3=float(prior.volume.iloc[-4:-1].mean())
-    shrink=float(prev.volume)/prev3 if prev3>0 else None
-    ma5=(float(prior.close.tail(4).sum())+float(today.close))/5
-    dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
-    close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
-    upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
+    if prev3>0:
+        try:
+            shrink=calc_prior3_shrink(prior.volume.tail(4).tolist())
+        except ValueError:
+            shrink=float(prev.volume)/prev3
+    else:
+        shrink=None
+    try:
+        ma5=moving_average_with_signal(prior.close.tail(4).tolist(),float(today.close),window=5)
+        dev=deviation_pct(float(today.close),ma5) if ma5>0 else 999
+        candle=candle_metrics(float(today.open),float(today.high),float(today.low),float(today.close))
+        close_pos=candle["close_position"]
+        upper=candle["upper_shadow_ratio"]
+    except ValueError:
+        ma5=(float(prior.close.tail(4).sum())+float(today.close))/5
+        dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
+        close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
+        upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
     # Build the next-day auction pool from every main-board closing limit-up,
     # while separately tagging whether the stock also passed A or B.
     limit_price=round(float(prev.close)*1.10+1e-9,2)
@@ -63,15 +80,16 @@ def evaluate(board,stock,hist,trade_date):
           shrink is not None and shrink<=P["yesterday_volume_ratio_max"] and
           P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"] and
           upper<=P["upper_shadow_ratio_max"] and today.close>today.low)
-    a_hist=prior.tail(5)
-    weak=(len(a_hist)==5 and a_hist.close.iloc[-1]<a_hist.close.iloc[0] and
-          a_hist.volume.tail(2).mean()<a_hist.volume.head(3).mean())
-    a_pass=bool(base and weak and close_pos>=P["close_position_a_min"])
-    b_hist=prior.tail(5)
-    brange=(float(b_hist.high.max())-float(b_hist.low.min()))/max(float(b_hist.close.mean()),0.01)*100
-    contract=(b_hist.volume.tail(2).mean()<b_hist.volume.head(3).mean())
-    b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and
-                today.close>=b_hist.close.mean() and close_pos>=P["close_position_b_min"])
+    ab=evaluate_ab_daily_rows(
+        prior.tail(5).to_dict(orient="records"),
+        signal_close=float(today.close),
+        close_position=close_pos,
+        a_close_position_min=P["close_position_a_min"],
+        b_close_position_min=P["close_position_b_min"],
+        b_range_max_pct=P["b_range_max_pct"],
+    )
+    a_pass=bool(base and ab["pattern_a"])
+    b_pass=bool(base and ab["pattern_b"])
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])+["涨停"]
     return ({"signal_date":trade_date,"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],
       "name":name,"types":types,"pattern_A":a_pass,"pattern_B":b_pass,"limit_up_close":True,
@@ -83,73 +101,20 @@ def evaluate(board,stock,hist,trade_date):
                          (["B：区间缩量整理后转强"] if b_pass else [])+["收盘涨停"])},
       ("candidate" if (a_pass or b_pass) else "limit_up_only"))
 
-def make_chart(rec,history):
-    d=history.tail(60).copy()
-    fig,(ax,vax)=plt.subplots(2,1,figsize=(10,5.8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
-    xs=list(range(len(d)))
-    for i,r in enumerate(d.itertuples(index=False)):
-        up=r.close>=r.open; color="#d00" if up else "#159447"
-        ax.vlines(i,r.low,r.high,color=color,linewidth=.9)
-        ax.add_patch(Rectangle((i-.28,min(r.open,r.close)),.56,max(abs(r.close-r.open),.001),
-                               facecolor="white" if up else color,edgecolor=color,linewidth=.9))
-        vax.bar(i,r.volume,width=.6,facecolor="white" if up else color,edgecolor=color,linewidth=.8)
-    ax.plot(xs,d.close.rolling(5).mean(),label="MA5",linewidth=1)
-    ax.set_title(f'{rec["code"]} {rec["name"]}｜{" / ".join(rec["types"])}｜{rec["signal_date"]}')
-    ax.legend(loc="upper left"); ax.grid(alpha=.18); vax.grid(axis="y",alpha=.18)
-    vax.set_xticks(xs[::max(1,len(xs)//10)])
-    vax.set_xticklabels([x.strftime("%m-%d") for x in d.date.iloc[::max(1,len(xs)//10)]])
-    fig.tight_layout()
-    path=OUT/f'close_{rec["board"]}_{rec["code"]}.png'
-    fig.savefig(path,dpi=130); plt.close(fig)
-    return path
+def make_chart(rec, history):
+    return build_close_chart(rec, history, OUT)
 
-def save_csv(path,rows):
-    fields=[]
-    for r in rows:
-        for k,v in r.items():
-            if k not in fields and not isinstance(v,(list,dict)): fields.append(k)
-    if not fields: fields=["message"]
-    with path.open("w",newline="",encoding="utf-8-sig") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore"); w.writeheader()
-        for r in rows: w.writerow({k:"/".join(v) if isinstance(v,list) else v for k,v in r.items()})
 
-def send_email(date,candidates,boards,all_rows,candidate_csv,all_csv):
-    required=("SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO")
-    missing=[x for x in required if not os.getenv(x)]
-    if missing: return "NOT_SENT_MISSING_SECRETS:"+",".join(missing)
-    host=os.environ["SMTP_HOST"]; port=int(os.environ["SMTP_PORT"]); user=os.environ["SMTP_USER"]
-    recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
-    msg=MIMEMultipart("mixed"); msg["Subject"]=f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}"
-    msg["From"]=user; msg["To"]=", ".join(recipients)
-    related=MIMEMultipart("related"); alt=MIMEMultipart("alternative")
-    plain=[f"日期：{date}",f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
-           "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。"]
-    html=[f"<html><body><h2>A股收盘筛选｜{date}</h2>",
-          f"<p>沪深主板同时符合A/B形态（A或B）且收盘涨停：<b>{len(candidates)}只</b>。仅列交集，不列AB或涨停单独命中者。</p>"]
-    images=[]
-    for board in MAIN:
-        group=[x for x in candidates if x["board"]==board]
-        html.append(f"<h3>{BOARDS[board]}｜{len(group)}只</h3>")
-        for rec in group:
-            p=make_chart(rec,boards[board]["history"][rec["full_code"]])
-            cid=f'c-{board}-{rec["code"]}'
-            html.append(f'<h4>{rec["code"]} {rec["name"]}｜{" / ".join(rec["types"])}</h4>')
-            html.append(f'<p>收盘 {rec["close"]:.2f}｜涨停价 {rec["limit_price"]:.2f}｜量比 {rec["volume_ratio"]:.2f}｜MA5乖离 {rec["ma5_deviation_pct"]:.2f}%</p><img src="cid:{cid}" style="max-width:100%;height:auto">')
-            im=MIMEImage(p.read_bytes(),_subtype="png"); im.add_header("Content-ID",f"<{cid}>"); im.add_header("Content-Disposition","inline",filename=p.name); images.append(im)
-    if not candidates: html.append("<p>今日无股票同时满足交集条件。</p>")
-    html.append("<p>附件：沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。</p></body></html>")
-    alt.attach(MIMEText("\n".join(plain),"plain","utf-8")); alt.attach(MIMEText("\n".join(html),"html","utf-8"))
-    related.attach(alt)
-    for im in images: related.attach(im)
-    msg.attach(related)
-    for p in (all_csv,candidate_csv):
-        part=MIMEApplication(p.read_bytes(),_subtype="csv"); part.add_header("Content-Disposition","attachment",filename=p.name); msg.attach(part)
-    ctx=ssl.create_default_context()
-    if port==465:
-        with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as s: s.login(user,os.environ["SMTP_PASSWORD"]); s.sendmail(user,recipients,msg.as_string())
-    else:
-        with smtplib.SMTP(host,port,timeout=25) as s: s.ehlo(); s.starttls(context=ctx); s.login(user,os.environ["SMTP_PASSWORD"]); s.sendmail(user,recipients,msg.as_string())
-    return f"SMTP_ACCEPTED_INLINE_CHARTS:{len(images)}"
+def save_csv(path, rows):
+    return write_close_csv(path, rows)
+
+
+def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv):
+    return send_close_email(
+        date, candidates, boards, all_rows, candidate_csv, all_csv,
+        BOARDS, MAIN, OUT,
+    )
+
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
@@ -182,10 +147,10 @@ def main():
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
-    (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"four_board_daily_close_report.json",report)
     try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv)
     except Exception as e: report["email_status"]="ERROR:"+repr(e)
-    (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"four_board_daily_close_report.json",report)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
     if not report["email_status"].startswith("SMTP_ACCEPTED"): raise SystemExit("Email not accepted: "+report["email_status"])
 

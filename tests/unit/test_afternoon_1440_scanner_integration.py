@@ -1,0 +1,96 @@
+import math
+import unittest
+from datetime import datetime
+
+import pandas as pd
+
+from ashare.scanners.afternoon_1440 import evaluate
+
+
+class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.stock = {
+            "board": "main_sh",
+            "code": "600001",
+            "name": "测试股份",
+            "sec_code": "sh.600001",
+        }
+        self.history = pd.DataFrame([
+            {"date": pd.Timestamp(f"2026-11-{day:02d}"),
+             "open": op, "high": high, "low": low, "close": close, "volume": volume}
+            for day, (op, high, low, close, volume) in enumerate([
+                (10.0, 10.2, 9.8, 10.0, 10000.0),
+                (9.8, 10.0, 9.6, 9.8, 10000.0),
+                (9.7, 9.9, 9.5, 9.7, 10000.0),
+                (9.6, 9.8, 9.4, 9.6, 8000.0),
+                (9.5, 9.7, 9.3, 9.5, 7000.0),
+            ], start=1)
+        ])
+        self.bars = [
+            {"dt": datetime(2026, 12, 4, 9, 35), "open": 9.6, "high": 9.8,
+             "low": 9.5, "close": 9.7, "volume": 60.0},
+            {"dt": datetime(2026, 12, 4, 14, 40), "open": 9.7, "high": 10.0,
+             "low": 9.2, "close": 9.8, "volume": 40.0},
+            # Must be excluded: after the configured 14:40 signal cutoff.
+            {"dt": datetime(2026, 12, 4, 14, 45), "open": 9.8, "high": 50.0,
+             "low": 1.0, "close": 40.0, "volume": 100000.0},
+        ]
+
+    def test_uses_authoritative_1440_bar_and_shared_ab_rules(self):
+        record, reason = evaluate(self.stock, self.bars, self.history, "2026-12-04")
+        self.assertEqual(reason, "candidate")
+        self.assertTrue(record["base_pass"])
+        self.assertTrue(record["pattern_A_pass"])
+        self.assertTrue(record["pattern_B_pass"])
+        self.assertEqual(record["bar_time"], "2026-12-04 14:40")
+        self.assertEqual(record["session_high"], 10.0)
+        self.assertEqual(record["session_low"], 9.2)
+        self.assertAlmostEqual(record["today_vs_previous_day_volume_multiple"], 10000.0 / 7000.0)
+        self.assertAlmostEqual(record["ma5"], 9.68)
+        self.assertAlmostEqual(record["ma5_deviation_pct"], (9.8 / 9.68 - 1.0) * 100.0)
+        self.assertAlmostEqual(record["close_position"], 0.75)
+        self.assertAlmostEqual(record["lower_shadow_ratio"], 0.5)
+        self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
+        self.assertIsNotNone(record["score_total"])
+
+    def test_legacy_shrink_ratio_is_preserved_when_prior_three_include_zero(self):
+        history = self.history.copy()
+        history.loc[1, "volume"] = 0.0
+        prior3_average = history["volume"].iloc[:-1].tail(3).mean()
+        record, reason = evaluate(self.stock, self.bars, history, "2026-12-04")
+        self.assertIsNotNone(record)
+        self.assertAlmostEqual(
+            record["yesterday_vs_previous_3day_avg_multiple"],
+            7000.0 / prior3_average,
+        )
+        self.assertIn("此前3个交易日全天均量", reason)
+
+    def test_nonfinite_vendor_inputs_keep_legacy_arithmetic_fallback(self):
+        history = self.history.copy()
+        history.loc[1, "close"] = float("inf")
+        bars = [dict(row) for row in self.bars]
+        bars[1]["high"] = float("inf")
+        record, _ = evaluate(self.stock, bars, history, "2026-12-04")
+        self.assertIsNotNone(record)
+        self.assertFalse(record["base_pass"])
+        self.assertTrue(math.isinf(record["ma5"]))
+        self.assertEqual(record["ma5_deviation_pct"], -100.0)
+        self.assertTrue(math.isnan(record["upper_shadow_ratio"]))
+        self.assertIsNotNone(record["score_total"])
+
+    def test_original_base_filters_still_gate_shared_ab_tags(self):
+        excessive_volume_bars = [dict(row) for row in self.bars]
+        excessive_volume_bars[0]["volume"] = 360.0
+        excessive_volume_bars[1]["volume"] = 40.0
+        record, reason = evaluate(
+            self.stock, excessive_volume_bars, self.history, "2026-12-04"
+        )
+        self.assertIsNotNone(record)
+        self.assertFalse(record["base_pass"])
+        self.assertFalse(record["pattern_A_pass"])
+        self.assertFalse(record["pattern_B_pass"])
+        self.assertIn("1.1–3.5倍", reason)
+
+
+if __name__ == "__main__":
+    unittest.main()

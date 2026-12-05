@@ -64,3 +64,49 @@
 - 其他含工作流的代码/实验分支也处于同类触发暂停；data分支无workflow目录。
 - 本审计没有触发任何workflow、没有发送repository_dispatch、没有采集数据、没有回测、没有选股或邮件。
 - 当前只更新文档。删除旧workflow、创建新workflow、恢复任何触发器，均在后续迁移计划审查后逐项实施。
+
+
+## 5. 用户最新确认的日常任务边界（2026-12-05）
+
+本文件前述工作流审计记录的是历史代码结构和调用关系，不应直接作为当前任务规划。当前有效边界如下：
+
+- 正式日常自动化以定时任务1/2/3为主；任务3统一承担四板块日常日线采集及其既定收盘分析链。
+- 四板块历史日线回补仅由用户主动触发，不属于每日自动化；不得由schedule或代码push触发。
+- 10:00股票池刷新是支持性维护任务，不等同于日线采集，也不是第四项策略任务。
+- 科创板全日5分钟采集和Tencent时间戳对照已弃用。旧workflow记录仅用于历史审计；不得新建、恢复、触发或纳入生产验收。定时任务2的14:35—14:40目标bar仍属独立正式业务需求。
+- 本文件所列的旧四板块单板块日更、历史回补workflow_run接力、STAR 5分钟workflow等是待治理的历史工作流资产，不代表当前架构应继续沿用。工作流状态和触发器不得因本次文档同步而改变。
+- 定时任务的真实入口、checkout ref、调用脚本、读写路径及当前暂停状态，后续须逐项核对；职责归属确认不等于运行验收。
+
+## 报告业务与09:25链路补充核对（2026-12-05）
+- 当前日竞价采集模块`ashare/collectors/auction.py`读取AKShare当前日09:15–09:25数据，并在09:26后运行；它只覆盖采集和质量诊断，不包含竞价策略、独立评分、报告或task1完整编排。
+- 09:25链仍需单独设计/核实采集触发时点、策略分析、评分、CSV/邮件及workflow调用；不得把当前日采集模块直接等同于task1已完成。
+- 14:40与15:30报告逻辑仍分别在扫描业务入口；研究回放/优化报告仍在各自main流程。共享reporting模块目前承载技术原语，不代表业务报告拆分完成。
+- 本补充为静态审计记录；不触发workflow、不发送邮件、不更改任何触发器或任务状态。
+
+## 数据层兼容入口与caller审计补充（2026-12-05）
+- `fetch_board_history.py`已是`ashare.collectors.daily`兼容入口；被云端单板块复用workflow、15:30收盘workflow及半年回补workflow调用。
+- `collect_daily_auction.py`已是`ashare.collectors.auction`兼容入口；当前日竞价workflow执行09:15–09:25快照采集并保存data分支，不含竞价策略评分/推荐报告。
+- `refresh_four_board_universe.py`已是`ashare.universe.refresh`兼容入口；股票池刷新/初始化workflow调用。
+- `collect_market_context_history.py`仍为旧混合实现；市场上下文回补workflow仍执行旧脚本并checkout测试分支，新collector和历史回补编排尚未接入。
+- `fetch_intraday_snapshot.py`对应新盘中快照模块，本轮已审阅workflow未发现直接调用。
+- 14:40 workflow仍指定`task/afternoon-1440-strategy`；15:30 workflow仍执行旧兼容入口组合。以上均不代表本次已迁移正式调用方。
+- 本补充仅静态核对，未修改或触发任何workflow。
+
+## 09:25竞价策略与09:27采集workflow区分（2026-12-05）
+- 主分支`daily-main-board-auction.yml`定义北京时间09:27当前日竞价快照采集，读取09:15–09:25数据并允许09:26补充行，写入data分支。
+- 该workflow不做策略分析/评分/推荐邮件；用户定义的task1 09:25策略链仍未部署。
+- 现状和待办见`docs/AUCTION_0925_MODULE_AUDIT.md`；本次未修改或触发workflow。
+
+
+## 6. 09:27竞价辅助采集workflow状态复核（2026-12-05）
+
+- 主分支`.github/workflows/daily-main-board-auction.yml`实际仍定义工作日schedule：`27 1 * * 1-5` UTC（北京时间09:27）。
+- GitHub Actions Workflow API返回该workflow为`active`，ID `439664293`。这是辅助原始竞价采集与data归档，不包含task1策略分析、评分或推荐邮件。
+- 因此第4节“main当前19个YAML工作流均为on: repository_dispatch”只是较早审计快照，不能作为当前所有workflow的状态结论；至少09:27辅助workflow仍是active+schedule。
+- 本次只读复核，没有禁用、修改或触发workflow。task1策略链仍未部署并保持暂停。后续若要统一暂停状态，必须由用户明确确认是否也暂停这条辅助原始数据采集workflow。
+
+## 09:25竞价历史回补旧入口核查（2026-12-05）
+- 当前main/refactor/test/strategy-dev/analysis分支未找到`collect_historical_auction.py`；但test分支`hybrid-daily-v3-optimization.yml`仍在compile和运行步骤引用该脚本。此workflow属于待核实的历史研究链，不可触发。
+- data分支目前仅有2026-12-03一日且不完整的`auction_daily`采集结果；没有`auction_history`目录。该样本不能用于3%阈值或竞价评分回测。
+- 当前09:27辅助workflow只采集原始快照并归档，不等同task1策略分析/报告。
+- 详见`docs/AUCTION_0925_MODULE_AUDIT.md`；未修改或运行该workflow。

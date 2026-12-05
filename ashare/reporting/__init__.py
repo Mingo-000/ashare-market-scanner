@@ -1,0 +1,1 @@
+"""Reusable report delivery primitives."""

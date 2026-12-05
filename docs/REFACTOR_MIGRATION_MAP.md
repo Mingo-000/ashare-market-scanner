@@ -272,3 +272,21 @@ artifacts/                 # 运行时目录，不提交main/data
 - 启动采集、选股、回测、优化、邮件或Release。
 
 下一步实施从阶段1开始，但在新分支创建和大批量文件迁移前，应先审阅本迁移地图及删除候选；之后按阶段提交PR和验收证据。
+
+
+## 9. 用户最新确认的范围修订（2026-12-05）
+
+本节覆盖本地图前文中与当前业务边界冲突的旧目标；旧内容保留为历史方案，不代表当前仍需实施。
+
+- 日常主任务为定时任务1/2/3；任务3统一负责四板块日常日线采集。
+- 四板块历史日线回补只允许用户主动触发，不进入每日定时链，不因push自动执行。
+- 10:00股票池刷新是支持性维护任务，不作为第四项策略任务。
+- 科创板全日5分钟采集及Tencent时间戳对照已弃用，不纳入正式生产模块/工作流；14:40正式任务所需14:35—14:40目标bar仍按既有契约保留。
+- 旧地图中 collect_intraday_5m、STAR全日5分钟生产采集等表述不能被理解为恢复/新建已弃用的STAR测试功能；任何新workflow均须重新对照主台账和日常自动化台账。
+- 数据分析模块第一轮静态审计见 docs/ANALYSIS_MODULE_AUDIT.md。实施次序为先纯特征，再策略纯函数，再报告拆分；扫描与回测复用同一features/strategies实现。
+- 本阶段不改变工作流、不恢复任务、不执行真实采集/扫描/回测/优化/邮件；不删除或移动旧脚本。
+
+## 数据入口caller审计补充（2026-12-05）
+- 兼容入口与实际workflow调用关系见`docs/DATA_ENTRYPOINT_AUDIT.md`。
+- 特别注意：旧`collect_market_context_history.py`仍被市场上下文回补workflow调用；新`ashare.collectors.market_context`和`ashare.orchestration.historical_backfill`尚未接管。完成逐项数据契约/输出路径/持久化等价核对前，不替换旧脚本。
+- 兼容wrapper存在不等于所有workflow caller已切换到新模块；workflow checkout分支与实际运行SHA必须单独核对。

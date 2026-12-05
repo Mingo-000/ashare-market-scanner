@@ -2,6 +2,19 @@
 """V3 parameter search: separate same-day and limit-up-next-open paths."""
 import csv, json, math, os, random
 from pathlib import Path
+
+from ashare.features.daily_price import candle_metrics, daily_return_pct, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
+from ashare.features.market_breadth import (
+    legacy_amount_change_pct,
+    legacy_five_session_trend,
+    market_return_summary,
+    mean_volume_ratio,
+)
+from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.scoring import score_optimizer_event
+from ashare.reporting.files import write_csv_rows, write_json_report
+from ashare.reporting.optimizer import render_optimizer_markdown
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
@@ -12,7 +25,6 @@ STAMP=0.0005
 TRANSFER=0.00001
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"output"/"hybrid_55day_v3"
-OUT.mkdir(parents=True,exist_ok=True)
 WORKER_EVENTS=None
 WORKER_DATES=None
 WORKER_SPLIT=None
@@ -30,15 +42,7 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 def write_csv(path,rows):
-    if not rows:
-        path.write_text("no_data\n",encoding="utf-8"); return
-    fields=[]
-    for r in rows:
-        for k in r:
-            if k not in fields: fields.append(k)
-    with path.open("w",newline="",encoding="utf-8-sig") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore")
-        w.writeheader(); w.writerows(rows)
+    write_csv_rows(path,rows)
 
 def n(row,key,default=None):
     try:
@@ -92,7 +96,7 @@ def build_context(board_data,dates):
     contexts={}; context_rows=[]
     for i,day in enumerate(dates):
         prevday=dates[i-1] if i else None
-        all_returns=[]; all_vol=[]; all_amount=[]; prev_amount=[]
+        all_returns=[]; all_vol=[]
         board_values={}
         for board in BOARDS:
             returns=[]; volratios=[]; amount=0.0; old_amount=0.0
@@ -111,13 +115,18 @@ def build_context(board_data,dates):
                         r=(c/pc-1)*100; returns.append(r); all_returns.append(r)
                     if v is not None and pv and pv>0:
                         vr=v/pv; volratios.append(vr); all_vol.append(vr)
-            adv=100*sum(x>0 for x in returns)/len(returns) if returns else 0
-            med=sorted(returns)[len(returns)//2] if returns else 0
-            mean=sum(returns)/len(returns) if returns else 0
-            meanvol=sum(volratios)/len(volratios) if volratios else 1
-            amount_change=(amount/old_amount-1)*100 if old_amount>0 else 0
+            summary=market_return_summary(returns)
+            adv=summary["breadth_pct"]
+            med=summary["median_return_pct"]
+            mean=summary["mean_return_pct"]
+            try:
+                meanvol=mean_volume_ratio(volratios)
+            except ValueError:
+                # Preserve the old arithmetic mean for zero/negative vendor values.
+                meanvol=sum(volratios)/len(volratios) if volratios else 1
+            amount_change=legacy_amount_change_pct([amount],[old_amount])
             # 5-session board trend uses only bars available through this signal date.
-            med_hist=[]
+            daily_return_windows=[]
             if i>=4:
                 for d in dates[i-4:i+1]:
                     dayrets=[]
@@ -129,24 +138,30 @@ def build_context(board_data,dates):
                         if rr and pr:
                             cc=n(rr,"close"); pp=n(pr,"close")
                             if cc is not None and pp and pp>0: dayrets.append((cc/pp-1)*100)
-                    if dayrets:
-                        dayrets.sort(); med_hist.append(dayrets[len(dayrets)//2])
-            trend5=sum(med_hist)/len(med_hist) if med_hist else 0
+                    daily_return_windows.append(dayrets)
+            try:
+                trend5=legacy_five_session_trend(daily_return_windows)
+            except ValueError:
+                med_hist=[sorted(x)[len(x)//2] for x in daily_return_windows if x]
+                trend5=sum(med_hist)/len(med_hist) if med_hist else 0
             board_values[board]={"breadth":adv,"median_return":med,"mean_return":mean,
                                  "volume_ratio":meanvol,"amount_change":amount_change,"trend5":trend5,
                                  "stocks":len(returns)}
             context_rows.append({"date":day,"scope":board,**board_values[board]})
-        if all_returns:
-            ar=sorted(all_returns); adv=100*sum(x>0 for x in all_returns)/len(all_returns)
-            allmed=ar[len(ar)//2]; allmean=sum(all_returns)/len(all_returns)
+        market_summary=market_return_summary(all_returns)
+        adv=market_summary["breadth_pct"]
+        allmed=market_summary["median_return_pct"]
+        allmean=market_summary["mean_return_pct"]
+        try:
+            allvr=mean_volume_ratio(all_vol)
+        except ValueError:
             allvr=sum(all_vol)/len(all_vol) if all_vol else 1
-        else: adv=allmed=allmean=0; allvr=1
         contexts[day]={"boards":board_values,"market_breadth":adv,"market_median_return":allmed,
                        "market_mean_return":allmean,"market_volume_ratio":allvr}
         context_rows.append({"date":day,"scope":"all_four_boards","breadth":adv,
                              "median_return":allmed,"mean_return":allmean,
                              "volume_ratio":allvr,"amount_change":None,"trend5":None,
-                             "stocks":len(all_returns)})
+                             "stocks":market_summary["valid_stock_count"]})
     return contexts,context_rows
 
 def build_events(board_data,dates,contexts):
@@ -169,19 +184,44 @@ def build_events(board_data,dates,contexts):
                 closes=[n(x,"close") for x in prior]
                 highs=[n(x,"high") for x in prior]; lows=[n(x,"low") for x in prior]
                 if any(x is None for x in vols+closes+highs+lows): continue
-                ma5=(sum(closes[-4:])+cl)/5
-                dev=(cl/ma5-1)*100 if ma5>0 else 999
-                vr=vol/pv
+                try:
+                    ma5=moving_average_with_signal(closes[-4:],cl,window=5)
+                    dev=deviation_pct(cl,ma5) if ma5>0 else 999
+                    candle=candle_metrics(op,hi,lo,cl)
+                    closepos=candle["close_position"]
+                    upper=candle["upper_shadow_ratio"]
+                except ValueError:
+                    ma5=(sum(closes[-4:])+cl)/5
+                    dev=(cl/ma5-1)*100 if ma5>0 else 999
+                    closepos=(cl-lo)/(hi-lo)
+                    upper=(hi-max(op,cl))/(hi-lo)
+                try:
+                    vr=volume_ratio(vol,pv)
+                except ValueError:
+                    vr=vol/pv
                 prev3=sum(vols[-4:-1])/3
-                shrink=vols[-1]/prev3 if prev3>0 else 999
-                closepos=(cl-lo)/(hi-lo)
-                upper=(hi-max(op,cl))/(hi-lo)
-                dayret=(cl/pc-1)*100
-                weak=closes[-1]<closes[0] and sum(vols[-2:])/2<sum(vols[:3])/3
-                a=weak and closepos>=.60
-                prior_range=(max(highs)-min(lows))/max(sum(closes)/5,.01)*100
-                contract=sum(vols[-2:])/2<sum(vols[:3])/3
-                b=prior_range<=12 and contract and cl>=sum(closes)/5 and closepos>=.70
+                if prev3>0:
+                    try:
+                        shrink=previous_volume_vs_prior3_average(vols[-4:])
+                    except ValueError:
+                        shrink=vols[-1]/prev3
+                else:
+                    shrink=999
+                try:
+                    dayret=daily_return_pct(cl,pc)
+                except ValueError:
+                    dayret=(cl/pc-1)*100
+                ab=evaluate_ab_daily_rows(
+                    prior,
+                    signal_close=cl,
+                    close_position=closepos,
+                    a_close_position_min=.60,
+                    b_close_position_min=.70,
+                    b_range_max_pct=12.0,
+                )
+                a=ab["pattern_a"]
+                b=ab["pattern_b"]
+                prior_range=ab["prior5_range_pct"]
                 lim=is_limit_up(row,pc,board)
                 nextday=dates[i+1] if i+1<len(dates) else None
                 nr=byday.get(nextday) if nextday else None
@@ -245,19 +285,8 @@ def config_pool(path,count=3000):
     return out
 
 def score_event(e,profile):
-    w=PROFILES[profile]
-    f={
-      "close":pct(e["close_position"]),
-      "volume":pct(1-abs(e["volume_ratio"]-1.8)/3.0),
-      "shrink":pct((1.15-e["prev_volume_shrink"])/.55),
-      "dev":pct(1-abs(e["ma5_deviation_pct"]-2.5)/7),
-      "shadow":pct(1-e["upper_shadow"]),
-      "ret":pct((e["day_return_pct"]+1)/7),
-      "board":pct(.45*e["board_breadth"]/100+.20*(e["board_median_return"]+3)/6+.20*(e["board_trend5_pct"]+3)/6+.15*(e["board_amount_change_pct"]+50)/100),
-      "market":pct(.65*e["market_breadth"]/100+.35*(e["market_median_return"]+3)/6),
-      "gap":pct(1-abs((e["next_gap_pct"] or 0)-3)/7)
-    }
-    return sum(w[k]*f[k] for k in w)
+    # Compatibility wrapper: profile choice and ranking remain optimizer-owned.
+    return score_optimizer_event(e, PROFILES[profile])
 
 def selected_by_day(events,config,path,days):
     groups=defaultdict(list)
@@ -322,6 +351,7 @@ def eval_config(config):
             **{"train_"+k:v for k,v in mt.items()},**{"test_"+k:v for k,v in mo.items()}}
 
 def main():
+    OUT.mkdir(parents=True,exist_ok=True)
     board_data,dates=load()
     contexts,context_rows=build_context(board_data,dates)
     events=build_events(board_data,dates,contexts)
@@ -365,33 +395,9 @@ def main():
              "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
                             "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 60-session stock CSV dataset; no concept-level result is claimed.",
                             "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
-    (OUT/"v3_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
-    report=["# A股动态参数优化 V3","",
-      "- 数据窗口：%s 至 %s；信号日 %d 天"%(dates[0],dates[-1],len(signal_dates)),
-      "- 参数搜索：每条路径 3,000 组，合计 6,000 组；并行 worker：%d"%worker_count,
-      "- 训练集：前 %d 个信号日；样本外测试集：最后 %d 个信号日（不参与参数选择）"%(split,len(signal_dates)-split),
-      "- 目标函数同时考虑训练集日均净收益、日胜率、Profit Factor 和最大回撤；另设最少交易数门槛。",
-      "- 两条交易路径分别优化，不混合排名。成本按双边佣金、卖出印花税、过户费及每边10bps滑点估算。",
-      "- 板块环境使用四板块个股横截面广度、中位涨幅、成交量比、成交额变化和5日中位涨幅趋势；成交额变化不等于资金净流入。",
-      "- 当前没有历史行业/概念成分映射和概念指数日线，故未纳入概念级回测。",""]
-    for path,cfg in best.items():
-        report.extend(["## "+path,"",
-          "- 最优训练参数："+json.dumps(cfg,ensure_ascii=False,sort_keys=True),
-          "- 样本外：交易日 %s；交易笔数 %s；日胜率 %s%%；日均净收益 %s%%；PF %s；复合收益 %s%%；最大回撤 %s%%"%
-          (cfg.get("test_trade_days"),cfg.get("test_trades"),cfg.get("test_daily_win_rate_pct"),
-           cfg.get("test_mean_daily_net_pct"),cfg.get("test_profit_factor"),
-           cfg.get("test_total_compound_return_pct"),cfg.get("test_max_drawdown_pct")),""])
-    report.extend(["## 防止过拟合的说明","",
-      "- 最优参数只根据训练集排序，最后20个信号日作为样本外验证。",
-      "- 6,000组搜索仍可能产生参数选择偏差；不能把样本外一次结果当作稳定收益保证。",
-      "- 后续应增加滚动窗口、更多历史市场阶段、行业/概念历史数据和实际成交约束。","",
-      "## 文件","",
-      "- v3_same_day_close_top_results.csv：收盘买入路径前500组参数及训练/样本外表现",
-      "- v3_limit_up_next_open_top_results.csv：涨停次日开盘路径前500组参数及训练/样本外表现",
-      "- v3_oos_daily_picks.csv：最优参数在样本外的每日选股",
-      "- v3_board_market_context.csv：四板块及全市场环境代理指标",
-      "- v3_summary.json：完整参数和结果汇总"])
-    (OUT/"v3_report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
+    write_json_report(OUT/"v3_summary.json",summary)
+    report=render_optimizer_markdown(dates,signal_dates,split,worker_count,best)
+    (OUT/"v3_report.md").write_text(report,encoding="utf-8")
     print("\n".join(report),flush=True)
 
 if __name__=="__main__": main()

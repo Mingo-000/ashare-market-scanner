@@ -1,0 +1,217 @@
+"""Pure analysis entry points for the two next-day auction strategies.
+
+This layer applies only user-confirmed shared rules. Strategy-specific buy/risk
+rules and scoring remain explicitly unconfigured until recovered from a
+traceable historical implementation or confirmed by the user.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+
+AB_STRATEGY = "前一日A/B形态次日竞价策略"
+LIMIT_UP_STRATEGY = "普通涨停股次日竞价策略"
+FINAL_RESULT_TYPE = "auction_final_result_source_0926"
+
+
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "y"}
+
+
+def _number(value: Any) -> float | None:
+    try:
+        if value is None or str(value).strip() in {"", "-", "None", "nan"}:
+            return None
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _pool_key(row: Mapping[str, Any]) -> tuple[str, str, str]:
+    signal_date = str(row.get("signal_date", "")).strip()
+    board = str(row.get("board", "")).strip()
+    code = str(row.get("code", "")).strip().split(".")[0].zfill(6)
+    return signal_date, board, code
+
+
+def _index_unique(rows: Iterable[Mapping[str, Any]], label: str) -> dict[tuple[str, str, str], Mapping[str, Any]]:
+    indexed: dict[tuple[str, str, str], Mapping[str, Any]] = {}
+    for row in rows:
+        key = _pool_key(row)
+        if not all(key):
+            raise ValueError(f"{label} contains a row without signal_date/board/code")
+        if key in indexed:
+            raise ValueError(f"{label} contains duplicate stock key: {key}")
+        indexed[key] = row
+    return indexed
+
+
+def _not_evaluated(status: str, reason: str) -> dict[str, Any]:
+    return {
+        "auction_gate_status": status,
+        "ab_pattern_eligible": False,
+        "ab_pattern_strategy_status": status,
+        "ordinary_limit_up_strategy_status": status,
+        "buy_decision": status,
+        "auction_score": None,
+        "score_status": "NOT_CONFIGURED",
+        "strategy_reason": reason,
+    }
+
+
+def evaluate_auction_record(
+    record: Mapping[str, Any],
+    *,
+    prior_signal: Mapping[str, Any] | None,
+    max_auction_change_pct: float = 3.0,
+) -> dict[str, Any]:
+    """Apply the source contract, prior-limit-up membership and shared 3% gate."""
+    maximum = _number(max_auction_change_pct)
+    if maximum is None or maximum < 0:
+        raise ValueError("max_auction_change_pct must be a finite non-negative number")
+
+    result: dict[str, Any] = {
+        "ab_pattern_strategy": AB_STRATEGY,
+        "ordinary_limit_up_strategy": LIMIT_UP_STRATEGY,
+        **_not_evaluated("NOT_EVALUATED", ""),
+    }
+
+    if str(record.get("row_status", "")) != "COMPLETE":
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_DATA_INCOMPLETE",
+            "Auction source record is not COMPLETE",
+        ))
+        return result
+
+    if str(record.get("record_type", "")) != FINAL_RESULT_TYPE:
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_SOURCE_CONTRACT_MISMATCH",
+            "Record is not the standardized AKShare 09:26 final-result record",
+        ))
+        return result
+
+    if str(record.get("business_signal_time", "")) != "09:25":
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_SIGNAL_TIME_MISMATCH",
+            "Business signal time must remain 09:25",
+        ))
+        return result
+
+    if "09:26" not in str(record.get("source_timestamp", "")):
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_SOURCE_TIME_MISMATCH",
+            "Source timestamp must retain 09:26",
+        ))
+        return result
+
+    if prior_signal is None:
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_PRIOR_POOL_MISSING",
+            "Prior-session main-board limit-up pool membership was not supplied",
+        ))
+        return result
+
+    if not _as_bool(prior_signal.get("limit_up_close", False)):
+        result.update(_not_evaluated(
+            "NOT_APPLICABLE_NOT_PRIOR_LIMIT_UP",
+            "Stock is not confirmed in the prior-session closing limit-up pool",
+        ))
+        return result
+
+    change = _number(record.get("auction_change_pct"))
+    if change is None:
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_INVALID_CHANGE",
+            "auction_change_pct is missing or non-finite",
+        ))
+        return result
+
+    result["auction_price"] = _number(record.get("auction_price"))
+    result["auction_change_pct"] = change
+    result["auction_volume_to_prevday_pct"] = _number(
+        record.get("auction_volume_to_prevday_pct")
+    )
+    result["auction_gate_status"] = "PASS"
+
+    if change > maximum:
+        result.update({
+            "auction_gate_status": "REJECTED_CHANGE_ABOVE_MAX",
+            "ab_pattern_strategy_status": "REJECTED_CHANGE_ABOVE_MAX",
+            "ordinary_limit_up_strategy_status": "REJECTED_CHANGE_ABOVE_MAX",
+            "buy_decision": "REJECTED_CHANGE_ABOVE_MAX",
+            "strategy_reason": f"Auction change {change:.6g}% exceeds {maximum:.6g}%",
+        })
+        return result
+
+    pattern_a = _as_bool(prior_signal.get("pattern_A", prior_signal.get("pattern_a", False)))
+    pattern_b = _as_bool(prior_signal.get("pattern_B", prior_signal.get("pattern_b", False)))
+    ab_eligible = pattern_a or pattern_b
+    result["ab_pattern_eligible"] = ab_eligible
+    result["ab_pattern_strategy_status"] = "PENDING_RULES" if ab_eligible else (
+        "NOT_APPLICABLE_NO_PRIOR_AB_SIGNAL"
+    )
+    result["ordinary_limit_up_strategy_status"] = "PENDING_RULES"
+    result["buy_decision"] = "NOT_EVALUATED_RULES_UNCONFIRMED"
+    result["score_status"] = "NOT_CONFIGURED"
+    result["strategy_reason"] = (
+        "Shared auction gate passed. Strategy-specific entry/risk rules and "
+        "scoring remain unconfigured; no buy recommendation is generated."
+    )
+    return result
+
+
+def evaluate_auction_batch(
+    auction_records: Iterable[Mapping[str, Any]],
+    *,
+    prior_limit_up_pool: Iterable[Mapping[str, Any]],
+    ab_pattern_candidates: Iterable[Mapping[str, Any]],
+    max_auction_change_pct: float = 3.0,
+) -> list[dict[str, Any]]:
+    """Join 09:26 records to the prior limit-up pool and the separate A/B subset.
+
+    The ordinary strategy is applicable to every member of the prior limit-up
+    pool. The A/B strategy is applicable only to members also found in the
+    15:30 A/B-and-limit-up intersection file.
+    """
+    limit_up_index = _index_unique(prior_limit_up_pool, "prior_limit_up_pool")
+    ab_index = _index_unique(ab_pattern_candidates, "ab_pattern_candidates")
+    results = []
+    for record in auction_records:
+        key = _pool_key(record)
+        prior = limit_up_index.get(key)
+        if prior is None:
+            result = _not_evaluated(
+                "NOT_EVALUATED_PRIOR_POOL_MISMATCH",
+                f"No prior-session limit-up pool row matches {key}",
+            )
+            result.update({
+                "ab_pattern_strategy": AB_STRATEGY,
+                "ordinary_limit_up_strategy": LIMIT_UP_STRATEGY,
+            })
+        else:
+            ab = ab_index.get(key, {})
+            prior_signal = {
+                **prior,
+                "limit_up_close": True,
+                "pattern_A": _as_bool(ab.get("pattern_A", ab.get("pattern_a", False))),
+                "pattern_B": _as_bool(ab.get("pattern_B", ab.get("pattern_b", False))),
+            }
+            result = evaluate_auction_record(
+                record,
+                prior_signal=prior_signal,
+                max_auction_change_pct=max_auction_change_pct,
+            )
+        results.append({
+            "trade_date": record.get("trade_date", ""),
+            "signal_date": record.get("signal_date", ""),
+            "board": record.get("board", ""),
+            "code": str(record.get("code", "")).zfill(6),
+            "name": record.get("name", ""),
+            **result,
+        })
+    return results

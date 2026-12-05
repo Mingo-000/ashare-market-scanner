@@ -1,9 +1,10 @@
-name: Validate Four-Board Universe Integration
+name: Validate Quantitative Architecture Foundation
 
 on:
   pull_request:
     branches: [main]
     paths:
+      - "ashare/**"
       - "storage_paths.py"
       - "refresh_four_board_universe.py"
       - "fetch_board_history.py"
@@ -11,9 +12,10 @@ on:
       - "scan_four_boards_daily_close.py"
       - "scan_star_afternoon.py"
       - "repair_chinext_history_gaps.py"
-      - "tests/test_storage_paths.py"
+      - "tests/**"
       - ".github/workflows/universe-*.yml"
       - ".github/workflows/_cloud-*-bootstrap.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,9 +29,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile all universe consumers
+      - name: Report selected Python runtime
         run: |
-          set -euo pipefail
-          python -m py_compile storage_paths.py refresh_four_board_universe.py fetch_board_history.py scan_four_boards_afternoon.py scan_four_boards_daily_close.py scan_star_afternoon.py repair_chinext_history_gaps.py
-      - name: Test canonical path behavior
-        run: python -m unittest discover -s tests -p 'test_storage_paths.py' -v
+          python --version
+          python -c "import sys; print(sys.executable)"
+          python -m pip --version
+      - name: Compile package and compatibility entry points
+        run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py
+      - name: Run storage contract tests
+        run: python -m unittest discover -s tests -v
