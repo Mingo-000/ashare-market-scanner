@@ -72,7 +72,9 @@ def write_report(x):
     report_path.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
-def main():
+def main(board_name=None):
+    global BOARD
+    BOARD=(board_name or os.getenv("BOARD","")).strip()
     if BOARD not in VALID_BOARDS:
         raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
     t0=time.monotonic(); logged=False
