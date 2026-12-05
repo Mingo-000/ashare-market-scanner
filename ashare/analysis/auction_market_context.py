@@ -212,6 +212,7 @@ def build_auction_market_context(
         rank5.update({key: rank for rank, (key, _value) in enumerate(group, 1)})
 
     memberships = defaultdict(list)
+    members_by_sector = defaultdict(set)
     membership_available = {}
     for row in membership_rows:
         if str(row.get("snapshot_date", "")) != signal_date:
@@ -229,7 +230,37 @@ def build_auction_market_context(
         if collected is None or collected > decision:
             continue
         memberships[code].append((kind, sector_code))
+        members_by_sector[(kind, sector_code)].add(code)
         membership_available[code] = max(membership_available.get(code, collected), collected)
+
+    # Derive constituent breadth from the exact signal-date membership snapshot
+    # and stock bars that have explicit point-in-time availability provenance.
+    constituent_returns = defaultdict(list)
+    for member_code, sector_keys in memberships.items():
+        source = (stock_daily_context or {}).get(member_code, {})
+        available = _timestamp(source.get("available_at"))
+        if available is None or available > decision:
+            continue
+        member_rows = [
+            item for item in source.get("rows", [])
+            if str(item.get("date", item.get("trade_date", ""))) <= signal_date
+        ]
+        member_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
+        if len(member_rows) < 2:
+            continue
+        current, previous = member_rows[-1], member_rows[-2]
+        current_date = str(current.get("date", current.get("trade_date", "")))
+        current_volume = _num(current.get("volume"))
+        status = str(current.get("tradestatus", "")).strip()
+        current_close, previous_close = _num(current.get("close")), _num(previous.get("close"))
+        if (current_date != signal_date or (status and status != "1")
+                or current_volume is None or current_volume <= 0
+                or current_close is None or previous_close is None
+                or current_close <= 0 or previous_close <= 0):
+            continue
+        change = (current_close / previous_close - 1.0) * 100.0
+        for key in set(sector_keys):
+            constituent_returns[key].append(change)
 
     flow_by_sector = {}
     for source in sector_flow_rows:
@@ -270,6 +301,17 @@ def build_auction_market_context(
             "flow_methodology": flow.get("flow_methodology"),
             "flow_collected_at": _timestamp(flow.get("collected_at")),
             "leader_change": _num(signal.get("leader_stock_change_pct")),
+            "constituent_change_values": constituent_returns.get(key, []),
+            "breadth_member_count": len(members_by_sector.get(key, set())),
+            "breadth_sample_count": len(constituent_returns.get(key, [])),
+            "breadth_up_count": sum(1 for value in constituent_returns.get(key, []) if value > 0),
+            "breadth_down_count": sum(1 for value in constituent_returns.get(key, []) if value < 0),
+            "breadth_flat_count": sum(1 for value in constituent_returns.get(key, []) if value == 0),
+            "breadth_coverage_pct": (
+                len(constituent_returns.get(key, [])) / len(members_by_sector.get(key, set())) * 100.0
+                if members_by_sector.get(key) else None
+            ),
+            "top_constituent_change_pct": max(constituent_returns.get(key, []), default=None),
             "rank_1d": ranks_1d.get(key),
             "rank_5d": rank5.get(key),
             "collected_at": _timestamp(signal.get("collected_at")),
@@ -304,6 +346,13 @@ def build_auction_market_context(
             "industry_rank_scope": "PROVIDED_ROWS_ONLY",
             "industry_breadth_up_count": None,
             "industry_breadth_down_count": None,
+            "industry_breadth_flat_count": None,
+            "industry_breadth_sample_count": None,
+            "industry_breadth_member_count": None,
+            "industry_breadth_coverage_pct": None,
+            "industry_breadth_up_pct": None,
+            "industry_breadth_down_pct": None,
+            "industry_top_constituent_change_pct": None,
             "concept_change_1d_pct": None,
             "concept_change_5d_pct": None,
             "concept_amount_change_1d_pct": None,
@@ -323,6 +372,13 @@ def build_auction_market_context(
             "concept_rank_scope": "PROVIDED_ROWS_ONLY",
             "concept_breadth_up_count": None,
             "concept_breadth_down_count": None,
+            "concept_breadth_flat_count": None,
+            "concept_breadth_sample_count": None,
+            "concept_breadth_member_count": None,
+            "concept_breadth_coverage_pct": None,
+            "concept_breadth_up_pct": None,
+            "concept_breadth_down_pct": None,
+            "concept_top_constituent_change_pct": None,
             "stock_vs_industry_1d": None,
             "stock_vs_industry_5d": None,
             "stock_vs_concept_1d": None,
@@ -363,6 +419,16 @@ def build_auction_market_context(
                 "amount_vs_prev5": [x["amount_vs_prev5_avg_pct"] for x in features],
                 "main_net_inflow": [x["main_net_inflow"] for x in features],
                 "leader_change": [x["leader_change"] for x in features],
+                "breadth_up_pct": [
+                    x["breadth_up_count"] / x["breadth_sample_count"] * 100.0
+                    for x in features if x["breadth_sample_count"] > 0
+                ],
+                "breadth_down_pct": [
+                    x["breadth_down_count"] / x["breadth_sample_count"] * 100.0
+                    for x in features if x["breadth_sample_count"] > 0
+                ],
+                "breadth_coverage_pct": [x["breadth_coverage_pct"] for x in features],
+                "top_constituent_change": [x["top_constituent_change_pct"] for x in features],
             }
             def mean_valid(items):
                 valid = [v for v in items if v is not None]
@@ -398,6 +464,18 @@ def build_auction_market_context(
             row[prefix + "_leader_change_pct"] = max(
                 (v for v in values["leader_change"] if v is not None), default=None
             )
+            row[prefix + "_breadth_up_pct"] = mean_valid(values["breadth_up_pct"])
+            row[prefix + "_breadth_down_pct"] = mean_valid(values["breadth_down_pct"])
+            row[prefix + "_breadth_coverage_pct"] = mean_valid(values["breadth_coverage_pct"])
+            row[prefix + "_top_constituent_change_pct"] = max(
+                (v for v in values["top_constituent_change"] if v is not None), default=None
+            )
+            if len(features) == 1:
+                row[prefix + "_breadth_up_count"] = features[0]["breadth_up_count"]
+                row[prefix + "_breadth_down_count"] = features[0]["breadth_down_count"]
+                row[prefix + "_breadth_flat_count"] = features[0]["breadth_flat_count"]
+                row[prefix + "_breadth_sample_count"] = features[0]["breadth_sample_count"]
+                row[prefix + "_breadth_member_count"] = features[0]["breadth_member_count"]
             row[prefix + "_rank"] = min(
                 (x["rank_1d"] for x in features if x["rank_1d"] is not None), default=None
             )
