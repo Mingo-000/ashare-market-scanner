@@ -43,7 +43,7 @@ jobs:
       - name: Compile ashare scanner and run offline tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/afternoon_1440.py ashare/scanners/afternoon_1440.py ashare/collectors/market_context.py ashare/analysis/market_context.py
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/orchestration/afternoon_1440_task.py ashare/collectors/market_context.py ashare/analysis/market_context.py
           python -m unittest discover -s tests/unit -p 'test_afternoon_1440_collector.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
@@ -53,4 +53,4 @@ jobs:
       - name: Collect 14:40 market context snapshot
         run: python -m ashare.collectors.market_context --snapshot-version 1440
       - name: Scan four boards and save report/charts in cloud
-        run: python -m ashare.scanners.afternoon_1440
+        run: python -m ashare.orchestration.afternoon_1440_task

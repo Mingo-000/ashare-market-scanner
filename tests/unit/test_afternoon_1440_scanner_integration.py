@@ -4,7 +4,15 @@ from datetime import datetime
 
 import pandas as pd
 
-from ashare.scanners.afternoon_1440 import evaluate
+from ashare.analysis.afternoon_1440 import evaluate
+
+PARAMS = {
+    'today_vs_prevday_min': 1.1, 'today_vs_prevday_max': 3.5,
+    'yesterday_volume_ratio_max': 0.85, 'ma5_deviation_min': 0,
+    'ma5_deviation_max': 6, 'upper_shadow_ratio_max': 0.45,
+    'close_position_a_min': 0.6, 'close_position_b_min': 0.7,
+    'b_range_max_pct': 12,
+}
 
 
 class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
@@ -37,7 +45,7 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         ]
 
     def test_uses_authoritative_1440_bar_and_shared_ab_rules(self):
-        record, reason = evaluate(self.stock, self.bars, self.history, "2026-12-04")
+        record, reason = evaluate(self.stock, self.bars, self.history, "2026-12-04", PARAMS)
         self.assertEqual(reason, "candidate")
         self.assertTrue(record["base_pass"])
         self.assertTrue(record["pattern_A_pass"])
