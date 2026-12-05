@@ -116,8 +116,6 @@ def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collect
 
 def normalize_member(sector: dict, row: dict, snapshot_date: str, collected_at: str):
     code = row.get("f12")
-    if not code:
-        return None
     return {
         "snapshot_date": snapshot_date, "source": "eastmoney_current_snapshot",
         "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
