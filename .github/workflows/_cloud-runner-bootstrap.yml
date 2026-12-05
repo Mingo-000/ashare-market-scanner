@@ -123,8 +123,8 @@ jobs:
         working-directory: ${{ steps.install.outputs.code_root }}
         run: |
           set -euo pipefail
-          python -m py_compile fetch_board_history.py storage_paths.py
-          python fetch_board_history.py
+          python -m py_compile ashare/collectors/daily.py
+          BOARD="$BOARD" python -m ashare.collectors.daily
 
       - name: Confirm cloud-side data and report paths
         shell: bash
