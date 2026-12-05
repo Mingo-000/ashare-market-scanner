@@ -505,3 +505,13 @@
 - 新增 `tests/unit/test_replay_daily_ab_integration.py`，验证classify_day的A/B双标签、区间/量能事实、返回字段、涨停状态和基础过滤独立性。
 - TODO_OR_BLOCKED：本次改动等待PR CI；未运行回放主程序、真实行情或任何回测。
 - 15:30路径已通过94项测试；本次回放适配通过后，再单独评估optimizer，不同时批量切换。
+
+
+## 8.33 参数优化路径A/B调用迁移（待验证，2026-12-05）
+
+- IMPLEMENTED：重构分支 `optimize_daily_v3.py:build_events` 已调用 `evaluate_ab_daily_rows`，统一五日A/B计算；阈值保持原值A=0.60、B=0.70、区间=12.0%。
+- 优化器仍由 `build_events` 生成事件，保留非A/B事件供后续 `selected_by_day` 按配置筛选；未将A/B硬塞进事件构造或更改参数选择逻辑。
+- 保留四板块事件生成、涨停与次日开盘路径、成交代理、特征字段、打分、参数池、训练/样本外切分及排序。
+- 将优化器输出目录创建从模块导入时移入 `main()`，避免纯单元测试导入时产生文件系统副作用；正式执行main时仍创建原目录。
+- 新增 `tests/unit/test_optimizer_ab_integration.py`，通过合成四板块上下文和日线样本测试build_events完整事件字段、A/B标签、非形态事件保留；等待PR CI验证。
+- 本次未执行优化器main、真实行情加载、参数搜索、回测或生成报告；仅新增离线测试。PR #16仍Draft。
