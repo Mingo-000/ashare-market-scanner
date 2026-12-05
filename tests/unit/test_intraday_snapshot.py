@@ -1,4 +1,5 @@
 """Offline tests for the intraday quote snapshot collector."""
+import importlib
 import os
 import unittest
 from unittest.mock import patch
@@ -8,7 +9,9 @@ from ashare.collectors import intraday_snapshot
 
 class IntradaySnapshotTests(unittest.TestCase):
     def test_module_import_does_not_require_board(self):
-        self.assertEqual(intraday_snapshot.BOARD, "")
+        with patch.dict(os.environ, {"BOARD": ""}):
+            importlib.reload(intraday_snapshot)
+            self.assertEqual(intraday_snapshot.BOARD, "")
 
     def test_number_normalization(self):
         self.assertEqual(intraday_snapshot.number("12.5"), 12.5)
