@@ -10,7 +10,7 @@ from ashare.storage.paths import data_root
 
 HEAD={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
       "Referer":"https://finance.qq.com/","Accept":"application/json,text/plain,*/*"}
-TIMEOUT=(5,15); TARGET="14:45"; UT="fa5fd1943c7b386f172d6893dbfba10b"
+TIMEOUT=(5,15); TARGET="14:40"; UT="fa5fd1943c7b386f172d6893dbfba10b"
 
 def load_history(board):
     files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
