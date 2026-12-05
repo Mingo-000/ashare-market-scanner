@@ -740,3 +740,11 @@
 - 14:40 workflow仍指定权威分支`task/afternoon-1440-strategy`；重构分支的新扫描模块尚未接入。15:30 workflow仍通过旧兼容入口采集日线并调用收盘扫描；调用方迁移未完成。
 - 当前日竞价采集workflow调用新collector兼容入口，负责快照和质量报告，不包含task1策略分析/评分/推荐邮件。
 - 本轮仅静态审计和文档登记；未更改workflow、触发器、main、data、云端资产、历史CSV、Runner或任务状态；未执行任何数据任务。
+
+## 8.55 市场上下文旧新模块初步等价审查（2026-12-05）
+- 已静态逐项对照旧`collect_market_context_history.py`与新`daily_backfill.py`、`market_context.py`、`historical_backfill.py`。
+- 核心规则基本保持：BaoStock交易日历、四板块映射、历史股票池、ST/退市排除、历史日线字段/请求、最多3次重试、数据校验、完整日期才落盘/不覆盖；Eastmoney行业/概念、板块日线、vendor资金流、当前成分快照的查询/字段/日期过滤/不覆盖语义也基本保持。
+- 阻止直接替换旧workflow的主要差异：旧脚本写repo本地`ROOT/data`与`ROOT/output`；新模块使用cloud-aware data/diagnostics root；综合审计报告路径从单一output文件变为collector诊断报告+orchestration报告；旧workflow的git add路径与新报告路径不一致；执行Runner/环境仍未迁移。
+- workflow显式END_DATE为2026-12-02，模块默认值为2026-12-01；替换时必须保持workflow显式值优先。
+- 当前日线回补测试只覆盖板块映射；市场上下文测试覆盖URL/normalize/当前成分/依赖注入，尚缺完整文件持久化与已有文件不覆盖固定样本。
+- 下一步仅补足关键离线持久化边界测试，再制定旧workflow的云端执行/数据写入适配方案；不替换旧入口、不改workflow、不触发任何数据任务。详见`docs/DATA_ENTRYPOINT_AUDIT.md`。
