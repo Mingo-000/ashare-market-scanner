@@ -32,4 +32,4 @@ jobs:
       - name: Compile package and compatibility entry points
         run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py
       - name: Run storage contract tests
-        run: python -m unittest discover -s tests -p "test_storage_paths.py" -v
+        run: python -m unittest discover -s tests -v
