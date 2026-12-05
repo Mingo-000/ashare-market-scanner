@@ -124,6 +124,7 @@ def collect_star_five_minute(
             "baostock_login_and_queries_completed": False,
             "baostock_rows_total": None,
             "baostock_query_errors": None,
+            "baostock_errors_by_code": {},
             "baostock_data_csv": str(csv_path),
             "baostock_data_csv_bytes": csv_path.stat().st_size,
         })
@@ -178,6 +179,7 @@ def collect_star_five_minute(
             "baostock_data_csv": str(csv_path) if csv_path.exists() else None,
             "baostock_data_csv_bytes": csv_path.stat().st_size if csv_path.exists() else 0,
             "baostock_errors_sample": errors[:50],
+            "baostock_errors_by_code": {item["code"]: item["error"] for item in errors},
             "data_file_created_by_this_run": persisted_new_file,
             "collection_verdict": (
                 "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN" if concurrent_existing_file
