@@ -162,7 +162,7 @@ class MarketContextCollector:
         self.data_dir = Path(data_dir) if data_dir is not None else data_root() / "market_context" / "eastmoney_sectors"
         self.report_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "market-context-history"
 
-    def _fetch_json(self, url: str, attempts: int = 4) -> dict:
+    def _fetch_json(self, url: str, attempts: int = 3) -> dict:
         last_error = None
         for attempt in range(attempts):
             try:
@@ -243,9 +243,30 @@ class MarketContextCollector:
             "warnings": [], "sector_universe": {}, "sector_master": {},
             "sector_daily": {}, "sector_capital_flow": {}, "sector_membership": {},
         }
-        sectors = self.get_sector_universe(snapshot_date, audit)
+        def save_audit():
+            self.report_dir.mkdir(parents=True, exist_ok=True)
+            report_path = self.report_dir / f"{snapshot_date}_{snapshot_token}.json"
+            audit["report_path"] = str(report_path)
+            report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        try:
+            sectors = self.get_sector_universe(snapshot_date, audit)
+        except Exception as exc:
+            audit["sector_universe"] = {"status": "SOURCE_ERROR", "error": repr(exc)}
+            audit["sector_master"] = {"status": "SOURCE_ERROR", "persisted": False}
+            audit["sector_daily"] = {"status": "NOT_ATTEMPTED"}
+            audit["sector_capital_flow"] = {"status": "NOT_ATTEMPTED"}
+            audit["sector_membership"] = {"status": "NOT_ATTEMPTED"}
+            save_audit()
+            return audit
         if not sectors:
-            raise RuntimeError("Eastmoney returned no industry/concept sectors")
+            audit["sector_universe"]["status"] = "EMPTY"
+            audit["sector_master"] = {"status": "EMPTY", "persisted": False}
+            audit["sector_daily"] = {"status": "NOT_ATTEMPTED"}
+            audit["sector_capital_flow"] = {"status": "NOT_ATTEMPTED"}
+            audit["sector_membership"] = {"status": "NOT_ATTEMPTED"}
+            save_audit()
+            return audit
         audit["sector_universe"]["total_sectors"] = len(sectors)
         universe_complete = all(
             audit["sector_universe"].get(kind, {}).get("snapshot_complete", False)
@@ -338,15 +359,23 @@ class MarketContextCollector:
             kline_codes = {row["sector_code"] for row in kline_rows}
             flow_codes = {row["sector_code"] for row in flow_rows_for_date}
             expected_codes = expected_sector_codes["industry"] | expected_sector_codes["concept"]
+            reported_expected = sum(
+                int(audit["sector_universe"].get(kind, {}).get("reported_total") or 0)
+                for kind in ("industry", "concept")
+            )
             daily_coverage[date] = {
-                "expected": len(expected_codes), "received": len(kline_codes),
+                "reported_expected": reported_expected,
+                "known_expected": len(expected_codes), "received": len(kline_codes),
                 "missing_sector_codes": sorted(expected_codes - kline_codes),
-                "complete": bool(expected_codes) and kline_codes == expected_codes,
+                "universe_complete": universe_complete,
+                "complete": universe_complete and bool(expected_codes) and kline_codes == expected_codes,
             }
             flow_coverage[date] = {
-                "expected": len(expected_codes), "received": len(flow_codes),
+                "reported_expected": reported_expected,
+                "known_expected": len(expected_codes), "received": len(flow_codes),
                 "missing_sector_codes": sorted(expected_codes - flow_codes),
-                "complete": bool(expected_codes) and flow_codes == expected_codes,
+                "universe_complete": universe_complete,
+                "complete": universe_complete and bool(expected_codes) and flow_codes == expected_codes,
             }
             if daily_coverage[date]["complete"] and not kline_path.exists():
                 _write_csv(kline_path, sorted(kline_rows, key=lambda row: row["sector_code"]), KLINE_FIELDS)
@@ -390,10 +419,7 @@ class MarketContextCollector:
         else:
             audit["sector_master"]["persisted"] = False
         audit["sector_master"]["snapshot_file"] = str(master)
-        audit["sector_master"]["status"] = (
-            "PASS" if all(row.get("snapshot_complete") for row in sectors)
-            else "PARTIAL"
-        )
+        audit["sector_master"]["status"] = "PASS" if universe_complete else "PARTIAL"
         audit["sector_membership"] = {
             "sectors_total": len(sectors),
             "sectors_with_member_snapshot": len(member_audit),
@@ -406,10 +432,7 @@ class MarketContextCollector:
             "historical_membership_backfill": "NOT_AVAILABLE_FROM_CURRENT_EASTMONEY_CONSTITUENT_ENDPOINT",
             "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",
         }
-        self.report_dir.mkdir(parents=True, exist_ok=True)
-        report_path = self.report_dir / f"{snapshot_date}.json"
-        report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
-        audit["report_path"] = str(report_path)
+        save_audit()
         return audit
 
 
