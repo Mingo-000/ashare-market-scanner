@@ -26,6 +26,12 @@ class ReplayDailyABIntegrationTests(unittest.TestCase):
         self.assertTrue(result["B"])
         self.assertAlmostEqual(result["prior5_range_pct"], 0.6 / 9.8 * 100)
         self.assertEqual(result["volume_ratio_today_vs_prev"], 1.2)
+        self.assertAlmostEqual(result["yesterday_vs_prev3_avg_volume"], 700.0 / 900.0)
+        self.assertAlmostEqual(result["ma5"], 9.78)
+        self.assertAlmostEqual(result["ma5_deviation_pct"], (9.9 / 9.78 - 1.0) * 100.0)
+        self.assertAlmostEqual(result["close_position"], 0.8)
+        self.assertAlmostEqual(result["upper_shadow_ratio"], 0.2)
+        self.assertAlmostEqual(result["lower_shadow_ratio"], 0.4)
         self.assertEqual(result["limit_up"], False)
         self.assertEqual(
             set(result),
