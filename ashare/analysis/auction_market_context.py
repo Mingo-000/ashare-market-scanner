@@ -222,9 +222,17 @@ def build_auction_market_context(
     for kind in ("industry", "concept"):
         master_rows = master_by_type.get(kind, [])
         expected = {str(item.get("sector_code")) for item in master_rows}
-        complete = bool(expected) and len(master_rows) == len(expected) and all(
-            str(item.get("snapshot_complete", "")).strip().lower() in {"true", "1"}
-            for item in master_rows
+        reported_totals = {
+            _num(item.get("reported_total")) for item in master_rows
+            if _num(item.get("reported_total")) is not None
+        }
+        complete = (
+            bool(expected) and len(master_rows) == len(expected)
+            and len(reported_totals) == 1 and next(iter(reported_totals)) == len(expected)
+            and all(
+                str(item.get("snapshot_complete", "")).strip().lower() in {"true", "1"}
+                for item in master_rows
+            )
         )
         actual_rows = [
             item for item in signal_rows
@@ -407,12 +415,13 @@ def build_auction_market_context(
             "industry_rank_universe_count": (len(expected_codes["industry"]) if rank_scope["industry"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)),
             "industry_universe_expected_count": universe_expected_count["industry"],
             "industry_universe_master_complete": universe_master_complete["industry"],
-            "industry_daily_received_count": sum(
-                1 for item in signal_rows
+            "industry_daily_received_count": len({
+                str(item.get("sector_code")) for item in signal_rows
                 if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None
-            ),
+            }),
             "industry_daily_coverage_pct": (
-                sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)
+                len({str(item.get("sector_code")) for item in signal_rows
+                     if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None})
                 / universe_expected_count["industry"] * 100.0
                 if universe_expected_count["industry"] else None
             ),
@@ -454,12 +463,13 @@ def build_auction_market_context(
             "concept_rank_universe_count": (len(expected_codes["concept"]) if rank_scope["concept"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)),
             "concept_universe_expected_count": universe_expected_count["concept"],
             "concept_universe_master_complete": universe_master_complete["concept"],
-            "concept_daily_received_count": sum(
-                1 for item in signal_rows
+            "concept_daily_received_count": len({
+                str(item.get("sector_code")) for item in signal_rows
                 if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None
-            ),
+            }),
             "concept_daily_coverage_pct": (
-                sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)
+                len({str(item.get("sector_code")) for item in signal_rows
+                     if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None})
                 / universe_expected_count["concept"] * 100.0
                 if universe_expected_count["concept"] else None
             ),
