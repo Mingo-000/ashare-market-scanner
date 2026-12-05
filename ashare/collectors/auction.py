@@ -5,6 +5,7 @@ The collector intentionally stores only 09:15-09:25 snapshots from
 AKShare stock_zh_a_hist_pre_min_em. It does not reconstruct historical auctions.
 """
 import json
+import math
 import os
 import re
 import sys
@@ -173,7 +174,8 @@ def _numeric(value):
     try:
         if value is None or str(value).strip() in ("", "-", "None", "nan"):
             return None
-        return float(str(value).replace(",", "").strip())
+        result = float(str(value).replace(",", "").strip())
+        return result if math.isfinite(result) else None
     except (TypeError, ValueError):
         return None
 
