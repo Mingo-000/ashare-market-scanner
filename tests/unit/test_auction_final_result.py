@@ -1,11 +1,14 @@
 """Offline tests for the normalized AKShare 09:26 auction result collector."""
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 from pathlib import Path
 
 import pandas as pd
 
 from ashare.collectors.auction import (
+    fetch_one,
     persist_final_result_records,
     standardize_final_result,
 )
@@ -61,6 +64,30 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["unmatched_volume"], "")
         self.assertIn("unmatched_side", result["unsupported_fields"])
         self.assertIn("成交额", result["raw_fields_json"])
+
+    def test_available_at_is_response_receipt_not_batch_start(self):
+        class FakeAK:
+            @staticmethod
+            def stock_zh_a_hist_pre_min_em(symbol):
+                return provider_rows()
+
+        started = "2026-12-03T09:26:00+08:00"
+        received = datetime(
+            2026, 12, 3, 9, 27, 12, 345678,
+            tzinfo=timezone(timedelta(hours=8)),
+        )
+        expected = received.isoformat(timespec="microseconds")
+        with patch("ashare.collectors.auction.now_bj", return_value=received):
+            rows, audit = fetch_one(FakeAK(), STOCK, "2026-12-03", started)
+        self.assertEqual(audit["request_started_at"], started)
+        self.assertEqual(audit["collected_at"], expected)
+        self.assertEqual(audit["available_at"], expected)
+        self.assertEqual(rows.iloc[0]["collected_at_bj"], expected)
+        record = standardize_final_result(
+            rows, STOCK, "2026-12-03", audit["available_at"], audit["status"]
+        )
+        self.assertEqual(record["available_at"], expected)
+        self.assertNotEqual(record["available_at"], started)
 
     def test_price_field_conflict_is_not_silently_resolved(self):
         result = standardize_final_result(
