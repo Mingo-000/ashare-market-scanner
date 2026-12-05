@@ -68,6 +68,13 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["row_status"], "MISSING")
         self.assertEqual(result["auction_price"], "")
 
+    def test_source_failure_is_not_reported_as_strategy_failure(self):
+        result = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "error"
+        )
+        self.assertEqual(result["row_status"], "SOURCE_ERROR")
+        self.assertEqual(result["auction_price"], "")
+
     def test_duplicate_0926_rows_are_anomalous(self):
         rows = pd.concat([provider_rows(), provider_rows()], ignore_index=True)
         result = standardize_final_result(rows, STOCK, "2026-12-03", "collected")
