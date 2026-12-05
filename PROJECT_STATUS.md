@@ -238,3 +238,11 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 唯一修正是市场上涨广度样本的测试预期由25%改为50%；特征公式未改变。
 - 日线价格、成交量、市场横截面纯features通过离线单测，但尚未接入业务入口；策略级新旧等价尚未验证。
 - 未运行真实行情、扫描、回测、优化或生产邮件；未修改main、data分支、云端数据或生产工作流。
+
+
+## 2026-12-05 A/B形态策略迁移（待验证）
+
+- 新增 ashare/strategies/patterns.py，迁移五日A/B原始形态纯函数；新增 tests/unit/test_ab_patterns.py。
+- A/B窗口、比较逻辑与阈值语义按现有14:40、15:30、replay及optimizer实现登记；基础过滤和评分不并入共享函数。
+- 新函数尚未接入旧程序；测试等待隔离PR验证，不能标记通过。
+- 未改任何策略参数、生产入口、任务时间、工作流或正式数据。
