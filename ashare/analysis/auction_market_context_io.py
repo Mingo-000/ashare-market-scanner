@@ -59,6 +59,7 @@ def load_auction_market_context(
         sector_daily_rows.extend(_read_csv(path))
     flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
     membership_rows = _read_csv(sector_root / "members" / f"current_{signal_date}.csv")
+    sector_master_rows = _read_csv(sector_root / f"sector_master_snapshot_{signal_date}.csv")
 
     wanted = {str(code).strip().split(".")[0].zfill(6) for code in stock_codes}
     member_codes = {
@@ -135,5 +136,6 @@ def load_auction_market_context(
         membership_rows=membership_rows,
         sector_flow_rows=flow_rows,
         stock_daily_context=stock_daily_context,
+        sector_master_rows=sector_master_rows,
         decision_at=decision_at,
     )
