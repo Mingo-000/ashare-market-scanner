@@ -88,3 +88,10 @@
 - 不改生产workflow、定时任务、data分支、历史CSV、云端资产或Runner。
 - 不触发真实行情、扫描、回放、优化、报告生成、邮件发送。
 - 任何旧程序只有在调用方迁移和验证完成、且legacy独立仓库复制验收后，才可进入后续退役审查。
+
+## 5. 代码迁移进度（2026-12-05）
+- 已新增`ashare.reporting.afternoon_1440`并由14:40 scanner薄包装调用。
+- 已新增`ashare.reporting.daily_close`并由15:30 scanner薄包装调用。
+- 已新增`ashare.reporting.replay`和`ashare.reporting.optimizer`，仅承接Markdown渲染，研究计算仍在原入口。
+- 离线测试已覆盖CSV、JSON/Markdown、邮件正文、附件顺序、内嵌图、缺少SMTP密钥和训练/OOS说明。首轮测试发现的错误是15:30 CSV测试对旧嵌套字段过滤规则断言不正确，已按旧行为修正。
+- 最新PR验证Run 47495102810针对代码head e242a649d141cda73d3c739c509a23f06bdd934f，当前等待执行结果。
