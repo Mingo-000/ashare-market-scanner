@@ -18,6 +18,7 @@ STOCK = {
     "code": "600130",
     "name": "波导股份",
     "previous_close": 4.0,
+    "previous_volume_shares": 10000000,
 }
 
 
@@ -47,6 +48,8 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["record_type"], "auction_final_result_source_0926")
         self.assertEqual(result["auction_price"], 4.26)
         self.assertEqual(result["auction_volume"], 28449)
+        self.assertEqual(result["auction_volume_shares"], 2844900)
+        self.assertAlmostEqual(result["auction_volume_to_prevday_pct"], 28.449)
         self.assertAlmostEqual(result["auction_change_pct"], 6.5)
         self.assertEqual(result["price_field_check"], "MATCH")
         self.assertEqual(result["auction_amount_unit"], "UNVERIFIED")
@@ -79,6 +82,13 @@ class AuctionFinalResultTests(unittest.TestCase):
         rows = pd.concat([provider_rows(), provider_rows()], ignore_index=True)
         result = standardize_final_result(rows, STOCK, "2026-12-03", "collected")
         self.assertEqual(result["row_status"], "ANOMALOUS_DUPLICATE_0926")
+
+    def test_missing_previous_daily_volume_is_anomalous(self):
+        stock = dict(STOCK)
+        stock["previous_volume_shares"] = ""
+        result = standardize_final_result(provider_rows(), stock, "2026-12-03", "collected")
+        self.assertEqual(result["row_status"], "ANOMALOUS_PREVIOUS_VOLUME")
+        self.assertEqual(result["auction_volume_to_prevday_pct"], "")
 
     def test_persistence_does_not_downgrade_existing_complete_record(self):
         complete = standardize_final_result(
