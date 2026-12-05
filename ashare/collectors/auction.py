@@ -29,6 +29,16 @@ def now_bj():
     return datetime.now(BJ)
 
 
+def _is_one(value):
+    """Treat numeric/string representations of 1 consistently (e.g. 1, 1.0, '1.0')."""
+    if isinstance(value, bool):
+        return value
+    try:
+        return float(str(value).strip()) == 1.0
+    except (TypeError, ValueError):
+        return str(value).strip().lower() in {"true", "yes", "y"}
+
+
 def _main_board_code(code, board):
     """Return six-digit code only when its exchange prefix matches the board."""
     raw = str(code or "").strip().upper()
@@ -97,11 +107,10 @@ def load_prior_limit_up_pool(trade_date):
             if "ST" in name.upper() or "退" in name:
                 continue
             if "isST" in rows.columns:
-                is_st = str(today.get("isST", "")).strip().lower()
-                if is_st in ("1", "true", "yes", "y"):
+                if _is_one(today.get("isST", "")):
                     continue
             # A suspended bar cannot be a genuine closing limit-up signal.
-            if "tradestatus" in rows.columns and str(today.get("tradestatus", "")).strip() != "1":
+            if "tradestatus" in rows.columns and not _is_one(today.get("tradestatus", "")):
                 continue
             if "volume" not in rows.columns or pd.isna(today.get("volume")) or float(today["volume"]) <= 0:
                 continue
