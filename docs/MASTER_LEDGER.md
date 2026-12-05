@@ -400,3 +400,11 @@
 - 新增 tests/unit/test_ab_patterns.py，覆盖AB双通过、A非连续下跌语义、阈值边界、B价格/区间条件、五日窗口及异常输入。测试等待PR验证执行。
 - 复用 ashare/features.daily_price.prior_range_pct 计算前五日区间事实。有效行情输入均价为正，与旧实现max(mean_close,0.01)在正常数据范围一致；无效非正价格窗口由features拒绝。
 - 不改14:40/15:30/replay/optimizer阈值，不改评分、数据、工作流或任务；未运行真实行情和生产任务。
+
+
+## 8.23 A/B五日形态纯策略函数隔离验证通过（2026-12-05）
+
+- VERIFIED_EXECUTION：PR验证Run [47469447747](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47469447747) 成功；CPython 3.11.18，compileall通过，74项单元测试全部通过（包含新增8项A/B测试）。
+- A/B纯函数当前仅在重构分支存在，未替换14:40、15:30、replay或optimizer中的旧实现；各路径基础过滤、涨停处理、评分和候选排序完全未动。
+- 下一步先补充A/B旧公式与新函数的多组固定样本等价测试，再设计各业务路径的薄适配器；未经逐字段对照不得切换旧调用入口。
+- SAFETY：没有运行真实行情、策略扫描、回测、参数优化、邮件或正式任务；没有修改main/data分支、云端数据和正式workflow。
