@@ -234,6 +234,10 @@ class MarketContextCollector:
         if not sectors:
             raise RuntimeError("Eastmoney returned no industry/concept sectors")
         audit["sector_universe"]["total_sectors"] = len(sectors)
+        universe_complete = all(
+            audit["sector_universe"].get(kind, {}).get("snapshot_complete", False)
+            for kind in ("industry", "concept")
+        )
 
         klines_by_date, flows_by_date = defaultdict(list), defaultdict(list)
         missing_kline, missing_flow, member_rows, member_errors = [], [], [], []
@@ -346,14 +350,14 @@ class MarketContextCollector:
             "dates_with_data": len(klines_by_date), "files_saved": saved_kline,
             "date_coverage": daily_coverage,
             "sectors_without_history": missing_kline,
-            "status": "PASS" if daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
+            "status": "PASS" if universe_complete and daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
         }
         audit["sector_capital_flow"] = {
             "rows_total": sum(map(len, flows_by_date.values())),
             "dates_with_data": len(flows_by_date), "files_saved": saved_flow,
             "date_coverage": flow_coverage,
             "sectors_without_flow": missing_flow,
-            "status": "PASS" if flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
+            "status": "PASS" if universe_complete and flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
             "methodology": "Vendor-calculated order-size flow; not actual institutional ownership flow",
         }
         member_complete_count = sum(1 for item in member_audit if item["snapshot_complete"])
@@ -385,7 +389,7 @@ class MarketContextCollector:
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path),
             "current_snapshot_errors": member_errors,
-            "status": "PASS" if len(member_audit) == len(sectors) and member_complete_count == len(sectors) else "PARTIAL",
+            "status": "PASS" if universe_complete and len(member_audit) == len(sectors) and member_complete_count == len(sectors) else "PARTIAL",
             "historical_membership_backfill": "NOT_AVAILABLE_FROM_CURRENT_EASTMONEY_CONSTITUENT_ENDPOINT",
             "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",
         }
