@@ -271,3 +271,11 @@
 - 后续兼容性路线：在不执行真实采集、回测、报告或生产写入的隔离环境中，依次验证3.12、3.13、3.14；3.15暂不作为生产版本。完整依赖导入和离线测试通过并记录后，再评估生产升级。
 - 云Runner日志中的“requested version not found in local cache”应先区分Actions工具缓存缺少对应解释器与系统Python版本问题；不可据此直接升级系统Python。系统Python变更可能影响Runner及其他系统工具。
 - 新增 `docs/RUNTIME_ENVIRONMENT.md` 记录正式基线、升级路径和依赖管理原则。当前已检查的架构验证、云端日线、收盘扫描、竞价工作流均选择Python 3.11；尚未完成全部历史工作流的版本盘点，后续随工作流迁移统一核对。
+
+
+## 8.12 历史股票日线回补代码迁移（2026-12-05）
+
+- IMPLEMENTED：从旧 `collect_market_context_history.py` 的 `collect_stock_history()` 搬迁完整历史股票日线回补逻辑至 `ashare/collectors/daily_backfill.py`。保留逐交易日历史股票池查询、四板块分类、ST/退市过滤、BaoStock逐股日线请求、3次请求尝试、停牌成交量金额归零、字段与有效性检查、完整覆盖才落盘、已有日期文件不覆盖、进度和完整性报告。
+- 只调整存储根目录为统一 `data_root()/boards/{board}/daily`，交易日历由调用方传入；BaoStock延迟到真正执行时导入，模块本身可离线导入。
+- 新增离线测试验证四板块代码分类和非法代码拒绝。没有调用BaoStock、没有采集数据、没有写入云端数据。
+- 尚未接入新的历史回补任务入口，也未替换旧混合脚本/工作流；待与 `market_context` 编排后再迁移旧入口，避免在同一阶段改变生产调用链。
