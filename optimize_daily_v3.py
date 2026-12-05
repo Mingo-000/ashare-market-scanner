@@ -11,7 +11,8 @@ from ashare.features.market_breadth import (
     market_return_summary,
     mean_volume_ratio,
 )
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.adapters import
+from ashare.reporting.files import write_csv_rows, write_json_report evaluate_ab_daily_rows
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
@@ -39,15 +40,7 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 def write_csv(path,rows):
-    if not rows:
-        path.write_text("no_data\n",encoding="utf-8"); return
-    fields=[]
-    for r in rows:
-        for k in r:
-            if k not in fields: fields.append(k)
-    with path.open("w",newline="",encoding="utf-8-sig") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore")
-        w.writeheader(); w.writerows(rows)
+    write_csv_rows(path,rows)
 
 def n(row,key,default=None):
     try:
@@ -411,7 +404,7 @@ def main():
              "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
                             "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 60-session stock CSV dataset; no concept-level result is claimed.",
                             "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
-    (OUT/"v3_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"v3_summary.json",summary)
     report=["# A股动态参数优化 V3","",
       "- 数据窗口：%s 至 %s；信号日 %d 天"%(dates[0],dates[-1],len(signal_dates)),
       "- 参数搜索：每条路径 3,000 组，合计 6,000 组；并行 worker：%d"%worker_count,
