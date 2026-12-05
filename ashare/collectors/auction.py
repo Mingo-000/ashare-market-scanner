@@ -29,7 +29,35 @@ def now_bj():
     return datetime.now(BJ)
 
 
+def _main_board_code(code, board):
+    """Return six-digit code only when its exchange prefix matches the board."""
+    raw = str(code or "").strip().upper()
+    if raw.startswith(("SH.", "SZ.")):
+        market, digits = raw.split(".", 1)
+    elif raw.endswith((".SH", ".SZ")):
+        digits, market = raw.split(".", 1)
+    else:
+        market, digits = "", raw
+    if len(digits) != 6 or not digits.isdigit():
+        return None
+    expected = {"main_sh": ("SH", ("60",)), "main_sz": ("SZ", ("00",))}
+    if board not in expected:
+        return None
+    market_expected, prefixes = expected[board]
+    if not digits.startswith(prefixes):
+        return None
+    if market and market != market_expected:
+        return None
+    return digits
+
+
 def load_prior_limit_up_pool(trade_date):
+    """Build the previous-session closing-limit-up pool from main-board daily bars.
+
+    The existing ordinary-main-board 10% limit rule is retained. Records with
+    insufficient listing history, suspended/zero-volume bars, ST/delisting
+    names, or board/code mismatches fail closed and are not collected.
+    """
     pool = []
     board_dates = {}
     for board in BOARDS:
@@ -43,7 +71,8 @@ def load_prior_limit_up_pool(trade_date):
         )
         hist["date"] = pd.to_datetime(hist["date"], errors="coerce")
         for col in ("open", "high", "low", "close", "volume"):
-            hist[col] = pd.to_numeric(hist[col], errors="coerce")
+            if col in hist.columns:
+                hist[col] = pd.to_numeric(hist[col], errors="coerce")
         hist = hist.dropna(subset=["date", "code", "close"]).sort_values(["code", "date"])
         hist = hist.drop_duplicates(["code", "date"], keep="last")
         hist = hist[hist["date"] < pd.Timestamp(trade_date)]
@@ -51,11 +80,15 @@ def load_prior_limit_up_pool(trade_date):
             raise RuntimeError(f"No prior-session bars for {board} before {trade_date}")
         latest = hist["date"].max()
         board_dates[board] = latest.strftime("%Y-%m-%d")
-        # The latest daily CSV itself is the authoritative stock universe; this
-        # avoids depending on a separate universe.csv file being present.
-        for code, rows in hist.groupby("code"):
-            rows = rows.tail(2).sort_values("date")
-            if len(rows) != 2:
+        for raw_code, all_rows in hist.groupby("code"):
+            code = _main_board_code(raw_code, board)
+            if code is None:
+                continue
+            rows = all_rows.sort_values("date")
+            # Main-board IPOs have no daily price limit during their first five
+            # trading sessions; require at least six historical sessions before
+            # applying the ordinary 10% limit-price formula.
+            if len(rows) < 6:
                 continue
             today, prev = rows.iloc[-1], rows.iloc[-2]
             if today["date"] != latest or pd.isna(prev["close"]) or float(prev["close"]) <= 0:
@@ -63,14 +96,23 @@ def load_prior_limit_up_pool(trade_date):
             name = str(today.get("name", ""))
             if "ST" in name.upper() or "退" in name:
                 continue
+            if "isST" in rows.columns:
+                is_st = str(today.get("isST", "")).strip().lower()
+                if is_st in ("1", "true", "yes", "y"):
+                    continue
+            # A suspended bar cannot be a genuine closing limit-up signal.
+            if "tradestatus" in rows.columns and str(today.get("tradestatus", "")).strip() != "1":
+                continue
+            if "volume" not in rows.columns or pd.isna(today.get("volume")) or float(today["volume"]) <= 0:
+                continue
             limit_price = round(float(prev["close"]) * 1.10 + 1e-9, 2)
             if abs(float(today["close"]) - limit_price) <= 0.011:
                 pool.append({
                     "trade_date": trade_date,
                     "signal_date": latest.strftime("%Y-%m-%d"),
                     "board": board,
-                    "code": str(code).split(".")[-1],
-                    "full_code": str(code),
+                    "code": code,
+                    "full_code": str(raw_code),
                     "name": name,
                     "previous_close": float(prev["close"]),
                     "signal_close": float(today["close"]),
