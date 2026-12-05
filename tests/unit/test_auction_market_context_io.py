@@ -24,6 +24,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             root = Path(tmp)
             sector_rows = []
             stock_rows = []
+            other_stock_rows = []
             for i, day in enumerate(dates):
                 sector_rows.append({
                     "trade_date": day, "source": "eastmoney", "sector_type": "industry",
@@ -40,14 +41,24 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                     "preclose": 10, "volume": 2000 + i * 200,
                     "amount": 20000 + i * 2000, "tradestatus": 1,
                 })
+                other_stock_rows.append({
+                    "date": day, "code": "600002", "name": "测试2",
+                    "open": 10.2 - i * .05, "high": 10.5 - i * .05,
+                    "low": 9.5 - i * .05, "close": 10.1 - i * .05,
+                    "preclose": 10, "volume": 1500 + i * 100,
+                    "amount": 15000 + i * 1000, "tradestatus": 1,
+                })
                 self._write(root / "market_context/eastmoney_sectors/daily" / f"{day}.csv",
                             [sector_rows[-1]])
-                self._write(root / "boards/main_sh/daily" / f"{day}.csv", [stock_rows[-1]])
+                self._write(root / "boards/main_sh/daily" / f"{day}.csv", [stock_rows[-1], other_stock_rows[-1]])
 
             self._write(
                 root / "market_context/eastmoney_sectors/members/current_2026-12-04.csv",
                 [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
                   "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
+                  "historical_membership": "False", "collected_at": "2026-12-04T16:10:00+08:00"},
+                 {"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600002",
                   "historical_membership": "False", "collected_at": "2026-12-04T16:10:00+08:00"}],
             )
             self._write(
@@ -58,10 +69,10 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                   "collected_at": "2026-12-04T16:05:00+08:00"}],
             )
             manifest = write_daily_availability_manifest(
-                "main_sh", stock_rows, data_dir=root,
+                "main_sh", stock_rows + other_stock_rows, data_dir=root,
                 available_at="2026-12-04T16:30:00+08:00", collection_id="unit-test",
             )
-            self.assertEqual(manifest["rows"], 6)
+            self.assertEqual(manifest["rows"], 12)
 
             result = load_auction_market_context(
                 "2026-12-04", ["600001"],
@@ -72,6 +83,13 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             self.assertIsNotNone(result["stock_vs_industry_1d"])
             self.assertIsNotNone(result["stock_volume_vs_prev5_avg_pct"])
             self.assertEqual(result["available_at"], "2026-12-04T16:30:00+08:00")
+            self.assertEqual(result["industry_breadth_up_count"], 1)
+            self.assertEqual(result["industry_breadth_down_count"], 1)
+            self.assertEqual(result["industry_breadth_flat_count"], 0)
+            self.assertEqual(result["industry_breadth_sample_count"], 2)
+            self.assertEqual(result["industry_breadth_member_count"], 2)
+            self.assertAlmostEqual(result["industry_breadth_coverage_pct"], 100.0)
+            self.assertGreater(result["industry_top_constituent_change_pct"], 0)
 
     def test_excludes_stock_bars_collected_after_decision(self):
         with tempfile.TemporaryDirectory() as tmp:
