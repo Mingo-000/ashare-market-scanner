@@ -158,6 +158,7 @@ def build_auction_market_context(
     sector_flow_rows: Iterable[Mapping] = (),
     stock_daily_context: Mapping[str, Mapping] | None = None,
     sector_master_rows: Iterable[Mapping] = (),
+    expected_trade_dates: Iterable[str] | None = None,
 ) -> list[dict]:
     """Build one context row per stock from exact prior-session membership.
 
@@ -166,6 +167,10 @@ def build_auction_market_context(
     Both sector rows and membership snapshots must have timezone-aware
     collected_at timestamps no later than decision_at.
     """
+    expected_dates = list(expected_trade_dates or [])
+    if expected_dates and (expected_dates != sorted(set(expected_dates)) or expected_dates[-1] != signal_date):
+        raise ValueError("expected_trade_dates must be unique, sorted, and end on signal_date")
+    expected_date_set = set(expected_dates)
     decision = _timestamp(decision_at)
     if decision is None:
         raise ValueError("decision_at must be a timezone-aware ISO timestamp")
@@ -257,10 +262,20 @@ def build_auction_market_context(
     ranks_5d = {}
     for row in signal_rows:
         key = (str(row.get("sector_type", "")), str(row.get("sector_code", "")))
-        history = daily_by_sector[key]
-        last_five = [item for item in history if str(item.get("trade_date", "")) <= signal_date][-5:]
-        changes = [_num(item.get("change_pct")) for item in last_five]
-        value = _compound_pct(changes) if len(changes) == 5 else None
+        history = [
+            item for item in daily_by_sector[key]
+            if str(item.get("trade_date", "")) <= signal_date
+            and (not expected_dates or str(item.get("trade_date", "")) in expected_date_set)
+        ]
+        history_by_date = {str(item.get("trade_date", "")): item for item in history}
+        required_five = expected_dates[-5:] if expected_dates else [
+            str(item.get("trade_date", "")) for item in history[-5:]
+        ]
+        changes = [
+            _num(history_by_date[day].get("change_pct"))
+            for day in required_five if day in history_by_date
+        ]
+        value = _compound_pct(changes) if len(required_five) == 5 and len(changes) == 5 else None
         if value is not None:
             ranks_5d[key] = value
     rank5 = {}
@@ -310,9 +325,15 @@ def build_auction_market_context(
         member_rows = [
             item for item in source.get("rows", [])
             if str(item.get("date", item.get("trade_date", ""))) <= signal_date
+            and (not expected_dates or str(item.get("date", item.get("trade_date", ""))) in expected_date_set)
         ]
         member_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
         if len(member_rows) < 2:
+            continue
+        if expected_dates and (
+            str(member_rows[-1].get("date", member_rows[-1].get("trade_date", ""))) != signal_date
+            or str(member_rows[-2].get("date", member_rows[-2].get("trade_date", ""))) != expected_dates[-2]
+        ):
             continue
         current, previous = member_rows[-1], member_rows[-2]
         current_date = str(current.get("date", current.get("trade_date", "")))
@@ -345,12 +366,36 @@ def build_auction_market_context(
         signal = next((item for item in reversed(rows) if str(item.get("trade_date", "")) == signal_date), None)
         if signal is None:
             continue
-        history = [item for item in rows if str(item.get("trade_date", "")) <= signal_date]
-        changes = [_num(item.get("change_pct")) for item in history[-5:]]
+        history = [
+            item for item in rows
+            if str(item.get("trade_date", "")) <= signal_date
+            and (not expected_dates or str(item.get("trade_date", "")) in expected_date_set)
+        ]
+        history_by_date = {str(item.get("trade_date", "")): item for item in history}
+        required_five = expected_dates[-5:] if expected_dates else [
+            str(item.get("trade_date", "")) for item in history[-5:]
+        ]
+        changes = [
+            _num(history_by_date[day].get("change_pct"))
+            for day in required_five if day in history_by_date
+        ]
         one_day = _num(signal.get("change_pct"))
-        five_day = _compound_pct(changes) if len(changes) == 5 else None
-        volume_metrics = _volume_features(history)
-        candle_metrics = _candle_features(signal, history[-2] if len(history) >= 2 else None)
+        five_day = _compound_pct(changes) if len(required_five) == 5 and len(changes) == 5 else None
+        volume_history = history
+        if expected_dates and (
+            len(history) < 2
+            or str(history[-2].get("trade_date", "")) != expected_dates[-2]
+            or str(history[-1].get("trade_date", "")) != signal_date
+        ):
+            volume_history = history[-1:]
+        volume_metrics = _volume_features(volume_history)
+        previous_candle = history[-2] if len(history) >= 2 else None
+        if expected_dates and (
+            previous_candle is None
+            or str(previous_candle.get("trade_date", "")) != expected_dates[-2]
+        ):
+            previous_candle = None
+        candle_metrics = _candle_features(signal, previous_candle)
         flow = flow_by_sector.get(key, {})
         sector_features[key] = {
             "change_1d": one_day,
@@ -605,23 +650,48 @@ def build_auction_market_context(
         stock_rows = [
             item for item in stock_source.get("rows", [])
             if str(item.get("date", item.get("trade_date", ""))) <= signal_date
+            and (not expected_dates or str(item.get("date", item.get("trade_date", ""))) in expected_date_set)
         ]
         stock_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
         stock_closes = [_num(item.get("close")) for item in stock_rows[-6:]]
-        stock_volume_metrics = _volume_features(stock_rows)
+        stock_volume_history = stock_rows
+        if expected_dates and (
+            len(stock_rows) < 2
+            or str(stock_rows[-2].get("date", stock_rows[-2].get("trade_date", ""))) != expected_dates[-2]
+            or str(stock_rows[-1].get("date", stock_rows[-1].get("trade_date", ""))) != signal_date
+        ):
+            stock_volume_history = stock_rows[-1:]
+        stock_volume_metrics = _volume_features(stock_volume_history)
+        stock_previous_candle = stock_rows[-2] if len(stock_rows) >= 2 else None
+        if expected_dates and (
+            stock_previous_candle is None
+            or str(stock_previous_candle.get("date", stock_previous_candle.get("trade_date", ""))) != expected_dates[-2]
+        ):
+            stock_previous_candle = None
         stock_candle_metrics = _candle_features(
             stock_rows[-1] if stock_rows else None,
-            stock_rows[-2] if len(stock_rows) >= 2 else None,
+            stock_previous_candle,
         )
         stock_last_date = str(stock_rows[-1].get("date", stock_rows[-1].get("trade_date", ""))) if stock_rows else ""
         stock_return_1d = None
         stock_return_5d = None
         if (stock_available is not None and stock_available <= decision
                 and stock_last_date == signal_date and len(stock_closes) >= 2):
-            if all(value is not None and value > 0 for value in stock_closes):
+            previous_date_matches = (
+                not expected_dates or
+                str(stock_rows[-2].get("date", stock_rows[-2].get("trade_date", ""))) == expected_dates[-2]
+            )
+            if previous_date_matches and all(value is not None and value > 0 for value in stock_closes[-2:]):
                 stock_return_1d = (stock_closes[-1] / stock_closes[-2] - 1.0) * 100.0
-                if len(stock_closes) == 6:
-                    stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
+            exact_six_sessions = (
+                len(stock_closes) == 6 and (
+                    not expected_dates or [
+                        str(item.get("date", item.get("trade_date", ""))) for item in stock_rows[-6:]
+                    ] == expected_dates
+                )
+            )
+            if exact_six_sessions and all(value is not None and value > 0 for value in stock_closes):
+                stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
                 timestamps.append(stock_available)
                 row["stock_reversal_signal"] = stock_candle_metrics["reversal_signal"]
                 row["stock_volume_price_confirmation"] = _volume_price_confirmation(
