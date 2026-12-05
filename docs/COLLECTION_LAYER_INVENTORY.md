@@ -200,3 +200,9 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 - 所有新增测试尚未执行；workflow仅加入离线测试步骤，未触发。
 - 09:26没有新增schedule；task1继续暂停。
 - 不将代码已提交等同于验收通过或生产上线。
+
+## 2026-12-05 更正：14:40根目录入口已收敛为兼容CLI
+- `scan_four_boards_afternoon.py`原364行旧业务实现已替换为9行兼容入口，仅调用`ashare.scanners.afternoon_1440.main`。
+- 14:40业务逻辑现在只在`ashare/collectors`、`ashare/scanners`、`ashare/analysis`和`ashare/reporting`对应模块内；根目录脚本不再保留第二套14:40策略实现。
+- 保留该文件是为了兼容可能存在的外部命令入口；正式workflow已直接调用ashare模块。
+- 本次仅将根目录入口收敛为wrapper，没有删除文件或历史记录。
