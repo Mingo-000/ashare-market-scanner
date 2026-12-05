@@ -1,6 +1,5 @@
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 
 from ashare.collectors.market_context import (
@@ -32,10 +31,10 @@ class MarketContextNormalizationTests(unittest.TestCase):
     def test_normalize_sector_kline(self):
         row = normalize_sector_kline(
             self.sector,
-            "2026-12-04,10,11,12,9,100,200,3,4,1,2",
+            "2026-11-30,10,11,12,9,100,200,3,4,1,2",
             "2026-06-01", "2026-12-01", self.collected_at,
         )
-        self.assertEqual(row["trade_date"], "2026-12-04")
+        self.assertEqual(row["trade_date"], "2026-11-30")
         self.assertEqual(row["close"], "11")
         self.assertEqual(row["source"], "eastmoney")
 
@@ -45,7 +44,7 @@ class MarketContextNormalizationTests(unittest.TestCase):
         ))
         self.assertIsNone(normalize_sector_kline(
             self.sector, "2026-12-04,10,11,12,9,100,200,3,4,1,2",
-            "2026-12-05", "2026-12-10", self.collected_at
+            "2026-06-01", "2026-12-01", self.collected_at
         ))
 
     def test_flow_is_explicitly_vendor_calculated(self):
