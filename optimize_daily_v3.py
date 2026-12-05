@@ -3,6 +3,12 @@
 import csv, json, math, os, random
 from pathlib import Path
 
+from ashare.features.market_breadth import (
+    legacy_amount_change_pct,
+    legacy_five_session_trend,
+    market_return_summary,
+    mean_volume_ratio,
+)
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -93,7 +99,7 @@ def build_context(board_data,dates):
     contexts={}; context_rows=[]
     for i,day in enumerate(dates):
         prevday=dates[i-1] if i else None
-        all_returns=[]; all_vol=[]; all_amount=[]; prev_amount=[]
+        all_returns=[]; all_vol=[]
         board_values={}
         for board in BOARDS:
             returns=[]; volratios=[]; amount=0.0; old_amount=0.0
@@ -112,13 +118,18 @@ def build_context(board_data,dates):
                         r=(c/pc-1)*100; returns.append(r); all_returns.append(r)
                     if v is not None and pv and pv>0:
                         vr=v/pv; volratios.append(vr); all_vol.append(vr)
-            adv=100*sum(x>0 for x in returns)/len(returns) if returns else 0
-            med=sorted(returns)[len(returns)//2] if returns else 0
-            mean=sum(returns)/len(returns) if returns else 0
-            meanvol=sum(volratios)/len(volratios) if volratios else 1
-            amount_change=(amount/old_amount-1)*100 if old_amount>0 else 0
+            summary=market_return_summary(returns)
+            adv=summary["breadth_pct"]
+            med=summary["median_return_pct"]
+            mean=summary["mean_return_pct"]
+            try:
+                meanvol=mean_volume_ratio(volratios)
+            except ValueError:
+                # Preserve the old arithmetic mean for zero/negative vendor values.
+                meanvol=sum(volratios)/len(volratios) if volratios else 1
+            amount_change=legacy_amount_change_pct([amount],[old_amount])
             # 5-session board trend uses only bars available through this signal date.
-            med_hist=[]
+            daily_return_windows=[]
             if i>=4:
                 for d in dates[i-4:i+1]:
                     dayrets=[]
@@ -130,24 +141,30 @@ def build_context(board_data,dates):
                         if rr and pr:
                             cc=n(rr,"close"); pp=n(pr,"close")
                             if cc is not None and pp and pp>0: dayrets.append((cc/pp-1)*100)
-                    if dayrets:
-                        dayrets.sort(); med_hist.append(dayrets[len(dayrets)//2])
-            trend5=sum(med_hist)/len(med_hist) if med_hist else 0
+                    daily_return_windows.append(dayrets)
+            try:
+                trend5=legacy_five_session_trend(daily_return_windows)
+            except ValueError:
+                med_hist=[sorted(x)[len(x)//2] for x in daily_return_windows if x]
+                trend5=sum(med_hist)/len(med_hist) if med_hist else 0
             board_values[board]={"breadth":adv,"median_return":med,"mean_return":mean,
                                  "volume_ratio":meanvol,"amount_change":amount_change,"trend5":trend5,
                                  "stocks":len(returns)}
             context_rows.append({"date":day,"scope":board,**board_values[board]})
-        if all_returns:
-            ar=sorted(all_returns); adv=100*sum(x>0 for x in all_returns)/len(all_returns)
-            allmed=ar[len(ar)//2]; allmean=sum(all_returns)/len(all_returns)
+        market_summary=market_return_summary(all_returns)
+        adv=market_summary["breadth_pct"]
+        allmed=market_summary["median_return_pct"]
+        allmean=market_summary["mean_return_pct"]
+        try:
+            allvr=mean_volume_ratio(all_vol)
+        except ValueError:
             allvr=sum(all_vol)/len(all_vol) if all_vol else 1
-        else: adv=allmed=allmean=0; allvr=1
         contexts[day]={"boards":board_values,"market_breadth":adv,"market_median_return":allmed,
                        "market_mean_return":allmean,"market_volume_ratio":allvr}
         context_rows.append({"date":day,"scope":"all_four_boards","breadth":adv,
                              "median_return":allmed,"mean_return":allmean,
                              "volume_ratio":allvr,"amount_change":None,"trend5":None,
-                             "stocks":len(all_returns)})
+                             "stocks":market_summary["valid_stock_count"]})
     return contexts,context_rows
 
 def build_events(board_data,dates,contexts):
