@@ -191,6 +191,7 @@ def build_auction_market_context(
             "industry_change_5d_pct": None,
             "industry_amount_change_1d_pct": None,
             "industry_main_net_inflow": None,
+            "industry_flow_methodology": None,
             "industry_leader_change_pct": None,
             "industry_rank": None,
             "industry_rank_5d": None,
@@ -198,6 +199,7 @@ def build_auction_market_context(
             "concept_change_5d_pct": None,
             "concept_amount_change_1d_pct": None,
             "concept_main_net_inflow": None,
+            "concept_flow_methodology": None,
             "concept_leader_change_pct": None,
             "concept_rank": None,
             "concept_rank_5d": None,
@@ -237,6 +239,8 @@ def build_auction_market_context(
             row[prefix + "_change_5d_pct"] = mean_valid(values["change_5d"])
             row[prefix + "_amount_change_1d_pct"] = mean_valid(values["amount_change_1d"])
             row[prefix + "_main_net_inflow"] = mean_valid(values["main_net_inflow"])
+            methodologies = sorted({x["flow_methodology"] for x in features if x["flow_methodology"]})
+            row[prefix + "_flow_methodology"] = ";".join(methodologies) if methodologies else None
             row[prefix + "_leader_change_pct"] = max(
                 (v for v in values["leader_change"] if v is not None), default=None
             )
