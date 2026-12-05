@@ -246,3 +246,10 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - A/B窗口、比较逻辑与阈值语义按现有14:40、15:30、replay及optimizer实现登记；基础过滤和评分不并入共享函数。
 - 新函数尚未接入旧程序；测试等待隔离PR验证，不能标记通过。
 - 未改任何策略参数、生产入口、任务时间、工作流或正式数据。
+
+
+## 2026-12-05 A/B形态函数验证（以主台账8.23为准）
+
+- VERIFIED_EXECUTION：PR验证Run 47469447747成功，CPython 3.11.18，compileall通过，74项单元测试全部通过。
+- 新增的A/B五日纯策略函数及8项合成样本测试通过；尚未进行多路径旧新等价回归，未切换旧程序入口。
+- 业务任务的base filters、涨停、评分、市场过滤和报告逻辑仍留在原脚本。
