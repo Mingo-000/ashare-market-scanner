@@ -84,6 +84,30 @@ def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[
     return sorted(common)[-count:]
 
 
+def _latest_sector_rows(folder: Path, trade_date: str, decision: datetime) -> list[dict]:
+    candidates = []
+    canonical = folder / f"{trade_date}.csv"
+    if canonical.is_file():
+        candidates.append(canonical)
+    candidates.extend(folder.glob(f"{trade_date}_partial_*.csv"))
+    latest = {}
+    for path in candidates:
+        for row in _read_csv(path):
+            try:
+                stamp = datetime.fromisoformat(str(row.get("collected_at", "")).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if stamp.tzinfo is None or stamp > decision:
+                continue
+            key = (str(row.get("sector_type", "")), str(row.get("sector_code", "")))
+            if not all(key):
+                continue
+            previous = latest.get(key)
+            if previous is None or (stamp, path.name) > (previous[0], previous[1]):
+                latest[key] = (stamp, path.name, row)
+    return [item[2] for item in sorted(latest.values(), key=lambda item: (item[2].get("sector_type", ""), item[2].get("sector_code", "")))]
+
+
 def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
     if not folder.is_dir():
         return []
@@ -122,8 +146,12 @@ def load_auction_market_context(
     sector_root = root / "market_context" / "eastmoney_sectors"
     sector_daily_rows = []
     for day in expected_trade_dates:
-        sector_daily_rows.extend(_read_csv(sector_root / "daily" / f"{day}.csv"))
-    flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
+        sector_daily_rows.extend(
+            _latest_sector_rows(sector_root / "daily", day, decision)
+        )
+    flow_rows = _latest_sector_rows(
+        sector_root / "capital_flow", signal_date, decision,
+    )
     sector_master_rows, membership_rows = _latest_snapshot_pair(
         sector_root, signal_date, decision,
     )
