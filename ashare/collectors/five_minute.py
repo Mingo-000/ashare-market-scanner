@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -199,8 +198,7 @@ def collect_star_five_minute(
 
 
 def main() -> int:
-    requested_date = os.getenv("TRADE_DATE") or None
-    report = collect_star_five_minute(trade_date=requested_date)
+    report = collect_star_five_minute()
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     return 0 if report["collection_verdict"] in (
         "BAOSTOCK_FULL_UNIVERSE_COLLECTED", "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN"
