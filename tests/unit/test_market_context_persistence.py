@@ -98,8 +98,8 @@ class MarketContextPersistenceTests(unittest.TestCase):
                 self.assertEqual(result["snapshot_version"], version)
                 self.assertTrue((root / "data" / "daily" / f"2026-12-04_{version}.csv").is_file())
                 self.assertTrue((root / "data" / "capital_flow" / f"2026-12-04_{version}.csv").is_file())
-                self.assertTrue((root / "data" / "members" / f"current_2026-12-05_{version}.csv").is_file())
-                self.assertTrue((root / "data" / f"sector_master_snapshot_2026-12-05_{version}.csv").is_file())
+                self.assertTrue((root / "data" / "members" / f"current_2026-12-04_{version}.csv").is_file())
+                self.assertTrue((root / "data" / f"sector_master_snapshot_2026-12-04_{version}.csv").is_file())
                 self.assertTrue(Path(result["report_path"]).is_file())
 
             for version in ("0926", "1440", "1530"):
