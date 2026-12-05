@@ -251,3 +251,8 @@ undefined
 ## 14. 15:30收盘策略A/B调用验证
 
 重构分支 `scan_four_boards_daily_close.py:evaluate` 已调用 `evaluate_ab_daily_rows`。PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470710347)通过，包含完整evaluate固定样本：A与收盘涨停交集、涨停但A/B未通过、非涨停排除。该验证确认A/B公共函数接入没有改变这三类筛选结果；不代表真实市场全量回测或生产邮件验收。
+
+
+## 15. 参数优化路径A/B适配契约
+
+优化器 `build_events` 使用公共五日A/B函数，阈值保持A close-position >=0.60、B close-position >=0.70、B prior-range <=12.0%。A/B仅作为事件字段输出，不在 `build_events` 阶段排除非形态事件；`selected_by_day` 仍按配置的 `either`、`A`、`B`、`none` 模式后置筛选。事件生成、涨停/次日开盘路径、事件评分、参数池和训练/样本外切分不属于公共A/B函数。
