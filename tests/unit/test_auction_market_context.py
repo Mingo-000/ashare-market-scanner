@@ -20,6 +20,14 @@ class AuctionMarketContextTests(unittest.TestCase):
                     "main_net_inflow": str(1000 + i), "leader_stock_change_pct": str(base + i),
                     "collected_at": day + "T16:00:00+08:00",
                 })
+        self.flows = [
+            {"trade_date": self.signal_date, "sector_type": "industry", "sector_code": "BK1001",
+             "main_net_inflow": "12345", "flow_methodology": "vendor_estimate",
+             "collected_at": "2026-12-04T16:05:00+08:00"},
+            {"trade_date": self.signal_date, "sector_type": "concept", "sector_code": "BK2001",
+             "main_net_inflow": "23456", "flow_methodology": "vendor_estimate",
+             "collected_at": "2026-12-04T16:05:00+08:00"},
+        ]
         self.members = [
             {"snapshot_date": self.signal_date, "stock_code": "600001",
              "sector_type": "industry", "sector_code": "BK1001",
@@ -35,6 +43,7 @@ class AuctionMarketContextTests(unittest.TestCase):
             "stock_codes": ["600001"],
             "sector_daily_rows": self.sectors,
             "membership_rows": self.members,
+            "sector_flow_rows": self.flows,
             "decision_at": "2026-12-05T09:26:00+08:00",
         }
         args.update(kwargs)
@@ -49,6 +58,8 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertAlmostEqual(row["concept_change_1d_pct"], 2.4)
         self.assertEqual(row["industry_rank"], 1)
         self.assertEqual(row["concept_rank"], 1)
+        self.assertEqual(row["industry_main_net_inflow"], 12345.0)
+        self.assertEqual(row["concept_main_net_inflow"], 23456.0)
         self.assertEqual(row["available_at"], "2026-12-04T16:10:00+08:00")
         # Stock-vs-sector features remain null until stock-bar provenance is supplied.
         self.assertIsNone(row["stock_vs_industry_1d"])
