@@ -109,7 +109,7 @@ def load_prior_limit_up_pool(trade_date):
             ignore_index=True,
         )
         hist["date"] = pd.to_datetime(hist["date"], errors="coerce")
-        for col in ("open", "high", "low", "close", "volume"):
+        for col in ("open", "high", "low", "close", "preclose", "volume"):
             if col in hist.columns:
                 hist[col] = pd.to_numeric(hist[col], errors="coerce")
         hist = hist.dropna(subset=["date", "code", "close"]).sort_values(["code", "date"])
@@ -143,7 +143,13 @@ def load_prior_limit_up_pool(trade_date):
                 continue
             if "volume" not in rows.columns or pd.isna(today.get("volume")) or float(today["volume"]) <= 0:
                 continue
-            limit_price = _main_board_limit_price(prev["close"])
+            reference_close = _numeric(today.get("preclose"))
+            if reference_close is None or reference_close <= 0:
+                raise RuntimeError(
+                    f"Missing/invalid BaoStock preclose reference price for {board} {code} "
+                    f"on {latest.strftime('%Y-%m-%d')}; refusing an incomplete limit-up pool"
+                )
+            limit_price = _main_board_limit_price(reference_close)
             if limit_price is not None and _is_limit_close(today["close"], limit_price):
                 pool.append({
                     "trade_date": trade_date,
@@ -152,7 +158,8 @@ def load_prior_limit_up_pool(trade_date):
                     "code": code,
                     "full_code": str(raw_code),
                     "name": name,
-                    "previous_close": float(prev["close"]),
+                    "previous_close": reference_close,
+                    "prior_bar_close": float(prev["close"]),
                     # BaoStock daily volume is shares; AKShare auction volume is lots.
                     "previous_volume_shares": float(prev["volume"]),
                     "signal_close": float(today["close"]),
