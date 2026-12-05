@@ -235,5 +235,4 @@ def load_auction_market_context(
         stock_daily_context=stock_daily_context,
         sector_master_rows=sector_master_rows,
         expected_trade_dates=expected_trade_dates,
-        decision_at=decision_at,
     )
