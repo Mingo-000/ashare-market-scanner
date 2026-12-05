@@ -11,7 +11,7 @@ from ashare.features.market_breadth import (
     market_return_summary,
     mean_volume_ratio,
 )
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.adapters import evaluate_ab_daily_rows\nfrom ashare.strategies.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -283,19 +283,8 @@ def config_pool(path,count=3000):
     return out
 
 def score_event(e,profile):
-    w=PROFILES[profile]
-    f={
-      "close":pct(e["close_position"]),
-      "volume":pct(1-abs(e["volume_ratio"]-1.8)/3.0),
-      "shrink":pct((1.15-e["prev_volume_shrink"])/.55),
-      "dev":pct(1-abs(e["ma5_deviation_pct"]-2.5)/7),
-      "shadow":pct(1-e["upper_shadow"]),
-      "ret":pct((e["day_return_pct"]+1)/7),
-      "board":pct(.45*e["board_breadth"]/100+.20*(e["board_median_return"]+3)/6+.20*(e["board_trend5_pct"]+3)/6+.15*(e["board_amount_change_pct"]+50)/100),
-      "market":pct(.65*e["market_breadth"]/100+.35*(e["market_median_return"]+3)/6),
-      "gap":pct(1-abs((e["next_gap_pct"] or 0)-3)/7)
-    }
-    return sum(w[k]*f[k] for k in w)
+    # Compatibility wrapper: profile choice and ranking remain optimizer-owned.
+    return score_optimizer_event(e, PROFILES[profile])
 
 def selected_by_day(events,config,path,days):
     groups=defaultdict(list)
