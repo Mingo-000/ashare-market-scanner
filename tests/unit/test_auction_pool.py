@@ -22,7 +22,7 @@ def stock_rows(code, name, *, sessions=6, status="1", volume=1000):
         rows.append({
             "date": date.strftime("%Y-%m-%d"), "code": code, "name": name,
             "open": close, "high": close, "low": close, "close": close,
-            "volume": volume, "tradestatus": status, "isST": "0",
+            "preclose": 10.0, "volume": volume, "tradestatus": status, "isST": "0",
         })
     return rows
 
@@ -65,6 +65,36 @@ class PriorLimitUpPoolTests(unittest.TestCase):
         self.assertTrue(all(x["signal_date"] == DATES[-1].strftime("%Y-%m-%d") for x in pool))
         self.assertTrue(all(x["limit_price"] == 11.0 for x in pool))
 
+    def test_ex_right_signal_uses_exchange_preclose_not_prior_raw_close(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for board, code in (("main_sh", "sh.600001"), ("main_sz", "sz.000001")):
+                daily = root / "boards" / board / "daily"
+                daily.mkdir(parents=True)
+                rows = stock_rows(code, "除权测试股")
+                rows[-1]["preclose"] = 8.50
+                rows[-1]["close"] = 9.35
+                pd.DataFrame(rows).to_csv(daily / "history.csv", index=False, encoding="utf-8-sig")
+            with patch("ashare.collectors.auction.DATA_ROOT", root):
+                pool, _ = load_prior_limit_up_pool(TRADE_DATE)
+        self.assertEqual(len(pool), 2)
+        for item in pool:
+            self.assertEqual(item["previous_close"], 8.50)
+            self.assertEqual(item["prior_bar_close"], 10.0)
+            self.assertEqual(item["limit_price"], 9.35)
+
+    def test_missing_exchange_preclose_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for board, code in (("main_sh", "sh.600001"), ("main_sz", "sz.000001")):
+                daily = root / "boards" / board / "daily"
+                daily.mkdir(parents=True)
+                rows = stock_rows(code, "缺少前收盘参考价")
+                rows[-1].pop("preclose")
+                pd.DataFrame(rows).to_csv(daily / "history.csv", index=False, encoding="utf-8-sig")
+            with patch("ashare.collectors.auction.DATA_ROOT", root):
+                with self.assertRaisesRegex(RuntimeError, "preclose reference price"):
+                    load_prior_limit_up_pool(TRADE_DATE)
     def test_exchange_limit_price_rounding_and_minimum_tick(self):
         # 10.05 * 1.10 = 11.055; exchange rule rounds half-up to 11.06.
         self.assertEqual(_main_board_limit_price(10.05), 11.06)
