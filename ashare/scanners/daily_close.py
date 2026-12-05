@@ -12,6 +12,7 @@ from ashare.reporting.daily_close import (
     send_email as send_close_email,
 )
 from ashare.analysis.daily_close import evaluate_daily_close
+from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 
 ROOT=Path(__file__).resolve().parents[2]
 OUT=results_root("four-board-daily-close")
@@ -42,15 +43,22 @@ def save_csv(path, rows):
     return write_close_csv(path, rows)
 
 
-def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv):
+def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, market_context=None):
     return send_close_email(
         date, candidates, boards, all_rows, candidate_csv, all_csv,
-        BOARDS, MAIN, OUT,
+        BOARDS, MAIN, OUT, market_context=market_context,
     )
 
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
+    market_context = analyze_market_context(date, "1530")
+    market_context_summary = {
+        "status": market_context["status"],
+        "snapshot_version": market_context["snapshot_version"],
+        "summary": market_context["summary"],
+        "missing_files": market_context.get("missing_files", []),
+    }
     all_rows=[]; candidates=[]; limit_up_rows=[]; board_data={}
     for board in BOARDS:
         print("LOAD",board,flush=True)
@@ -69,6 +77,12 @@ def main():
         except Exception as e:
             board_data[board]={"universe":0,"history":{},"status":"FAILED","error":repr(e)}
             print("BOARD_FAILED",board,repr(e),flush=True)
+    for row in all_rows:
+        attach_stock_context(row, market_context)
+    for row in candidates:
+        attach_stock_context(row, market_context)
+    for row in limit_up_rows:
+        attach_stock_context(row, market_context)
     # Candidate table is strictly the intersection; no four-board candidates leak into email.
     candidate_csv=OUT/"沪深主板AB与收盘涨停交集.csv"
     all_csv=OUT/"沪深主板全市场逐股筛选结果.csv"
@@ -79,9 +93,10 @@ def main():
     report={"trade_date":date,"selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:25竞价分析；不设置日常覆盖率门槛",
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
+      "market_context":market_context_summary,
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     write_json_report(OUT/"four_board_daily_close_report.json",report)
-    try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv)
+    try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
     except Exception as e: report["email_status"]="ERROR:"+repr(e)
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)

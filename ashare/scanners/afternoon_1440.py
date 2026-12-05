@@ -8,6 +8,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
+from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -268,7 +269,15 @@ def write_reports(report):
 
 def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE",now.strftime("%Y-%m-%d"))
+    market_context = analyze_market_context(trade_date, "1440")
+    market_context_summary = {
+        "status": market_context["status"],
+        "snapshot_version": market_context["snapshot_version"],
+        "summary": market_context["summary"],
+        "missing_files": market_context.get("missing_files", []),
+    }
     report={"trade_date":trade_date,"target_interval":"14:35-14:40","target_bar_end_time":TARGET_TIME,
+      "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"boards":[]}
     for board in BOARDS:
@@ -281,8 +290,15 @@ def main():
               "filter_stages":[],"elapsed_seconds":0,"candidates":[],"validation_rows":[]}
         report["boards"].append(result)
         print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}",flush=True)
+    for board_result in report["boards"]:
+        for row in board_result.get("all_stock_rows", []):
+            attach_stock_context(row, market_context)
+        for row in board_result.get("candidates", []):
+            attach_stock_context(row, market_context)
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
-    report["overall_status"]="COMPLETED_WITH_DATA_WARNINGS" if any(x["status"]!="PASS" for x in report["boards"]) else "PASS"
+    report["overall_status"]="COMPLETED_WITH_DATA_WARNINGS" if (
+        any(x["status"]!="PASS" for x in report["boards"]) or market_context["status"]!="PASS"
+    ) else "PASS"
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
     report["overlap_total"]=sum(x.get("ab_and_limit_up_overlap_count",0) for x in report["boards"])

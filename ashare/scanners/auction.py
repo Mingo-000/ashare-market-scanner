@@ -14,6 +14,7 @@ import pandas as pd
 
 from ashare.analysis.daily_close import evaluate_daily_close
 from ashare.reporting.auction import build_auction_report
+from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.storage.paths import data_root, results_root
 from ashare.strategies.auction import evaluate_auction_batch
 
@@ -144,13 +145,21 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         ab_pattern_candidates=ab_candidates,
         max_auction_change_pct=3.0,
     )
+    market_context = analyze_market_context(trade_date, "0926")
     for row in results:
         key = _key(row)
         row["prior_day_analysis_status"] = prior_analysis_status.get(
             key, "NOT_AVAILABLE"
         )
+        attach_stock_context(row, market_context)
+    market_context_summary = {
+        "status": market_context["status"],
+        "snapshot_version": market_context["snapshot_version"],
+        "summary": market_context["summary"],
+        "missing_files": market_context.get("missing_files", []),
+    }
     output_dir = results_root("auction-analysis")
-    report = build_auction_report(trade_date, results, output_dir)
+    report = build_auction_report(trade_date, results, output_dir, market_context=market_context_summary)
     report.update({
         "prior_pool_count": len(pool_rows),
         "standardized_result_count": len(final_rows),
