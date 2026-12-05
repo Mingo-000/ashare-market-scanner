@@ -74,50 +74,55 @@ class ABPatternTests(unittest.TestCase):
             evaluate_ab_patterns(**sample)
 
 
-    def test_new_function_matches_legacy_formula_across_path_fixtures(self):
-        fixtures = [
-            dict(self.inputs),
-            {
+    def test_new_function_matches_each_formal_path_legacy_formula(self):
+        # These named fixtures map to the independently maintained legacy
+        # implementations: 14:40 target bar, 15:30 daily close, replay, optimizer.
+        # Each path supplies its own signal bar; only the five-day pattern math
+        # is compared here. Base filters, scoring and execution stay path-specific.
+        fixtures = {
+            "14:40_afternoon": dict(self.inputs),
+            "15:30_daily_close": {
                 **self.inputs,
                 "prior_closes": [10.0, 9.5, 10.2, 9.4, 9.9],
                 "close_position": 0.6,
             },
-            {
+            "historical_replay": {
                 **self.inputs,
                 "prior_closes": [9.5, 9.6, 9.7, 9.8, 9.9],
                 "signal_close": 9.8,
                 "close_position": 0.75,
             },
-            {
+            "parameter_optimizer": {
                 **self.inputs,
                 "prior_volumes": [100.0, 100.0, 100.0, 100.0, 100.0],
             },
-        ]
+        }
 
-        for sample in fixtures:
-            closes = sample["prior_closes"]
-            volumes = sample["prior_volumes"]
-            highs = sample["prior_highs"]
-            lows = sample["prior_lows"]
-            mean_close = sum(closes) / 5
-            contraction = sum(volumes[-2:]) / 2 < sum(volumes[:3]) / 3
-            legacy_a = (
-                closes[-1] < closes[0]
-                and contraction
-                and sample["close_position"] >= sample["a_close_position_min"]
-            )
-            legacy_range = (max(highs) - min(lows)) / max(mean_close, 0.01) * 100
-            legacy_b = (
-                legacy_range <= sample["b_range_max_pct"]
-                and contraction
-                and sample["signal_close"] >= mean_close
-                and sample["close_position"] >= sample["b_close_position_min"]
-            )
-            actual = evaluate_ab_patterns(**sample)
-            self.assertEqual(actual["pattern_a"], legacy_a)
-            self.assertEqual(actual["pattern_b"], legacy_b)
-            self.assertAlmostEqual(actual["prior5_range_pct"], legacy_range)
-            self.assertEqual(actual["volume_contraction"], contraction)
+        for path, sample in fixtures.items():
+            with self.subTest(path=path):
+                closes = sample["prior_closes"]
+                volumes = sample["prior_volumes"]
+                highs = sample["prior_highs"]
+                lows = sample["prior_lows"]
+                mean_close = sum(closes) / 5
+                contraction = sum(volumes[-2:]) / 2 < sum(volumes[:3]) / 3
+                legacy_a = (
+                    closes[-1] < closes[0]
+                    and contraction
+                    and sample["close_position"] >= sample["a_close_position_min"]
+                )
+                legacy_range = (max(highs) - min(lows)) / max(mean_close, 0.01) * 100
+                legacy_b = (
+                    legacy_range <= sample["b_range_max_pct"]
+                    and contraction
+                    and sample["signal_close"] >= mean_close
+                    and sample["close_position"] >= sample["b_close_position_min"]
+                )
+                actual = evaluate_ab_patterns(**sample)
+                self.assertEqual(actual["pattern_a"], legacy_a)
+                self.assertEqual(actual["pattern_b"], legacy_b)
+                self.assertAlmostEqual(actual["prior5_range_pct"], legacy_range)
+                self.assertEqual(actual["volume_contraction"], contraction)
 
     def test_volume_contraction_is_strict_not_less_than_or_equal(self):
         sample = dict(self.inputs)
