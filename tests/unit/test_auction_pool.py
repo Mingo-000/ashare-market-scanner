@@ -64,6 +64,9 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                          {("main_sh", "600001"), ("main_sh", "600008"), ("main_sz", "000001")})
         self.assertTrue(all(x["signal_date"] == DATES[-1].strftime("%Y-%m-%d") for x in pool))
         self.assertTrue(all(x["limit_price"] == 11.0 for x in pool))
+        self.assertTrue(all(x["previous_close"] == 11.0 for x in pool))
+        self.assertTrue(all(x["limit_reference_close"] == 10.0 for x in pool))
+        self.assertTrue(all(x["previous_volume_shares"] == 1000 for x in pool))
 
     def test_ex_right_signal_uses_exchange_preclose_not_prior_raw_close(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,13 +77,17 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                 rows = stock_rows(code, "除权测试股")
                 rows[-1]["preclose"] = 8.50
                 rows[-1]["close"] = 9.35
+                rows[-1]["volume"] = 1500
                 pd.DataFrame(rows).to_csv(daily / "history.csv", index=False, encoding="utf-8-sig")
             with patch("ashare.collectors.auction.DATA_ROOT", root):
                 pool, _ = load_prior_limit_up_pool(TRADE_DATE)
         self.assertEqual(len(pool), 2)
         for item in pool:
-            self.assertEqual(item["previous_close"], 8.50)
+            self.assertEqual(item["previous_close"], 9.35)
+            self.assertEqual(item["limit_reference_close"], 8.50)
             self.assertEqual(item["prior_bar_close"], 10.0)
+            self.assertEqual(item["previous_volume_shares"], 1500)
+            self.assertEqual(item["signal_close"], 9.35)
             self.assertEqual(item["limit_price"], 9.35)
 
     def test_missing_exchange_preclose_fails_closed(self):
