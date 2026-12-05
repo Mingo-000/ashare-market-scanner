@@ -126,7 +126,7 @@ def make_chart(rec,history):
 
 def save_csv(path,rows):
     write_csv_rows(
-        path, rows, exclude_nested=True, list_delimiter="/",
+        path, rows, exclude_nested=True,
         empty_fields=["message"],
     )
 
