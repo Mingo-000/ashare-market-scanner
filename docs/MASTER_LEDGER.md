@@ -777,3 +777,10 @@
 - task1仍需竞价输入schema/特征、独立买入条件、独立评分、正文推荐/失败原因CSV、邮件报告及独立编排；3%涨幅硬门槛、正文只列通过者且显示分数、全池CSV保留失败原因等规则继续生效。
 - 需先确定09:25业务信号时点与09:26数据可用时点的关系，不能把09:27取数描述为09:25实时完成。
 - task1保持暂停；未改09:27采集workflow、main/data、触发器或任务状态，未触发采集或邮件。
+
+## 8.60 竞价策略与历史数据可用性核查（2026-12-05）
+- 重构分支当前没有竞价策略模块或09:25 scanner；现有strategies仅包含A/B规则及14:40/replay/optimizer评分。
+- data分支`data/auction_daily/`目前仅有2026-12-03的CSV、pool和report；既有审计显示73只股票池中只有600130完整采集11个预期快照。无`data/auction_history/`目录，当前样本不足以回测3%门槛或竞价评分。
+- 当前main/refactor/test/strategy-dev/analysis分支未找到`collect_historical_auction.py`；test分支`hybrid-daily-v3-optimization.yml`仍引用该脚本，属于待核实的陈旧调用。
+- 下一步需核实历史脚本能否从Git历史/旧仓库恢复；否则制定逐日积累历史竞价样本方案。未有足够数据前，不宣称已完成3%阈值回测或竞价评分优化。
+- 该核查只读取目录元数据/代码引用，未读取或改动竞价CSV内容，未执行采集/回测或更改data分支。详见`docs/AUCTION_0925_MODULE_AUDIT.md`。
