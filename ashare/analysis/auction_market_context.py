@@ -157,6 +157,7 @@ def build_auction_market_context(
     decision_at: str,
     sector_flow_rows: Iterable[Mapping] = (),
     stock_daily_context: Mapping[str, Mapping] | None = None,
+    sector_master_rows: Iterable[Mapping] = (),
 ) -> list[dict]:
     """Build one context row per stock from exact prior-session membership.
 
@@ -193,6 +194,34 @@ def build_auction_market_context(
     for rows in daily_by_sector.values():
         rows.sort(key=lambda item: str(item.get("trade_date", "")))
 
+    master_by_type = defaultdict(list)
+    for source in sector_master_rows:
+        item = dict(source)
+        if str(item.get("snapshot_date", "")) != signal_date:
+            continue
+        collected = _timestamp(item.get("collected_at"))
+        if collected is None or collected > decision:
+            continue
+        kind = str(item.get("sector_type", ""))
+        if kind in {"industry", "concept"} and item.get("sector_code"):
+            master_by_type[kind].append(item)
+
+    expected_codes = {}
+    rank_scope = {}
+    for kind in ("industry", "concept"):
+        master_rows = master_by_type.get(kind, [])
+        expected = {str(item.get("sector_code")) for item in master_rows}
+        complete = bool(expected) and all(
+            str(item.get("snapshot_complete", "")).strip().lower() in {"true", "1"}
+            for item in master_rows
+        )
+        actual = {
+            str(item.get("sector_code")) for item in signal_rows
+            if str(item.get("sector_type", "")) == kind and _num(item.get("change_pct")) is not None
+        }
+        expected_codes[kind] = expected
+        rank_scope[kind] = "FULL_UNIVERSE" if complete and actual == expected else "PROVIDED_ROWS_ONLY"
+
     ranks_1d = _rank_map(signal_rows, "change_pct")
     ranks_5d = {}
     for row in signal_rows:
@@ -204,12 +233,18 @@ def build_auction_market_context(
         if value is not None:
             ranks_5d[key] = value
     rank5 = {}
+    rank5_scope = {}
     for kind in ("industry", "concept"):
         group = sorted(
             ((key, value) for key, value in ranks_5d.items() if key[0] == kind),
             key=lambda item: (-item[1], item[0][1]),
         )
         rank5.update({key: rank for rank, (key, _value) in enumerate(group, 1)})
+        actual_5d = {key[1] for key, _value in group}
+        rank5_scope[kind] = (
+            "FULL_UNIVERSE" if rank_scope[kind] == "FULL_UNIVERSE"
+            and actual_5d == expected_codes[kind] else "PROVIDED_ROWS_ONLY"
+        )
 
     memberships = defaultdict(list)
     members_by_sector = defaultdict(set)
@@ -342,8 +377,10 @@ def build_auction_market_context(
             "industry_leader_change_pct": None,
             "industry_rank": None,
             "industry_rank_5d": None,
-            "industry_rank_universe_count": sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None),
-            "industry_rank_scope": "PROVIDED_ROWS_ONLY",
+            "industry_rank_universe_count": (len(expected_codes["industry"]) if rank_scope["industry"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)),
+            "industry_rank_scope": rank_scope["industry"],
+            "industry_rank_5d_scope": rank5_scope["industry"],
+            "industry_rank_5d_universe_count": sum(1 for key in ranks_5d if key[0] == "industry"),
             "industry_breadth_up_count": None,
             "industry_breadth_down_count": None,
             "industry_breadth_flat_count": None,
@@ -368,8 +405,10 @@ def build_auction_market_context(
             "concept_leader_change_pct": None,
             "concept_rank": None,
             "concept_rank_5d": None,
-            "concept_rank_universe_count": sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None),
-            "concept_rank_scope": "PROVIDED_ROWS_ONLY",
+            "concept_rank_universe_count": (len(expected_codes["concept"]) if rank_scope["concept"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)),
+            "concept_rank_scope": rank_scope["concept"],
+            "concept_rank_5d_scope": rank5_scope["concept"],
+            "concept_rank_5d_universe_count": sum(1 for key in ranks_5d if key[0] == "concept"),
             "concept_breadth_up_count": None,
             "concept_breadth_down_count": None,
             "concept_breadth_flat_count": None,
