@@ -62,6 +62,10 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
         "sector_count": int(len(frame)),
         "average_change_pct": _number(change.mean()) if change.notna().any() else None,
         "positive_change_ratio": _number((change > 0).mean()) if change.notna().any() else None,
+        "average_volume_change_pct": _number(pd.to_numeric(frame.get("volume_change_pct"), errors="coerce").mean())
+        if "volume_change_pct" in frame.columns and pd.to_numeric(frame["volume_change_pct"], errors="coerce").notna().any() else None,
+        "volume_increase_ratio": _number((pd.to_numeric(frame["volume_change_pct"], errors="coerce") > 0).mean())
+        if "volume_change_pct" in frame.columns and pd.to_numeric(frame["volume_change_pct"], errors="coerce").notna().any() else None,
         "main_net_inflow_total": _number(flow.sum()) if flow.notna().any() else None,
         "positive_main_flow_ratio": _number((flow > 0).mean()) if flow.notna().any() else None,
         "top_gainers": top_rows("change_pct"),
@@ -118,6 +122,21 @@ def analyze_market_context(
     if flow_columns:
         sectors = sectors.merge(flow[flow_columns].drop_duplicates(SECTOR_KEY, keep="last"),
                                 on=SECTOR_KEY, how="left")
+    previous_files = sorted(
+        path for path in (base / "daily").glob("*.csv")
+        if len(path.stem) == 10 and path.stem < trade_date
+    )
+    if previous_files and "volume" in daily.columns:
+        previous = _read(previous_files[-1])
+        if "volume" in previous.columns:
+            previous = previous[SECTOR_KEY + ["volume"]].drop_duplicates(SECTOR_KEY, keep="last")
+            previous = previous.rename(columns={"volume": "previous_volume"})
+            sectors = sectors.merge(previous, on=SECTOR_KEY, how="left")
+            current_volume = pd.to_numeric(sectors.get("volume"), errors="coerce")
+            previous_volume = pd.to_numeric(sectors.get("previous_volume"), errors="coerce")
+            sectors["volume_change_pct"] = (
+                (current_volume / previous_volume - 1.0) * 100.0
+            ).where(previous_volume > 0)
     if not members.empty and all(column in members.columns for column in SECTOR_KEY):
         counts = members.groupby(SECTOR_KEY)["stock_code"].count().rename("member_count").reset_index()
         sectors = sectors.merge(counts, on=SECTOR_KEY, how="left")
@@ -165,6 +184,7 @@ def analyze_market_context(
             "change_pct": _number(row.get("change_pct")),
             "main_net_inflow": _number(row.get("main_net_inflow")),
             "main_net_inflow_pct": _number(row.get("main_net_inflow_pct")),
+            "volume_change_pct": _number(row.get("volume_change_pct")),
             "member_count": _number(row.get("member_count")),
         }
 
@@ -188,8 +208,10 @@ def analyze_market_context(
             group = [sector for sector in related if sector["sector_type"] == sector_type]
             changes = [sector["change_pct"] for sector in group if sector["change_pct"] is not None]
             flows = [sector["main_net_inflow"] for sector in group if sector["main_net_inflow"] is not None]
+            volume_changes = [sector["volume_change_pct"] for sector in group if sector["volume_change_pct"] is not None]
             item[f"{prefix}_names"] = [sector["sector_name"] for sector in group]
             item[f"{prefix}_avg_change_pct"] = _number(sum(changes) / len(changes)) if changes else None
+            item[f"{prefix}_avg_volume_change_pct"] = _number(sum(volume_changes) / len(volume_changes)) if volume_changes else None
             item[f"{prefix}_main_net_inflow"] = _number(sum(flows)) if flows else None
             item[f"{prefix}_positive_change_ratio"] = (
                 _number(sum(value > 0 for value in changes) / len(changes)) if changes else None
@@ -218,6 +240,8 @@ def attach_stock_context(record: dict, analysis: dict) -> dict:
         "market_context_concept_avg_change_pct": context.get("concept_avg_change_pct"),
         "market_context_industry_main_net_inflow": context.get("industry_main_net_inflow"),
         "market_context_concept_main_net_inflow": context.get("concept_main_net_inflow"),
+        "market_context_industry_avg_volume_change_pct": context.get("industry_avg_volume_change_pct"),
+        "market_context_concept_avg_volume_change_pct": context.get("concept_avg_volume_change_pct"),
         "market_context_industry_positive_change_ratio": context.get("industry_positive_change_ratio"),
         "market_context_concept_positive_change_ratio": context.get("concept_positive_change_ratio"),
         "market_context_sector_details": context.get("sectors", []),

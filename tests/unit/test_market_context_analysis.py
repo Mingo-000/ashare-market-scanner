@@ -18,9 +18,13 @@ class MarketContextAnalysisTests(unittest.TestCase):
             {"sector_type": "concept", "sector_code": "BK02", "sector_name": "AI"},
         ]).to_csv(base / f"sector_master_snapshot_2026-12-05_{version}.csv", index=False, encoding="utf-8-sig")
         pd.DataFrame([
-            {"trade_date": "2026-12-05", "sector_type": "industry", "sector_code": "BK01", "change_pct": "2.5"},
-            {"trade_date": "2026-12-05", "sector_type": "concept", "sector_code": "BK02", "change_pct": "-1.0"},
+            {"trade_date": "2026-12-05", "sector_type": "industry", "sector_code": "BK01", "change_pct": "2.5", "volume": "100"},
+            {"trade_date": "2026-12-05", "sector_type": "concept", "sector_code": "BK02", "change_pct": "-1.0", "volume": "200"},
         ]).to_csv(base / "daily" / f"2026-12-05_{version}.csv", index=False, encoding="utf-8-sig")
+        pd.DataFrame([
+            {"trade_date": "2026-12-04", "sector_type": "industry", "sector_code": "BK01", "volume": "50"},
+            {"trade_date": "2026-12-04", "sector_type": "concept", "sector_code": "BK02", "volume": "100"},
+        ]).to_csv(base / "daily" / "2026-12-04.csv", index=False, encoding="utf-8-sig")
         pd.DataFrame([
             {"trade_date": "2026-12-05", "sector_type": "industry", "sector_code": "BK01", "main_net_inflow": "100"},
             {"trade_date": "2026-12-05", "sector_type": "concept", "sector_code": "BK02", "main_net_inflow": "-20"},
@@ -39,12 +43,14 @@ class MarketContextAnalysisTests(unittest.TestCase):
             self.assertEqual(result["status"], "PASS")
             self.assertEqual(result["summary"]["industry"]["average_change_pct"], 2.5)
             self.assertEqual(result["summary"]["concept"]["average_change_pct"], -1.0)
+            self.assertEqual(result["summary"]["industry"]["average_volume_change_pct"], 100.0)
             stock = {"code": "sh.600001"}
             attach_stock_context(stock, result)
             self.assertEqual(stock["market_context_snapshot_version"], "1440")
             self.assertEqual(stock["market_context_industry_names"], "电子")
             self.assertEqual(stock["market_context_concept_names"], "AI")
             self.assertEqual(stock["market_context_industry_main_net_inflow"], 100.0)
+            self.assertEqual(stock["market_context_industry_avg_volume_change_pct"], 100.0)
 
     def test_missing_snapshot_is_explicit_and_does_not_fallback_to_another_version(self):
         with tempfile.TemporaryDirectory() as tmp:
