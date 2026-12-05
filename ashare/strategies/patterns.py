@@ -3,6 +3,8 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from ashare.features.daily_price import prior_range_pct as calculate_prior_range_pct
+
 
 def _finite_sample(values: Sequence[float], name: str) -> list[float]:
     if len(values) != 5:
@@ -49,7 +51,7 @@ def evaluate_ab_patterns(
     contraction = mean_last2_volume < mean_first3_volume
     weak = closes[-1] < closes[0] and contraction
     mean_close = sum(closes) / 5.0
-    prior_range_pct = (max(highs) - min(lows)) / max(mean_close, 0.01) * 100.0
+    prior_range_pct = calculate_prior_range_pct(highs, lows, closes)
     return {
         "pattern_a": bool(weak and position >= a_min),
         "pattern_b": bool(
