@@ -88,6 +88,28 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+def inspect_existing_csv(path: Path, stocks: list[dict]) -> dict:
+    counts = {}
+    total = 0
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            code = (row.get("code") or "").strip()
+            if code:
+                counts[code] = counts.get(code, 0) + 1
+                total += 1
+    expected = {stock["code"] for stock in stocks}
+    missing = sorted(code for code in expected if counts.get(code, 0) == 0)
+    with_48 = sum(1 for code in expected if counts.get(code, 0) >= 48)
+    return {
+        "baostock_rows_total": total,
+        "baostock_stocks_with_any_rows": sum(1 for code in expected if counts.get(code, 0) > 0),
+        "baostock_stocks_with_48_or_more_bars": with_48,
+        "baostock_stocks_missing_rows": len(missing),
+        "baostock_missing_stock_sample": missing[:50],
+        "complete": bool(expected) and not missing and with_48 == len(expected),
+    }
+
+
 def collect_star_five_minute(
     trade_date: str | None = None,
     stocks: list[dict] | None = None,
@@ -118,15 +140,23 @@ def collect_star_five_minute(
         "existing_data_policy": "Never overwrite or delete an existing date CSV.",
     }
 
+    output_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "star-5min-collection"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     if csv_path.exists():
+        existing = inspect_existing_csv(csv_path, stocks)
+        audit.update(existing)
         audit.update({
-            "collection_verdict": "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN",
+            "collection_verdict": (
+                "EXISTING_DATA_PRESERVED_FULL" if existing["complete"]
+                else "EXISTING_DATA_PRESERVED_INCOMPLETE"
+            ),
             "baostock_login_and_queries_completed": False,
-            "baostock_rows_total": None,
             "baostock_query_errors": None,
             "baostock_errors_by_code": {},
             "baostock_data_csv": str(csv_path),
             "baostock_data_csv_bytes": csv_path.stat().st_size,
+            "baostock_data_is_canonical": existing["complete"],
         })
     else:
         login = api.login()
@@ -160,15 +190,24 @@ def collect_star_five_minute(
             except Exception:
                 pass
 
-        if all_rows:
-            try:
-                _write_csv(csv_path, all_rows)
-                persisted_new_file = True
-            except FileExistsError:
-                # A concurrent run may have created the immutable date file.
-                concurrent_existing_file = True
-
         stocks_with_48 = sum(1 for rows in per_stock.values() if len(rows) >= 48)
+        is_complete = bool(all_rows) and not errors and stocks_with_48 == len(stocks)
+        saved_csv_path = None
+        partial_csv_created = False
+        if all_rows:
+            destination = csv_path if is_complete else output_dir / f"{trade_date}_partial.csv"
+            try:
+                _write_csv(destination, all_rows)
+                if is_complete:
+                    persisted_new_file = True
+                else:
+                    partial_csv_created = True
+                saved_csv_path = destination
+            except FileExistsError:
+                # A concurrent run may have created the immutable destination.
+                concurrent_existing_file = True
+                saved_csv_path = destination if destination.exists() else None
+
         audit.update({
             "baostock_login_and_queries_completed": True,
             "baostock_rows_total": len(all_rows),
@@ -176,23 +215,22 @@ def collect_star_five_minute(
             "baostock_stocks_with_48_or_more_bars": stocks_with_48,
             "baostock_query_errors": len(errors),
             "baostock_retries": retries_total,
-            "baostock_data_csv": str(csv_path) if csv_path.exists() else None,
-            "baostock_data_csv_bytes": csv_path.stat().st_size if csv_path.exists() else 0,
+            "baostock_data_csv": str(saved_csv_path) if saved_csv_path else None,
+            "baostock_data_csv_bytes": saved_csv_path.stat().st_size if saved_csv_path and saved_csv_path.exists() else 0,
             "baostock_errors_sample": errors[:50],
             "baostock_errors_by_code": {item["code"]: item["error"] for item in errors},
             "data_file_created_by_this_run": persisted_new_file,
+            "partial_data_file_created_by_this_run": partial_csv_created,
+            "baostock_data_is_canonical": persisted_new_file,
             "collection_verdict": (
-                "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN" if concurrent_existing_file
-                else "BAOSTOCK_FULL_UNIVERSE_COLLECTED"
-                if len(all_rows) > 0 and not errors and stocks_with_48 == len(stocks)
-                else "BAOSTOCK_DATA_NOT_YET_AVAILABLE"
-                if len(all_rows) == 0 and not errors
+                "EXISTING_DATA_PRESERVED_INCOMPLETE" if concurrent_existing_file and not is_complete
+                else "EXISTING_DATA_PRESERVED_FULL" if concurrent_existing_file and is_complete
+                else "BAOSTOCK_FULL_UNIVERSE_COLLECTED" if is_complete
+                else "BAOSTOCK_DATA_NOT_YET_AVAILABLE" if len(all_rows) == 0 and not errors
                 else "BAOSTOCK_PARTIAL_OR_ERRORS"
             ),
         })
 
-    output_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "star-5min-collection"
-    output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / f"{trade_date}.json"
     audit["report_path"] = str(report_path)
     report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -203,7 +241,7 @@ def main() -> int:
     report = collect_star_five_minute()
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
     return 0 if report["collection_verdict"] in (
-        "BAOSTOCK_FULL_UNIVERSE_COLLECTED", "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN"
+        "BAOSTOCK_FULL_UNIVERSE_COLLECTED", "EXISTING_DATA_PRESERVED_FULL"
     ) else 2
 
 
