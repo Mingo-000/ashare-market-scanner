@@ -899,3 +899,14 @@
 - 根目录data/目前包含boards/{main_sh,main_sz,chinext,star}四个板块目录；云端规范股票池已在既有台账中确认存在。
 - PR #18离线验证Run 47527965214失败原因已定位为新增测试使用了不存在的2026-11-31日期（测试构造错误，不是生产采集失败）。已修正测试日期并恢复Tencent原有完整User-Agent；修复后验证尚待新Run确认。
 - 本轮未删除分支、workflow、仓库data/目录或任何历史数据；未修改main、data分支、正式workflow触发器或云端资产。
+
+
+## 8.66 15:30日线业务迁入ashare（2026-12-05）
+
+- 已将15:30逐股分析与A/B形态、收盘涨停交集判断迁入\`ashare/analysis/daily_close.py\`；该模块只消费传入的日线数据和参数，不发起网络请求、不读写文件、不生成报告或发送邮件。
+- 已将15:30流程入口迁入\`ashare/scanners/daily_close.py\`：负责读取规范股票池和云端日线文件、组织沪深主板候选与全量结果、调用报告模块并保存结果。存储路径直接使用\`ashare.storage.paths\`。
+- 四板块日线采集继续复用既有\`ashare/collectors/daily.py\`，未复制采集实现；15:30 workflow改为通过\`python -m ashare.collectors.daily\`调用四板块采集，并通过\`python -m ashare.scanners.daily_close\`调用扫描入口。
+- 根目录\`fetch_board_history.py\`和\`scan_four_boards_daily_close.py\`保留为兼容CLI/旧测试导入入口，不再承载业务实现；15:30 workflow不再调用它们执行正式业务。
+- 保留原策略参数、主板范围、A/B形态、收盘涨停交集、独立全量涨停池、CSV字段、报告内容、邮件附件/图表、云端输出路径和错误退出行为；本次仅调整业务代码归属与workflow调用模块，不改变schedule、任务时间、数据范围或真实执行状态。
+- 15:30 workflow改动仅在开发分支；未触发workflow、未运行真实采集/扫描/报告/邮件，未改main/data分支或云端资产。
+- 待当前PR离线CI验证完成后，才能登记迁移验收通过。

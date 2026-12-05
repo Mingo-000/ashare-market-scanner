@@ -36,7 +36,7 @@ jobs:
       - name: Compile collector and scanner
         run: |
           set -euo pipefail
-          python -m py_compile fetch_board_history.py scan_four_boards_daily_close.py storage_paths.py
+          python -m py_compile ashare/collectors/daily.py ashare/analysis/daily_close.py ashare/scanners/daily_close.py scan_four_boards_daily_close.py
       - name: Verify A/B intersection and limit-up-only pool behavior
         run: |
           python - <<'PY'
@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           for board in main_sh main_sz chinext star; do
             echo "===== COLLECT $board ====="
-            BOARD="$board" python fetch_board_history.py
+            BOARD="$board" python -m ashare.collectors.daily
           done
       - name: Run 15:30 close strategy and save report in cloud
-        run: python scan_four_boards_daily_close.py
+        run: python -m ashare.scanners.daily_close
