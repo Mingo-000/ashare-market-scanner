@@ -3,6 +3,8 @@
 import csv, json, math, os, random
 from pathlib import Path
 
+from ashare.features.daily_price import candle_metrics, daily_return_pct, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.features.market_breadth import (
     legacy_amount_change_pct,
     legacy_five_session_trend,
@@ -187,14 +189,33 @@ def build_events(board_data,dates,contexts):
                 closes=[n(x,"close") for x in prior]
                 highs=[n(x,"high") for x in prior]; lows=[n(x,"low") for x in prior]
                 if any(x is None for x in vols+closes+highs+lows): continue
-                ma5=(sum(closes[-4:])+cl)/5
-                dev=(cl/ma5-1)*100 if ma5>0 else 999
-                vr=vol/pv
+                try:
+                    ma5=moving_average_with_signal(closes[-4:],cl,window=5)
+                    dev=deviation_pct(cl,ma5) if ma5>0 else 999
+                    candle=candle_metrics(op,hi,lo,cl)
+                    closepos=candle["close_position"]
+                    upper=candle["upper_shadow_ratio"]
+                except ValueError:
+                    ma5=(sum(closes[-4:])+cl)/5
+                    dev=(cl/ma5-1)*100 if ma5>0 else 999
+                    closepos=(cl-lo)/(hi-lo)
+                    upper=(hi-max(op,cl))/(hi-lo)
+                try:
+                    vr=volume_ratio(vol,pv)
+                except ValueError:
+                    vr=vol/pv
                 prev3=sum(vols[-4:-1])/3
-                shrink=vols[-1]/prev3 if prev3>0 else 999
-                closepos=(cl-lo)/(hi-lo)
-                upper=(hi-max(op,cl))/(hi-lo)
-                dayret=(cl/pc-1)*100
+                if prev3>0:
+                    try:
+                        shrink=previous_volume_vs_prior3_average(vols[-4:])
+                    except ValueError:
+                        shrink=vols[-1]/prev3
+                else:
+                    shrink=999
+                try:
+                    dayret=daily_return_pct(cl,pc)
+                except ValueError:
+                    dayret=(cl/pc-1)*100
                 ab=evaluate_ab_daily_rows(
                     prior,
                     signal_close=cl,
