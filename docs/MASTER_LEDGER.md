@@ -731,3 +731,12 @@
 - 14:40、15:30、回放、优化的第一批报告职责已拆至独立reporting业务模块；业务分析、候选筛选、研究计算和参数选择仍由原业务入口负责。
 - 09:25报告仍待竞价分析/评分输出契约，不能标记报告层全部完成；当前日竞价采集模块不是完整task1链。
 - 未生成真实报告、未执行真实行情/扫描/回放/优化、未发送邮件；未改main、workflow、data、云端资产或任务状态。PR #16仍Draft。
+
+## 8.54 数据层入口与workflow caller静态审计（2026-12-05）
+- 新增`docs/DATA_ENTRYPOINT_AUDIT.md`，登记兼容CLI、已迁移调用方、新模块未接线调用方及workflow checkout/写入边界。
+- 已确认`fetch_board_history.py`、`collect_daily_auction.py`、`refresh_four_board_universe.py`、`fetch_intraday_snapshot.py`均为新模块兼容入口；前三者分别有已识别workflow调用，盘中快照在本轮审阅workflow中未找到直接调用。
+- 关键未完成项：`collect_market_context_history.py`仍是workflow执行的旧混合实现；`ashare.collectors.market_context`与`ashare.orchestration.historical_backfill`尚未接入该workflow。必须先做旧新数据集/字段/日期/门禁/路径/持久化等价审计，不能直接替换。
+- 新历史日线回补编排目前没有正式workflow调用；旧`initialize_history.py`为早期旧目录初始化工具，本轮workflow审阅未发现直接调用。
+- 14:40 workflow仍指定权威分支`task/afternoon-1440-strategy`；重构分支的新扫描模块尚未接入。15:30 workflow仍通过旧兼容入口采集日线并调用收盘扫描；调用方迁移未完成。
+- 当前日竞价采集workflow调用新collector兼容入口，负责快照和质量报告，不包含task1策略分析/评分/推荐邮件。
+- 本轮仅静态审计和文档登记；未更改workflow、触发器、main、data、云端资产、历史CSV、Runner或任务状态；未执行任何数据任务。
