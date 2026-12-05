@@ -15,7 +15,7 @@ PARAMS = {
 }
 
 
-class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
+class Afternoon1440AnalysisTests(unittest.TestCase):
     def setUp(self):
         self.stock = {
             "board": "main_sh",
@@ -65,7 +65,7 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         history = self.history.copy()
         history.loc[1, "volume"] = 0.0
         prior3_average = history["volume"].iloc[:-1].tail(3).mean()
-        record, reason = evaluate(self.stock, self.bars, history, "2026-12-04")
+        record, reason = evaluate(self.stock, self.bars, history, "2026-12-04", PARAMS)
         self.assertIsNotNone(record)
         self.assertAlmostEqual(
             record["yesterday_vs_previous_3day_avg_multiple"],
@@ -91,7 +91,7 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         excessive_volume_bars[0]["volume"] = 360.0
         excessive_volume_bars[1]["volume"] = 40.0
         record, reason = evaluate(
-            self.stock, excessive_volume_bars, self.history, "2026-12-04"
+            self.stock, excessive_volume_bars, self.history, "2026-12-04", PARAMS
         )
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
