@@ -11,7 +11,7 @@ on:
       - "scan_four_boards_daily_close.py"
       - "scan_star_afternoon.py"
       - "repair_chinext_history_gaps.py"
-      - "tests/test_storage_paths.py"
+      - "tests/unit/test_storage_paths.py"
       - ".github/workflows/universe-*.yml"
       - ".github/workflows/_cloud-*-bootstrap.yml"
 
