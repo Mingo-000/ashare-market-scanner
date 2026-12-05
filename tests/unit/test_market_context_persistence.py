@@ -98,7 +98,10 @@ class MarketContextPersistenceTests(unittest.TestCase):
             query = parse_qs(parsed.query)
             payload = base_fetch(url)
             if query.get("fs", [""])[0].startswith("b:BK002"):
-                payload = {"data": {"total": 2, "diff": [{"f12": "000001", "f13": "0", "f14": "示例股二"}]}}
+                payload = {"data": {"total": 2, "diff": [
+                    {"f12": "000001", "f13": "0", "f14": "示例股二"},
+                    {"f12": "INVALID", "f13": "0", "f14": "无效代码"},
+                ]}}
             if parsed.path.endswith("/kline/get") and "BK001" in query.get("secid", [""])[0]:
                 payload = {"data": {"klines": []}}
             return payload
@@ -124,6 +127,18 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertEqual(concept["membership_reported_total"], "2")
             self.assertEqual(concept["membership_unique_valid"], "1")
             self.assertEqual(concept["membership_complete"], "False")
+
+    def test_current_membership_endpoint_cannot_be_labelled_historically(self):
+        collector = MarketContextCollector(
+            fetch_json=lambda _url: self.fail("source must not be called"),
+            sleep=lambda _seconds: None,
+        )
+        with self.assertRaises(ValueError):
+            collector.collect(
+                "2026-12-04", "2026-12-04", ["2026-12-04"],
+                now=datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc),
+                snapshot_date="2026-12-04",
+            )
 
     def test_existing_sector_files_are_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
