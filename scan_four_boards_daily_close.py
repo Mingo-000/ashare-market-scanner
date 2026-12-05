@@ -12,6 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
+from ashare.strategies.adapters import evaluate_ab_daily_rows
 from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
@@ -63,15 +64,16 @@ def evaluate(board,stock,hist,trade_date):
           shrink is not None and shrink<=P["yesterday_volume_ratio_max"] and
           P["ma5_deviation_min"]<=dev<=P["ma5_deviation_max"] and
           upper<=P["upper_shadow_ratio_max"] and today.close>today.low)
-    a_hist=prior.tail(5)
-    weak=(len(a_hist)==5 and a_hist.close.iloc[-1]<a_hist.close.iloc[0] and
-          a_hist.volume.tail(2).mean()<a_hist.volume.head(3).mean())
-    a_pass=bool(base and weak and close_pos>=P["close_position_a_min"])
-    b_hist=prior.tail(5)
-    brange=(float(b_hist.high.max())-float(b_hist.low.min()))/max(float(b_hist.close.mean()),0.01)*100
-    contract=(b_hist.volume.tail(2).mean()<b_hist.volume.head(3).mean())
-    b_pass=bool(base and brange<=P["b_range_max_pct"] and contract and
-                today.close>=b_hist.close.mean() and close_pos>=P["close_position_b_min"])
+    ab=evaluate_ab_daily_rows(
+        prior.tail(5).to_dict(orient="records"),
+        signal_close=float(today.close),
+        close_position=close_pos,
+        a_close_position_min=P["close_position_a_min"],
+        b_close_position_min=P["close_position_b_min"],
+        b_range_max_pct=P["b_range_max_pct"],
+    )
+    a_pass=bool(base and ab["pattern_a"])
+    b_pass=bool(base and ab["pattern_b"])
     types=(["A"] if a_pass else [])+(["B"] if b_pass else [])+["涨停"]
     return ({"signal_date":trade_date,"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],
       "name":name,"types":types,"pattern_A":a_pass,"pattern_B":b_pass,"limit_up_close":True,
