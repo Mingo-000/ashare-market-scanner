@@ -1,9 +1,4 @@
-"""15:30 close-scan business report and chart generation.
-
-The scanner owns data loading, strategy evaluation and the report call timing.
-This module preserves the legacy close-report CSV, chart, MIME and email
-contracts. Candidate eligibility remains owned by the scanner.
-"""
+"""15:30 report artifact and chart generation; no notification or strategy logic."""
 from pathlib import Path
 
 import matplotlib

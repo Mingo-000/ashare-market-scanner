@@ -1,9 +1,4 @@
-"""14:40 afternoon-scan business report generation and delivery.
-
-The scanner owns data acquisition, analysis and call timing. This module owns
-the existing 14:40 report files, email wording, inline chart selection and CSV
-attachment contract. It does not recalculate strategy eligibility or scores.
-"""
+"""14:40 report artifact generation; strategy and delivery are separate layers."""
 
 from ashare.reporting.files import write_csv_rows, write_json_report
 

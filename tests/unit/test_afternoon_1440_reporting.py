@@ -8,11 +8,8 @@ from unittest.mock import patch
 from email import policy
 from email.parser import BytesParser
 
-from ashare.reporting.afternoon_1440 import (
-    save_screening_csvs,
-    write_reports,
-    write_reports,
-)
+from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports
+from ashare.notifications.afternoon_1440 import send_email
 
 
 class Afternoon1440ReportingTests(unittest.TestCase):
@@ -99,7 +96,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         report = self.sample_report()
         paths = save_screening_csvs(report, self.out)
         with patch.dict(os.environ, {}, clear=True), patch(
-            "ashare.reporting.afternoon_1440.send_mime_message"
+            "ashare.notifications.afternoon_1440.send_mime_message"
         ) as send:
             status = send_email(report, paths, self.out)
         self.assertTrue(status.startswith("NOT_SENT_MISSING_SECRETS:"))
