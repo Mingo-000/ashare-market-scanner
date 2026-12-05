@@ -13,6 +13,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 from matplotlib.patches import Rectangle
 
@@ -98,8 +99,16 @@ def evaluate(stock,bars,hist,trade_date):
     if previous_day_volume<=0 or yesterday_prev3<=0 or today_vol<=0:
         vol_multiple=None; prev_shrink=None
     else:
-        vol_multiple=today_vol/previous_day_volume
-        prev_shrink=previous_day_volume/yesterday_prev3
+        try:
+            vol_multiple=volume_ratio(today_vol,previous_day_volume)
+        except ValueError:
+            # Preserve the legacy arithmetic for unusual finite/non-finite source values.
+            vol_multiple=today_vol/previous_day_volume
+        try:
+            prev_shrink=previous_volume_vs_prior3_average(hist["volume"].tail(4).tolist())
+        except ValueError:
+            # Legacy behavior allows a zero within the prior three if their mean is positive.
+            prev_shrink=previous_day_volume/yesterday_prev3
     ma5=moving_average_with_signal(hist["close"].tail(4).tolist(), cl, window=5)
     dev=deviation_pct(cl,ma5) if ma5>0 else 999
     candle=candle_metrics(op,hi,lo,cl)
