@@ -188,7 +188,7 @@
 
 - 交易所涨跌幅限制价使用“前收盘价”作为基准；除权除息日参考前收盘价可能不同于上一交易日原始收盘价。
 - BaoStock日线API提供`preclose`。新日线采集模块现请求、校验并持久化该字段；新生成日线CSV增加`preclose`列，旧历史CSV保持原样，不回写。
-- 竞价池现使用信号日`preclose`计算限价，输出`previous_close`（交易所参考价）及`prior_bar_close`（前一条日线原始收盘价）。信号日`preclose`缺失或无效时整个股票池构建失败关闭。
+- 竞价池以信号日`preclose`计算该日涨停价；竞价标准化的`previous_close`则使用信号日`close`作为次日竞价涨幅基准，`previous_volume_shares`使用信号日`volume`作为量比基准。`limit_reference_close`保存信号日`preclose`，`prior_bar_close`保存T-2原始收盘价供审计。信号日`preclose`缺失或无效时整个股票池构建失败关闭。
 - 依据：上交所2026年修订规则3.3.13（2026-07-06生效）；深交所2026年修订规则3.3.13—3.3.19；BaoStock日线API字段定义。相关链接见PR说明/引用。
 
 
@@ -197,3 +197,8 @@
 - 复核发现旧股票池记录将信号日前一日的收盘参考价和成交量传入竞价标准化层，导致次日竞价涨幅和竞价量比相对T-2而非T-1计算。
 - 现明确拆分：`previous_close`=信号日收盘价（竞价涨幅基准）；`previous_volume_shares`=信号日成交量（竞价量比基准）；`limit_reference_close`=信号日`preclose`（只用于核验信号日涨停价）；`prior_bar_close`=T-2原始收盘价（审计）。
 - 标准化层仍按`auction_price / previous_close - 1`计算涨幅，按竞价股数/previous_volume_shares计算量比；新增测试覆盖除权参考价与T-1/T-2基准区分。
+
+
+## AUC-03基准日期错位修正补充
+
+- 上述字段拆分已落实到代码：`previous_close=T-1 close`、`previous_volume_shares=T-1 volume`、`limit_reference_close=T-1 preclose`。不能将用于涨停价判定的`preclose`误作次日竞价涨幅基准。
