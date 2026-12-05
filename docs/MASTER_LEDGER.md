@@ -303,3 +303,12 @@
 - 旧 `audit_market_context_sources.py` 是只读可行性诊断，访问Eastmoney行业/概念列表、当前成分股、板块历史和指数历史；默认日期为AUDIT_START_DATE=20260901、AUDIT_END_DATE=20261201；只写诊断JSON，不写市场数据。
 - 工作流风险保持：STAR 5分钟工作流在GitHub-hosted Runner执行，push可触发，写回main并发送QQ正式邮件；市场上下文审计工作流在main相关文件push时执行外网只读请求并上传artifact。两者均未修改、未触发。
 - 本轮仅完成代码/工作流调用链审查；5分钟采集、Tencent时间戳对照和只读来源审计尚未迁移。后续按“BaoStock采集模块 + 独立Tencent来源诊断模块 + 只读市场上下文审计模块”拆分，保留原入口和工作流直到调用迁移验收。
+
+
+## 8.15 只读市场上下文数据源审计迁移（2026-12-05）
+
+- IMPLEMENTED（等待当前head CI）：旧 `audit_market_context_sources.py` 的Eastmoney行业/概念列表、当前成分股、板块历史及指数历史端点可行性检查迁入 `ashare/diagnostics/market_context_sources.py`。
+- 保留AUDIT_START_DATE/AUDIT_END_DATE默认值、URL参数、检查项目、解析字段、关键端点PASS判定、失败项记录及只读属性；通过注入式fetch_json支持离线测试，不在import时访问网络或创建目录。
+- 新报告进入run隔离的diagnostics目录；旧根脚本及只读审计工作流未修改，尚未切换调用入口。
+- 新增离线测试覆盖URL参数、数据解析、注入传输、全成功判定和空行业列表失败判定。此前首轮测试失败是测试错误地将URL中的字面加号按表单规则解码为空格；已修正测试为检查原始URL查询串，不改原URL构造行为。
+- 5分钟采集程序复核发现其还会覆盖或删除同日期CSV，违反原始数据永久保留规则；新迁移版本必须拒绝覆盖/删除，并把Tencent对照诊断与BaoStock正式采集分开。旧工作流和旧程序保持不变。
