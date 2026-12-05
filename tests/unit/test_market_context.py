@@ -47,6 +47,27 @@ class MarketContextNormalizationTests(unittest.TestCase):
             "2026-06-01", "2026-12-01", self.collected_at
         ))
 
+    def test_kline_rejects_non_finite_negative_or_inconsistent_values(self):
+        for line in (
+            "2026-11-30,10,11,9,12,100,200,3,4,1,2",
+            "2026-11-30,10,11,12,9,nan,200,3,4,1,2",
+            "2026-11-30,10,11,12,9,-1,200,3,4,1,2",
+            "2026-11-30,10,11,12,9,100,200,3,4,1,inf",
+        ):
+            self.assertIsNone(normalize_sector_kline(
+                self.sector, line, "2026-06-01", "2026-12-01", self.collected_at
+            ))
+
+    def test_flow_rejects_non_numeric_or_non_finite_values(self):
+        for line in (
+            "2026-12-04,1,2,3,4,NaN,6",
+            "2026-12-04,1,2,3,4,5,inf",
+            "2026-12-04,1,2,3,4",
+        ):
+            self.assertIsNone(normalize_sector_flow(
+                self.sector, line, "2026-06-01", "2026-12-31", self.collected_at
+            ))
+
     def test_flow_is_explicitly_vendor_calculated(self):
         row = normalize_sector_flow(
             self.sector, "2026-12-04,1,2,3,4,5,6",
