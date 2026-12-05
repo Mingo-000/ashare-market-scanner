@@ -186,3 +186,6 @@ diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py �
 BaoStock全日5分钟数据采集迁入 `ashare.collectors.five_minute`，仅负责STAR板块既有股票池。Tencent原生5分钟数据获取及时间戳对照迁入 `ashare.diagnostics.five_minute_source_comparison`；Tencent endpoint/header/timeout集中在 `ashare.providers.tencent`，采集模块不再依赖策略扫描脚本。
 
 新采集器保留旧版已完成交易日选择、股票池范围、BaoStock字段与查询参数、重试和48根完整性判定。为遵守数据资产不可覆盖/删除规则，已有日期CSV一律保留并跳过，不再沿用旧脚本覆盖或删除文件的行为。当前未连接任何工作流，旧STAR正式邮件链保持原样。
+
+- STAR 5分钟采集只把完整覆盖（全股票至少48根且无查询错误）的数据写入正式日期CSV；不完整数据仅放在run隔离诊断目录，避免被下游误当作完整数据。已有日期文件先做覆盖检查，绝不覆盖或删除。
+- `ashare.orchestration.star_five_minute` 协调BaoStock采集和Tencent时间戳对照，输出兼容旧字段的汇总诊断报告；当前尚未接入任何生产工作流。
