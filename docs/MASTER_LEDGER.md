@@ -261,4 +261,4 @@
 - SAFETY：5分钟采集/诊断脚本、只读数据源审计脚本及其既有工作流保持不变；尤其不修改有push触发和正式邮件副作用的STAR 5分钟工作流。
 
 
-- 盘中时点快照模块已迁入 `ashare/collectors/intraday_snapshot.py`，根脚本保留兼容CLI；原Eastmoney字段、分页、重试、ST过滤、快照标签和状态判断保持不变，数据根目录统一接入 `data_root()`，报告使用run隔离 `results_root()`。新增离线测试。首次CI发现测试错误地假设Runner没有BOARD环境变量，已将测试改为显式清空该变量后重新导入模块；业务代码编译通过，当前复验Run [47459213845](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459213845) 正在执行。
+- 盘中时点快照模块已迁入 `ashare/collectors/intraday_snapshot.py`，根脚本保留兼容CLI；原Eastmoney字段、分页、重试、ST过滤、快照标签和状态判断保持不变，数据根目录统一接入 `data_root()`，报告使用run隔离 `results_root()`。新增离线测试。首次CI发现测试错误地假设Runner没有BOARD环境变量，已将测试改为显式清空该变量后重新导入模块；业务代码编译通过，复验Run [47459213845](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459213845) 已成功：Checkout、Python环境、compileall和完整单元测试均通过。
