@@ -57,13 +57,13 @@ def _latest_snapshot_pair(sector_root: Path, signal_date: str, decision: datetim
         if master_data is None:
             continue
         member_path = member_files.get(token)
-        member_rows = []
-        if member_path is not None:
-            member_data = _read_snapshot_candidate(member_path, decision)
-            if member_data is None:
-                continue
-            member_rows = member_data[1]
-        candidates.append((master_data[0], token, master_data[1], member_rows))
+        if member_path is None:
+            continue
+        member_data = _read_snapshot_candidate(member_path, decision)
+        if member_data is None or not member_data[1]:
+            continue
+        member_rows = member_data[1]
+        candidates.append((max(master_data[0], member_data[0]), token, master_data[1], member_rows))
     if not candidates:
         return [], []
     candidates.sort(key=lambda item: (item[0], item[1]))
@@ -71,17 +71,55 @@ def _latest_snapshot_pair(sector_root: Path, signal_date: str, decision: datetim
     return master_rows, member_rows
 
 
-def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[str]:
-    board_dates = []
+def _authoritative_trade_dates(root: Path, signal_date: str, decision: datetime, count: int = 6) -> list[str]:
+    """Load matching BaoStock calendar snapshots; never infer sessions from bar files."""
+    selected = {}
     for board in ("main_sh", "main_sz", "chinext", "star"):
-        folder = root / "boards" / board / "daily"
-        dates = {
-            path.stem for path in folder.glob("*.csv")
-            if len(path.stem) == 10 and path.stem <= signal_date
-        } if folder.is_dir() else set()
-        board_dates.append(dates)
-    common = set.intersection(*board_dates) if board_dates else set()
-    return sorted(common)[-count:]
+        folder = root / "boards" / board / "calendar"
+        candidates = []
+        if folder.is_dir():
+            for path in folder.glob("collection_*.csv"):
+                rows = _read_csv(path)
+                if not rows:
+                    continue
+                stamps = []
+                dates = []
+                valid = True
+                for row in rows:
+                    if row.get("board") != board or row.get("source") != "baostock_trade_calendar":
+                        valid = False
+                        break
+                    try:
+                        stamp = datetime.fromisoformat(str(row.get("available_at", "")).replace("Z", "+00:00"))
+                    except ValueError:
+                        valid = False
+                        break
+                    if stamp.tzinfo is None or stamp > decision:
+                        valid = False
+                        break
+                    day = str(row.get("trade_date", "")).strip()
+                    try:
+                        datetime.strptime(day, "%Y-%m-%d")
+                    except ValueError:
+                        valid = False
+                        break
+                    stamps.append(stamp)
+                    dates.append(day)
+                if not valid or not dates or dates != sorted(set(dates)) or len(set(stamps)) != 1:
+                    continue
+                candidates.append((stamps[0], path.name, dates))
+        if not candidates:
+            raise ValueError(f"Missing valid point-in-time BaoStock calendar manifest for {board}")
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        selected[board] = candidates[-1][2]
+
+    calendars = {tuple(value) for value in selected.values()}
+    if len(calendars) != 1:
+        raise ValueError("Four-board BaoStock calendar manifests do not match")
+    dates = [day for day in next(iter(calendars)) if day <= signal_date]
+    if not dates or dates[-1] != signal_date:
+        raise ValueError("signal_date is absent from the authoritative BaoStock trading calendar")
+    return dates[-count:]
 
 
 def _latest_sector_rows(folder: Path, trade_date: str, decision: datetime) -> list[dict]:
@@ -139,7 +177,7 @@ def load_auction_market_context(
         raise ValueError("decision_at must be after the signal date and not before 09:26")
 
     root = Path(data_dir) if data_dir is not None else data_root()
-    expected_trade_dates = _common_session_dates(root, signal_date)
+    expected_trade_dates = _authoritative_trade_dates(root, signal_date, decision)
     if not expected_trade_dates or expected_trade_dates[-1] != signal_date:
         raise ValueError(
             "signal_date must exist in the common four-board daily calendar; "
