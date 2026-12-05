@@ -341,3 +341,12 @@ PR进入 main / 发布版本
 - 数据分析模块尚未在重构分支形成代码包。旧扫描、回测和优化脚本混合指标、策略、评分、报告等职责，详细静态审计见 docs/ANALYSIS_MODULE_AUDIT.md。
 - 后续先完成指标公式/单位/窗口登记及固定样本，再迁移纯features函数，再迁移策略纯函数；扫描和回测共用同一实现。未经逐字段回归不得替换旧公式。
 - 本阶段不改workflow、不触发业务任务、不改数据、不删除旧脚本。
+
+
+## 11. 分析模块第一批实现进度（2026-12-05）
+
+- 公式登记表：docs/FEATURE_FORMULA_REGISTRY.md。
+- 已新增纯价格特征与纯成交量特征模块：ashare/features/daily_price.py、ashare/features/volume.py。
+- 已新增固定合成样本单测：tests/unit/test_daily_features.py。
+- 当前未将新features接入旧策略或生产任务；未执行真实行情任务。
+- 下一步在隔离环境执行语法检查与单测；随后完善市场广度特征和各任务独立适配，最后才进入A/B策略纯函数迁移。
