@@ -1,5 +1,5 @@
 {
-  "auction_change_max_pct": 3,
+  "auction_change_reference_pct": 3,
   "ab_pattern_strategy": {
     "enabled": true,
     "buy_rules_status": "UNCONFIGURED",
@@ -14,12 +14,14 @@
   },
   "score_status": "UNCONFIGURED",
   "notes": [
-    "The 3.0 percent gate is the user-confirmed initial threshold and must remain configurable for backtesting.",
+    "3.0 percent is a configurable reference/risk feature, not a hard exclusion; candidates above 3 percent remain in evaluation.",
+    "Combine auction change with point-in-time industry/concept strength, breadth, relative strength and stock ranking; do not decide from auction change alone.",
     "Eligible does not mean buy-approved.",
     "Do not populate strategy rules or score weights until a traceable historical rule is recovered or the user confirms it.",
     "Unmatched auction quantity, direction and virtual match fields are unsupported by the current 09:26 data contract.",
-    "Recovered from replay_daily_v2.py: next-day opening gap must be strictly positive; the user-confirmed 3.0 percent maximum remains the hard upper gate.",
-    "The historical one-price-limit-up fillability exclusion uses the full next-day OHLC bar and cannot be known from the 09:26 auction snapshot alone; do not treat this gap gate as a complete BUY decision."
+    "Recovered from replay_daily_v2.py: next-day opening gap must be strictly positive. No hard upper auction-change gate is applied.",
+    "The historical one-price-limit-up fillability exclusion uses the full next-day OHLC bar and cannot be known from the 09:26 auction snapshot alone; do not treat this positive-gap check as a complete BUY decision.",
+    "Market-context fields must be point-in-time and available no later than the 09:26 decision; missing context remains null and must not be replaced with zero."
   ],
   "min_auction_change_exclusive_pct": 0
 }
