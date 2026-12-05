@@ -11,13 +11,16 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from ashare.storage.paths import diagnostics_root
+
 BASE = Path(__file__).resolve().parent
-OUT = BASE / "output" / "market_context_source_audit"
+BJ = timezone(timedelta(hours=8))
+OUT = diagnostics_root() / "market_context_source_audit"
 OUT.mkdir(parents=True, exist_ok=True)
-TODAY = datetime.now().strftime("%Y-%m-%d")
+TODAY = datetime.now(BJ).strftime("%Y-%m-%d")
 START = os.getenv("AUDIT_START_DATE", "20260901")
 END = os.getenv("AUDIT_END_DATE", "20261201")
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; AShareMarketScanner/1.0)", "Referer": "https://quote.eastmoney.com/"}
