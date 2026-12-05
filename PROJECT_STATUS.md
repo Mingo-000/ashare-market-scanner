@@ -215,3 +215,10 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 固定样本测试：tests/unit/test_daily_features.py 已新增。
 - 当前为“已写入、待隔离执行验证”状态；不能标记为测试通过。
 - 新模块尚未接入任何正式扫描、回测、优化或定时任务；生产旧入口保持不变。
+
+## 2026-12-05 市场特征迁移补充
+
+- 新增 ashare/features/market_breadth.py：上涨广度、收益上中位数/均值、板块量比均值、legacy成交额变化、五日趋势、市场收益汇总。
+- 新增 tests/unit/test_market_breadth_features.py 固定样本测试。
+- 公式细节见 docs/FEATURE_FORMULA_REGISTRY.md 第8节。
+- 测试尚未执行；不标记通过。未接入扫描/回测/优化或定时任务；未运行真实行情任务；未修改main、data分支或云端数据。
