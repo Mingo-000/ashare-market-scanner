@@ -208,3 +208,11 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 - VERIFIED_EXECUTION：PR验证Run 47469002037成功，CPython 3.11.18，compileall通过，66项单元测试全部通过。
 - 仅修正市场上涨广度固定样本的断言（输入[-1,0,2,4]的上涨广度为50%）；未更改旧公式或特征计算代码。
 - features模块仍未连接任何正式扫描、回测、优化或任务入口。接下来单独迁移A/B形态纯策略函数，并保留14:40/15:30/replay/optimizer各路径的基础过滤和评分差异。
+
+
+## 15. A/B形态纯策略函数第一版（2026-12-05）
+
+- 已新增 ashare/strategies/patterns.py::evaluate_ab_patterns 与 tests/unit/test_ab_patterns.py。
+- 仅迁移五日A/B原始形态判断；A/B公式与14:40、15:30、replay_daily_v2、optimize_daily_v3当前代码共同部分一致。14:40/15:30先应用各自base条件；replay/optimizer另在自己的事件/筛选层处理资格，不能把base条件塞进共享函数。
+- 阈值显式传入，不写死于模块；A/B可重叠；前五日必须是完整已完成交易日窗口。
+- 新旧入口尚未替换，测试待PR验证。评分、涨停交集、板块/市场过滤及回测路径仍保留在各业务模块。
