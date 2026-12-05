@@ -97,7 +97,7 @@ class MarketContextPersistenceTests(unittest.TestCase):
             parsed = urlparse(url)
             query = parse_qs(parsed.query)
             payload = base_fetch(url)
-            if query.get("fs", [""])[0] == "b:BK002+f:!50":
+            if query.get("fs", [""])[0].startswith("b:BK002"):
                 payload = {"data": {"total": 2, "diff": [{"f12": "000001", "f13": "0", "f14": "示例股二"}]}}
             if parsed.path.endswith("/kline/get") and "BK001" in query.get("secid", [""])[0]:
                 payload = {"data": {"klines": []}}
