@@ -82,3 +82,12 @@
 - 09:25链仍需单独设计/核实采集触发时点、策略分析、评分、CSV/邮件及workflow调用；不得把当前日采集模块直接等同于task1已完成。
 - 14:40与15:30报告逻辑仍分别在扫描业务入口；研究回放/优化报告仍在各自main流程。共享reporting模块目前承载技术原语，不代表业务报告拆分完成。
 - 本补充为静态审计记录；不触发workflow、不发送邮件、不更改任何触发器或任务状态。
+
+## 数据层兼容入口与caller审计补充（2026-12-05）
+- `fetch_board_history.py`已是`ashare.collectors.daily`兼容入口；被云端单板块复用workflow、15:30收盘workflow及半年回补workflow调用。
+- `collect_daily_auction.py`已是`ashare.collectors.auction`兼容入口；当前日竞价workflow执行09:15–09:25快照采集并保存data分支，不含竞价策略评分/推荐报告。
+- `refresh_four_board_universe.py`已是`ashare.universe.refresh`兼容入口；股票池刷新/初始化workflow调用。
+- `collect_market_context_history.py`仍为旧混合实现；市场上下文回补workflow仍执行旧脚本并checkout测试分支，新collector和历史回补编排尚未接入。
+- `fetch_intraday_snapshot.py`对应新盘中快照模块，本轮已审阅workflow未发现直接调用。
+- 14:40 workflow仍指定`task/afternoon-1440-strategy`；15:30 workflow仍执行旧兼容入口组合。以上均不代表本次已迁移正式调用方。
+- 本补充仅静态核对，未修改或触发任何workflow。
