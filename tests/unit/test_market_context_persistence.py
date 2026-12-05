@@ -90,6 +90,41 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertEqual(report["sector_daily"]["files_saved"], 1)
             self.assertEqual(report["sector_capital_flow"]["files_saved"], 1)
 
+    def test_partial_daily_and_membership_snapshots_are_not_marked_complete(self):
+        base_fetch = self._fixture_fetcher()
+
+        def partial_fetch(url):
+            parsed = urlparse(url)
+            query = parse_qs(parsed.query)
+            payload = base_fetch(url)
+            if query.get("fs", [""])[0] == "b:BK002+f:!50":
+                payload = {"data": {"total": 2, "diff": [{"f12": "000001", "f13": "0", "f14": "示例股二"}]}}
+            if parsed.path.endswith("/kline/get") and "BK001" in query.get("secid", [""])[0]:
+                payload = {"data": {"klines": []}}
+            return payload
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                fetch_json=partial_fetch, sleep=lambda _seconds: None,
+                data_dir=root / "data", report_dir=root / "reports",
+            )
+            result = collector.collect(
+                "2026-12-04", "2026-12-04", ["2026-12-04"],
+                now=datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc),
+            )
+            self.assertEqual(result["sector_daily"]["status"], "PARTIAL")
+            self.assertFalse((root / "data/daily/2026-12-04.csv").exists())
+            self.assertEqual(result["sector_membership"]["status"], "PARTIAL")
+            self.assertEqual(result["sector_master"]["status"], "PASS")
+            master_files = list((root / "data").glob("sector_master_snapshot_2026-12-05_*.csv"))
+            with master_files[0].open(encoding="utf-8-sig", newline="") as handle:
+                master = list(csv.DictReader(handle))
+            concept = next(row for row in master if row["sector_type"] == "concept")
+            self.assertEqual(concept["membership_reported_total"], "2")
+            self.assertEqual(concept["membership_unique_valid"], "1")
+            self.assertEqual(concept["membership_complete"], "False")
+
     def test_existing_sector_files_are_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
