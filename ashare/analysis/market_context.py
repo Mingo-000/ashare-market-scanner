@@ -129,12 +129,28 @@ def analyze_market_context(
             sectors[column] = pd.to_numeric(sectors[column], errors="coerce")
     industry = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("industry")]
     concept = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("concept")]
+    expected_sectors = max(len(master), 1)
+    daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / expected_sectors
+    flow_coverage = len(flow.drop_duplicates(SECTOR_KEY)) / expected_sectors
+    membership_coverage = (
+        len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
+        if all(column in members.columns for column in SECTOR_KEY) else 0.0
+    )
+    context_status = (
+        "PASS"
+        if not master.empty and daily_coverage >= 1.0 and flow_coverage >= 1.0
+        and membership_coverage >= 1.0
+        else "PARTIAL"
+    )
     summary = {
-        "status": "PASS" if not master.empty and not daily.empty and not flow.empty and not members.empty else "PARTIAL",
+        "status": context_status,
         "snapshot_version": snapshot_version,
+        "sector_count": int(len(sectors)),
+        "sector_daily_coverage": _number(daily_coverage),
+        "sector_flow_coverage": _number(flow_coverage),
+        "membership_sector_coverage": _number(membership_coverage),
         "industry": _sector_summary(industry),
         "concept": _sector_summary(concept),
-        "sector_count": int(len(sectors)),
         "member_snapshot_rows": int(len(members)),
         "unique_member_stocks": int(members["stock_code"].dropna().map(_stock_code).replace("", pd.NA).nunique())
         if "stock_code" in members.columns else 0,

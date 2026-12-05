@@ -215,7 +215,7 @@ class MarketContextCollector:
         if snapshot_version is not None and snapshot_version not in {"0926", "1440", "1530"}:
             raise ValueError(f"Unsupported market-context snapshot version: {snapshot_version}")
         now = now or datetime.now(BJ)
-        snapshot_date = now.date().isoformat()
+        snapshot_date = start_date if snapshot_version else now.date().isoformat()
         collected_at = now.isoformat()
         version_suffix = f"_{snapshot_version}" if snapshot_version else ""
         audit = {
