@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,10 +28,20 @@ def run_auction_task(
     notification_enabled: bool = False,
 ) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
-    market_context = MarketContextCollector().collect_snapshot(
-        "0926", trade_date=trade_date
-    )
-    collection = collect_auction_data(trade_date=trade_date)
+    # The time-sensitive auction source and market context are independent;
+    # collect them concurrently, then analyze only after both collectors finish.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        market_future = pool.submit(
+            MarketContextCollector().collect_snapshot,
+            "0926",
+            trade_date=trade_date,
+        )
+        auction_future = pool.submit(
+            collect_auction_data,
+            trade_date=trade_date,
+        )
+        market_context = market_future.result()
+        collection = auction_future.result()
     analysis = run_auction_analysis(trade_date)
     notification_status = notify_auction_report(
         analysis, enabled=notification_enabled

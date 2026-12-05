@@ -45,15 +45,14 @@ class AuctionTaskOrchestrationTests(unittest.TestCase):
         ):
             result = run_auction_task("2026-12-05")
 
-        self.assertEqual(
-            events,
-            [
-                ("market", "0926", "2026-12-05"),
-                ("auction", "2026-12-05"),
-                ("analysis", "2026-12-05"),
-                ("notify", False),
-            ],
-        )
+        self.assertEqual(set(events[:2]), {
+            ("market", "0926", "2026-12-05"),
+            ("auction", "2026-12-05"),
+        })
+        self.assertEqual(events[2:], [
+            ("analysis", "2026-12-05"),
+            ("notify", False),
+        ])
         self.assertEqual(result["task1_activation"], "PAUSED")
         self.assertEqual(result["notification_status"], "NOT_SENT_TASK1_PAUSED")
         self.assertEqual(result["score_status"], "NOT_CONFIGURED")
