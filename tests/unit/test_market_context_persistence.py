@@ -128,6 +128,23 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertEqual(concept["membership_unique_valid"], "1")
             self.assertEqual(concept["membership_complete"], "False")
 
+    def test_universe_source_failure_writes_versioned_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                fetch_json=lambda _url: (_ for _ in ()).throw(RuntimeError("source down")),
+                sleep=lambda _seconds: None,
+                data_dir=root / "data", report_dir=root / "reports",
+            )
+            result = collector.collect(
+                "2026-12-04", "2026-12-04", ["2026-12-04"],
+                now=datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc),
+            )
+            self.assertEqual(result["sector_master"]["status"], "SOURCE_ERROR")
+            self.assertEqual(result["sector_daily"]["status"], "NOT_ATTEMPTED")
+            self.assertTrue(Path(result["report_path"]).is_file())
+            self.assertEqual(len(list((root / "reports").glob("2026-12-05_*.json"))), 1)
+
     def test_current_membership_endpoint_cannot_be_labelled_historically(self):
         collector = MarketContextCollector(
             fetch_json=lambda _url: self.fail("source must not be called"),
