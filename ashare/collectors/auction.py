@@ -158,11 +158,13 @@ def load_prior_limit_up_pool(trade_date):
                     "code": code,
                     "full_code": str(raw_code),
                     "name": name,
-                    "previous_close": reference_close,
+                    "previous_close": float(today["close"]),
+                    "limit_reference_close": reference_close,
                     "prior_bar_close": float(prev["close"]),
-                    # BaoStock daily volume is shares; AKShare auction volume is lots.
-                    "previous_volume_shares": float(prev["volume"]),
+                    # Auction volume must be compared with the signal-day volume.
+                    "previous_volume_shares": float(today["volume"]),
                     "signal_close": float(today["close"]),
+                    "signal_volume_shares": float(today["volume"]),
                     "limit_price": limit_price,
                 })
     if len(set(board_dates.values())) != 1:
@@ -237,6 +239,8 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         "auction_amount": "",
         "auction_amount_unit": "UNVERIFIED",
         "previous_close": stock.get("previous_close", ""),
+        "limit_reference_close": stock.get("limit_reference_close", ""),
+        "signal_close": stock.get("signal_close", stock.get("previous_close", "")),
         "previous_volume_shares": stock.get("previous_volume_shares", ""),
         "auction_volume_shares": "",
         "auction_volume_to_prevday_pct": "",
