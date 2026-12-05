@@ -60,6 +60,7 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertEqual(row["concept_rank"], 1)
         self.assertEqual(row["industry_main_net_inflow"], 12345.0)
         self.assertEqual(row["concept_main_net_inflow"], 23456.0)
+        self.assertEqual(row["industry_flow_methodology"], "vendor_estimate")
         self.assertEqual(row["available_at"], "2026-12-04T16:10:00+08:00")
         # Stock-vs-sector features remain null until stock-bar provenance is supplied.
         self.assertIsNone(row["stock_vs_industry_1d"])
