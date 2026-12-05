@@ -26,6 +26,53 @@ class ReportFileTests(unittest.TestCase):
             write_csv_rows(path, [])
             self.assertEqual(path.read_bytes(), b"no_data\n")
 
+
+    def test_1440_csv_rules_exclude_nested_fields_join_lists_and_keep_empty_marker_row(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "afternoon.csv"
+            write_csv_rows(
+                path,
+                [{"code": "600001", "types": ["A", "B"], "details": {"x": 1}}],
+                exclude_nested=True,
+                list_delimiter=";",
+                empty_rows=[{"message": "No screening rows"}],
+            )
+            self.assertEqual(
+                path.read_text(encoding="utf-8-sig").splitlines(),
+                ["code,types", "600001,A;B"],
+            )
+            write_csv_rows(
+                path, [], exclude_nested=True, list_delimiter=";",
+                empty_rows=[{"message": "No screening rows"}],
+            )
+            self.assertEqual(
+                path.read_text(encoding="utf-8-sig").splitlines(),
+                ["message", "No screening rows"],
+            )
+
+    def test_daily_close_csv_rules_keep_slash_lists_and_header_only_empty_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "close.csv"
+            write_csv_rows(
+                path,
+                [{"code": "600001", "types": ["A", "涨停"], "details": {"x": 1}}],
+                exclude_nested=True,
+                list_delimiter="/",
+                empty_fields=["message"],
+            )
+            self.assertEqual(
+                path.read_text(encoding="utf-8-sig").splitlines(),
+                ["code,types", "600001,A/涨停"],
+            )
+            write_csv_rows(
+                path, [], exclude_nested=True, list_delimiter="/",
+                empty_fields=["message"],
+            )
+            self.assertEqual(
+                path.read_text(encoding="utf-8-sig").splitlines(),
+                ["message"],
+            )
+
     def test_json_preserves_chinese_and_two_space_indentation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "report.json"
