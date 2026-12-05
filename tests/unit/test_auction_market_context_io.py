@@ -77,6 +77,12 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                   "collected_at": "2026-12-04T16:10:00+08:00"}],
             )
             self._write(
+                root / "market_context/eastmoney_sectors/members/current_2026-12-04_160000000000.csv",
+                [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600003",
+                  "historical_membership": "False", "collected_at": "2026-12-04T16:00:00+08:00"}],
+            )
+            self._write(
                 root / "market_context/eastmoney_sectors/members/current_2026-12-04_092700.csv",
                 [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
                   "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
