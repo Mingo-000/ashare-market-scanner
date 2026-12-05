@@ -18,7 +18,7 @@
 
 | 快捷编号 | 原台账编号 | 用途 | 当前定时（北京时间） | Workflow |
 |---|---|---|---|---|
-| **1** | AUC | 早盘竞价数据采集 | 09:27 | `.github/workflows/daily-main-board-auction.yml` |
+| **1** | AUC | 09:25竞价策略分析与推荐（完整链待建，当前暂停） | 信号时点09:25；数据可用时间待确认 | 尚无完整task1 workflow；09:27原始快照采集为独立辅助workflow |
 | **2** | PM | 收盘前四板块尾盘扫描（目标数据截至14:40） | 14:42 | `.github/workflows/four-board-afternoon-scan.yml` |
 | **3** | CL | 收盘后四板块日线采集及主板交集筛选 | 15:30 | `.github/workflows/four-board-daily-close.yml` |
 
@@ -26,7 +26,7 @@
 
 - 本轮只在独立分支 `runner/cloud-smoke-test` 将上述三个 workflow 的 `runs-on` 指向 `[self-hosted, linux, x64]`，用于验证腾讯云 Runner；main 分支原定时工作流不因本次测试而切换运行环境。
 - 三个测试 workflow 保留原有脚本和业务步骤，不复制或重写业务代码。
-- **1号任务当前仅是09:15—09:25竞价快照采集及data分支持久化，不等于完整09:25竞价分析/评分/邮件链**；完整链仍按AUC待办验收。
+- **1号任务是09:25竞价策略分析与推荐，目前完整链尚未建立且保持暂停。** 主分支另有09:27原始快照采集辅助workflow；两者不能混为同一任务。
 - **2号任务** checkout `test/star-60session-100pct`，会执行扫描、可能发送邮件，并将报告写回该测试分支。
 - **3号任务**含四板块矩阵采集、分析及data分支持久化，具备邮件步骤；当前workflow设置 `ALLOW_INCOMPLETE_DAILY=true`，测试结果不得误称为100%覆盖验收。
 - 目前腾讯云只有一个Runner；3号任务的矩阵作业会在同一Runner上排队执行，不会并行占用四台机器。
@@ -53,7 +53,7 @@
 - [ ] **AUC-08 P1** 验证竞价数据源、API密钥/配额、超时与重试。现有collect_historical_auction.py是历史回补脚本，不是实时推送程序。
 - [ ] **AUC-09 P0** 端到端验收：workflow、数据、评分、CSV、邮件正文、附件、日志和产物。
 
-当前状态：**TODO_OR_BLOCKED**。已发现历史竞价回补脚本；尚未发现完整实时竞价workflow、分析和邮件程序。
+当前状态：**TODO_OR_BLOCKED**。09:27原始快照辅助采集workflow/collector已存在；task1完整策略workflow、买入条件、独立评分、报告和邮件程序尚未建立。历史Meoz回补脚本已在dev/phase-gated-afternoon-1440分支找到，默认关闭付费API。
 
 ## 2. 14:40 尾盘形态路径
 
@@ -281,3 +281,11 @@
 - 当前代码分支未找到`collect_historical_auction.py`，但test分支v3优化workflow仍引用该脚本；该引用需核实，不能当作现有可用历史回补程序。
 - 因历史样本不足，>3%阈值的历史回测、竞价评分权重优化暂不可验收。先恢复/确认历史数据来源或通过日常采集积累样本，再做阈值回测。
 - task1仍暂停，现有09:27辅助采集workflow不因本补充而变更。
+
+
+## 2026-12-05 09:25竞价字段与股票池审计补充
+- 历史Meoz回补脚本已在`dev/phase-gated-afternoon-1440`分支找到；它使用09:20–09:24虚拟撮合快照和独立09:25最终撮合接口，默认关闭付费API。
+- 当前AKShare接口字段是盘前分钟行情型字段（时间、OHLC、成交量手、成交额、最新价），当前collector未标准化未匹配量/方向等Meoz字段；两者不可直接视为同一schema。
+- 当前09:27采集池为前一交易日沪深主板全部收盘涨停股；历史Meoz脚本池来自回放候选CSV并筛选limit_up_close=true，来源范围不同。
+- 主分支09:27辅助workflow当前GitHub状态为active，仍配置工作日schedule；这不等于task1策略链已启用。未修改或触发该workflow。请以实际workflow/API状态为准，不沿用旧工作流盘点中的过时“全体暂停”快照。
+- data分支当前竞价样本严重不足，不具备3%阈值或竞价评分回测条件。task1的两种策略条件仍需有可追溯公式，不能自行补造。
