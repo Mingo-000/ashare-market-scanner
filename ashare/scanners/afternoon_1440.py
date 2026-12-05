@@ -15,7 +15,7 @@ from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.smtp import send_mime_message
-from ashare.reporting.files import write_json_report
+from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 from matplotlib.patches import Rectangle
 
@@ -326,20 +326,14 @@ def save_screening_csvs(report):
     candidate_path=OUT/"候选股票明细.csv"
     all_rows=[r for b in report["boards"] for r in b.get("all_stock_rows",[])]
     candidate_rows=[c for b in report["boards"] for c in b.get("candidates",[]) if c.get("final_candidate")]
-    def write(path, rows):
-        if not rows:
-            rows=[{"message":"No screening rows"}]
-        fields=[]
-        for row in rows:
-            for key in row:
-                if key not in fields and not isinstance(row[key],(dict,list)):
-                    fields.append(key)
-        with path.open("w",encoding="utf-8-sig",newline="") as f:
-            w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore"); w.writeheader()
-            for row in rows:
-                w.writerow({k:(";".join(map(str,v)) if isinstance(v,list) else v) for k,v in row.items() if k in fields})
-    write(all_path,all_rows)
-    write(candidate_path,candidate_rows)
+    write_csv_rows(
+        all_path, all_rows, exclude_nested=True, list_delimiter=";",
+        empty_rows=[{"message":"No screening rows"}],
+    )
+    write_csv_rows(
+        candidate_path, candidate_rows, exclude_nested=True, list_delimiter=";",
+        empty_rows=[{"message":"No screening rows"}],
+    )
     report["csv_attachments"]={"all_market":{"file":all_path.name,"rows":len(all_rows)},
                                "candidates":{"file":candidate_path.name,"rows":len(candidate_rows)}}
     return [all_path,candidate_path]
