@@ -183,3 +183,15 @@
 - 当前板块采集器未采集成分上涨/下跌广度字段，因此广度指标保持未提供，不用板块涨幅或资金流伪造。
 
 当前状态：特征计算模块与离线测试已建立；尚未接入09:26正式执行编排，也未进行真实数据覆盖率和历史point-in-time验收。未配置评分权重，不产生BUY。
+
+
+## 反转与量能特征输入补充（2026-12-05）
+
+- 行业/概念日线来源：`data/market_context/eastmoney_sectors/daily/YYYY-MM-DD.csv`，需要 `open/high/low/close/volume/amount/change_pct/collected_at`。
+- 行业/概念资金流来源：`data/market_context/eastmoney_sectors/capital_flow/YYYY-MM-DD.csv`，需要 `main_net_inflow/flow_methodology/collected_at`；供应商估算资金流与成交量、成交额分开。
+- 个股日线来源：四板块日线数据，至少需要 `open/high/low/close/volume/amount`，并由采集/持久化层提供明确的 `available_at`。当前日线CSV没有该字段，不能在历史回放中默认假设数据在次日09:26前已可用。
+- 反转特征使用信号日与前一交易日完整OHLC，输出K线方向、收盘位置、上下影线及反转标签。
+- 量能特征使用信号日相对前一交易日及此前五个交易日均值的成交量/成交额变化；历史不足、零基数或缺字段时输出null。
+- 量价协同标签只用于描述价格和量能是否相互佐证，不直接作为买入判断。
+- 09:26竞价成交量相对前一日成交量比例仍由 `auction_volume_to_prevday_pct` 提供，不能与日线成交量比例混为一项。
+- 竞价日09:26之后的盘中反转不属于本契约的09:26输入；必须在后续盘中快照实际到达后另行计算。
