@@ -14,8 +14,9 @@ from ashare.diagnostics.market_context_sources import (
 
 class MarketContextSourceAuditTests(unittest.TestCase):
     def test_url_contracts(self):
-        query = parse_qs(urlparse(clist_url("m:90+t:2+f:!50", "f12,f14")).query)
-        self.assertEqual(query["fs"], ["m:90+t:2+f:!50"])
+        raw_query = urlparse(clist_url("m:90+t:2+f:!50", "f12,f14")).query
+        query = parse_qs(raw_query)
+        self.assertIn("fs=m:90+t:2+f:!50", raw_query)
         self.assertEqual(query["fields"], ["f12,f14"])
         history = parse_qs(urlparse(history_url("1.000001", "20260901", "20261201")).query)
         self.assertEqual(history["secid"], ["1.000001"])
