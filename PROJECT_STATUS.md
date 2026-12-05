@@ -222,3 +222,11 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 新增 tests/unit/test_market_breadth_features.py 固定样本测试。
 - 公式细节见 docs/FEATURE_FORMULA_REGISTRY.md 第8节。
 - 测试尚未执行；不标记通过。未接入扫描/回测/优化或定时任务；未运行真实行情任务；未修改main、data分支或云端数据。
+
+
+## 2026-12-05 分析特征隔离验证进度（后续状态，以主台账8.20为准）
+
+- PR验证Run 47468687873在CPython 3.11.18完成compileall；66项单测65通过、1失败。
+- 唯一失败是市场上涨广度测试样本的预期值错误：[-1,0,2,4]中严格正收益占比为50%，原测试写成25%。
+- 已修正测试断言，提交93b593699c0a5fb88dd29856dac528a82edb257c；等待新一轮PR验证。
+- 当前不宣称特征测试全部通过；未运行任何真实行情或策略任务，未改动正式数据、工作流和main。
