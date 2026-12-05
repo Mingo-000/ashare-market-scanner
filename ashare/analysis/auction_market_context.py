@@ -59,7 +59,7 @@ def _candle_features(current, previous):
     close = _num(current.get("close"))
     if (any(value is None for value in (open_price, high, low, close))
             or high < low or high <= 0 or low < 0
-            or not (low <= open_price <= high and low <= close <= high):
+            or not (low <= open_price <= high and low <= close <= high)):
         return {
             "direction": None, "close_position_pct": None,
             "lower_shadow_pct_range": None, "upper_shadow_pct_range": None,
