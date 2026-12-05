@@ -197,7 +197,8 @@ def build_auction_market_context(
             if feature:
                 by_type[key[0]].append(feature)
         timestamps = []
-        if code in membership_available:
+        has_sector_features = any(by_type.values())
+        if has_sector_features and code in membership_available:
             timestamps.append(membership_available[code])
         for kind, features in by_type.items():
             if not features:
@@ -254,7 +255,7 @@ def build_auction_market_context(
                 row["stock_vs_" + kind + "_1d"] = stock_return_1d - sum(sector_1d) / len(sector_1d)
             if stock_return_5d is not None and sector_5d:
                 row["stock_vs_" + kind + "_5d"] = stock_return_5d - sum(sector_5d) / len(sector_5d)
-        if timestamps:
+        if has_sector_features and timestamps:
             available = max(timestamps)
             row["available_at"] = available.isoformat()
             row["market_context_status"] = "AVAILABLE"
