@@ -1,6 +1,6 @@
 import unittest
 
-from ashare.strategies.adapters import score_afternoon_record
+from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 
 
 class AfternoonScoringAdapterTests(unittest.TestCase):
@@ -39,6 +39,61 @@ class AfternoonScoringAdapterTests(unittest.TestCase):
         record.pop("lower_shadow_ratio")
         result = score_afternoon_record(record)
         self.assertEqual(result["score_candle"], 7.5)
+
+
+    def test_daily_row_adapter_preserves_five_session_a_and_b_results(self):
+        prior_rows = [
+            {"close": close, "volume": volume, "high": high, "low": low}
+            for close, volume, high, low in zip(
+                [10.0, 9.8, 9.7, 9.6, 9.5],
+                [100.0, 100.0, 100.0, 80.0, 80.0],
+                [10.2, 10.0, 9.9, 9.8, 9.7],
+                [9.8, 9.6, 9.5, 9.4, 9.3],
+            )
+        ]
+        result = evaluate_ab_daily_rows(
+            prior_rows,
+            signal_close=9.8,
+            close_position=0.8,
+            a_close_position_min=0.6,
+            b_close_position_min=0.7,
+            b_range_max_pct=12.0,
+        )
+        self.assertTrue(result["pattern_a"])
+        self.assertTrue(result["pattern_b"])
+        self.assertAlmostEqual(result["prior5_range_pct"], 0.9 / 9.72 * 100)
+
+    def test_daily_row_adapter_requires_exactly_five_rows(self):
+        with self.assertRaises(ValueError):
+            evaluate_ab_daily_rows(
+                [{"close": 10, "volume": 10, "high": 11, "low": 9}],
+                signal_close=10,
+                close_position=0.8,
+                a_close_position_min=0.6,
+                b_close_position_min=0.7,
+                b_range_max_pct=12.0,
+            )
+
+    def test_daily_row_adapter_preserves_chronological_order(self):
+        prior_rows = [
+            {"close": close, "volume": volume, "high": high, "low": low}
+            for close, volume, high, low in zip(
+                [9.5, 9.6, 9.7, 9.8, 10.0],
+                [80.0, 80.0, 100.0, 100.0, 100.0],
+                [9.7, 9.8, 9.9, 10.0, 10.2],
+                [9.3, 9.4, 9.5, 9.6, 9.8],
+            )
+        ]
+        result = evaluate_ab_daily_rows(
+            prior_rows,
+            signal_close=10.1,
+            close_position=0.8,
+            a_close_position_min=0.6,
+            b_close_position_min=0.7,
+            b_range_max_pct=12.0,
+        )
+        self.assertFalse(result["pattern_a"])
+        self.assertFalse(result["volume_contraction"])
 
     def test_a_and_b_flags_are_independent_of_other_record_fields(self):
         a_only = score_afternoon_record(dict(self.record, pattern_B_pass=False))
