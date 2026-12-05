@@ -332,9 +332,9 @@ def fetch_one(ak, stock, trade_date, collected_at):
     return pd.DataFrame(), {"status": "error", "rows": 0, "error": last_error, "attempts": 3}
 
 
-def main():
+def main(trade_date: str | None = None):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    trade_date = os.getenv("TRADE_DATE", now_bj().strftime("%Y-%m-%d"))
+    trade_date = trade_date or os.getenv("TRADE_DATE", now_bj().strftime("%Y-%m-%d"))
     current = now_bj()
     if trade_date != current.strftime("%Y-%m-%d"):
         raise RuntimeError(f"This endpoint is current-day only; TRADE_DATE must be Beijing today ({current:%Y-%m-%d})")
@@ -476,6 +476,7 @@ def main():
         raise SystemExit("PARTIAL_AUCTION_FINAL_RESULT_COLLECTION: final-result coverage is incomplete.")
     if partial or errors or no_rows or source_limited:
         print("INFO: 09:26 final results are complete; supplementary minute snapshots are partial.", flush=True)
+    return report
 
 
 if __name__ == "__main__":
