@@ -24,49 +24,6 @@ def _valid_decision(value: str) -> datetime:
     return parsed
 
 
-def _latest_snapshot_rows(folder: Path, prefix: str, signal_date: str, decision: datetime) -> list[dict]:
-    candidates = list(folder.glob(f"{prefix}{signal_date}_*.csv"))
-    legacy = folder / f"{prefix}{signal_date}.csv"
-    if legacy.is_file():
-        candidates.append(legacy)
-    eligible = []
-    for path in candidates:
-        rows = _read_csv(path)
-        stamps = []
-        valid = True
-        for row in rows:
-            try:
-                stamp = datetime.fromisoformat(str(row.get("collected_at", "")).replace("Z", "+00:00"))
-            except ValueError:
-                valid = False
-                break
-            if stamp.tzinfo is None or stamp > decision:
-                valid = False
-                break
-            stamps.append(stamp)
-        if rows and valid and stamps:
-            eligible.append((max(stamps), path, rows))
-    if not eligible:
-        return []
-    eligible.sort(key=lambda item: (item[0], item[1].name))
-    return eligible[-1][2]
-
-
-def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[str]:
-    board_dates = []
-    for board in ("main_sh", "main_sz", "chinext", "star"):
-        folder = root / "boards" / board / "daily"
-        dates = {
-            path.stem for path in folder.glob("*.csv")
-            if len(path.stem) == 10 and path.stem <= signal_date
-        } if folder.is_dir() else set()
-        board_dates.append(dates)
-    if not board_dates:
-        return []
-    common = set.intersection(*board_dates)
-    return sorted(common)[-count:]
-
-
 def _read_snapshot_candidate(path: Path, decision: datetime):
     rows = _read_csv(path)
     if not rows:
