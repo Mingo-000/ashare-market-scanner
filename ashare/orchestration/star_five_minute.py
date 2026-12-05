@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def run_star_five_minute(
     now: datetime | None = None,
     report_dir: Path | None = None,
 ) -> dict:
+    started = time.monotonic()
     now = now or datetime.now(BJ)
     stocks = universe_loader()
     collection = collector(stocks=stocks, now=now)
@@ -49,10 +51,14 @@ def run_star_five_minute(
 
     audit = dict(collection)
     audit["provider_comparison"] = "Tencent Finance native m5 endpoint"
+    audit["note"] = "BaoStock rows are saved as raw returned fields. Tencent timestamp comparison checks both raw label and raw label + 5 minutes; no assumption is made about timestamp semantics."
     audit.update(comparison)
+    audit["elapsed_seconds"] = round(time.monotonic() - started, 2)
     output_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "star-5min-source-comparison"
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / f"{trade_date}.json"
+    audit["collection_report_path"] = audit.get("report_path")
+    audit["report_path"] = str(report_path)
     audit["source_comparison_report_path"] = str(report_path)
     report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
     return audit
