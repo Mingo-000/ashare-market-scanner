@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from ashare.strategies.scoring import score_afternoon_1440
+from ashare.strategies.scoring import (\n    score_afternoon_1440, score_replay_daily, score_optimizer_event,\n)
 
 
 class AfternoonScoringTests(unittest.TestCase):
@@ -93,6 +93,55 @@ class AfternoonScoringTests(unittest.TestCase):
                 expected,
             )
             self.assertEqual(actual["score_total"], round(sum(expected), 2))
+
+
+class PathSpecificScoringTests(unittest.TestCase):
+    def test_replay_score_matches_legacy_formula(self):
+        actual = score_replay_daily(
+            close_position=0.8, volume_ratio_today_vs_prev=1.2,
+            ma5_deviation_pct=1.5, previous_volume_shrink=0.7,
+            signal_open=9.7, signal_high=10.0, signal_low=9.5,
+            signal_close=9.9, pattern_a=True, pattern_b=True,
+        )
+        expected = round(
+            0.8 * 20
+            + max(0, 15 - abs(1.2 - 1.8) * 5)
+            + max(0, 15 - abs(1.5 - 2.5) * 3)
+            + max(0, min(15, (0.85 - 0.7) * 20))
+            + max(0, min(10, (9.9 - 9.7) / (10.0 - 9.5) * 10))
+            + 5 + 5,
+            3,
+        )
+        self.assertEqual(actual, expected)
+
+    def test_optimizer_score_matches_legacy_profile_formula(self):
+        event = {
+            "close_position": 0.8, "volume_ratio": 1.2,
+            "prev_volume_shrink": 0.7, "ma5_deviation_pct": 1.5,
+            "upper_shadow": 0.2, "day_return_pct": 2.0,
+            "board_breadth": 55.0, "board_median_return": 0.5,
+            "board_trend5_pct": 0.2, "board_amount_change_pct": 3.0,
+            "market_breadth": 52.0, "market_median_return": 0.3,
+            "next_gap_pct": 2.0,
+        }
+        weights = {"close": .2, "volume": .15, "shrink": .15,
+                   "dev": .15, "shadow": .1, "ret": .1,
+                   "board": .1, "market": .05, "gap": 0}
+        def pct(value):
+            return max(0.0, min(1.0, value))
+        factors = {
+            "close": pct(event["close_position"]),
+            "volume": pct(1-abs(event["volume_ratio"]-1.8)/3.0),
+            "shrink": pct((1.15-event["prev_volume_shrink"])/.55),
+            "dev": pct(1-abs(event["ma5_deviation_pct"]-2.5)/7),
+            "shadow": pct(1-event["upper_shadow"]),
+            "ret": pct((event["day_return_pct"]+1)/7),
+            "board": pct(.45*event["board_breadth"]/100+.20*(event["board_median_return"]+3)/6+.20*(event["board_trend5_pct"]+3)/6+.15*(event["board_amount_change_pct"]+50)/100),
+            "market": pct(.65*event["market_breadth"]/100+.35*(event["market_median_return"]+3)/6),
+            "gap": pct(1-abs((event["next_gap_pct"] or 0)-3)/7),
+        }
+        expected = sum(weights[key]*factors[key] for key in weights)
+        self.assertEqual(score_optimizer_event(event, weights), expected)
 
 
 if __name__ == "__main__":
