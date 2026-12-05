@@ -3,11 +3,21 @@ import csv
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ashare.collectors.market_context import MarketContextCollector
+
+
+class SequenceClock:
+    def __init__(self, start):
+        self.current = start
+
+    def __call__(self):
+        value = self.current
+        self.current += timedelta(seconds=1)
+        return value
 
 
 class MarketContextPersistenceTests(unittest.TestCase):
@@ -45,6 +55,10 @@ class MarketContextPersistenceTests(unittest.TestCase):
                 sleep=lambda _seconds: None,
                 data_dir=root / "data",
                 report_dir=root / "reports",
+                clock=SequenceClock(datetime(
+                    2026, 12, 5, 18, 0, 1,
+                    tzinfo=timezone(timedelta(hours=8)),
+                )),
             )
             now = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
             result = collector.collect(
@@ -80,9 +94,18 @@ class MarketContextPersistenceTests(unittest.TestCase):
                 member_rows = list(csv.DictReader(handle))
             self.assertEqual(len(member_rows), 2)
             self.assertTrue(all(row["historical_membership"] == "False" for row in member_rows))
+            # Every dataset records the response receipt time, not the batch start.
+            self.assertEqual(len({row["collected_at"] for row in member_rows}), 2)
             with master_files[0].open(encoding="utf-8-sig", newline="") as handle:
                 master_rows = list(csv.DictReader(handle))
             self.assertEqual(len(master_rows), 2)
+            self.assertEqual(len({row["collected_at"] for row in master_rows}), 2)
+            self.assertGreater(
+                min(datetime.fromisoformat(row["collected_at"]) for row in master_rows),
+                datetime.fromisoformat("2026-12-05T18:00:00+08:00"),
+            )
+            self.assertEqual(len({row["collected_at"] for row in daily_rows}), 2)
+            self.assertEqual(len({row["collected_at"] for row in flow_rows}), 2)
             self.assertTrue(all(row["snapshot_complete"] == "True" for row in master_rows))
             self.assertTrue(all(row["membership_complete"] == "True" for row in master_rows))
             self.assertTrue(all(row["membership_reported_total"] == "1" for row in master_rows))
