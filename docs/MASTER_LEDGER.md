@@ -279,3 +279,6 @@
 - 只调整存储根目录为统一 `data_root()/boards/{board}/daily`，交易日历由调用方传入；BaoStock延迟到真正执行时导入，模块本身可离线导入。
 - 新增离线测试验证四板块代码分类和非法代码拒绝。没有调用BaoStock、没有采集数据、没有写入云端数据。
 - 尚未接入新的历史回补任务入口，也未替换旧混合脚本/工作流；待与 `market_context` 编排后再迁移旧入口，避免在同一阶段改变生产调用链。
+
+- 验证Run [47459865942](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459865942) 已成功：Python运行信息、compileall和27项单元测试全部通过。日志明确显示两台云Runner分别使用CPython 3.11.18，解释器位于各自Runner的 `_work/_tool/Python/3.11.18/x64/bin/python`，pip为26.3；这是Actions工具缓存环境，不是系统Python升级。验证工作流新增Python版本、解释器路径和pip版本输出，后续可直接查看环境。
+- 历史回补测试最初误把 `sz.301001` 当作非法代码；该代码属于创业板30开头代码段，测试已修正为接受301代码并用真正格式错误的代码做拒绝验证。业务分类规则未改变。
