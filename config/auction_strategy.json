@@ -21,7 +21,10 @@
     "Unmatched auction quantity, direction and virtual match fields are unsupported by the current 09:26 data contract.",
     "Recovered from replay_daily_v2.py: next-day opening gap must be strictly positive. No hard upper auction-change gate is applied.",
     "The historical one-price-limit-up fillability exclusion uses the full next-day OHLC bar and cannot be known from the 09:26 auction snapshot alone; do not treat this positive-gap check as a complete BUY decision.",
-    "Market-context fields must be point-in-time and available no later than the 09:26 decision; missing context remains null and must not be replaced with zero."
+    "Market-context fields must be point-in-time and available no later than the 09:26 decision; missing context remains null and must not be replaced with zero.",
+    "Add prior-signal-session reversal descriptors for stock, industry and concept; these are descriptive features, not confirmed trend reversals or standalone buy signals.",
+    "Add stock/sector volume and amount changes versus prior session and prior five-session averages, plus explicit price-volume confirmation labels; missing baselines remain null.",
+    "The 09:26 decision cannot use intraday reversals that occur later on the auction day; those belong to a separate post-open intraday analysis layer."
   ],
   "min_auction_change_exclusive_pct": 0
 }
