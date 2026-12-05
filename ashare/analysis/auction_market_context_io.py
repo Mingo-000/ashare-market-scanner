@@ -61,12 +61,22 @@ def load_auction_market_context(
     membership_rows = _read_csv(sector_root / "members" / f"current_{signal_date}.csv")
 
     wanted = {str(code).strip().split(".")[0].zfill(6) for code in stock_codes}
+    member_codes = {
+        str(row.get("stock_code", "")).strip().split(".")[0].zfill(6)
+        for row in membership_rows if str(row.get("stock_code", "")).strip()
+    }
+    all_codes = wanted | member_codes
     stock_daily_context = {}
     board_for_code = {
-        code: "main_sh" if code.startswith("60") else "main_sz" if code.startswith("00") else None
-        for code in wanted
+        code: (
+            "main_sh" if code.startswith("60") else
+            "main_sz" if code.startswith("00") else
+            "star" if code.startswith("68") else
+            "chinext" if code.startswith("30") else None
+        )
+        for code in all_codes
     }
-    for board in ("main_sh", "main_sz"):
+    for board in ("main_sh", "main_sz", "star", "chinext"):
         codes = {code for code, item_board in board_for_code.items() if item_board == board}
         if not codes:
             continue
