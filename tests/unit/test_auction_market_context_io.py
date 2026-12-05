@@ -2,8 +2,9 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime
 
-from ashare.analysis.auction_market_context_io import load_auction_market_context, _latest_snapshot_pair
+from ashare.analysis.auction_market_context_io import load_auction_market_context, _latest_snapshot_pair, _authoritative_trade_dates
 from ashare.storage.availability import write_daily_availability_manifest, write_trade_calendar_manifest
 
 
@@ -236,15 +237,14 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                     available_at="2026-12-04T16:30:00+08:00",
                     collection_id="calendar",
                 )
+            # The missing bar date remains in the authoritative session window.
             self.assertEqual(
-                len(list((root / "boards/main_sh/calendar").glob("collection_*.csv"))), 1
+                _authoritative_trade_dates(
+                    root, "2026-12-04",
+                    datetime.fromisoformat("2026-12-05T09:26:00+08:00"),
+                ),
+                dates,
             )
-            # The adapter does not infer a shorter session window from the remaining bar files.
-            with self.assertRaisesRegex(ValueError, "signal_date"):
-                load_auction_market_context(
-                    "2026-12-04", ["600001"],
-                    decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
-                )
 
     def test_master_without_same_batch_membership_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -255,7 +255,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             }])
             master, members = _latest_snapshot_pair(
                 root, "2026-12-04",
-                __import__("datetime").datetime.fromisoformat("2026-12-05T09:26:00+08:00"),
+                datetime.fromisoformat("2026-12-05T09:26:00+08:00"),
             )
             self.assertEqual(master, [])
             self.assertEqual(members, [])
