@@ -15,7 +15,7 @@ from ashare.storage.paths import data_root, results_root
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
-DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def common_daily_dates(root):
