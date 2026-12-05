@@ -211,7 +211,7 @@ def main():
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv)
     except Exception as e: report["email_status"]="ERROR:"+repr(e)
-    (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"four_board_daily_close_report.json",report)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
     if not report["email_status"].startswith("SMTP_ACCEPTED"): raise SystemExit("Email not accepted: "+report["email_status"])
 
