@@ -123,6 +123,7 @@ def main():
         "status": "PASS" if (
             result.get("sector_master", {}).get("status") == "PASS"
             and result.get("sector_daily", {}).get("status") == "PASS"
+            and result.get("sector_capital_flow", {}).get("status") == "PASS"
             and result.get("sector_membership", {}).get("status") == "PASS"
         ) else "PARTIAL",
         "sector_master": result.get("sector_master"),
