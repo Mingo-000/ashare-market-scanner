@@ -17,9 +17,6 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    env:
-      ENABLE_PAID_AUCTION_API: "false"
-      MEOZ_API_KEY: ${{ secrets.MEOZ_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,12 +26,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate Python syntax
-        run: python -m py_compile replay_daily_v2.py optimize_daily_v3.py collect_market_context_history.py scan_four_boards_afternoon.py collect_historical_auction.py
+        run: python -m py_compile replay_daily_v2.py optimize_daily_v3.py collect_market_context_history.py scan_four_boards_afternoon.py
       - name: Replay six months of A/B candidates and both execution paths
         run: python replay_daily_v2.py
-      - name: Historical main-board auction snapshots (paid API opt-in)
-        continue-on-error: true
-        run: python collect_historical_auction.py
       - name: Optimize dynamic parameters with industry and concept context
         run: python optimize_daily_v3.py
       - name: Persist six-month research outputs to the data branch
@@ -43,7 +37,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f output/hybrid_55day_v2/ output/hybrid_55day_v3/ data/auction_history/ output/auction_history/
+          git add -f output/hybrid_55day_v2/ output/hybrid_55day_v3/
           if git diff --cached --quiet; then
             echo "No six-month research output changes."
             exit 0
@@ -64,7 +58,5 @@ jobs:
           path: |
             output/hybrid_55day_v2/
             output/hybrid_55day_v3/
-            data/auction_history/
-            output/auction_history/
           if-no-files-found: warn
           retention-days: 90
