@@ -30,9 +30,9 @@ class MarketContextPersistenceTests(unittest.TestCase):
                     stock = "600000" if code == "BK001" else "000001"
                     name = "示例股" if code == "BK001" else "示例股二"
                     return {"data": {"total": 1, "diff": [{"f12": stock, "f13": "1", "f14": name}]}}
+            if "/fflow/" in parsed.path:
+                return {"data": {"klines": [f"2026-12-04,{flow},2,3,4,5,6"]}}
             if parsed.path.endswith("/kline/get"):
-                if "fflow" in parsed.path:
-                    return {"data": {"klines": [f"2026-12-04,{flow},2,3,4,5,6"]}}
                 return {"data": {"klines": [f"2026-12-04,10,{close},12,9,1000,2000,3,4,1,2"]}}
             raise AssertionError(f"Unexpected fixture URL: {url}")
         return fetch
