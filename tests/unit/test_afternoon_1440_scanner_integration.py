@@ -52,6 +52,18 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
         self.assertIsNotNone(record["score_total"])
 
+    def test_legacy_shrink_ratio_is_preserved_when_prior_three_include_zero(self):
+        history = self.history.copy()
+        history.loc[1, "volume"] = 0.0
+        prior3_average = history["volume"].iloc[:-1].tail(3).mean()
+        record, reason = evaluate(self.stock, self.bars, history, "2026-12-04")
+        self.assertIsNotNone(record)
+        self.assertAlmostEqual(
+            record["yesterday_vs_previous_3day_avg_multiple"],
+            7000.0 / prior3_average,
+        )
+        self.assertIn("此前3个交易日全天均量", reason)
+
     def test_original_base_filters_still_gate_shared_ab_tags(self):
         excessive_volume_bars = [dict(row) for row in self.bars]
         excessive_volume_bars[0]["volume"] = 360.0
