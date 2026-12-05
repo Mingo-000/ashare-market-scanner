@@ -9,7 +9,7 @@ import pandas as pd
 from ashare.collectors.auction import load_prior_limit_up_pool
 
 
-TRADE_DATE = "2026-12-08"
+TRADE_DATE = "2026-12-09"
 DATES = pd.date_range("2026-12-01", periods=6, freq="B")
 
 
