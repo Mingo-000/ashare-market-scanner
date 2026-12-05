@@ -71,6 +71,19 @@ def _latest_snapshot_pair(sector_root: Path, signal_date: str, decision: datetim
     return master_rows, member_rows
 
 
+def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[str]:
+    board_dates = []
+    for board in ("main_sh", "main_sz", "chinext", "star"):
+        folder = root / "boards" / board / "daily"
+        dates = {
+            path.stem for path in folder.glob("*.csv")
+            if len(path.stem) == 10 and path.stem <= signal_date
+        } if folder.is_dir() else set()
+        board_dates.append(dates)
+    common = set.intersection(*board_dates) if board_dates else set()
+    return sorted(common)[-count:]
+
+
 def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
     if not folder.is_dir():
         return []
