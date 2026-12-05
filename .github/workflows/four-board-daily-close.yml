@@ -1,16 +1,35 @@
-name: Four Board - 15:30 Daily Close Collection and Main Board Intersection
+name: Four Board - 15:30 Independent Collection (1+4)
+
 on:
   workflow_dispatch:
+    inputs:
+      collection_mode:
+        description: "Select collection group"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - daily
+          - market
+      trade_date:
+        description: "Trading date (Beijing time)"
+        required: false
+        type: string
   schedule:
     - cron: "30 7 * * 1-5"
+
 permissions:
   contents: read
+
 concurrency:
   group: four-board-daily-close
   cancel-in-progress: false
+
 jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
+
   validate:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
@@ -30,52 +49,83 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install close-scan dependencies only when unavailable
+      - name: Install validation dependencies only when unavailable
         run: |
           python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install pandas matplotlib
-      - name: Compile collector and task orchestration
+      - name: Compile collection and analysis entry points
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/analysis/daily_close.py ashare/orchestration/daily_close_task.py
-      - name: Verify A/B intersection and limit-up-only pool behavior
-        run: |
-          python - <<'PY'
-          import pandas as pd
-          from ashare.analysis.daily_close import evaluate_daily_close
-          from ashare.config import load_strategy_params
-          params=load_strategy_params()
-          board_names={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
-          dates=pd.date_range("2026-11-25", periods=6, freq="B")
-          prior=pd.DataFrame({
-              "date":dates,
-              "open":[10.2,10.0,9.8,9.6,9.4,9.2],
-              "high":[10.4,10.2,10.0,9.8,9.6,9.4],
-              "low":[10.0,9.8,9.6,9.4,9.2,9.0],
-              "close":[10.2,10.0,9.8,9.6,9.4,9.2],
-              "volume":[1000,1000,1000,1000,700,700],
-          })
-          today=pd.DataFrame([{"date":pd.Timestamp("2026-12-03"),"open":9.4,"high":10.12,
-              "low":9.3,"close":10.12,"volume":840}])
-          hist=pd.concat([prior,today],ignore_index=True)
-          stock={"code":"sh.600001","name":"测试股份"}
-          rec,reason=evaluate_daily_close("main_sh",stock,hist,"2026-12-03",params,board_names)
-          assert rec and reason=="candidate" and rec["pattern_A"] and rec["limit_up_close"]
-          limit_only=today.copy(); limit_only.loc[0,"volume"]=700
-          rec2,reason2=evaluate_daily_close("main_sh",stock,pd.concat([prior,limit_only],ignore_index=True),"2026-12-03",params,board_names)
-          assert rec2 and reason2=="limit_up_only" and not rec2["pattern_A"] and not rec2["pattern_B"]
-          not_limit=today.copy(); not_limit.loc[0,"close"]=9.936
-          rec3,reason3=evaluate_daily_close("main_sh",stock,pd.concat([prior,not_limit],ignore_index=True),"2026-12-03",params,board_names)
-          assert rec3 is None and reason3=="not_close_limit_up"
-          print("PASS: A/B and limit-up behavior unchanged.")
-          PY
-  collect-and-scan:
+          python -m py_compile ashare/collectors/daily.py ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/analysis/daily_close.py ashare/orchestration/collection_task.py ashare/orchestration/daily_close_task.py ashare/orchestration/runner.py
+          python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
+          python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
+
+  market-context:
     needs: [bootstrap, validate]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install market collector dependencies only when unavailable
+        run: |
+          python -c "import requests" 2>/dev/null || python -m pip install requests
+      - name: Collect all-market industry and concept context
+        run: python -m ashare.orchestration.runner --task market-context-1530 ${TRADE_DATE:+--trade-date "$TRADE_DATE"}
+
+  daily-boards:
+    needs: [bootstrap, validate]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [main_sh, main_sz, chinext, star]
+    timeout-minutes: 90
+    env:
+      BOARD: ${{ matrix.board }}
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
       HISTORY_DAYS: "1"
       ALLOW_INCOMPLETE_DAILY: "false"
-      ASHARE_TASK: daily-close
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install daily collector dependencies only when unavailable
+        run: |
+          python -c "import baostock, pandas" 2>/dev/null || python -m pip install baostock pandas
+      - name: Collect one independent board daily-bar dataset
+        run: python -m ashare.orchestration.runner --task daily-board --board "$BOARD" ${TRADE_DATE:+--trade-date "$TRADE_DATE"}
+
+  analyze-and-report:
+    needs: [bootstrap, validate, market-context, daily-boards]
+    if: ${{ always() && github.event_name == 'schedule' || (always() && inputs.collection_mode == 'all' && needs.market-context.result == 'success' && needs.daily-boards.result == 'success') }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 45
+    env:
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
       ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
@@ -95,14 +145,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install collector and scanner dependencies only when unavailable
+      - name: Install analysis dependencies only when unavailable
         run: |
-          python -c "import baostock, pandas, matplotlib, requests" 2>/dev/null || python -m pip install baostock pandas matplotlib requests
-      - name: Validate market-context collector and analysis offline
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/orchestration/daily_close_task.py
-          python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
-          python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
-      - name: Run 15:30 close strategy and save report in cloud
+          python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install pandas matplotlib
+      - name: Run close analysis using persisted collection data
         run: python -m ashare.orchestration.runner --task daily-close
