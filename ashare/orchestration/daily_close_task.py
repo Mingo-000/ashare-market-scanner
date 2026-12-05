@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
 from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.collectors.market_context import MarketContextCollector
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
 from ashare.reporting.daily_close import (
@@ -51,6 +52,30 @@ def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, marke
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
+    market_collection = MarketContextCollector().collect_snapshot("1530", trade_date=date)
+    from ashare.collectors.daily import main as collect_daily_board
+    history_days=int(os.getenv("HISTORY_DAYS","1"))
+    daily_collection={}
+    for board in BOARDS:
+        print("COLLECT",board,flush=True)
+        daily_collection[board]=collect_daily_board(
+            board, as_of_date=date, history_days=history_days
+        )
+    if os.getenv("ASHARE_SIMULATION_MODE", "").lower() in {"1", "true", "yes"}:
+        simulation_report={
+            "trade_date":date,
+            "mode":"COLLECTION_ONLY_SIMULATION",
+            "market_context_collection":market_collection,
+            "daily_collection":{
+                board:{key:value for key,value in result.items()
+                       if key not in ("errors_sample","invalid_examples")}
+                for board,result in daily_collection.items()
+            },
+            "notification_status":"NOT_SENT_SIMULATION",
+        }
+        write_json_report(OUT/"daily_collection_simulation_report.json",simulation_report)
+        print(json.dumps(simulation_report,ensure_ascii=False,indent=2),flush=True)
+        return
     market_context = analyze_market_context(date, "1530")
     market_context_summary = {
         "status": market_context["status"],
@@ -93,6 +118,7 @@ def main():
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
       "market_context":market_context_summary,
+      "daily_collection":{board:{"verdict":result.get("verdict"),"valid_rows":result.get("valid_rows"),"persisted_valid_rows":result.get("persisted_valid_rows")} for board,result in daily_collection.items()},
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:

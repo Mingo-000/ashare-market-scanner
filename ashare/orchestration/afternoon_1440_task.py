@@ -10,6 +10,7 @@ from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.config import load_strategy_params
 from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
+from ashare.collectors.market_context import MarketContextCollector
 from ashare.analysis.afternoon_1440 import evaluate
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -150,6 +151,8 @@ def write_reports(report):
 
 def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE",now.strftime("%Y-%m-%d"))
+    if os.getenv("ASHARE_SKIP_MARKET_CONTEXT_COLLECTION", "").lower() not in {"1", "true", "yes"}:
+        MarketContextCollector().collect_snapshot("1440", trade_date=trade_date)
     market_context = analyze_market_context(trade_date, "1440")
     market_context_summary = {
         "status": market_context["status"],

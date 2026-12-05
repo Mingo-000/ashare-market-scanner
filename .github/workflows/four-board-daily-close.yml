@@ -104,14 +104,5 @@ jobs:
           python -m py_compile ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/orchestration/daily_close_task.py
           python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
-      - name: Collect 15:30 market context snapshot
-        run: python -m ashare.collectors.market_context --snapshot-version 1530
-      - name: Collect daily bars using the canonical four-board universe
-        run: |
-          set -euo pipefail
-          for board in main_sh main_sz chinext star; do
-            echo "===== COLLECT $board ====="
-            BOARD="$board" python -m ashare.collectors.daily
-          done
       - name: Run 15:30 close strategy and save report in cloud
         run: python -m ashare.orchestration.runner --task daily-close
