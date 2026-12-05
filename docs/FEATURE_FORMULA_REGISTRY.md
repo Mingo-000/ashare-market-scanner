@@ -240,3 +240,9 @@ A/B均通过；量比2.0；MA5乖离2.0%；上影线0；收盘位置0.8；收盘
 - 新函数拒绝非有限数值，属于异常输入保护；有效有限输入与旧公式一致。
 - 该评分只属于14:40路径；不得复用到15:30、replay或optimizer。当前未接入旧入口。
 undefined
+
+## 13. A/B日线record适配契约（2026-12-05）
+
+`ashare/strategies/adapters.py::evaluate_ab_daily_rows` 接收按时间旧→新排列的5条OHLCV映射记录，并显式接收信号价、收盘位置及A/B阈值。字段映射为 `close`、`volume`、`high`、`low`；不自动补齐窗口、不排序、不推断信号日期，也不应用任务基础过滤。
+
+首个调用方为重构分支 `scan_four_boards_daily_close.py:evaluate`。调用方负责从历史DataFrame取出 `prior.tail(5)`，传入完整日线收盘价与收盘位置；适配器只转交公共A/B数学规则。14:40目标bar、replay及optimizer尚未切换。旧record顺序、数据截止时点和各路径的过滤条件必须由调用方保证。
