@@ -45,6 +45,11 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         self.assertEqual(record["session_high"], 10.0)
         self.assertEqual(record["session_low"], 9.2)
         self.assertAlmostEqual(record["today_vs_previous_day_volume_multiple"], 10000.0 / 7000.0)
+        self.assertAlmostEqual(record["ma5"], 9.68)
+        self.assertAlmostEqual(record["ma5_deviation_pct"], (9.8 / 9.68 - 1.0) * 100.0)
+        self.assertAlmostEqual(record["close_position"], 0.75)
+        self.assertAlmostEqual(record["lower_shadow_ratio"], 0.5)
+        self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
         self.assertIsNotNone(record["score_total"])
 
     def test_original_base_filters_still_gate_shared_ab_tags(self):
