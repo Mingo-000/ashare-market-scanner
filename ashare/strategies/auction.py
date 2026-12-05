@@ -83,6 +83,8 @@ def evaluate_auction_record(
     result: dict[str, Any] = {
         "ab_pattern_strategy": AB_STRATEGY,
         "ordinary_limit_up_strategy": LIMIT_UP_STRATEGY,
+        "source_semantics_status": record.get("source_semantics_status"),
+        "source_semantics_basis": record.get("source_semantics_basis"),
         **_not_evaluated("NOT_EVALUATED", ""),
     }
 
