@@ -1,3 +1,4 @@
+import math
 import unittest
 from datetime import datetime
 
@@ -63,6 +64,19 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
             7000.0 / prior3_average,
         )
         self.assertIn("此前3个交易日全天均量", reason)
+
+    def test_nonfinite_vendor_inputs_keep_legacy_arithmetic_fallback(self):
+        history = self.history.copy()
+        history.loc[1, "close"] = float("inf")
+        bars = [dict(row) for row in self.bars]
+        bars[1]["high"] = float("inf")
+        record, _ = evaluate(self.stock, bars, history, "2026-12-04")
+        self.assertIsNotNone(record)
+        self.assertFalse(record["base_pass"])
+        self.assertTrue(math.isinf(record["ma5"]))
+        self.assertEqual(record["ma5_deviation_pct"], -100.0)
+        self.assertTrue(math.isnan(record["upper_shadow_ratio"]))
+        self.assertIsNotNone(record["score_total"])
 
     def test_original_base_filters_still_gate_shared_ab_tags(self):
         excessive_volume_bars = [dict(row) for row in self.bars]
