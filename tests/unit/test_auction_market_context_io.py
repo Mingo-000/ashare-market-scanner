@@ -1,0 +1,113 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+from ashare.analysis.auction_market_context_io import load_auction_market_context
+from ashare.storage.availability import write_daily_availability_manifest
+
+
+class AuctionMarketContextIOTests(unittest.TestCase):
+    def _write(self, path, rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not rows:
+            return
+        with path.open("w", newline="", encoding="utf-8-sig") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def test_loads_only_point_in_time_rows_and_stock_bar_provenance(self):
+        dates = ["2026-11-27", "2026-11-30", "2026-12-01",
+                 "2026-12-02", "2026-12-03", "2026-12-04"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sector_rows = []
+            stock_rows = []
+            for i, day in enumerate(dates):
+                sector_rows.append({
+                    "trade_date": day, "source": "eastmoney", "sector_type": "industry",
+                    "sector_code": "BK1001", "sector_name": "行业A",
+                    "open": 10 + i * .1, "high": 10.5 + i * .1,
+                    "low": 9.5 + i * .1, "close": 10.1 + i * .1,
+                    "volume": 1000 + i * 100, "amount": 10000 + i * 1000,
+                    "change_pct": 1 + i * .1, "collected_at": day + "T16:00:00+08:00",
+                })
+                stock_rows.append({
+                    "date": day, "code": "600001", "name": "测试",
+                    "open": 10 + i * .1, "high": 10.5 + i * .1,
+                    "low": 9.5 + i * .1, "close": 10.1 + i * .1,
+                    "preclose": 10, "volume": 2000 + i * 200,
+                    "amount": 20000 + i * 2000, "tradestatus": 1,
+                })
+                self._write(root / "market_context/eastmoney_sectors/daily" / f"{day}.csv",
+                            [sector_rows[-1]])
+                self._write(root / "boards/main_sh/daily" / f"{day}.csv", [stock_rows[-1]])
+
+            self._write(
+                root / "market_context/eastmoney_sectors/members/current_2026-12-04.csv",
+                [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
+                  "historical_membership": "False", "collected_at": "2026-12-04T16:10:00+08:00"}],
+            )
+            self._write(
+                root / "market_context/eastmoney_sectors/capital_flow/2026-12-04.csv",
+                [{"trade_date": "2026-12-04", "sector_type": "industry",
+                  "sector_code": "BK1001", "main_net_inflow": "1234",
+                  "flow_methodology": "eastmoney_vendor_estimate",
+                  "collected_at": "2026-12-04T16:05:00+08:00"}],
+            )
+            manifest = write_daily_availability_manifest(
+                "main_sh", stock_rows, data_dir=root,
+                available_at="2026-12-04T16:30:00+08:00", collection_id="unit-test",
+            )
+            self.assertEqual(manifest["rows"], 6)
+
+            result = load_auction_market_context(
+                "2026-12-04", ["600001"],
+                decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
+            )[0]
+            self.assertEqual(result["market_context_status"], "AVAILABLE")
+            self.assertEqual(result["industry_context"], "AVAILABLE")
+            self.assertIsNotNone(result["stock_vs_industry_1d"])
+            self.assertIsNotNone(result["stock_volume_vs_prev5_avg_pct"])
+            self.assertEqual(result["available_at"], "2026-12-04T16:30:00+08:00")
+
+    def test_excludes_stock_bars_collected_after_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = "2026-12-04"
+            self._write(root / "boards/main_sh/daily" / f"{day}.csv", [{
+                "date": day, "code": "600001", "open": 10, "high": 11,
+                "low": 9, "close": 10.5, "volume": 100, "amount": 1000,
+            }])
+            write_daily_availability_manifest(
+                "main_sh", [{"date": day, "code": "600001"}], data_dir=root,
+                available_at="2026-12-05T09:27:00+08:00", collection_id="late",
+            )
+            result = load_auction_market_context(
+                day, ["600001"], decision_at="2026-12-05T09:26:00+08:00",
+                data_dir=root,
+            )[0]
+            self.assertIsNone(result["stock_vs_industry_1d"])
+            self.assertEqual(result["market_context_status"], "NOT_AVAILABLE")
+
+    def test_manifest_requires_timezone_and_deduplicates_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = [{"date": "2026-12-04", "code": "600001"},
+                    {"date": "2026-12-04", "code": "600001"}]
+            result = write_daily_availability_manifest(
+                "main_sh", rows, data_dir=root,
+                available_at="2026-12-04T16:30:00+08:00", collection_id="dedupe",
+            )
+            self.assertEqual(result["rows"], 1)
+            with self.assertRaises(ValueError):
+                write_daily_availability_manifest(
+                    "main_sh", rows, data_dir=root,
+                    available_at="2026-12-04T16:30:00", collection_id="bad-time",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
