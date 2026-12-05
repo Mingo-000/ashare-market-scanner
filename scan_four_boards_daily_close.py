@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """15:30 close scan: four-board daily storage, main-board A/B AND close-limit-up email."""
-import csv, json, os, smtplib, ssl
+import csv, json, os
 from datetime import datetime, timedelta, timezone
 from email.mime.application import MIMEApplication
 from email.mime.image import MIMEImage
@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
+from ashare.reporting.smtp import send_mime_message
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 from matplotlib.patches import Rectangle
 
@@ -164,11 +165,15 @@ def send_email(date,candidates,boards,all_rows,candidate_csv,all_csv):
     msg.attach(related)
     for p in (all_csv,candidate_csv):
         part=MIMEApplication(p.read_bytes(),_subtype="csv"); part.add_header("Content-Disposition","attachment",filename=p.name); msg.attach(part)
-    ctx=ssl.create_default_context()
-    if port==465:
-        with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as s: s.login(user,os.environ["SMTP_PASSWORD"]); s.sendmail(user,recipients,msg.as_string())
-    else:
-        with smtplib.SMTP(host,port,timeout=25) as s: s.ehlo(); s.starttls(context=ctx); s.login(user,os.environ["SMTP_PASSWORD"]); s.sendmail(user,recipients,msg.as_string())
+    send_mime_message(
+        msg,
+        host=host,
+        port=port,
+        username=user,
+        password=os.environ["SMTP_PASSWORD"],
+        recipients=recipients,
+        timeout=25,
+    )
     return f"SMTP_ACCEPTED_INLINE_CHARTS:{len(images)}"
 
 def main():
