@@ -89,7 +89,9 @@ def compare_five_minute_sources(
     stocks: list[dict],
     baostock_by_code: dict[str, list[dict]],
     tencent_by_code: dict[str, dict],
+    baostock_errors_by_code: dict[str, str] | None = None,
 ) -> dict:
+    baostock_errors_by_code = baostock_errors_by_code or {}
     comparison = []
     raw_time_matches = plus5_time_matches = 0
     raw_close_matches = plus5_close_matches = 0
@@ -143,7 +145,7 @@ def compare_five_minute_sources(
             "same_time_matches_after_plus5": len(plus5_common),
             "close_matches_raw_label": raw_close,
             "close_matches_after_plus5": plus5_close,
-            "baostock_error": None,
+            "baostock_error": baostock_errors_by_code.get(code),
             "tencent_error": tencent_data.get("error"),
         })
 
