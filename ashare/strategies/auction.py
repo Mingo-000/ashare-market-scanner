@@ -69,11 +69,15 @@ def evaluate_auction_record(
     *,
     prior_signal: Mapping[str, Any] | None,
     max_auction_change_pct: float = 3.0,
+    min_auction_change_exclusive_pct: float = 0.0,
 ) -> dict[str, Any]:
-    """Apply the source contract, prior-limit-up membership and shared 3% gate."""
+    """Apply source/pool gates and the recovered positive-gap / user 3% limits."""
     maximum = _number(max_auction_change_pct)
+    minimum = _number(min_auction_change_exclusive_pct)
     if maximum is None or maximum < 0:
         raise ValueError("max_auction_change_pct must be a finite non-negative number")
+    if minimum is None or minimum < 0 or minimum >= maximum:
+        raise ValueError("min_auction_change_exclusive_pct must be finite, non-negative and below max")
 
     result: dict[str, Any] = {
         "ab_pattern_strategy": AB_STRATEGY,
@@ -137,6 +141,19 @@ def evaluate_auction_record(
         record.get("auction_volume_to_prevday_pct")
     )
     result["auction_gate_status"] = "PASS"
+
+    if change <= minimum:
+        result.update({
+            "auction_gate_status": "REJECTED_NON_POSITIVE_GAP",
+            "ab_pattern_strategy_status": "REJECTED_NON_POSITIVE_GAP",
+            "ordinary_limit_up_strategy_status": "REJECTED_NON_POSITIVE_GAP",
+            "buy_decision": "REJECTED_NON_POSITIVE_GAP",
+            "strategy_reason": (
+                f"Auction change {change:.6g}% must be greater than "
+                f"{minimum:.6g}% under the recovered next-day-open baseline"
+            ),
+        })
+        return result
 
     if change > maximum:
         result.update({
