@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Validate Python syntax
-        run: python -m py_compile replay_daily_v2.py optimize_daily_v3.py collect_market_context_history.py scan_four_boards_afternoon.py
+        run: python -m py_compile replay_daily_v2.py optimize_daily_v3.py collect_market_context_history.py
       - name: Replay six months of A/B candidates and both execution paths
         run: python replay_daily_v2.py
       - name: Optimize dynamic parameters with industry and concept context
