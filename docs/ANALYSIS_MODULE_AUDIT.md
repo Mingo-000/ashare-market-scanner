@@ -193,3 +193,11 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 - 成交额变化保留旧实现的分子/分母覆盖集合差异，命名为legacy，待单独决策是否修正。
 代码：ashare/features/market_breadth.py；固定样本：tests/unit/test_market_breadth_features.py。
 本次只迁移计算函数，未迁移 build_context 的文件读取、股票遍历和日期对齐，也未接入优化器。测试尚未执行。
+
+
+## 13. 纯特征首轮隔离测试结果（2026-12-05）
+
+- PR验证Run 47468687873：compileall通过；66项单测中65项通过、1项失败。
+- 唯一失败为 `test_market_summary_and_invalid_values` 的测试期望错误：输入[-1, 0, 2, 4]只有2个正收益值，旧公式上涨广度=2/4=50%，不是25%。
+- 已仅修正测试期望值为50%，没有改动 `market_breadth.py` 公式。修正提交93b593699c0a5fb88dd29856dac528a82edb257c，等待CI复验。
+- 该结果说明纯特征代码已进入实际隔离执行；但复验前不能宣称全套通过。未接入任何业务入口。
