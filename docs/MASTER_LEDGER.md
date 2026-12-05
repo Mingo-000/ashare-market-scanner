@@ -932,3 +932,12 @@
 - 保留各入口原有板块参数、手动触发方式、并发组、云端路径、历史天数及runner配置；没有改变定时任务或增加workflow。
 - 根目录\`fetch_board_history.py\`保留兼容用途，不再是正式四板块采集调用链的执行入口。
 - 本次只调整开发分支共享调用模板，未触发任何板块采集或正式workflow；等待离线CI验证。
+
+
+## 8.69 历史回补切换至ashare与云端（2026-12-05）
+
+- 已确认历史回补业务实现已迁入\`ashare/collectors/daily_backfill.py\`、\`ashare/collectors/market_context.py\`和\`ashare/orchestration/historical_backfill.py\`。
+- 开发分支中的\`market-context-history-backfill.yml\`已改为仅\`workflow_dispatch\`手动触发，使用云端runner与\`ASHARE_DATA_ROOT\`，直接调用\`python -m ashare.orchestration.historical_backfill\`。
+- 删除了该workflow原有的push触发、ubuntu临时runner、checkout测试分支、向GitHub data目录提交/推送数据的步骤；权限改为contents:read。
+- 历史回补数据、市场上下文、诊断报告由ashare模块写入云端正式数据/运行目录；不再写入或推送GitHub data分支。
+- 仅修改开发分支workflow，未触发历史回补，未访问/修改云端数据或data分支；root旧脚本\`collect_market_context_history.py\`暂时保留，待剩余调用方核对和legacy归档阶段处理。

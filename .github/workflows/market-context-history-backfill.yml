@@ -1,61 +1,48 @@
 name: Incremental Stock and Eastmoney Sector History Backfill
+
 on:
-  push:
-    branches: [main]
-    paths:
-      - collect_market_context_history.py
-      - .github/workflows/market-context-history-backfill.yml
   workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+
 concurrency:
   group: market-context-history-backfill
-  cancel-in-progress: true
+  cancel-in-progress: false
+
 jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+
   backfill:
-    runs-on: ubuntu-latest
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 360
     env:
       START_DATE: "2026-06-01"
       END_DATE: "2026-12-02"
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: test/star-60session-100pct
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install data clients
-        run: pip install baostock requests
-      - name: Validate collector syntax
-        run: python -m py_compile collect_market_context_history.py
-      - name: Incrementally collect missing stock, sector, concept and capital-flow data
-        run: python collect_market_context_history.py
-      - name: Persist only newly created data and audit report
-        if: always()
-        shell: bash
+      - name: Install backfill dependencies only when unavailable
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data/boards/main_sh/daily data/boards/main_sz/daily data/boards/star/daily data/boards/chinext/daily data/market_context/eastmoney_sectors output/market_context_history
-          if git diff --cached --quiet; then
-            echo "No new complete data files or audit report to persist."
-            exit 0
-          fi
-          git commit -m "Backfill missing stock and Eastmoney sector history"
-          for attempt in 1 2 3 4; do
-            git pull --rebase origin test/star-60session-100pct
-            if git push origin HEAD:test/star-60session-100pct; then exit 0; fi
-            echo "Push attempt ${attempt} failed; rebasing before retry."
-            sleep 5
-          done
-          exit 1
-      - name: Upload collection audit and partial diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: market-context-history-backfill-${{ github.run_number }}
-          path: output/market_context_history/
-          if-no-files-found: warn
-          retention-days: 90
+          python -c "import baostock, pandas, requests" 2>/dev/null || python -m pip install baostock pandas requests
+      - name: Compile ashare backfill modules
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/daily_backfill.py ashare/collectors/market_context.py ashare/orchestration/historical_backfill.py
+      - name: Run on-demand historical backfill and persist all outputs in cloud
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.historical_backfill
