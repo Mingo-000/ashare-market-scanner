@@ -40,8 +40,6 @@ def write_csv_rows(
                 continue
             if key not in fields:
                 fields.append(key)
-    if not fields:
-        fields = ["message"]
     with path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
