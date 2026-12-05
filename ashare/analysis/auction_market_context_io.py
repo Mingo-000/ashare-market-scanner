@@ -67,6 +67,53 @@ def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[
     return sorted(common)[-count:]
 
 
+def _read_snapshot_candidate(path: Path, decision: datetime):
+    rows = _read_csv(path)
+    if not rows:
+        return None
+    stamps = []
+    for row in rows:
+        try:
+            stamp = datetime.fromisoformat(str(row.get("collected_at", "")).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if stamp.tzinfo is None or stamp > decision:
+            return None
+        stamps.append(stamp)
+    return max(stamps), rows
+
+
+def _latest_snapshot_pair(sector_root: Path, signal_date: str, decision: datetime):
+    master_folder = sector_root
+    member_folder = sector_root / "members"
+    master_prefix = f"sector_master_snapshot_{signal_date}_"
+    member_prefix = f"current_{signal_date}_"
+    master_files = list(master_folder.glob(master_prefix + "*.csv"))
+    member_files = {
+        path.name[len(member_prefix):-4]: path
+        for path in member_folder.glob(member_prefix + "*.csv")
+    }
+    candidates = []
+    for master_path in master_files:
+        token = master_path.name[len(master_prefix):-4]
+        master_data = _read_snapshot_candidate(master_path, decision)
+        if master_data is None:
+            continue
+        member_path = member_files.get(token)
+        member_rows = []
+        if member_path is not None:
+            member_data = _read_snapshot_candidate(member_path, decision)
+            if member_data is None:
+                continue
+            member_rows = member_data[1]
+        candidates.append((master_data[0], token, master_data[1], member_rows))
+    if not candidates:
+        return [], []
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    _stamp, _token, master_rows, member_rows = candidates[-1]
+    return master_rows, member_rows
+
+
 def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
     if not folder.is_dir():
         return []
@@ -107,11 +154,8 @@ def load_auction_market_context(
     for day in expected_trade_dates:
         sector_daily_rows.extend(_read_csv(sector_root / "daily" / f"{day}.csv"))
     flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
-    membership_rows = _latest_snapshot_rows(
-        sector_root / "members", "current_", signal_date, decision,
-    )
-    sector_master_rows = _latest_snapshot_rows(
-        sector_root, "sector_master_snapshot_", signal_date, decision,
+    sector_master_rows, membership_rows = _latest_snapshot_pair(
+        sector_root, signal_date, decision,
     )
 
 
