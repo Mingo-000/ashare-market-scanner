@@ -264,3 +264,9 @@ undefined
 - Preserved the legacy board amount-change calculation exactly: current amount sums all valid current-day rows, while prior amount sums only rows with a previous-day record; the cohorts can differ. The helper receives separate totals and does not reconcile them.
 - Validation Run 47474962307 passed on CPython 3.11.18: compileall and all 104 offline unit tests passed. New fixtures cover board/market metrics, empty-board defaults, and the differing amount-change cohorts.
 - Optimizer main, real data, backtests, parameter searches, reports, and production workflows were not run or changed.
+
+
+## 17. Optimizer event feature integration
+- `optimize_daily_v3.py:build_events` now reuses shared daily-price features for signal-time MA5, deviation, candle close-position/upper-shadow and daily return, plus shared volume-ratio and prior-three-session contraction features.
+- Preserved the full-day signal cutoff, prior-four-closes-plus-signal MA5, prior-three-volume window, event fields, A/B labels, limit-up/next-open path and return proxies. No intraday 14:40 volume semantics were introduced.
+- Validation Run 47475149891 passed on CPython 3.11.18: compileall and all 104 offline unit tests passed; optimizer event fixture asserts the migrated feature outputs.
