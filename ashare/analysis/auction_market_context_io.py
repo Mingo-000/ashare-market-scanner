@@ -24,6 +24,34 @@ def _valid_decision(value: str) -> datetime:
     return parsed
 
 
+def _latest_snapshot_rows(folder: Path, prefix: str, signal_date: str, decision: datetime) -> list[dict]:
+    candidates = list(folder.glob(f"{prefix}{signal_date}_*.csv"))
+    legacy = folder / f"{prefix}{signal_date}.csv"
+    if legacy.is_file():
+        candidates.append(legacy)
+    eligible = []
+    for path in candidates:
+        rows = _read_csv(path)
+        stamps = []
+        valid = True
+        for row in rows:
+            try:
+                stamp = datetime.fromisoformat(str(row.get("collected_at", "")).replace("Z", "+00:00"))
+            except ValueError:
+                valid = False
+                break
+            if stamp.tzinfo is None or stamp > decision:
+                valid = False
+                break
+            stamps.append(stamp)
+        if rows and valid and stamps:
+            eligible.append((max(stamps), path, rows))
+    if not eligible:
+        return []
+    eligible.sort(key=lambda item: (item[0], item[1].name))
+    return eligible[-1][2]
+
+
 def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
     if not folder.is_dir():
         return []
@@ -58,8 +86,13 @@ def load_auction_market_context(
     for path in _last_date_files(sector_root / "daily", signal_date):
         sector_daily_rows.extend(_read_csv(path))
     flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
-    membership_rows = _read_csv(sector_root / "members" / f"current_{signal_date}.csv")
-    sector_master_rows = _read_csv(sector_root / f"sector_master_snapshot_{signal_date}.csv")
+    membership_rows = _latest_snapshot_rows(
+        sector_root / "members", "current_", signal_date, decision,
+    )
+    sector_master_rows = _latest_snapshot_rows(
+        sector_root, "sector_master_snapshot_", signal_date, decision,
+    )
+
 
     wanted = {str(code).strip().split(".")[0].zfill(6) for code in stock_codes}
     member_codes = {
