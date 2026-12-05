@@ -63,7 +63,10 @@ def load_auction_market_context(
     wanted = {str(code).strip().split(".")[0].zfill(6) for code in stock_codes}
     member_codes = {
         str(row.get("stock_code", "")).strip().split(".")[0].zfill(6)
-        for row in membership_rows if str(row.get("stock_code", "")).strip()
+        for row in membership_rows
+        if row.get("stock_code") is not None
+        and str(row.get("stock_code", "")).strip()
+        and str(row.get("stock_code", "")).strip().lower() not in {"none", "nan"}
     }
     all_codes = wanted | member_codes
     stock_daily_context = {}
