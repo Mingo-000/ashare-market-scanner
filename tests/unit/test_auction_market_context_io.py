@@ -292,5 +292,45 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                 )
 
 
+    def test_io_layer_excludes_late_sector_flow_and_membership_rows_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = "2026-12-04"
+            decision = "2026-12-05T09:26:00+08:00"
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                write_trade_calendar_manifest(
+                    board, [day], data_dir=root,
+                    available_at="2026-12-04T16:30:00+08:00",
+                    collection_id="calendar",
+                )
+            late = "2026-12-05T09:27:00+08:00"
+            self._write(root / "market_context/eastmoney_sectors/daily" / f"{day}.csv", [{
+                "trade_date": day, "sector_type": "industry", "sector_code": "BK1001",
+                "sector_name": "行业A", "change_pct": 9.0, "open": 10, "high": 11,
+                "low": 9, "close": 10.9, "volume": 100, "amount": 1000, "collected_at": late,
+            }])
+            self._write(root / "market_context/eastmoney_sectors/capital_flow" / f"{day}.csv", [{
+                "trade_date": day, "sector_type": "industry", "sector_code": "BK1001",
+                "main_net_inflow": 9999, "flow_methodology": "vendor", "collected_at": late,
+            }])
+            token = "late-batch"
+            self._write(root / "market_context/eastmoney_sectors" / f"sector_master_snapshot_{day}_{token}.csv", [{
+                "snapshot_date": day, "sector_type": "industry", "sector_code": "BK1001",
+                "reported_total": 1, "snapshot_complete": "True",
+                "membership_reported_total": 1, "membership_complete": "True", "collected_at": late,
+            }])
+            self._write(root / "market_context/eastmoney_sectors/members" / f"current_{day}_{token}.csv", [{
+                "snapshot_date": day, "source": "eastmoney_current_snapshot",
+                "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
+                "historical_membership": "False", "collected_at": late,
+            }])
+            result = load_auction_market_context(
+                day, ["600001"], decision_at=decision, data_dir=root,
+            )[0]
+            self.assertEqual(result["market_context_status"], "NOT_AVAILABLE")
+            self.assertIsNone(result["industry_change_1d_pct"])
+            self.assertIsNone(result["industry_main_net_inflow"])
+
+
 if __name__ == "__main__":
     unittest.main()
