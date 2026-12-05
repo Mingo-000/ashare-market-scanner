@@ -301,3 +301,8 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 ## 22. 历史回放A/B调用适配（2026-12-05，待验证）
 
 重构分支 `replay_daily_v2.py:classify_day` 已使用 `evaluate_ab_daily_rows` 复用公共五日A/B规则。回放原有基础硬过滤、日线量比、MA5、影线、回放专属评分、涨停判断和返回字段仍由classify_day负责。新增集成测试检查完整分类结果。尚未运行回放主程序或真实数据。
+
+
+## 23. 参数优化路径A/B调用适配（2026-12-05，待验证）
+
+重构分支 `optimize_daily_v3.py:build_events` 已通过 `evaluate_ab_daily_rows` 调用公共五日A/B规则。原阈值保持A 0.60、B 0.70、B区间12.0%。优化器仍先构建所有合格事件，A/B由后续 `selected_by_day` 根据配置（either/A/B/none）筛选；没有把形态判断提前为事件硬过滤，也未改评分、参数搜索、涨停次日开盘路径、训练/样本外分割。新增build_events合成集成测试等待CI。未运行优化器主程序。
