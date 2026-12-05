@@ -72,9 +72,14 @@ def write_report(x):
     report_path.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
-def main(board_name=None):
-    global BOARD
+def main(board_name=None, *, as_of_date=None, history_days=None):
+    global BOARD, TODAY, SESSION_CUTOFF, HISTORY_DAYS
     BOARD=(board_name or os.getenv("BOARD","")).strip()
+    if as_of_date:
+        TODAY=datetime.strptime(as_of_date, "%Y-%m-%d").date()
+        SESSION_CUTOFF=TODAY
+    if history_days is not None:
+        HISTORY_DAYS=int(history_days)
     if BOARD not in VALID_BOARDS:
         raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
     t0=time.monotonic(); logged=False
@@ -329,5 +334,6 @@ def main(board_name=None):
         raise SystemExit("Data collection quality gate failed: "+str(report.get("verdict")))
     if allow_partial and report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
         print("DAILY_PARTIAL_DATA_PERSISTED: continuing with valid records; see report diagnostics.", flush=True)
+    return report
 
 if __name__=="__main__": main()
