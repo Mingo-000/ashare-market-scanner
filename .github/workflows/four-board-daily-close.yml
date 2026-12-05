@@ -64,7 +64,7 @@ jobs:
           fi
 
   daily-boards:
-    needs: [bootstrap, validate]
+    needs: bootstrap
     if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
