@@ -100,6 +100,13 @@ def evaluate_auction_record(
         ))
         return result
 
+    if str(record.get("source_semantics_status", "")) != "VALIDATED":
+        result.update(_not_evaluated(
+            "NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED",
+            "09:26 field semantics have not passed full-pool validation; no strategy evaluation is allowed",
+        ))
+        return result
+
     if str(record.get("business_signal_time", "")) != "09:25":
         result.update(_not_evaluated(
             "NOT_EVALUATED_SIGNAL_TIME_MISMATCH",
