@@ -132,3 +132,15 @@ old/               # 已归档旧版程序和工作流，保留历史证据
 - `audit_market_context_sources.py` 属于只读诊断；`fetch_intraday_snapshot.py` 属于时点快照而非5分钟K线；`diagnose_star_5min_and_collect_baostock.py` 需要把5分钟采集与来源对照诊断分开。
 - 现有market-context回补workflow会在main相关文件push时触发，并写入旧测试分支；STAR 5分钟workflow会在push时运行GitHub-hosted Runner、写回main并发送正式邮件。不得因替换根脚本或PR合并意外触发。调用方和数据落点未审查完成前，旧脚本/工作流保持原样。
 - 迁移先做业务模块与纯函数测试，再做调用链迁移和工作流编排；不运行真实市场采集、历史回补、邮件或生产写入来验证架构。
+
+
+### 10. 市场上下文采集模块首版（2026-12-05）
+
+新增 `ashare.collectors.market_context`，负责Eastmoney行业/概念分类、历史板块K线、供应商计算资金流和当前成分股快照。模块完整执行数据获取、标准化、基础结构校验与按日期归档；不承担股票日线历史回补，避免与日线采集引擎重复。
+
+- 默认数据根目录：`data_root()/market_context/eastmoney_sectors`。
+- 默认诊断根目录：`diagnostics_root()/market-context-history`，按运行ID隔离。
+- 当前成分股明确标记 `historical_membership=False`；当前接口不支持的历史成分关系不回填。
+- 资金流来源标记为 `eastmoney_vendor_calculated`，保留“按订单规模分类的供应商计算值，非交易所确认机构资金流”方法说明。
+- 通过注入式数据获取函数和路径实现离线单元测试；不在模块导入时创建目录或访问网络。
+- 当前仅新增模块与纯函数/契约测试，旧混合脚本和push触发工作流尚未切换。下一步先等待CI验证，再审查并整合BaoStock交易日历入口，之后才设计安全的工作流调用迁移。
