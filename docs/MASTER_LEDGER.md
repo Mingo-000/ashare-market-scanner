@@ -189,3 +189,7 @@
 - 当前PR：[Draft PR #16](https://github.com/Mingo-000/ashare-market-scanner/pull/16)，目标 `main`，仍为Draft，未合并。
 - 下一步：逐项审查并迁移行业/概念数据采集、竞价采集和其他数据采集入口；先核对各脚本数据契约、读写路径、工作流调用和跨模块依赖，再按业务类型迁入完整采集模块。公共provider/schema/校验/存储能力只在确有多模块复用时抽取。
 - 保护边界：不触发业务工作流；不改动 `data` 分支、历史CSV、云端数据或正式Runner资产；不修改已确认策略规则、数据口径和任务时间。
+
+
+- `IMPLEMENTED`（第二阶段续）：将完整的开盘集合竞价采集流程迁入 `ashare/collectors/auction.py`，保留根目录 `collect_daily_auction.py` 兼容CLI。保留原来的 prior-day limit-up 股票池构造、09:15–09:25 时间过滤、09:26补充行、3次请求重试、限流停止、同日数据合并、CSV与JSON报告及部分采集失败门禁；仅将默认数据根目录接入统一 `data_root()`，显式 `DATA_ROOT` 环境变量仍优先，便于兼容现有调用。
+- `SAFETY`: 本次只迁移竞价代码和兼容入口；未修改竞价 workflow，不运行竞价采集，不写入任何正式数据。该旧 workflow 当前仍有 GitHub data 分支写入行为，后续必须在运行编排/数据治理阶段单独审查，不能因代码迁移自动视为符合云端优先原则。
