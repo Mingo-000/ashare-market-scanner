@@ -1,0 +1,22 @@
+{
+  "auction_change_max_pct": 3.0,
+  "ab_pattern_strategy": {
+    "enabled": true,
+    "buy_rules_status": "UNCONFIGURED",
+    "risk_rules_status": "UNCONFIGURED",
+    "score_weights": null
+  },
+  "ordinary_limit_up_strategy": {
+    "enabled": true,
+    "buy_rules_status": "UNCONFIGURED",
+    "risk_rules_status": "UNCONFIGURED",
+    "score_weights": null
+  },
+  "score_status": "UNCONFIGURED",
+  "notes": [
+    "The 3.0 percent gate is the user-confirmed initial threshold and must remain configurable for backtesting.",
+    "Eligible does not mean buy-approved.",
+    "Do not populate strategy rules or score weights until a traceable historical rule is recovered or the user confirms it.",
+    "Unmatched auction quantity, direction and virtual match fields are unsupported by the current 09:26 data contract."
+  ]
+}
