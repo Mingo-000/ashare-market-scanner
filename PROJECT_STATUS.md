@@ -206,3 +206,12 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - 已完成旧扫描/回测/优化脚本第一轮静态职责映射，详见 docs/ANALYSIS_MODULE_AUDIT.md。
 - 下一步先登记公式与固定样本，再迁移纯特征函数；后迁移策略判断；最后拆报告/图表/邮件。
 - 不运行真实采集、扫描、回测、优化或正式邮件；不改data分支及云端正式数据。
+
+
+## 分析模块实现进度（2026-12-05，北京时间）
+
+- 公式登记：docs/FEATURE_FORMULA_REGISTRY.md 已新增。
+- 第一批features代码：ashare/features/daily_price.py、ashare/features/volume.py。
+- 固定样本测试：tests/unit/test_daily_features.py 已新增。
+- 当前为“已写入、待隔离执行验证”状态；不能标记为测试通过。
+- 新模块尚未接入任何正式扫描、回测、优化或定时任务；生产旧入口保持不变。
