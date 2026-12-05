@@ -401,3 +401,11 @@
 - PR #17现一并补齐：日线采集增加`preclose`查询、校验及新文件持久化；竞价池使用信号日`preclose`计算涨停价，保留`prior_bar_close`；参考价缺失/无效时整体失败关闭。
 - 新增除权参考价和缺失参考价测试。既有历史CSV/data分支不回写、不覆盖；需要后续正常日线采集产生新schema后，才能做真实历史池验证。
 - 本次未触发task3或任何真实采集。PR #17仍为Draft；上一轮160项测试结果不覆盖本次新增改动，必须等待新head CI。
+
+
+## 2026-12-05 AUC-03 基准日期错位修复（PR #17）
+
+- 新增代码审计发现：竞价标准化层的公式本身正确，但股票池给它传入的`previous_close`和`previous_volume_shares`来自T-2，造成竞价涨幅与量比错一日。
+- 已修正为：`previous_close=T-1信号日close`；`previous_volume_shares=T-1信号日volume`；`limit_reference_close=T-1信号日preclose`（只用于前一日涨停判断）；`prior_bar_close=T-2原始close`（审计）。
+- 新增/更新离线测试，确保除权日涨停识别使用preclose，而次日竞价涨幅/量比使用信号日close/volume。
+- 该问题属于AUC-03数据基准阻断项；PR #17需以最新head CI通过后再进入审核。未触发真实采集、回测、邮件或定时任务。
