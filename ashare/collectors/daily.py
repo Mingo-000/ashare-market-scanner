@@ -19,8 +19,8 @@ SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-time
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
-FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
-PRICE_FIELDS=("open","high","low","close")
+FIELDS="date,code,open,high,low,close,preclose,volume,amount,tradestatus,isST"
+PRICE_FIELDS=("open","high","low","close","preclose")
 NUMERIC=PRICE_FIELDS+("volume","amount")
 
 def board(code):
@@ -218,7 +218,7 @@ def main(board_name=None):
                         valid+=1
                         valid_expected_keys.add((stock["code"],r["date"]))
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
-                          "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
+                          "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],"preclose":r["preclose"],
                           "volume":volume,"amount":amount,"tradestatus":status})
                 results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                   "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
@@ -268,7 +268,7 @@ def main(board_name=None):
         daily=data_root()/"boards"/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
-        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
+        header=["date","code","name","open","high","low","close","preclose","volume","amount","tradestatus"]
         # The canonical universe is read-only during daily-bar collection.
         # Persist immediately after collection/validation; no later audit can block saving.
         merged_by_key={}
@@ -283,7 +283,7 @@ def main(board_name=None):
             key=(row["code"],row["date"])
             if key in merged_by_key:
                 oldrow=merged_by_key[key]
-                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
+                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","preclose","volume","amount","tradestatus")):
                     storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
                     continue
             else: merged_by_key[key]=row
