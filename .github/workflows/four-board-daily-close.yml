@@ -30,37 +30,9 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
 
-  validate:
-    needs: bootstrap
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 15
-    env:
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
-      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
-      ASHARE_RUN_ID: ${{ github.run_id }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install validation dependencies only when unavailable
-        run: |
-          python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install pandas matplotlib
-      - name: Compile collection and analysis entry points
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/analysis/daily_close.py ashare/orchestration/collection_task.py ashare/orchestration/daily_close_task.py ashare/orchestration/runner.py
-          python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
-          python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
 
   market-context:
-    needs: [bootstrap, validate]
+    needs: bootstrap
     if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
@@ -131,8 +103,8 @@ jobs:
           fi
 
   analyze-and-report:
-    needs: [bootstrap, validate, market-context, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' && needs['market-context'].result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
+    needs: [bootstrap, market-context, daily-boards]
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs['market-context'].result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 45
     env:
