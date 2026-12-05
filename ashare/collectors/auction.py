@@ -476,7 +476,8 @@ def main():
         "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
-    }    report_path = OUT_DIR / f"{trade_date}_report.json"
+    }
+    report_path = OUT_DIR / f"{trade_date}_report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "stock_audits"}, ensure_ascii=False, indent=2), flush=True)
     if final_complete != len(pool) or final_missing or final_anomalous or final_source_errors or final_not_attempted or final_unrecorded:
