@@ -142,3 +142,42 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 - `four-board-afternoon-scan.yml`已取消固定checkout旧分支，使用触发workflow的当前代码ref；执行入口改为`python -m ashare.scanners.afternoon_1440`，并在正式扫描前编译ashare模块和运行离线单元测试。原schedule（UTC 06:42，对应北京时间14:42）、目标bar参数14:40、云Runner、数据/结果目录及邮件环境变量保持不变。
 - 已为collector新增采集结果持久化测试，但尚未执行；因此此项状态为“代码迁移完成、验收待做”，不是已通过测试。
 - 根目录`scan_four_boards_afternoon.py`尚未删除，待全仓调用者盘点和旧/新输出离线对照。
+
+## 2026-12-05 三版本市场环境与分析接入实施状态
+
+### 文件命名与任务映射（用户最终确认）
+| 分析任务 | 读取版本 | 关键文件后缀 |
+|---|---|---|
+| 09:26竞价分析 | 0926 | `{trade_date}_0926.csv` |
+| 14:40尾盘分析 | 1440 | `{trade_date}_1440.csv` |
+| 15:30收盘分析 | 1530 | `{trade_date}_1530.csv` |
+
+具体文件：
+- `daily/{trade_date}_{version}.csv`
+- `capital_flow/{trade_date}_{version}.csv`
+- `members/current_{trade_date}_{version}.csv`
+- `sector_master_snapshot_{trade_date}_{version}.csv`
+
+每个版本独立保存；同一版本重复采集只更新同名版本文件，不覆盖其他版本。历史回补继续用无版本后缀文件并保留原有不覆盖逻辑。
+
+### 市场环境采集实现
+- `MarketContextCollector.collect_snapshot("0926"|"1440"|"1530", trade_date)`是每日版本采集入口。
+- 可执行入口：`python -m ashare.collectors.market_context --snapshot-version 0926|1440|1530`。
+- 14:40 workflow在scanner前调用1440；15:30 workflow在四板块日线采集前调用1530。
+- 09:26采集入口已实现，但task1尚无确认的正式调用入口，且继续保持暂停。
+- 每日版本采集按交易日期命名；历史回补仍由`ashare.orchestration.historical_backfill`调用，不改变其历史文件路径。
+
+### 市场环境分析实现
+- 新增`ashare/analysis/market_context.py`。
+- 读取严格匹配的交易日期+版本文件；缺文件返回`MISSING`，数据覆盖不足标记`PARTIAL`，不静默改读其他版本。
+- 提供行业/概念平均涨幅、上涨占比、主力资金流合计与正流入占比、涨幅/资金流排名。
+- 若上一交易日无版本后缀历史日线文件可用，则量化行业/概念成交量变化；没有历史参照时该字段为空，不伪造变化率。
+- 通过当前成分快照，将行业/概念涨幅、资金流和量能变化映射到个股记录。
+- 任务1/2/3的scanner已分别读取0926/1440/1530版本；市场环境状态和摘要进入报告，个股对应板块数据进入逐股输出。
+- 本轮未改变A/B策略硬筛选、候选资格、评分权重和交易参数。行业/概念盘中反转轨迹仍未单独采集；14:40个股自身的日内OHLC与收盘位置指标保留供分析使用。
+
+### 验收状态
+- 14:40采集层编排迁入collector，新增单元测试；尚未运行。
+- 市场环境三版本持久化测试和分析映射测试已新增；尚未运行。
+- 14:40/15:30 workflow已增加离线编译/测试步骤及相应版本采集步骤；workflow未触发，故不能报告测试通过或生产上线。
+- 根目录`scan_four_boards_afternoon.py`尚保留；待全仓调用者盘点、离线测试和旧/新输出对照后再决定处理。
