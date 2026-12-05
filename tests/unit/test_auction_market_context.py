@@ -100,6 +100,8 @@ class AuctionMarketContextTests(unittest.TestCase):
             self.build(decision_at="2026-12-05T09:25:00+08:00")
         with self.assertRaises(ValueError):
             self.build(decision_at="2026-12-05T09:26:00")
+        with self.assertRaises(ValueError):
+            self.build(decision_at="2026-12-04T09:26:00+08:00")
 
 
 if __name__ == "__main__":
