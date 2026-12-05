@@ -120,6 +120,18 @@ def _volume_features(rows, volume_key="volume", amount_key="amount"):
     }
 
 
+def _volume_price_confirmation(return_pct, volume_vs_average_pct, amount_vs_average_pct):
+    if return_pct is None or volume_vs_average_pct is None or amount_vs_average_pct is None:
+        return "INSUFFICIENT_DATA"
+    if return_pct > 0 and volume_vs_average_pct > 0 and amount_vs_average_pct > 0:
+        return "PRICE_VOLUME_CONFIRMED"
+    if return_pct > 0:
+        return "PRICE_UP_NO_FULL_VOLUME_CONFIRMATION"
+    if volume_vs_average_pct > 0 and amount_vs_average_pct > 0:
+        return "VOLUME_EXPANSION_WITH_WEAK_PRICE"
+    return "NO_POSITIVE_VOLUME_CONFIRMATION"
+
+
 def _rank_map(rows, field):
     ranked = []
     for row in rows:
@@ -242,6 +254,10 @@ def build_auction_market_context(
             "change_1d": one_day,
             "change_5d": five_day,
             "amount_change_1d": volume_metrics["amount_change_1d_pct"],
+            "volume_price_confirmation": _volume_price_confirmation(
+                one_day, volume_metrics["volume_vs_prev5_avg_pct"],
+                volume_metrics["amount_vs_prev5_avg_pct"],
+            ),
             **{"volume_" + name.removeprefix("volume_"): value for name, value in volume_metrics.items() if name.startswith("volume_")},
             **{"amount_" + name.removeprefix("amount_"): value for name, value in volume_metrics.items() if name.startswith("amount_")},
             **{"candle_" + name: value for name, value in candle_metrics.items()},
@@ -271,6 +287,7 @@ def build_auction_market_context(
             "industry_volume_vs_prev5_avg_pct": None,
             "industry_amount_vs_prev5_avg_pct": None,
             "industry_reversal_signal": None,
+            "industry_volume_price_confirmation": None,
             "industry_close_position_pct": None,
             "industry_lower_shadow_pct_range": None,
             "industry_main_net_inflow": None,
@@ -285,6 +302,7 @@ def build_auction_market_context(
             "concept_volume_vs_prev5_avg_pct": None,
             "concept_amount_vs_prev5_avg_pct": None,
             "concept_reversal_signal": None,
+            "concept_volume_price_confirmation": None,
             "concept_close_position_pct": None,
             "concept_lower_shadow_pct_range": None,
             "concept_main_net_inflow": None,
@@ -297,6 +315,7 @@ def build_auction_market_context(
             "stock_vs_concept_1d": None,
             "stock_vs_concept_5d": None,
             "stock_reversal_signal": None,
+            "stock_volume_price_confirmation": None,
             "stock_close_position_pct": None,
             "stock_lower_shadow_pct_range": None,
             "stock_volume_change_1d_pct": None,
@@ -350,6 +369,14 @@ def build_auction_market_context(
                 else "NO_CLEAR_REVERSAL" if "NO_CLEAR_REVERSAL" in reversal_types
                 else "INSUFFICIENT_OHLC"
             )
+            confirmations = {x["volume_price_confirmation"] for x in features}
+            row[prefix + "_volume_price_confirmation"] = (
+                "PRICE_VOLUME_CONFIRMED" if confirmations == {"PRICE_VOLUME_CONFIRMED"}
+                else "MIXED_OR_PARTIAL" if "PRICE_VOLUME_CONFIRMED" in confirmations
+                else "VOLUME_EXPANSION_WITH_WEAK_PRICE" if "VOLUME_EXPANSION_WITH_WEAK_PRICE" in confirmations
+                else "INSUFFICIENT_DATA" if confirmations == {"INSUFFICIENT_DATA"}
+                else "NO_POSITIVE_VOLUME_CONFIRMATION"
+            )
             row[prefix + "_close_position_pct"] = mean_valid([x["candle_close_position_pct"] for x in features])
             row[prefix + "_lower_shadow_pct_range"] = mean_valid([x["candle_lower_shadow_pct_range"] for x in features])
             row[prefix + "_main_net_inflow"] = mean_valid(values["main_net_inflow"])
@@ -390,6 +417,10 @@ def build_auction_market_context(
                     stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
                 timestamps.append(stock_available)
                 row["stock_reversal_signal"] = stock_candle_metrics["reversal_signal"]
+                row["stock_volume_price_confirmation"] = _volume_price_confirmation(
+                    stock_return_1d, stock_volume_metrics["volume_vs_prev5_avg_pct"],
+                    stock_volume_metrics["amount_vs_prev5_avg_pct"],
+                )
                 row["stock_close_position_pct"] = stock_candle_metrics["close_position_pct"]
                 row["stock_lower_shadow_pct_range"] = stock_candle_metrics["lower_shadow_pct_range"]
                 row["stock_volume_change_1d_pct"] = stock_volume_metrics["volume_change_1d_pct"]
