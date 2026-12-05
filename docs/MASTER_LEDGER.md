@@ -877,3 +877,12 @@
 - 新增可注入响应时钟，离线固定样本验证各数据集的 `collected_at` 晚于批次启动时间，且不同板块响应时间可区分；未使用系统时间臆造历史可用时间。
 - CI Run [47514240549](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47514240549)成功：compile通过，193项离线单测全部通过。对应代码head `b9d9aa18460b7bc294e9c5da37834c8dc4a5128a`。
 - 未触发真实Eastmoney请求、正式workflow、task1/task3、回测、优化或邮件；未修改main、data分支、历史CSV、云端正式数据或Runner。PR #17仍Draft、未合并。
+
+
+## 2026-12-05 分析输出可用时间覆盖全部实际输入
+
+- 检查发现分析行的 `available_at` 只覆盖目标股票、行业/概念及资金流的部分时间戳，未完整纳入用于计算板块上涨/下跌广度的其他成分股日线数据；若某成分股数据更晚返回，输出时间可能低估实际输入可用时间。
+- 现记录每个行业/概念广度计算所使用的最晚成分股日线/成分关系时间，并纳入该股票分析行的 `available_at`；个股1日相对强度被使用时，也会纳入其日线可用时间，即使五日窗口不完整。
+- 新增固定样本验证：当成分股B的日线比目标股、板块日线和membership快照更晚可用时，最终上下文 `available_at` 必须等于成分股B的可用时间。
+- CI Run [47514451655](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47514451655)成功：compile通过，194项离线单测全部通过。对应代码head `ba32616bcdb5cb6ee2077bbcfe37bd5c3c68c651`。
+- 本轮仍未执行真实采集、回测、优化、邮件或正式workflow；未改main、data分支、历史CSV、云端正式数据或Runner。PR #17仍Draft、未合并。
