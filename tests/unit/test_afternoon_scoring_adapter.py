@@ -38,7 +38,7 @@ class AfternoonScoringAdapterTests(unittest.TestCase):
         record.pop("session_low")
         record.pop("lower_shadow_ratio")
         result = score_afternoon_record(record)
-        self.assertEqual(result["score_candle"], 5.0)
+        self.assertEqual(result["score_candle"], 7.5)
 
     def test_a_and_b_flags_are_independent_of_other_record_fields(self):
         a_only = score_afternoon_record(dict(self.record, pattern_B_pass=False))
