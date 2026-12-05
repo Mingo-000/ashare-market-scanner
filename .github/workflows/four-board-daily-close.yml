@@ -33,10 +33,10 @@ jobs:
       - name: Install close-scan dependencies only when unavailable
         run: |
           python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install pandas matplotlib
-      - name: Compile collector and scanner
+      - name: Compile collector and task orchestration
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/analysis/daily_close.py ashare/scanners/daily_close.py scan_four_boards_daily_close.py
+          python -m py_compile ashare/collectors/daily.py ashare/analysis/daily_close.py ashare/orchestration/daily_close_task.py
       - name: Verify A/B intersection and limit-up-only pool behavior
         run: |
           python - <<'PY'
@@ -98,7 +98,7 @@ jobs:
       - name: Validate market-context collector and analysis offline
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/scanners/daily_close.py
+          python -m py_compile ashare/collectors/market_context.py ashare/analysis/market_context.py ashare/orchestration/daily_close_task.py
           python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
       - name: Collect 15:30 market context snapshot
@@ -111,4 +111,4 @@ jobs:
             BOARD="$board" python -m ashare.collectors.daily
           done
       - name: Run 15:30 close strategy and save report in cloud
-        run: python -m ashare.scanners.daily_close
+        run: python -m ashare.orchestration.daily_close_task

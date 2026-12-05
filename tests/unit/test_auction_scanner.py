@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ashare.scanners.auction import run_auction_analysis
+from ashare.orchestration.auction_task import run_auction_analysis
 
 
 class AuctionScannerTests(unittest.TestCase):
@@ -46,10 +46,10 @@ class AuctionScannerTests(unittest.TestCase):
                 "close": 10.0, "volume": 100000,
             }]).to_csv(root / "boards" / "main_sh" / "daily" / "2026-12-02.csv",
                        index=False, encoding="utf-8-sig")
-            with patch("ashare.scanners.auction.data_root", return_value=root), patch(
-                "ashare.scanners.auction.results_root", return_value=out
+            with patch("ashare.orchestration.auction_task.data_root", return_value=root), patch(
+                "ashare.orchestration.auction_task.results_root", return_value=out
             ), patch(
-                "ashare.scanners.auction.evaluate_daily_close",
+                "ashare.orchestration.auction_task.evaluate_daily_close",
                 return_value=({"pattern_A": True, "pattern_B": False}, "candidate"),
             ):
                 report = run_auction_analysis("2026-12-03")
