@@ -448,3 +448,12 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 - 共享特征/A-B规则及其四条正式路径接入、分析结果数据契约边界静态核对均完成。四条业务路径的时间点、单位、过滤、评分、候选/事件语义仍各自保留。
 - 分析层代码整理与离线验证阶段完成。未运行真实行情、正式扫描、回放、回测、optimizer或邮件；未接入生产workflow。
 - 报告层业务正文、业务汇总和附件组织不属于分析层验收范围，后续独立梳理。
+
+
+## 40. 竞价市场上下文分析与当前分析层结论（2026-12-05）
+
+- 竞价市场上下文计算位于`ashare/analysis/auction_market_context.py`，负责行业/概念1日与5日强度、成交额变化、供应商估算资金流、个股相对强度、成分股涨跌广度与覆盖率、最强成分股涨幅代理、信号日前反转描述、个股/板块量能变化及量价确认状态。
+- `ashare/analysis/auction_market_context_io.py`是唯一point-in-time输入入口：依据权威四板块交易日历、同批次master/membership、逐响应`collected_at`、逐股票日线`available_at`及`decision_at`筛选输入；计算层不再重复时点筛选。
+- 通用`daily_price.py`、`volume.py`特征已被14:40、15:30、历史回放和optimizer相关路径复用；`market_breadth.py`被optimizer市场环境计算复用。A/B形态函数及三套既有评分保持独立策略职责，不并入features。
+- 竞价市场上下文已接入离线分析编排`ashare/orchestration/auction_analysis.py`，但尚未接入正式task1；买入/风险规则和评分权重仍未配置，返回`PENDING_RULES`，不产生BUY。
+- **分析层代码结论：**共享日线特征、市场横截面特征和竞价市场上下文特征已完成当前阶段的代码实现；point-in-time筛选边界已统一。未完成的是正式竞价链路接入及真实数据覆盖/可用时间验收，不应把这两项混称为特征计算未完成。
