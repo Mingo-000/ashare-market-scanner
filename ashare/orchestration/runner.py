@@ -8,7 +8,7 @@ import os
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
-    parser.add_argument("--task", required=True, choices=("afternoon-1440", "daily-close", "auction"))
+    parser.add_argument("--task", required=True, choices=("afternoon-1440", "daily-close", "auction", "historical-backfill"))
     parser.add_argument("--trade-date", default=None)
     args = parser.parse_args(argv)
     if args.trade_date:
@@ -19,6 +19,9 @@ def main(argv: list[str] | None = None) -> int:
         return task_main()
     if args.task == "daily-close":
         from ashare.orchestration.daily_close_task import main as task_main
+        return task_main()
+    if args.task == "historical-backfill":
+        from ashare.orchestration.historical_backfill import main as task_main
         return task_main()
 
     from ashare.orchestration.auction_task import run_auction_task
