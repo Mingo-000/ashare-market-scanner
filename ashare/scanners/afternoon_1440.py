@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Four-board A/B strategy scan with staged diagnostics and temporary validation CSV."""
 import concurrent.futures as cf
-import csv, json, os, smtplib, ssl, time
+import csv, json, os, time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from email.mime.application import MIMEApplication
@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
+from ashare.reporting.smtp import send_mime_message
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 from matplotlib.patches import Rectangle
 
@@ -386,14 +387,15 @@ def send_email(report,csv_paths):
         with csv_path.open("rb") as f: part=MIMEApplication(f.read(),_subtype="csv")
         part.add_header("Content-Disposition","attachment",filename=csv_path.name)
         msg.attach(part)
-    ctx=ssl.create_default_context()
-    if port==465:
-        with smtplib.SMTP_SSL(host,port,context=ctx,timeout=25) as smtp:
-            smtp.login(user,os.environ["SMTP_PASSWORD"]); smtp.sendmail(user,recipients,msg.as_string())
-    else:
-        with smtplib.SMTP(host,port,timeout=25) as smtp:
-            smtp.ehlo(); smtp.starttls(context=ctx); smtp.login(user,os.environ["SMTP_PASSWORD"])
-            smtp.sendmail(user,recipients,msg.as_string())
+    send_mime_message(
+        msg,
+        host=host,
+        port=port,
+        username=user,
+        password=os.environ["SMTP_PASSWORD"],
+        recipients=recipients,
+        timeout=25,
+    )
     return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(images)}"
 
 def write_reports(report):
