@@ -12,6 +12,7 @@ import requests
 import pandas as pd
 import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
+from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 from matplotlib.patches import Rectangle
 
@@ -99,11 +100,12 @@ def evaluate(stock,bars,hist,trade_date):
     else:
         vol_multiple=today_vol/previous_day_volume
         prev_shrink=previous_day_volume/yesterday_prev3
-    ma5=(float(hist["close"].tail(4).sum())+cl)/5
-    dev=(cl/ma5-1)*100 if ma5>0 else 999
-    rng=hi-lo; pos=(cl-lo)/rng
-    lower=(min(op,cl)-lo)/rng
-    upper=(hi-max(op,cl))/rng
+    ma5=moving_average_with_signal(hist["close"].tail(4).tolist(), cl, window=5)
+    dev=deviation_pct(cl,ma5) if ma5>0 else 999
+    candle=candle_metrics(op,hi,lo,cl)
+    pos=candle["close_position"]
+    lower=candle["lower_shadow_ratio"]
+    upper=candle["upper_shadow_ratio"]
     tests=[
       ("阳线（14:40价格>当日开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
