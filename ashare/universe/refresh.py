@@ -20,13 +20,13 @@ FIELDS = ("code", "name", "board")
 
 
 def board_for(code: str) -> str | None:
-    if re.fullmatch(r"sh\\.60\\d{4}", code):
+    if re.fullmatch(r"sh\.60\d{4}", code):
         return "main_sh"
-    if re.fullmatch(r"sh\\.68\\d{4}", code):
+    if re.fullmatch(r"sh\.68\d{4}", code):
         return "star"
-    if re.fullmatch(r"sz\\.00\\d{4}", code):
+    if re.fullmatch(r"sz\.00\d{4}", code):
         return "main_sz"
-    if re.fullmatch(r"sz\\.30\\d{4}", code):
+    if re.fullmatch(r"sz\.30\d{4}", code):
         return "chinext"
     return None
 
@@ -103,10 +103,8 @@ def stage_csv(target: Path, rows: list[dict[str, str]]) -> Path:
 
 def refresh(require_today: bool | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
-    require_today = (
-        os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
-        if require_today is None else require_today
-    )
+    if require_today is None:
+        require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
     login = bs.login()
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
@@ -121,7 +119,6 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
         try:
             for board in BOARDS:
                 staged[board] = stage_csv(targets[board], pools[board])
-            # All four files are staged before any canonical file is replaced.
             for board in BOARDS:
                 os.replace(staged[board], targets[board])
             manifest_dir = root / "universe"
@@ -144,7 +141,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
                     json.dump(manifest, stream, ensure_ascii=False, indent=2)
-                    stream.write("\\n")
+                    stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(tmp_name, manifest_target)
