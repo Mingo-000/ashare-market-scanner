@@ -35,12 +35,14 @@ KLINE_FIELDS = [
     "trade_date", "source", "sector_type", "sector_code", "sector_name",
     "open", "close", "high", "low", "volume", "amount", "amplitude_pct",
     "change_pct", "change_amount", "turnover_rate", "source_timestamp", "collected_at",
+    "snapshot_expected_count", "snapshot_received_count", "snapshot_complete", "collection_token",
 ]
 FLOW_FIELDS = [
     "trade_date", "source", "sector_type", "sector_code", "sector_name",
     "main_net_inflow", "small_net_inflow", "medium_net_inflow",
     "large_net_inflow", "super_large_net_inflow", "main_net_inflow_pct",
     "flow_methodology", "collected_at",
+    "snapshot_expected_count", "snapshot_received_count", "snapshot_complete", "collection_token",
 ]
 MEMBER_FIELDS = [
     "snapshot_date", "source", "sector_type", "sector_code", "sector_name",
@@ -347,6 +349,7 @@ class MarketContextCollector:
             self.sleep(0.12)
 
         saved_kline = saved_flow = 0
+        saved_partial_kline = saved_partial_flow = 0
         daily_coverage, flow_coverage = {}, {}
         expected_sector_codes = {
             kind: {row["sector_code"] for row in sectors if row["sector_type"] == kind}
@@ -378,12 +381,36 @@ class MarketContextCollector:
                 "universe_complete": universe_complete,
                 "complete": universe_complete and bool(expected_codes) and flow_codes == expected_codes,
             }
+            for row in kline_rows:
+                row.update({
+                    "snapshot_expected_count": reported_expected,
+                    "snapshot_received_count": len(kline_codes),
+                    "snapshot_complete": daily_coverage[date]["complete"],
+                    "collection_token": snapshot_token,
+                })
+            for row in flow_rows_for_date:
+                row.update({
+                    "snapshot_expected_count": reported_expected,
+                    "snapshot_received_count": len(flow_codes),
+                    "snapshot_complete": flow_coverage[date]["complete"],
+                    "collection_token": snapshot_token,
+                })
             if daily_coverage[date]["complete"] and not kline_path.exists():
                 _write_csv(kline_path, sorted(kline_rows, key=lambda row: row["sector_code"]), KLINE_FIELDS)
                 saved_kline += 1
+            elif kline_rows and not daily_coverage[date]["complete"]:
+                partial_path = self.data_dir / "daily" / f"{date}_partial_{snapshot_token}.csv"
+                if not partial_path.exists():
+                    _write_csv(partial_path, sorted(kline_rows, key=lambda row: row["sector_code"]), KLINE_FIELDS)
+                    saved_partial_kline += 1
             if flow_coverage[date]["complete"] and not flow_path.exists():
                 _write_csv(flow_path, sorted(flow_rows_for_date, key=lambda row: row["sector_code"]), FLOW_FIELDS)
                 saved_flow += 1
+            elif flow_rows_for_date and not flow_coverage[date]["complete"]:
+                partial_flow_path = self.data_dir / "capital_flow" / f"{date}_partial_{snapshot_token}.csv"
+                if not partial_flow_path.exists():
+                    _write_csv(partial_flow_path, sorted(flow_rows_for_date, key=lambda row: row["sector_code"]), FLOW_FIELDS)
+                    saved_partial_flow += 1
 
         member_path = self.data_dir / "members" / f"current_{snapshot_date}_{snapshot_token}.csv"
         if member_rows and not member_path.exists():
@@ -391,6 +418,7 @@ class MarketContextCollector:
         audit["sector_daily"] = {
             "sectors_total": len(sectors), "rows_total": sum(map(len, klines_by_date.values())),
             "dates_with_data": len(klines_by_date), "files_saved": saved_kline,
+            "partial_files_saved": saved_partial_kline,
             "date_coverage": daily_coverage,
             "sectors_without_history": missing_kline,
             "status": "PASS" if universe_complete and daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
@@ -398,6 +426,7 @@ class MarketContextCollector:
         audit["sector_capital_flow"] = {
             "rows_total": sum(map(len, flows_by_date.values())),
             "dates_with_data": len(flows_by_date), "files_saved": saved_flow,
+            "partial_files_saved": saved_partial_flow,
             "date_coverage": flow_coverage,
             "sectors_without_flow": missing_flow,
             "status": "PASS" if universe_complete and flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
