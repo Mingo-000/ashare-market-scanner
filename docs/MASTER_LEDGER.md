@@ -259,3 +259,6 @@
 - 新增离线单元测试覆盖数字标准化、无板块导入、非法板块和非法快照标签拒绝；不访问Eastmoney，不写入数据。
 - 代码搜索未发现该脚本的其他代码调用，历史审计也未发现专用工作流；根目录CLI兼容入口继续保留。此项仍需CI验证，未运行真实快照采集。
 - SAFETY：5分钟采集/诊断脚本、只读数据源审计脚本及其既有工作流保持不变；尤其不修改有push触发和正式邮件副作用的STAR 5分钟工作流。
+
+
+- 盘中时点快照模块已迁入 `ashare/collectors/intraday_snapshot.py`，根脚本保留兼容CLI；原Eastmoney字段、分页、重试、ST过滤、快照标签和状态判断保持不变，数据根目录统一接入 `data_root()`，报告使用run隔离 `results_root()`。新增离线测试。首次CI发现测试错误地假设Runner没有BOARD环境变量，已将测试改为显式清空该变量后重新导入模块；业务代码编译通过，当前复验Run [47459213845](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459213845) 正在执行。
