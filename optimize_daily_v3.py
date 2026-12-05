@@ -2,6 +2,8 @@
 """V3 parameter search: separate same-day and limit-up-next-open paths."""
 import csv, json, math, os, random
 from pathlib import Path
+
+from ashare.strategies.adapters import evaluate_ab_daily_rows
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
@@ -12,7 +14,6 @@ STAMP=0.0005
 TRANSFER=0.00001
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"output"/"hybrid_55day_v3"
-OUT.mkdir(parents=True,exist_ok=True)
 WORKER_EVENTS=None
 WORKER_DATES=None
 WORKER_SPLIT=None
@@ -177,11 +178,17 @@ def build_events(board_data,dates,contexts):
                 closepos=(cl-lo)/(hi-lo)
                 upper=(hi-max(op,cl))/(hi-lo)
                 dayret=(cl/pc-1)*100
-                weak=closes[-1]<closes[0] and sum(vols[-2:])/2<sum(vols[:3])/3
-                a=weak and closepos>=.60
-                prior_range=(max(highs)-min(lows))/max(sum(closes)/5,.01)*100
-                contract=sum(vols[-2:])/2<sum(vols[:3])/3
-                b=prior_range<=12 and contract and cl>=sum(closes)/5 and closepos>=.70
+                ab=evaluate_ab_daily_rows(
+                    prior,
+                    signal_close=cl,
+                    close_position=closepos,
+                    a_close_position_min=.60,
+                    b_close_position_min=.70,
+                    b_range_max_pct=12.0,
+                )
+                a=ab["pattern_a"]
+                b=ab["pattern_b"]
+                prior_range=ab["prior5_range_pct"]
                 lim=is_limit_up(row,pc,board)
                 nextday=dates[i+1] if i+1<len(dates) else None
                 nr=byday.get(nextday) if nextday else None
@@ -322,6 +329,7 @@ def eval_config(config):
             **{"train_"+k:v for k,v in mt.items()},**{"test_"+k:v for k,v in mo.items()}}
 
 def main():
+    OUT.mkdir(parents=True,exist_ok=True)
     board_data,dates=load()
     contexts,context_rows=build_context(board_data,dates)
     events=build_events(board_data,dates,contexts)
