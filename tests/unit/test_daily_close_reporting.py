@@ -24,11 +24,13 @@ class DailyCloseReportingTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_close_csv_keeps_legacy_slash_list_delimiter(self):
+    def test_close_csv_excludes_nested_list_fields_as_legacy(self):
         path = self.out / "close.csv"
         save_csv(path, [{"code": "600001", "types": ["A", "B"]}])
         content = path.read_text(encoding="utf-8-sig")
-        self.assertIn("A/B", content)
+        self.assertIn("code", content)
+        self.assertNotIn("types", content)
+        self.assertNotIn("A/B", content)
 
     def test_email_keeps_intersection_wording_inline_chart_and_attachment_order(self):
         candidate = {
