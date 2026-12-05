@@ -439,3 +439,6 @@
 - 新增的最高成分股单日涨幅字段是“最强成分股代理”，不是供应商官方领涨股字段。
 - PR #17最新CI Run [47508715821](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47508715821) 成功，175项测试通过。PR仍Draft、未合并；task1仍暂停。
 - 仍未完成：全市场板块排名完整性证明、历史成分快照回溯、真实日常数据覆盖率验收、评分/买入/风控规则和正式报告编排。
+
+
+- **最终验证补记（2026-12-05）：**成分股广度代码与文档同步后的PR最新head为 `222a5a96a528c43100167a429a6c80dae94c6afd`；CI Run [47508889266](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47508889266) 成功，编译通过，175项测试全部通过。PR #17仍Draft、未合并。
