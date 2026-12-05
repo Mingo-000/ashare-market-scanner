@@ -342,10 +342,12 @@ def build_auction_market_context(
             row[prefix + "_volume_change_1d_pct"] = mean_valid(values["volume_change_1d"])
             row[prefix + "_volume_vs_prev5_avg_pct"] = mean_valid(values["volume_vs_prev5"])
             row[prefix + "_amount_vs_prev5_avg_pct"] = mean_valid(values["amount_vs_prev5"])
+            reversal_types = {x["candle_reversal_signal"] for x in features}
             row[prefix + "_reversal_signal"] = (
-                "BULLISH_REVERSAL" if any(x["candle_reversal_signal"] == "BULLISH_REVERSAL" for x in features)
-                else "BEARISH_REVERSAL" if any(x["candle_reversal_signal"] == "BEARISH_REVERSAL" for x in features)
-                else "NO_CLEAR_REVERSAL" if any(x["candle_reversal_signal"] == "NO_CLEAR_REVERSAL" for x in features)
+                "MIXED_REVERSAL" if {"BULLISH_REVERSAL", "BEARISH_REVERSAL"}.issubset(reversal_types)
+                else "BULLISH_REVERSAL" if "BULLISH_REVERSAL" in reversal_types
+                else "BEARISH_REVERSAL" if "BEARISH_REVERSAL" in reversal_types
+                else "NO_CLEAR_REVERSAL" if "NO_CLEAR_REVERSAL" in reversal_types
                 else "INSUFFICIENT_OHLC"
             )
             row[prefix + "_close_position_pct"] = mean_valid([x["candle_close_position_pct"] for x in features])
