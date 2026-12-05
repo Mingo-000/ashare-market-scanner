@@ -260,3 +260,10 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - VERIFIED_EXECUTION：PR验证Run 47469587000成功，compileall通过，78项单元测试全部通过。
 - 新A/B纯函数与旧公式参考实现通过多组固定样本逐项对照；未切换任何旧入口。
 - 后续先迁移14:40专属评分纯函数；其他评分公式不合并。
+
+
+## 2026-12-05 14:40评分模块迁移（待验证）
+
+- 新增 ashare/strategies/scoring.py::score_afternoon_1440，保留14:40旧版100分评分计算细节。
+- 新增 tests/unit/test_afternoon_scoring.py；测试等待隔离PR验证。
+- 不将该评分用于15:30、历史回放或参数优化；不接入旧扫描器，不改候选资格。
