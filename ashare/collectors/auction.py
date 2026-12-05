@@ -435,7 +435,8 @@ def main():
         time.sleep(0.25)
 
     final_result_path = OUT_DIR / f"{trade_date}_final.csv"
-    final_result_saved = persist_final_result_records(final_result_path, final_result_records)    pool_keys = {(str(x["board"]), str(x["code"]).zfill(6)) for x in pool}
+    final_result_saved = persist_final_result_records(final_result_path, final_result_records)
+    pool_keys = {(str(x["board"]), str(x["code"]).zfill(6)) for x in pool}
     saved_final = pd.read_csv(final_result_path, dtype={"code": str}, encoding="utf-8-sig") if final_result_path.exists() else pd.DataFrame()
     saved_status = {}
     if not saved_final.empty:
