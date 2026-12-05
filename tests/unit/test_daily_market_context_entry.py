@@ -30,7 +30,7 @@ class DailyMarketContextEntryTests(unittest.TestCase):
             data_root_mock.return_value = root
             results_root_mock.return_value = output
             self.assertEqual(main(), 0)
-            report = json.loads((output / "market-context-daily/collection_status.json").read_text(encoding="utf-8"))
+            report = json.loads((output / "collection_status.json").read_text(encoding="utf-8"))
             self.assertEqual(report["status"], "SKIPPED_INCOMPLETE_FOUR_BOARD_CALENDAR")
 
     def test_fails_when_a_board_has_no_canonical_daily_data(self):
