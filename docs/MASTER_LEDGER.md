@@ -941,3 +941,16 @@
 - 删除了该workflow原有的push触发、ubuntu临时runner、checkout测试分支、向GitHub data目录提交/推送数据的步骤；权限改为contents:read。
 - 历史回补数据、市场上下文、诊断报告由ashare模块写入云端正式数据/运行目录；不再写入或推送GitHub data分支。
 - 仅修改开发分支workflow，未触发历史回补，未访问/修改云端数据或data分支；root旧脚本\`collect_market_context_history.py\`暂时保留，待剩余调用方核对和legacy归档阶段处理。
+
+
+## 8.70 云端数据路径与根目录data依赖审计（2026-12-05）
+
+- 已检查当前ashare业务模块：行情日线、竞价、历史回补、市场上下文、股票池和扫描模块均通过\`ashare.storage.paths\`获取数据根目录；云端运行时\`ASHARE_DATA_ROOT\`缺失或目录不存在会明确失败，不回退到GitHub checkout。
+- 竞价collector不再接受旧\`DATA_ROOT\`环境变量覆盖，统一使用\`ashare.storage.paths.data_root()\`，避免生产环境绕过唯一云端路径配置。
+- 15:30、四板块日线、10:00股票池刷新、14:40和创业板缺口修复等云端workflow均显式设置\`ASHARE_DATA_ROOT\`；四板块日线及历史市场上下文回补已改为调用ashare模块。
+- 历史市场上下文回补旧根脚本\`collect_market_context_history.py\`已不再由其workflow调用；一次性初始化脚本\`initialize_history.py\`没有发现当前workflow调用，二者仍保留待legacy归档。
+- 当前根目录\`data/\`在代码分支只含四板块目录及\`.gitkeep\`，没有业务数据文件。本次将\`data/\`加入.gitignore，防止本地/误操作生成的运行数据被提交；不删除已跟踪占位文件，不影响永久保留的GitHub data历史分支。
+- 尚待处理的GitHub运行数据写入旧workflow包括：半年度四板块回补链、Hybrid V2/V3回放优化、THS备用源采集。它们仍引用旧分支/checkout并向GitHub分支推送数据，不能继续作为未来正式执行入口；须先迁移到ashare云端研究/回补模块，再逐项停用或归档。当前未触发或删除这些workflow。
+- 根目录\`scan_four_boards_afternoon.py\`仍是14:40 workflow在\`task/afternoon-1440-strategy\`分支上的调用入口；根目录\`repair_chinext_history_gaps.py\`仍是手动缺口修复workflow入口。它们是后续业务迁移/legacy归档的明确依赖，暂不删除。
+- 根目录\`scan_star_afternoon.py\`是旧STAR 5分钟扫描程序；当前workflow仅把它列为chart-validation的push路径过滤条件，实际执行的是\`validate_daily_chart.py\`，没有workflow直接运行该扫描程序。待最终确认历史用途后可随旧盘中工具一起归档，不恢复其执行。
+- 本次仅更新开发分支的忽略规则、竞价路径统一和台账；未删除根data目录/历史资产，未修改main/data分支，未触发真实任务。

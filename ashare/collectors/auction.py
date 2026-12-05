@@ -18,7 +18,7 @@ import pandas as pd
 from ashare.storage.paths import data_root
 
 BJ = timezone(timedelta(hours=8))
-DATA_ROOT = Path(os.getenv("DATA_ROOT", data_root()))
+DATA_ROOT = data_root()
 OUT_DIR = DATA_ROOT / "auction_daily"
 BOARDS = ("main_sh", "main_sz")
 EXPECTED_TIMES = {f"09:{m:02d}" for m in range(15, 26)}
