@@ -389,7 +389,7 @@ def send_email(report,csv_paths):
         recipients=recipients,
         timeout=25,
     )
-    return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(images)}"
+    return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(inline_images)}"
 
 def write_reports(report):
     clean={k:v for k,v in report.items()}
