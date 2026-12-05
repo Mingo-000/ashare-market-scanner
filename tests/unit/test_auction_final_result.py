@@ -17,7 +17,9 @@ STOCK = {
     "board": "main_sh",
     "code": "600130",
     "name": "波导股份",
-    "previous_close": 4.0,
+    "previous_close": 4.4,
+    "limit_reference_close": 4.0,
+    "signal_close": 4.4,
     "previous_volume_shares": 10000000,
 }
 
@@ -50,7 +52,10 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["auction_volume"], 28449)
         self.assertEqual(result["auction_volume_shares"], 2844900)
         self.assertAlmostEqual(result["auction_volume_to_prevday_pct"], 28.449)
-        self.assertAlmostEqual(result["auction_change_pct"], 6.5)
+        self.assertAlmostEqual(result["auction_change_pct"], -3.181818, places=5)
+        self.assertEqual(result["previous_close"], 4.4)
+        self.assertEqual(result["limit_reference_close"], 4.0)
+        self.assertEqual(result["signal_close"], 4.4)
         self.assertEqual(result["price_field_check"], "MATCH")
         self.assertEqual(result["auction_amount_unit"], "UNVERIFIED")
         self.assertEqual(result["unmatched_volume"], "")
