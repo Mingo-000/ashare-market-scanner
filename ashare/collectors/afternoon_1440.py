@@ -66,6 +66,102 @@ def fetch(stock, trade_date):
     return stock, bars, {"raw": len(raw_rows), "parsed": len(bars), "bad": bad}
 
 
+
+def load_universe(board: str) -> list[dict]:
+    """Load the canonical four-board universe used by the 14:40 collection."""
+    import pandas as pd
+    from ashare.storage.paths import universe_path
+
+    path = universe_path(board)
+    frame = pd.read_csv(path, dtype=str, encoding="utf-8-sig").fillna("")
+    frame = frame[frame["board"].eq(board)].drop_duplicates("code")
+    stocks = []
+    for _, row in frame.iterrows():
+        sec_code = str(row["code"]).strip()
+        code = sec_code.split(".")[-1]
+        if code and code.isdigit():
+            stocks.append({
+                "code": code, "name": str(row["name"]).strip(),
+                "sec_code": sec_code, "board": board,
+            })
+    if len(stocks) < 100:
+        raise RuntimeError(f"{board}: universe unexpectedly small ({len(stocks)})")
+    return sorted(stocks, key=lambda item: item["code"])
+
+
+def collect_board(
+    board: str,
+    trade_date: str,
+    target_time: str = "14:40",
+    max_workers: int = 12,
+) -> dict:
+    """Collect, normalize, audit and persist one board's target five-minute bars."""
+    import concurrent.futures
+    import json
+    import time
+    from ashare.storage.paths import results_root
+
+    started = time.monotonic()
+    stocks = load_universe(board)
+    results, errors = [], []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(fetch, stock, trade_date): stock for stock in stocks}
+        for future in concurrent.futures.as_completed(futures):
+            stock = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                errors.append({"code": stock["code"], "error": repr(exc)[:160]})
+
+    valid = sum(
+        any(
+            bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+            for bar in bars
+        )
+        for _, bars, _ in results
+    )
+    raw = sum(stats["raw"] for _, _, stats in results)
+    parsed = sum(stats["parsed"] for _, _, stats in results)
+    bad = sum(stats["bad"] for _, _, stats in results)
+
+    artifact_dir = results_root("afternoon-1440-collection") / trade_date
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    artifact = artifact_dir / f"{board}.json"
+    payload = {
+        "trade_date": trade_date,
+        "target_time": target_time,
+        "board": board,
+        "source": "tencent_native_5m_kline",
+        "universe_count": len(stocks),
+        "valid_target_bars": valid,
+        "raw_rows": raw,
+        "parsed_rows": parsed,
+        "bad_rows": bad,
+        "request_errors": errors,
+        "collected_at": datetime.now().astimezone().isoformat(),
+        "elapsed_seconds": round(time.monotonic() - started, 2),
+        "stocks": [
+            {
+                "stock": stock,
+                "bars": [{**bar, "dt": bar["dt"].isoformat()} for bar in bars],
+                "parse_stats": stats,
+            }
+            for stock, bars, stats in results
+        ],
+    }
+    temporary = artifact.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(artifact)
+
+    return {
+        "stocks": stocks, "results": results, "errors": errors,
+        "valid_target_bars": valid, "raw_rows": raw,
+        "parsed_rows": parsed, "bad_rows": bad,
+        "collection_file": str(artifact),
+        "elapsed_seconds": round(time.monotonic() - started, 2),
+    }
+
+
 def fetch_daily_chart_history(stock, trade_date):
     """Fetch ~3 calendar months of daily OHLCV, ending no later than scan date."""
     symbol = ("sh" if stock["sec_code"].startswith("sh.") else "sz") + stock["code"]

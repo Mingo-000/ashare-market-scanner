@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Four-board A/B strategy scan with staged diagnostics and temporary validation CSV."""
-import concurrent.futures as cf
 import json, os, time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -8,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 from ashare.storage.paths import data_root, universe_path, results_root
-from ashare.collectors.afternoon_1440 import fetch, parse_time, fetch_daily_chart_history
+from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -30,17 +29,6 @@ DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_lo
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1440","today_cum_volume_raw","intraday_volume_factor",
  "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
-
-def load_universe(board):
-    f=universe_path(board)
-    d=pd.read_csv(f,dtype=str,encoding="utf-8-sig").fillna("")
-    d=d[d["board"].eq(board)].drop_duplicates("code")
-    rows=[]
-    for _,r in d.iterrows():
-        sec=str(r["code"]).strip(); code=sec.split(".")[-1]
-        if code and code.isdigit(): rows.append({"code":code,"name":str(r["name"]).strip(),"sec_code":sec,"board":board})
-    if len(rows)<100: raise RuntimeError(f"{board}: universe unexpectedly small ({len(rows)})")
-    return sorted(rows,key=lambda x:x["code"])
 
 def load_history(board):
     files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
@@ -193,16 +181,15 @@ def save_candidate_chart(stock, rec, trade_date):
     return f"charts/{filename}"
 
 def scan_board(board,trade_date):
-    start=time.monotonic(); stocks=load_universe(board); daily=load_history(board)
-    results=[]; errors=[]
-    with cf.ThreadPoolExecutor(max_workers=12) as pool:
-        fm={pool.submit(fetch,s,trade_date):s for s in stocks}
-        for f in cf.as_completed(fm):
-            s=fm[f]
-            try:results.append(f.result())
-            except Exception as e:errors.append({"code":s["code"],"error":repr(e)[:160]})
-    valid=sum(any(b["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET_TIME}" for b in bars) for _,bars,_ in results)
-    rows=[]; candidates=[]; all_stock_rows=[]; raw=sum(d["raw"] for _,_,d in results); parsed=sum(d["parsed"] for _,_,d in results); bad=sum(d["bad"] for _,_,d in results)
+    start=time.monotonic()
+    collection=collect_board(board,trade_date,target_time=TARGET_TIME,max_workers=12)
+    stocks=collection["stocks"]
+    results=collection["results"]
+    errors=collection["errors"]
+    daily=load_history(board)
+    valid=collection["valid_target_bars"]
+    rows=[]; candidates=[]; all_stock_rows=[]
+    raw=collection["raw_rows"]; parsed=collection["parsed_rows"]; bad=collection["bad_rows"]
     completed_codes=set()
     stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","收盘价高于当日最低价","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
@@ -260,7 +247,7 @@ def scan_board(board,trade_date):
     for k in stage_names[1:]:ordered.append((k,counts[k]))
     return {"board":board,"board_name":BOARDS[board],"universe_count":len(stocks),"valid_target_bars":valid,
       "coverage":round(coverage,4),"raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
-      "request_errors":len(errors),"errors_sample":errors[:10],"status":status,"candidate_count":len(candidates),
+      "request_errors":len(errors),"errors_sample":errors[:10],"collection_file":collection["collection_file"],"status":status,"candidate_count":len(candidates),
       "ab_candidate_count":sum(bool(c["pattern_A_pass"] or c["pattern_B_pass"]) for c in candidates),
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),

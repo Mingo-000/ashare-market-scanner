@@ -12,7 +12,6 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
-      code_ref: task/afternoon-1440-strategy
   scan:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
@@ -42,11 +41,12 @@ jobs:
       - name: Install scan dependencies only when unavailable
         run: |
           python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
-      - name: Compile scanner and test canonical data paths
+      - name: Compile ashare scanner and run offline tests
         run: |
           set -euo pipefail
-          python -m py_compile scan_four_boards_afternoon.py storage_paths.py
-          python -m unittest discover -s tests -p 'test_afternoon_scan.py' -v
-          python -m unittest discover -s tests -p 'test_storage_paths.py' -v
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/scanners/afternoon_1440.py
+          python -m unittest discover -s tests/unit -p 'test_afternoon_1440_collector.py' -v
+          python -m unittest discover -s tests/unit -p 'test_afternoon_1440_scanner.py' -v
+          python -m unittest discover -s tests/unit -p 'test_storage_paths.py' -v
       - name: Scan four boards and save report/charts in cloud
-        run: python scan_four_boards_afternoon.py
+        run: python -m ashare.scanners.afternoon_1440
