@@ -71,6 +71,15 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                   "snapshot_complete": "False", "collection_token": "162000000000"}],
             )
             self._write(
+                root / "market_context/eastmoney_sectors/capital_flow/2026-12-04_partial_162100000000.csv",
+                [{"trade_date": "2026-12-04", "sector_type": "industry",
+                  "sector_code": "BK1002", "main_net_inflow": "250",
+                  "flow_methodology": "eastmoney_vendor_estimate",
+                  "collected_at": "2026-12-04T16:21:00+08:00",
+                  "snapshot_expected_count": "2", "snapshot_received_count": "1",
+                  "snapshot_complete": "False", "collection_token": "162100000000"}],
+            )
+            self._write(
                 root / "market_context/eastmoney_sectors/members/current_2026-12-04_161000000000.csv",
                 [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
                   "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
@@ -145,8 +154,8 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             self.assertTrue(result["industry_universe_master_complete"])
             self.assertEqual(result["industry_daily_received_count"], 2)
             self.assertAlmostEqual(result["industry_daily_coverage_pct"], 100.0)
-            self.assertEqual(result["industry_flow_received_count"], 1)
-            self.assertAlmostEqual(result["industry_flow_coverage_pct"], 50.0)
+            self.assertEqual(result["industry_flow_received_count"], 2)
+            self.assertAlmostEqual(result["industry_flow_coverage_pct"], 100.0)
             self.assertAlmostEqual(result["industry_breadth_coverage_pct"], 200.0 / 3.0)
             self.assertGreater(result["industry_top_constituent_change_pct"], 0)
 
