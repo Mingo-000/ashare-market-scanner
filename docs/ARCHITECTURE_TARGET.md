@@ -160,3 +160,8 @@ old/               # 已归档旧版程序和工作流，保留历史证据
 原 fetch_intraday_snapshot.py 已迁入 ashare.collectors.intraday_snapshot，根目录保留CLI兼容入口。采集业务逻辑、字段映射、分页完整性检查、重试和状态判定保持原样；数据写入统一 data_root()，报告使用run隔离的 results_root()。该模块采集的是某一时点的行情快照，不是5分钟K线。
 
 diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py 及相关工作流尚未迁移；特别是STAR 5分钟工作流具有push触发和正式邮件副作用，必须继续保持不变，直到单独完成调用链和工作流安全迁移。
+
+
+## 13. 历史股票日线回补模块
+
+旧混合脚本中的历史股票日线回补完整迁入 `ashare.collectors.daily_backfill`。其业务流程和数据校验保持旧版行为：按缺失交易日获取历史股票池，分四板块、排除ST/退市，对股票逐一请求日线，只有整日完整且有效才写文件，并且绝不覆盖已存在的日期文件。交易日历由任务入口提供，数据写入使用统一 `data_root()`。该模块尚未接入正式任务入口，旧混合脚本和工作流保持原样。
