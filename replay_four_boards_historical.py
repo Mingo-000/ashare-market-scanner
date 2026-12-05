@@ -5,13 +5,15 @@ from pathlib import Path
 import pandas as pd
 
 DATES=[x.strip() for x in os.getenv("HISTORICAL_DATES","2026-11-20,2026-11-23,2026-11-24,2026-11-25").split(",") if x.strip()]
-TARGET=os.getenv("TARGET_TIME","14:45")
+TARGET=os.getenv("TARGET_TIME","14:40")
+os.environ["ASHARE_SKIP_MARKET_CONTEXT_COLLECTION"]="true"
+os.environ["ASHARE_DISABLE_NOTIFICATIONS"]="true"
 ROOT=Path(__file__).resolve().parent
 OUT_ROOT=ROOT/"output"/"historical_four_boards"
 
 # Ensure the scanner uses the historical cutoff before it is imported.
 os.environ["TARGET_TIME"]=TARGET
-import scan_four_boards_afternoon as scanner
+import ashare.orchestration.afternoon_1440_task as task
 
 def add_forward_performance(report, histories, trade_date):
     all_candidates=[c for b in report["boards"] for c in b.get("candidates",[])]
@@ -57,16 +59,16 @@ def run_date(trade_date, histories):
         except Exception:
             pass
     outdir.mkdir(parents=True,exist_ok=True)
-    scanner.OUT=outdir
+    task.OUT=outdir
     report={"trade_date":trade_date,"target_interval":"14:40-14:45","target_bar_end_time":TARGET,
             "data_source":"Tencent native m5 history (max 640 bars per symbol); repository four-board universe and daily history",
-            "strategy_parameters":scanner.P,"boards":[]}
-    for board in scanner.BOARDS:
+            "strategy_parameters":task.P,"boards":[]}
+    for board in task.BOARDS:
         print(f"{trade_date}: START {board}",flush=True)
         try:
-            result=scanner.scan_board(board,trade_date)
+            result=task.scan_board(board,trade_date)
         except Exception as e:
-            result={"board":board,"board_name":scanner.BOARDS[board],"status":"FAILED","error":repr(e),
+            result={"board":board,"board_name":task.BOARDS[board],"status":"FAILED","error":repr(e),
                     "universe_count":0,"valid_target_bars":0,"coverage":0.0,"raw_5m_rows":0,
                     "parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":0,"candidate_count":0,
                     "reason_counts":{},"filter_stages":[],"elapsed_seconds":0,"candidates":[],
@@ -76,7 +78,7 @@ def run_date(trade_date, histories):
     report["candidate_total"]=sum(b["candidate_count"] for b in report["boards"])
     report["overall_status"]="PASS" if all(b["status"]=="PASS" for b in report["boards"]) else "PARTIAL_OR_FAILED"
     add_forward_performance(report,histories,trade_date)
-    csv_paths=scanner.save_screening_csvs(report)
+    csv_paths=task.save_screening_csvs(report)
     # Keep each date's deliverables isolated and clearly named.
     renamed_paths=[]
     for p in csv_paths:
@@ -85,10 +87,10 @@ def run_date(trade_date, histories):
         renamed_paths.append(renamed)
     csv_paths=renamed_paths
     report["email_status"]="PENDING"
-    scanner.write_reports(report)
+    task.write_reports(report)
     if os.getenv("SEND_EMAIL","true").lower() in ("1","true","yes"):
         try:
-            report["email_status"]=scanner.send_email(report,csv_paths)
+            report["email_status"]=task.send_email(report,csv_paths)
         except Exception as e:
             report["email_status"]="ERROR: "+repr(e)
     else:
@@ -110,8 +112,8 @@ def run_date(trade_date, histories):
 
 def main():
     histories={}
-    for board in scanner.BOARDS:
-        histories[board]=scanner.load_history(board)
+    for board in task.BOARDS:
+        histories[board]=task.load_history(board)
         print(f"Loaded {board} daily history for {len(histories[board])} stocks",flush=True)
     for d in DATES:
         run_date(d,histories)

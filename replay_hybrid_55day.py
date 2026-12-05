@@ -9,13 +9,18 @@ import pandas as pd
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"output"/"hybrid_55day"
 OUT.mkdir(parents=True,exist_ok=True)
-TARGET=os.getenv("TARGET_TIME","14:45")
+TARGET=os.getenv("TARGET_TIME","14:40")
 RECENT_M5=int(os.getenv("M5_RECENT_SESSIONS","13"))
 MIN_COVERAGE=float(os.getenv("MIN_COVERAGE","0.98"))
 os.environ["TARGET_TIME"]=TARGET
-import scan_four_boards_afternoon as scanner
+from ashare.analysis.afternoon_1440 import BOARDS, evaluate
+from ashare.collectors.afternoon_1440 import fetch, load_universe
+from ashare.config import load_strategy_params
+from ashare.storage.paths import data_root
 
-BOARDS=scanner.BOARDS
+P=load_strategy_params()
+
+
 
 def daily_evaluate(stock, hist_all, trade_date):
     hist=hist_all[pd.to_datetime(hist_all["date"],errors="coerce")<pd.Timestamp(trade_date)].copy()
@@ -39,7 +44,7 @@ def daily_evaluate(stock, hist_all, trade_date):
     tests=[
       ("阳线（收盘>开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
-      ("当日全天成交量/前一交易日全天成交量1.1–3.5倍",scanner.P["today_vs_prevday_min"]<=vol_multiple<=scanner.P["today_vs_prevday_max"]),
+      ("当日全天成交量/前一交易日全天成交量1.1–3.5倍",P["today_vs_prevday_min"]<=vol_multiple<=scanner.P["today_vs_prevday_max"]),
       ("昨日成交量/此前3个交易日全天均量≤0.85",prev_shrink<=scanner.P["yesterday_volume_ratio_max"]),
       ("MA5乖离率0%–6%",scanner.P["ma5_deviation_min"]<=dev<=scanner.P["ma5_deviation_max"]),
       ("上影线比例≤45%",upper<=scanner.P["upper_shadow_ratio_max"]),
@@ -91,7 +96,19 @@ def stats(items,key):
 
 def main():
     t0=time.monotonic()
-    histories={b:scanner.load_history(b) for b in BOARDS}
+    def load_history(board):
+    files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
+    if not files: raise RuntimeError(f"{board}: no daily history CSV files")
+    d=pd.concat([pd.read_csv(f,dtype={"code":str},encoding="utf-8-sig") for f in files],ignore_index=True)
+    d["date"]=pd.to_datetime(d["date"],errors="coerce")
+    for c in ("open","high","low","close","volume"): d[c]=pd.to_numeric(d[c],errors="coerce")
+    d=d.dropna(subset=["date","open","high","low","close","volume"])
+    d=d.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
+    return {str(k):g.reset_index(drop=True) for k,g in d.groupby("code")}
+
+def main():
+    t0=time.monotonic()
+    histories={b:load_history(b) for b in BOARDS}
     all_dates=sorted({pd.Timestamp(d).strftime("%Y-%m-%d") for b in BOARDS for g in histories[b].values() for d in g["date"].dropna().unique()})
     if len(all_dates)<55:raise RuntimeError(f"Need at least 55 daily sessions, got {len(all_dates)}")
     selection_dates=all_dates[-55:]
@@ -100,10 +117,10 @@ def main():
     # Fetch Tencent m5 history once per stock, not once per stock per date.
     bars_by_board={}; fetch_errors={}
     for board in BOARDS:
-        stocks=scanner.load_universe(board)
+        stocks=load_universe(board)
         results={}; errors=[]
         with cf.ThreadPoolExecutor(max_workers=20) as pool:
-            futures={pool.submit(scanner.fetch,s,all_dates[-1]):s for s in stocks}
+            futures={pool.submit(fetch,s,all_dates[-1]):s for s in stocks}
             for f in cf.as_completed(futures):
                 s=futures[f]
                 try:
@@ -129,7 +146,7 @@ def main():
                 if source=="5m_1445":
                     bars=bars_map.get(stock["sec_code"],[])
                     if any(x["dt"].strftime("%Y-%m-%d %H:%M")==f"{trade_date} {TARGET}" for x in bars):valid+=1
-                    rec,reason=scanner.evaluate(stock,bars,hist,trade_date)
+                    rec,reason=evaluate(stock,bars,hist,trade_date,P,TARGET)
                     method="5m_1445"
                 else:
                     day=hist[pd.to_datetime(hist["date"],errors="coerce")==pd.Timestamp(trade_date)]

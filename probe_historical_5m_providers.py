@@ -4,28 +4,40 @@ import concurrent.futures as cf, json, re, time
 from pathlib import Path
 import pandas as pd
 import requests
-import scan_four_boards_afternoon as scanner
+from ashare.analysis.afternoon_1440 import BOARDS
+from ashare.collectors.afternoon_1440 import fetch, load_universe
+from ashare.storage.paths import data_root
 
 HEAD={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
       "Referer":"https://finance.qq.com/","Accept":"application/json,text/plain,*/*"}
 TIMEOUT=(5,15); TARGET="14:45"; UT="fa5fd1943c7b386f172d6893dbfba10b"
 
+def load_history(board):
+    files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
+    if not files: raise RuntimeError(f"{board}: no daily history CSV files")
+    d=pd.concat([pd.read_csv(f,dtype={"code":str},encoding="utf-8-sig") for f in files],ignore_index=True)
+    d["date"]=pd.to_datetime(d["date"],errors="coerce")
+    for c in ("open","high","low","close","volume"): d[c]=pd.to_numeric(d[c],errors="coerce")
+    d=d.dropna(subset=["date","open","high","low","close","volume"])
+    d=d.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
+    return {str(k):g.reset_index(drop=True) for k,g in d.groupby("code")}
+
 def dates_from_repo():
-    hs={b:scanner.load_history(b) for b in scanner.BOARDS}
+    hs={b:load_history(b) for b in BOARDS}
     ds=sorted({pd.Timestamp(x).strftime("%Y-%m-%d") for b in hs for g in hs[b].values() for x in g["date"].dropna().unique()})
     return hs,ds[-13:]
 
 def samples():
     out=[]
-    for board in scanner.BOARDS:
-        ss=scanner.load_universe(board)
+    for board in BOARDS:
+        ss=load_universe(board)
         n=len(ss)
         idx=sorted(set([0,n//3,(2*n)//3,n-1]))
         out.extend(ss[i] for i in idx)
     return out
 
 def tencent(stock):
-    _,bars,diag=scanner.fetch(stock,"2026-12-01")
+    _,bars,diag=fetch(stock,"2026-12-01")
     return [{"dt":x["dt"].strftime("%Y-%m-%d %H:%M"),"volume":x["volume"]} for x in bars],diag
 
 def sina(stock):
