@@ -252,7 +252,8 @@ class MarketContextCollector:
         try:
             sectors = self.get_sector_universe(snapshot_date, audit)
         except Exception as exc:
-            audit["sector_universe"] = {"status": "SOURCE_ERROR", "error": repr(exc)}
+            audit["sector_universe"]["status"] = "SOURCE_ERROR"
+            audit["sector_universe"]["error"] = repr(exc)
             audit["sector_master"] = {"status": "SOURCE_ERROR", "persisted": False}
             audit["sector_daily"] = {"status": "NOT_ATTEMPTED"}
             audit["sector_capital_flow"] = {"status": "NOT_ATTEMPTED"}
