@@ -159,6 +159,33 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertEqual(row["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
         self.assertEqual(row["industry_daily_received_count"], 2)
 
+    def test_missing_intermediate_session_disables_five_day_features(self):
+        dates = ["2026-11-27", "2026-11-30", "2026-12-01",
+                 "2026-12-02", "2026-12-03", "2026-12-04"]
+        missing_day = "2026-12-02"
+        sectors = [row for row in self.sectors if row["trade_date"] != missing_day]
+        stock_rows = [
+            {"date": day, "close": close, "open": close - 0.1,
+             "high": close + 0.1, "low": close - 0.2,
+             "volume": 1000 + i * 100, "amount": 10000 + i * 1000}
+            for i, (day, close) in enumerate(zip(
+                [d for d in dates if d != missing_day],
+                [9.8, 10.0, 10.1, 10.0, 10.6],
+            ))
+        ]
+        row = self.build(
+            sector_daily_rows=sectors,
+            expected_trade_dates=dates,
+            stock_daily_context={"600001": {
+                "available_at": "2026-12-04T16:20:00+08:00",
+                "rows": stock_rows,
+            }},
+        )
+        self.assertIsNone(row["industry_change_5d_pct"])
+        self.assertIsNone(row["industry_volume_vs_prev5_avg_pct"])
+        self.assertIsNone(row["stock_vs_industry_5d"])
+        self.assertIsNotNone(row["stock_vs_industry_1d"])
+
     def test_current_membership_snapshot_is_not_backfilled(self):
         members = [{**self.members[0], "snapshot_date": "2026-12-05"}]
         row = self.build(membership_rows=members)
