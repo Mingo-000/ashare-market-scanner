@@ -51,6 +51,8 @@ MASTER_FIELDS = [
     "first_seen_at", "last_seen_at", "snapshot_date",
     "reported_total", "received", "unique_valid", "pages",
     "snapshot_complete", "collected_at",
+    "membership_reported_total", "membership_received",
+    "membership_unique_valid", "membership_complete",
 ]
 
 
@@ -213,10 +215,14 @@ class MarketContextCollector:
                 )
         return sectors
 
-    def collect(self, start_date: str, end_date: str, trade_dates: list[str], now: datetime | None = None) -> dict:
+    def collect(
+        self, start_date: str, end_date: str, trade_dates: list[str],
+        now: datetime | None = None, snapshot_date: str | None = None,
+    ) -> dict:
         now = now or datetime.now(BJ)
-        snapshot_date = now.date().isoformat()
         collected_at = now.isoformat()
+        snapshot_date = snapshot_date or now.date().isoformat()
+        snapshot_token = now.astimezone(BJ).strftime("%H%M%S%f")
         audit = {
             "created_at": collected_at, "period": {"start": start_date, "end": end_date},
             "source_policy": "Eastmoney is the primary trading-sector taxonomy; no index data is collected.",
@@ -228,13 +234,6 @@ class MarketContextCollector:
         if not sectors:
             raise RuntimeError("Eastmoney returned no industry/concept sectors")
         audit["sector_universe"]["total_sectors"] = len(sectors)
-
-        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
-        if not master.exists():
-            _write_csv(master, sectors, MASTER_FIELDS)
-            audit["sector_master"]["persisted"] = True
-        else:
-            audit["sector_master"]["persisted"] = False
 
         klines_by_date, flows_by_date = defaultdict(list), defaultdict(list)
         missing_kline, missing_flow, member_rows, member_errors = [], [], [], []
@@ -309,40 +308,80 @@ class MarketContextCollector:
             self.sleep(0.12)
 
         saved_kline = saved_flow = 0
+        daily_coverage, flow_coverage = {}, {}
+        expected_sector_codes = {
+            kind: {row["sector_code"] for row in sectors if row["sector_type"] == kind}
+            for kind in ("industry", "concept")
+        }
         for date in trade_dates:
             kline_path = self.data_dir / "daily" / f"{date}.csv"
             flow_path = self.data_dir / "capital_flow" / f"{date}.csv"
-            if not kline_path.exists() and klines_by_date.get(date):
-                _write_csv(kline_path, sorted(klines_by_date[date], key=lambda row: row["sector_code"]), KLINE_FIELDS)
+            kline_rows = klines_by_date.get(date, [])
+            flow_rows_for_date = flows_by_date.get(date, [])
+            kline_codes = {row["sector_code"] for row in kline_rows}
+            flow_codes = {row["sector_code"] for row in flow_rows_for_date}
+            expected_codes = expected_sector_codes["industry"] | expected_sector_codes["concept"]
+            daily_coverage[date] = {
+                "expected": len(expected_codes), "received": len(kline_codes),
+                "missing_sector_codes": sorted(expected_codes - kline_codes),
+                "complete": bool(expected_codes) and kline_codes == expected_codes,
+            }
+            flow_coverage[date] = {
+                "expected": len(expected_codes), "received": len(flow_codes),
+                "missing_sector_codes": sorted(expected_codes - flow_codes),
+                "complete": bool(expected_codes) and flow_codes == expected_codes,
+            }
+            if daily_coverage[date]["complete"] and not kline_path.exists():
+                _write_csv(kline_path, sorted(kline_rows, key=lambda row: row["sector_code"]), KLINE_FIELDS)
                 saved_kline += 1
-            if not flow_path.exists() and flows_by_date.get(date):
-                _write_csv(flow_path, sorted(flows_by_date[date], key=lambda row: row["sector_code"]), FLOW_FIELDS)
+            if flow_coverage[date]["complete"] and not flow_path.exists():
+                _write_csv(flow_path, sorted(flow_rows_for_date, key=lambda row: row["sector_code"]), FLOW_FIELDS)
                 saved_flow += 1
 
-        member_path = self.data_dir / "members" / f"current_{snapshot_date}.csv"
+        member_path = self.data_dir / "members" / f"current_{snapshot_date}_{snapshot_token}.csv"
         if member_rows and not member_path.exists():
             _write_csv(member_path, member_rows, MEMBER_FIELDS)
         audit["sector_daily"] = {
             "sectors_total": len(sectors), "rows_total": sum(map(len, klines_by_date.values())),
             "dates_with_data": len(klines_by_date), "files_saved": saved_kline,
+            "date_coverage": daily_coverage,
             "sectors_without_history": missing_kline,
-            "status": "PASS" if not missing_kline else "PARTIAL",
+            "status": "PASS" if daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
         }
         audit["sector_capital_flow"] = {
             "rows_total": sum(map(len, flows_by_date.values())),
             "dates_with_data": len(flows_by_date), "files_saved": saved_flow,
+            "date_coverage": flow_coverage,
             "sectors_without_flow": missing_flow,
-            "status": "PASS" if not missing_flow else "PARTIAL",
+            "status": "PASS" if flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
             "methodology": "Vendor-calculated order-size flow; not actual institutional ownership flow",
         }
         member_complete_count = sum(1 for item in member_audit if item["snapshot_complete"])
+        member_audit_by_key = {
+            (item["sector_type"], item["sector_code"]): item for item in member_audit
+        }
+        for sector in sectors:
+            member_meta = member_audit_by_key.get((sector["sector_type"], sector["sector_code"]), {})
+            sector["membership_reported_total"] = member_meta.get("reported_total")
+            sector["membership_received"] = member_meta.get("received")
+            sector["membership_unique_valid"] = member_meta.get("unique_valid")
+            sector["membership_complete"] = member_meta.get("snapshot_complete", False)
+        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}_{snapshot_token}.csv"
+        if sectors and not master.exists():
+            _write_csv(master, sectors, MASTER_FIELDS)
+            audit["sector_master"]["persisted"] = True
+        else:
+            audit["sector_master"]["persisted"] = False
+        audit["sector_master"]["snapshot_file"] = str(master)
+        audit["sector_master"]["status"] = (
+            "PASS" if all(row.get("snapshot_complete") for row in sectors)
+            else "PARTIAL"
+        )
         audit["sector_membership"] = {
             "sectors_total": len(sectors),
             "sectors_with_member_snapshot": len(member_audit),
             "sectors_complete": member_complete_count,
-            "sectors_incomplete": len(member_errors) + sum(
-                1 for item in member_audit if not item["snapshot_complete"]
-            ),
+            "sectors_incomplete": max(0, len(sectors) - member_complete_count),
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path),
             "current_snapshot_errors": member_errors,
