@@ -256,3 +256,11 @@ undefined
 ## 15. 参数优化路径A/B适配契约
 
 优化器 `build_events` 使用公共五日A/B函数，阈值保持A close-position >=0.60、B close-position >=0.70、B prior-range <=12.0%。A/B仅作为事件字段输出，不在 `build_events` 阶段排除非形态事件；`selected_by_day` 仍按配置的 `either`、`A`、`B`、`none` 模式后置筛选。事件生成、涨停/次日开盘路径、事件评分、参数池和训练/样本外切分不属于公共A/B函数。
+
+
+## 16. Optimizer market-context integration
+- `optimize_daily_v3.py:build_context` now delegates market/board breadth, upper median, arithmetic return mean, mean individual volume ratio, and five-session board trend calculations to `ashare.features.market_breadth`.
+- Preserved stock-record cohorts, validity gates, upper-middle median for even samples, empty defaults, and the rule that sessions without valid returns are skipped in the five-session trend.
+- Preserved the legacy board amount-change calculation exactly: current amount sums all valid current-day rows, while prior amount sums only rows with a previous-day record; the cohorts can differ. The helper receives separate totals and does not reconcile them.
+- Validation Run 47474962307 passed on CPython 3.11.18: compileall and all 104 offline unit tests passed. New fixtures cover board/market metrics, empty-board defaults, and the differing amount-change cohorts.
+- Optimizer main, real data, backtests, parameter searches, reports, and production workflows were not run or changed.
