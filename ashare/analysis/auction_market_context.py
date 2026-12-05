@@ -220,16 +220,24 @@ def build_auction_market_context(
     for kind in ("industry", "concept"):
         master_rows = master_by_type.get(kind, [])
         expected = {str(item.get("sector_code")) for item in master_rows}
-        complete = bool(expected) and all(
+        complete = bool(expected) and len(master_rows) == len(expected) and all(
             str(item.get("snapshot_complete", "")).strip().lower() in {"true", "1"}
             for item in master_rows
         )
-        actual = {
-            str(item.get("sector_code")) for item in signal_rows
+        actual_rows = [
+            item for item in signal_rows
             if str(item.get("sector_type", "")) == kind and _num(item.get("change_pct")) is not None
-        }
+        ]
+        actual = {str(item.get("sector_code")) for item in actual_rows}
+        actual_counts = defaultdict(int)
+        for item in actual_rows:
+            actual_counts[str(item.get("sector_code"))] += 1
         expected_codes[kind] = expected
-        rank_scope[kind] = "FULL_UNIVERSE" if complete and actual == expected else "PROVIDED_ROWS_ONLY"
+        rank_scope[kind] = (
+            "FULL_UNIVERSE" if complete and actual == expected
+            and all(count == 1 for count in actual_counts.values())
+            else "PROVIDED_ROWS_ONLY"
+        )
 
     ranks_1d = _rank_map(signal_rows, "change_pct")
     ranks_5d = {}
