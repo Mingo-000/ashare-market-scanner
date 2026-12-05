@@ -433,3 +433,9 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 - 这些结构不是同一语义的候选对象，故不建立强制统一的Candidate/Signal/Event模型。共享层仅承载无业务状态的纯数学特征、A/B规则和各路径独立评分函数；业务记录与事件字段仍归各调用方。
 - 报告层的JSON/CSV序列化、SMTP传输和K线绘制底层已提取；报告正文、业务汇总、附件选择仍属于后续报告层工作，不作为本次分析计算模块的统一接口。
 - 评分拆分的固定样本CI Run 47476905921排队中；当前分析层最终验收待该结果完成。
+
+## 38. 评分层验证问题及修复（2026-12-05）
+
+- 首轮CI Run 47477002441失败，原因均为测试层：新增测试导入语句包含字面\\n造成SyntaxError；MIME测试PNG样本缺少可供imghdr识别的完整IHDR头。
+- 已修复测试导入文本和PNG fixture；未改动score_replay_daily、score_optimizer_event的生产公式或评分调用路径，也未改动MIME生产实现。
+- 修复提交后的最新CI尚待运行。评分拆分暂不标记验证通过。
