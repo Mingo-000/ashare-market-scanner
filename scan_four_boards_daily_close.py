@@ -15,6 +15,7 @@ from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
 from ashare.reporting.smtp import send_mime_message
+from ashare.reporting.files import write_json_report
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 from matplotlib.patches import Rectangle
 
@@ -207,7 +208,7 @@ def main():
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
-    (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"four_board_daily_close_report.json",report)
     try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv)
     except Exception as e: report["email_status"]="ERROR:"+repr(e)
     (OUT/"four_board_daily_close_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
