@@ -52,7 +52,11 @@
 | \`auction_price\` | 09:26行价格字段校验通过后采用的竞价价格 |
 | \`auction_volume\`, \`auction_volume_unit\` | 09:26行成交量，单位手(lots) |
 | \`auction_amount\`, \`auction_amount_unit\` | 09:26行成交额；单位暂标\`UNVERIFIED\` |
-| \`previous_close\` | 前一交易日收盘价 |
+| `previous_close` | 竞价日前一交易日（信号日）收盘价；用于计算次日竞价涨幅 |
+| `limit_reference_close` | 信号日BaoStock `preclose`；仅用于核验信号日涨停价 |
+| `previous_volume_shares` | 信号日成交量，单位股；用于竞价量比基准 |
+| `auction_volume_shares` | 09:26成交量从手换算为股 |
+| `auction_volume_to_prevday_pct` | 09:26竞价成交股数 / 信号日成交股数 × 100% |
 | \`auction_change_pct\` | \`(auction_price / previous_close - 1) * 100\` |
 | \`price_field_check\` | \`收盘\`与\`最新价\`字段一致性检查 |
 | \`raw_fields_json\` | 09:26原始字段快照 |
