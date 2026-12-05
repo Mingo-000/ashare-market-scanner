@@ -22,7 +22,7 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
                 (9.8, 10.0, 9.6, 9.8, 10000.0),
                 (9.7, 9.9, 9.5, 9.7, 10000.0),
                 (9.6, 9.8, 9.4, 9.6, 8000.0),
-                (9.5, 9.7, 9.3, 9.5, 8000.0),
+                (9.5, 9.7, 9.3, 9.5, 7000.0),
             ], start=1)
         ])
         self.bars = [
@@ -44,7 +44,7 @@ class Afternoon1440ScannerIntegrationTests(unittest.TestCase):
         self.assertEqual(record["bar_time"], "2026-12-04 14:40")
         self.assertEqual(record["session_high"], 10.0)
         self.assertEqual(record["session_low"], 9.2)
-        self.assertAlmostEqual(record["today_vs_previous_day_volume_multiple"], 1.25)
+        self.assertAlmostEqual(record["today_vs_previous_day_volume_multiple"], 10000.0 / 7000.0)
         self.assertIsNotNone(record["score_total"])
 
     def test_original_base_filters_still_gate_shared_ab_tags(self):
