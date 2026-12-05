@@ -314,3 +314,14 @@
 - 5分钟采集程序复核发现其还会覆盖或删除同日期CSV，违反原始数据永久保留规则；新迁移版本必须拒绝覆盖/删除，并把Tencent对照诊断与BaoStock正式采集分开。旧工作流和旧程序保持不变。
 
 - 当前分支最新验证Run [47460869561](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460869561) 成功：CPython 3.11.18、pip 26.3，compileall通过，37项单元测试全部通过。此前Run [47460651481](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460651481) 的唯一失败为测试对URL字面加号的错误解码预期，已修正测试且未改业务URL行为。
+
+
+## 8.16 STAR全日5分钟采集与Tencent时间戳诊断拆分（2026-12-05）
+
+- IMPLEMENTED：旧复合脚本中的BaoStock全日5分钟采集迁入 `ashare/collectors/five_minute.py`；保留最近30天交易日历中严格早于当前北京日期的最近已完成交易日、STAR股票池读取与至少400只校验、688/689代码过滤、原BaoStock字段、frequency=5、adjustflag=3、3次查询尝试、逐股错误/重试统计、48根K线完整性判定和原CSV列定义。
+- 新采集器使用统一 `data_root()/boards/star/intraday`，报告写入run隔离diagnostics目录。已存在同日期CSV时直接标记 `EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN` 并跳过采集；新文件采用独占创建，不覆盖、不删除任何已有文件。无数据时不会删除旧CSV。这是对照主台账永久保留数据规则的必要安全修正。
+- 新增 `ashare/providers/tencent.py` 统一Tencent endpoint/header/timeout；旧脚本对 `scan_star_afternoon.py` 的反向依赖已在新模块设计中解除。
+- Tencent原生5分钟抓取和原时间戳/加5分钟对照逻辑独立迁入 `ashare/diagnostics/five_minute_source_comparison.py`，保留四种时间格式、仅筛目标交易日、原标签与+5分钟两种匹配、收盘价匹配和逐股诊断字段；不参与BaoStock正式数据CSV写入。
+- 新增采集器及Tencent诊断离线测试。最新head验证Run [47461405721](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47461405721) 成功：CPython 3.11.18、pip 26.3、compileall通过，44项单元测试全部通过。
+- 当前新模块尚未连接工作流；旧根脚本及STAR正式邮件工作流保持不变，未运行真实BaoStock/Tencent请求，未写入云端数据。
+- MAIN分支操作说明：创建Tencent provider时曾因漏传branch参数短暂在main新增同名文件，发现后立即通过下一提交删除；已再次核实该文件在main不存在、仅存在于refactor分支。main当前文件树已恢复原状，未改动其他文件/数据，相关push路径也未触发旧采集或邮件工作流。该操作在main历史中留下新增与删除两条提交，没有重写历史。
