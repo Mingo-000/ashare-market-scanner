@@ -51,7 +51,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
     def test_daily_chart_history_keeps_three_month_window_and_excludes_future(self, get):
         rows = []
         for day in range(1, 32):
-            date = datetime(2026, 11, day).strftime("%Y-%m-%d")
+            date = datetime(2026, 10, day).strftime("%Y-%m-%d")
             rows.append([date, "10", "10.5", "11", "9.5", "1000"])
         rows.append(["2026-12-05", "10", "99", "100", "1", "999999"])
         response = Mock()
