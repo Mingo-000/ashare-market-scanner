@@ -122,7 +122,7 @@ jobs:
 
   analyze-and-report:
     needs: [bootstrap, validate, market-context, daily-boards]
-    if: ${{ always() && github.event_name == 'schedule' || (always() && inputs.collection_mode == 'all' && needs.market-context.result == 'success' && needs.daily-boards.result == 'success') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' && needs['market-context'].result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 45
     env:
