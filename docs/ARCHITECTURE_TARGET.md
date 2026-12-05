@@ -153,3 +153,10 @@ old/               # 已归档旧版程序和工作流，保留历史证据
 最近一次CI失败Run [47457298855](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47457298855) 是Runner拉取GitHub代码时443连接超时/TLS中断，测试步骤未执行。不得将该Run归类为代码测试失败或成功；需在后续PR验证中重新执行。
 
 补充：`main(board_name=None)` 可由编排方显式传入板块；未传入时继续读取既有 `BOARD` 环境变量，兼容原命令行入口。
+
+
+## 12. 盘中时点快照采集模块
+
+原 fetch_intraday_snapshot.py 已迁入 ashare.collectors.intraday_snapshot，根目录保留CLI兼容入口。采集业务逻辑、字段映射、分页完整性检查、重试和状态判定保持原样；数据写入统一 data_root()，报告使用run隔离的 results_root()。该模块采集的是某一时点的行情快照，不是5分钟K线。
+
+diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py 及相关工作流尚未迁移；特别是STAR 5分钟工作流具有push触发和正式邮件副作用，必须继续保持不变，直到单独完成调用链和工作流安全迁移。
