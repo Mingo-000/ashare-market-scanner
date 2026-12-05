@@ -110,6 +110,36 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertGreater(row["stock_amount_vs_prev5_avg_pct"], 0)
         self.assertEqual(row["available_at"], "2026-12-04T16:20:00+08:00")
 
+    def test_full_universe_rank_requires_complete_master_and_all_sector_rows(self):
+        master = [
+            {"snapshot_date": self.signal_date, "sector_type": "industry",
+             "sector_code": code, "snapshot_complete": "True",
+             "collected_at": "2026-12-04T16:20:00+08:00"}
+            for code in ("BK1001", "BK1002")
+        ] + [
+            {"snapshot_date": self.signal_date, "sector_type": "concept",
+             "sector_code": "BK2001", "snapshot_complete": "True",
+             "collected_at": "2026-12-04T16:20:00+08:00"}
+        ]
+        row = self.build(sector_master_rows=master)
+        self.assertEqual(row["industry_rank_scope"], "FULL_UNIVERSE")
+        self.assertEqual(row["industry_rank_universe_count"], 2)
+        self.assertEqual(row["industry_rank_5d_scope"], "FULL_UNIVERSE")
+        self.assertEqual(row["concept_rank_scope"], "FULL_UNIVERSE")
+        self.assertEqual(row["concept_rank_5d_scope"], "FULL_UNIVERSE")
+
+        incomplete = [item for item in self.sectors if item["sector_code"] != "BK1002"]
+        partial = self.build(sector_daily_rows=incomplete, sector_master_rows=master)
+        self.assertEqual(partial["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
+        self.assertEqual(partial["industry_rank_universe_count"], 1)
+
+        incomplete_master = [
+            {**item, "snapshot_complete": "False"} if item["sector_code"] == "BK1002" else item
+            for item in master
+        ]
+        unverified = self.build(sector_master_rows=incomplete_master)
+        self.assertEqual(unverified["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
+
     def test_current_membership_snapshot_is_not_backfilled(self):
         members = [{**self.members[0], "snapshot_date": "2026-12-05"}]
         row = self.build(membership_rows=members)
