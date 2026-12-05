@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import socket
 import time
 from collections import defaultdict
@@ -85,12 +86,35 @@ def flow_url(secid: str, start: str, end: str) -> str:
     return "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?" + urlencode(params)
 
 
+def _finite_number(value: str) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def normalize_sector_kline(sector: dict, line: str, start: str, end: str, collected_at: str):
     parts = line.split(",")
     if len(parts) < 11:
         return None
     date = parts[0]
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        return None
     if date < start or date > end:
+        return None
+    values = [_finite_number(value) for value in parts[1:11]]
+    if any(value is None for value in values):
+        return None
+    open_price, close, high, low, volume, amount, amplitude, change_pct, change_amount, turnover = values
+    if (
+        min(open_price, close, high, low) <= 0
+        or high < low
+        or not (low <= open_price <= high and low <= close <= high)
+        or volume < 0 or amount < 0 or amplitude < 0 or turnover < 0
+    ):
         return None
     return {
         "trade_date": date, "source": "eastmoney",
@@ -107,7 +131,15 @@ def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collect
     if len(parts) < 6:
         return None
     date = parts[0]
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        return None
     if date < start or date > end:
+        return None
+    if any(_finite_number(value) is None for value in parts[1:6]):
+        return None
+    if len(parts) > 6 and parts[6].strip() and _finite_number(parts[6]) is None:
         return None
     return {
         "trade_date": date, "source": "eastmoney_vendor_calculated",
