@@ -62,6 +62,13 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                   "historical_membership": "False", "collected_at": "2026-12-04T16:10:00+08:00"}],
             )
             self._write(
+                root / "market_context/eastmoney_sectors/sector_master_snapshot_2026-12-04_161500000000.csv",
+                [{"snapshot_date": "2026-12-04", "sector_type": "industry",
+                  "sector_code": "BK1001", "snapshot_complete": "True",
+                  "membership_reported_total": "2", "membership_complete": "True",
+                  "collected_at": "2026-12-04T16:15:00+08:00"}],
+            )
+            self._write(
                 root / "market_context/eastmoney_sectors/capital_flow/2026-12-04.csv",
                 [{"trade_date": "2026-12-04", "sector_type": "industry",
                   "sector_code": "BK1001", "main_net_inflow": "1234",
@@ -88,6 +95,9 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             self.assertEqual(result["industry_breadth_flat_count"], 0)
             self.assertEqual(result["industry_breadth_sample_count"], 2)
             self.assertEqual(result["industry_breadth_member_count"], 2)
+            self.assertEqual(result["industry_breadth_members_received_count"], 2)
+            self.assertTrue(result["industry_breadth_membership_complete"])
+            self.assertEqual(result["industry_rank_scope"], "FULL_UNIVERSE")
             self.assertAlmostEqual(result["industry_breadth_coverage_pct"], 100.0)
             self.assertGreater(result["industry_top_constituent_change_pct"], 0)
 
