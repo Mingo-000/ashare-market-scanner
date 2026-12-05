@@ -24,7 +24,6 @@ def main(task: str | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         return 0 if (
             result.get("sector_daily", {}).get("status") == "PASS"
-            and result.get("sector_capital_flow", {}).get("status") == "PASS"
         ) else 2
 
     if task == "daily-board":
