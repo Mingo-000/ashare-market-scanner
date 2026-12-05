@@ -101,3 +101,29 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 - 用户明确要求创业板缺口修复和旧历史初始化等一次性旧脚本不再保留，可直接从当前重构分支清理。
 - 本次清理仅删除对应源代码、专属手动workflow和仅服务于该collector的单元测试；不删除Git历史、历史提交、历史数据或既有运行产物。
 - 日常四板块日线采集、股票池刷新、历史日线按需回补、市场上下文按需历史回补均不因本次清理而删除。
+
+## 2026-12-05 后续代码核查更正（以当前refactor HEAD 3cabf6ae为准）
+
+本节优先于本文前面较早的盘点基线和状态描述；前文保留作历史记录，不再代表当前文件状态。
+
+### 用户确认的执行原则
+- 任务1/2/3分别完成各自的数据采集后，立即进入分析和报告推送。
+- 当前不增加额外的时点过滤、未来数据门禁或复杂时间规则；只有后续实际出现时点相关错误时才针对性补充。
+- 行业、概念、资金流、当前成分快照是三项任务共同需要的市场环境数据，使用同一采集实现，不为三个任务复制代码。
+
+### 当前代码事实
+- `ashare/collectors/market_context.py`目前提供历史区间采集：行业/概念列表、板块日线、供应商计算资金流、当前成分快照。没有独立的每日增量入口，也没有被三项任务调用。
+- 该collector将结果写入按交易日期命名的日线/资金流文件和按日期命名的成分快照；同名文件存在时不覆盖。因此，三项任务在同一交易日分别采集时，后续采集结果无法写入同名文件。接入日常任务前要设计可并存的采集结果保存方式，避免覆盖或丢失。
+- `ashare/scanners/auction.py`消费已标准化竞价CSV并生成竞价分析报告，但不调用市场环境collector；任务1尚无正式workflow调用链，且买入规则、评分和邮件推送未完成。
+- `ashare/scanners/afternoon_1440.py`仍包含股票池/历史读取、并发请求编排、目标bar提取、指标计算、候选分析和报告调用；`ashare/collectors/afternoon_1440.py`目前主要提供腾讯请求与解析函数。采集职责尚未完整迁入collector。
+- 14:40正式workflow仍checkout `task/afternoon-1440-strategy`并运行根目录`scan_four_boards_afternoon.py`，不是当前refactor中的ashare scanner；不能把refactor代码描述为正式任务已使用。
+- `ashare/scanners/daily_close.py`负责读取四板块日线、执行分析并调用报告/邮件模块；15:30 workflow在refactor中先调用`ashare.collectors.daily`采集，再调用scanner。市场环境数据仍未接入该流程。
+- `ashare/collectors/auction.py`及`ashare/scanners/auction.py`已存在，但没有正式09:26任务workflow接通；task1保持暂停。
+- 一次性创业板缺口修复和旧历史初始化已从当前refactor tree删除：`repair_chinext_history_gaps.py`、`ashare/collectors/daily_repair.py`、`.github/workflows/chinext-history-gap-repair.yml`、`tests/unit/test_daily_repair_collector.py`、`initialize_history.py`。Git历史和历史数据未删除。
+
+### 后续整理顺序
+1. 完整迁移14:40采集编排至`ashare/collectors/afternoon_1440.py`，让analysis/scanner消费采集结果；保持目标bar、数据单位、参数、候选规则、报告和触发时间不变。
+2. 完成市场环境每日采集入口及可并存的数据保存方式；再将同一份市场环境分析输入接入任务1/2/3。当前不引入额外时点过滤机制。
+3. 补齐09:26竞价采集、分析、评分、报告和通知链；保持任务1暂停，直到独立验收。
+4. 核对15:30链路与市场环境接入，之后逐项完成离线测试和调用方迁移。
+5. 所有开发继续在refactor分支；完成离线验收后再通过PR进入main。不得触发真实生产任务或操作云端数据。

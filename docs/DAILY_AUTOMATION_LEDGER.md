@@ -391,3 +391,14 @@
 - 当前`ashare/collectors/market_context.py`只有历史区间采集/当前成分快照能力，现有workflow是按需历史回补；每日增量采集及task1/2/3的市场环境特征接入尚未完成，继续列为采集层和分析层待办。
 - 市场环境数据包括行业强度、概念强度、资金流和当前成分快照；不能只用涨幅单一阈值直接过滤。结合量能变化、当天反转和个股强弱进行分析。
 - 09:26任务应使用其截止时点前已经可获得的市场环境数据；若数据源在该时点不提供当日完整值，则使用最近一个已完成交易日的有效数据并明确标注，不能用未来数据替代。
+
+## 2026-12-05 后续整理确认：市场环境接入与时点规则
+
+- 用户确认：三个任务各自在完成本时点数据采集后，立即分析并推送；当前不增加额外的时点过滤、未来数据门禁或复杂的数据时间规则。若后续实际出现时点造成的数据/分析/结果错误，再针对具体问题补充处理。
+- 行业、概念、资金流、当前成分快照仍是任务1（09:26）、任务2（14:40）、任务3（15:30）共同需要的市场环境输入；三项任务均应接入统一采集和分析能力，不复制三套实现。
+- 当前代码核查结果：`ashare/collectors/market_context.py`只有历史区间采集入口，尚未形成每日增量采集闭环；`ashare/scanners/auction.py`、`ashare/scanners/afternoon_1440.py`、`ashare/scanners/daily_close.py`均未读取市场环境数据。
+- 市场环境collector当前按交易日期写入`daily/YYYY-MM-DD.csv`、`capital_flow/YYYY-MM-DD.csv`和`members/current_YYYY-MM-DD.csv`，且仅在文件不存在时写入。三个任务同日多次采集时，后续结果不会更新同名文件。正式接入前必须解决多次采集结果的保存与读取方式；这是数据持久化冲突，不是新增时点过滤规则。
+- 14:40正式workflow当前仍checkout旧分支`task/afternoon-1440-strategy`并运行根目录`scan_four_boards_afternoon.py`；refactor分支虽已有`ashare/scanners/afternoon_1440.py`和collector请求函数，但正式workflow尚未切换，且完整采集编排仍在scanner内。
+- 15:30 workflow已在refactor中调用`ashare.collectors.daily`和`ashare.scanners.daily_close`；市场环境尚未接入。
+- 09:26竞价collector和scanner模块已存在，但当前没有正式任务workflow调用链；策略买入条件、评分、邮件及端到端链仍未完成，任务1保持暂停。
+- 本次整理没有触发任何业务workflow、市场数据采集、分析、回测或邮件推送；没有修改main、云端数据或Runner。
