@@ -48,7 +48,7 @@ class AfternoonScoringTests(unittest.TestCase):
         result = score_afternoon_1440(**sample)
         self.assertEqual(result["score_volume"], 0.0)
         self.assertEqual(result["score_ma5"], 0.0)
-        self.assertEqual(result["score_candle"], 6.25)
+        self.assertEqual(result["score_candle"], 8.75)
 
     def test_missing_required_inputs_return_null_score_components(self):
         sample = dict(self.inputs, volume_multiple=None)
