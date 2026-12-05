@@ -208,6 +208,15 @@ def build_auction_market_context(
 
     expected_codes = {}
     rank_scope = {}
+    membership_expected_by_sector = {}
+    membership_complete_by_sector = {}
+    for kind in ("industry", "concept"):
+        for item in master_by_type.get(kind, []):
+            key = (kind, str(item.get("sector_code")))
+            membership_expected_by_sector[key] = _num(item.get("membership_reported_total"))
+            membership_complete_by_sector[key] = (
+                str(item.get("membership_complete", "")).strip().lower() in {"true", "1"}
+            )
     for kind in ("industry", "concept"):
         master_rows = master_by_type.get(kind, [])
         expected = {str(item.get("sector_code")) for item in master_rows}
@@ -337,14 +346,18 @@ def build_auction_market_context(
             "flow_collected_at": _timestamp(flow.get("collected_at")),
             "leader_change": _num(signal.get("leader_stock_change_pct")),
             "constituent_change_values": constituent_returns.get(key, []),
-            "breadth_member_count": len(members_by_sector.get(key, set())),
+            "breadth_member_count": membership_expected_by_sector.get(key),
+            "breadth_members_received_count": len(members_by_sector.get(key, set())),
+            "breadth_membership_complete": membership_complete_by_sector.get(key),
             "breadth_sample_count": len(constituent_returns.get(key, [])),
             "breadth_up_count": (sum(1 for value in constituent_returns.get(key, []) if value > 0) if constituent_returns.get(key) else None),
             "breadth_down_count": (sum(1 for value in constituent_returns.get(key, []) if value < 0) if constituent_returns.get(key) else None),
             "breadth_flat_count": (sum(1 for value in constituent_returns.get(key, []) if value == 0) if constituent_returns.get(key) else None),
             "breadth_coverage_pct": (
-                len(constituent_returns.get(key, [])) / len(members_by_sector.get(key, set())) * 100.0
-                if members_by_sector.get(key) else None
+                len(constituent_returns.get(key, [])) / membership_expected_by_sector[key] * 100.0
+                if membership_expected_by_sector.get(key) and
+                len(constituent_returns.get(key, [])) <= membership_expected_by_sector[key]
+                else None
             ),
             "top_constituent_change_pct": max(constituent_returns.get(key, []), default=None),
             "rank_1d": ranks_1d.get(key),
@@ -386,6 +399,8 @@ def build_auction_market_context(
             "industry_breadth_flat_count": None,
             "industry_breadth_sample_count": None,
             "industry_breadth_member_count": None,
+            "industry_breadth_members_received_count": None,
+            "industry_breadth_membership_complete": None,
             "industry_breadth_coverage_pct": None,
             "industry_breadth_up_pct": None,
             "industry_breadth_down_pct": None,
@@ -414,6 +429,8 @@ def build_auction_market_context(
             "concept_breadth_flat_count": None,
             "concept_breadth_sample_count": None,
             "concept_breadth_member_count": None,
+            "concept_breadth_members_received_count": None,
+            "concept_breadth_membership_complete": None,
             "concept_breadth_coverage_pct": None,
             "concept_breadth_up_pct": None,
             "concept_breadth_down_pct": None,
