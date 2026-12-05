@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from ashare.analysis.auction_market_context_io import load_auction_market_context
-from ashare.storage.availability import write_daily_availability_manifest
+from ashare.storage.availability import write_daily_availability_manifest, write_trade_calendar_manifest
 
 
 class AuctionMarketContextIOTests(unittest.TestCase):
@@ -23,6 +23,12 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             folder.mkdir(parents=True, exist_ok=True)
             for day in dates:
                 (folder / f"{day}.csv").write_text("date,code\\n", encoding="utf-8-sig")
+        for board in ("main_sh", "main_sz", "chinext", "star"):
+            write_trade_calendar_manifest(
+                board, dates, data_dir=root,
+                available_at="2026-12-04T16:30:00+08:00",
+                collection_id="calendar-fixture",
+            )
 
     def test_loads_only_point_in_time_rows_and_stock_bar_provenance(self):
         dates = ["2026-11-27", "2026-11-30", "2026-12-01",
@@ -178,6 +184,52 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             )[0]
             self.assertIsNone(result["stock_vs_industry_1d"])
             self.assertEqual(result["market_context_status"], "NOT_AVAILABLE")
+
+    def test_rejects_missing_or_mismatched_authoritative_board_calendars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dates = ["2026-12-03", "2026-12-04"]
+            for board in ("main_sh", "main_sz", "chinext"):
+                write_trade_calendar_manifest(
+                    board, dates, data_dir=root,
+                    available_at="2026-12-04T16:30:00+08:00",
+                    collection_id="same",
+                )
+            with self.assertRaisesRegex(ValueError, "calendar manifest for star"):
+                load_auction_market_context(
+                    "2026-12-04", ["600001"],
+                    decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dates = ["2026-12-03", "2026-12-04"]
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                write_trade_calendar_manifest(
+                    board, dates if board != "star" else ["2026-12-02", *dates],
+                    data_dir=root, available_at="2026-12-04T16:30:00+08:00",
+                    collection_id="same",
+                )
+            with self.assertRaisesRegex(ValueError, "calendars do not match"):
+                load_auction_market_context(
+                    "2026-12-04", ["600001"],
+                    decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
+                )
+
+    def test_calendar_snapshot_after_decision_is_not_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                write_trade_calendar_manifest(
+                    board, ["2026-12-04"], data_dir=root,
+                    available_at="2026-12-05T09:27:00+08:00",
+                    collection_id="late",
+                )
+            with self.assertRaisesRegex(ValueError, "calendar manifest for main_sh"):
+                load_auction_market_context(
+                    "2026-12-04", ["600001"],
+                    decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
+                )
 
     def test_manifest_requires_timezone_and_deduplicates_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
