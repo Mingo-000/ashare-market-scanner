@@ -515,3 +515,7 @@
 - 将优化器输出目录创建从模块导入时移入 `main()`，避免纯单元测试导入时产生文件系统副作用；正式执行main时仍创建原目录。
 - 新增 `tests/unit/test_optimizer_ab_integration.py`，通过合成四板块上下文和日线样本测试build_events完整事件字段、A/B标签、非形态事件保留；等待PR CI验证。
 - 本次未执行优化器main、真实行情加载、参数搜索、回测或生成报告；仅新增离线测试。PR #16仍Draft。
+
+
+- CI首次执行Run [47472119720](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47472119720)失败，定位为新增合成夹具未为全部信号日期提供market context（KeyError），并非生产公式/优化逻辑失败；同时修正了夹具中prior range期望值。
+- 已补齐每个signal date的固定context，并将下一日样本标记为ST以避免额外事件污染测试；修正后等待新一轮CI。不得将首次失败记录为通过。
