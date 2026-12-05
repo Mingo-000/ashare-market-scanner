@@ -47,6 +47,8 @@ jobs:
           python -m unittest discover -s tests/unit -p 'test_afternoon_1440_collector.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_persistence.py' -v
+          python -m py_compile ashare/collectors/auction.py ashare/scanners/auction.py ashare/orchestration/auction_task.py ashare/notifications/auction.py
+          python -m unittest discover -s tests/unit -p 'test_auction_*.py' -v
           python -m unittest discover -s tests/unit -p 'test_storage_paths.py' -v
       - name: Collect 14:40 market context snapshot
         run: python -m ashare.collectors.market_context --snapshot-version 1440
