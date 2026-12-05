@@ -49,6 +49,8 @@ MEMBER_FIELDS = [
 MASTER_FIELDS = [
     "source", "sector_type", "sector_code", "sector_name",
     "first_seen_at", "last_seen_at", "snapshot_date",
+    "reported_total", "received", "unique_valid", "pages",
+    "snapshot_complete", "collected_at",
 ]
 
 
@@ -180,24 +182,34 @@ class MarketContextCollector:
                 rows.extend((payload.get("data") or {}).get("diff") or [])
                 self.sleep(0.15)
             seen = set()
+            valid = []
             for row in rows:
                 code, name = row.get("f12"), row.get("f14")
                 if not code or not name or code in seen:
                     continue
                 seen.add(code)
+                valid.append((code, name))
+            snapshot_complete = bool(total > 0 and len(seen) == total)
+            for code, name in valid:
                 sectors.append({
                     "source": "eastmoney", "sector_type": sector_type,
                     "sector_code": code, "sector_name": name,
                     "first_seen_at": snapshot_date, "last_seen_at": snapshot_date,
                     "snapshot_date": snapshot_date,
+                    "reported_total": total, "received": len(rows),
+                    "unique_valid": len(seen), "pages": pages,
+                    "snapshot_complete": snapshot_complete,
+                    "collected_at": audit.get("created_at", ""),
                 })
             audit["sector_universe"][sector_type] = {
                 "reported_total": total, "received": len(rows),
                 "unique_valid": len(seen), "pages": pages,
+                "duplicate_or_invalid_count": max(0, len(rows) - len(seen)),
+                "snapshot_complete": snapshot_complete,
             }
-            if total and len(seen) < total:
+            if not snapshot_complete:
                 audit["warnings"].append(
-                    f"{sector_type} list short: expected {total}, got {len(seen)}"
+                    f"{sector_type} universe incomplete: expected {total}, got {len(seen)} unique valid rows"
                 )
         return sectors
 
@@ -226,6 +238,7 @@ class MarketContextCollector:
 
         klines_by_date, flows_by_date = defaultdict(list), defaultdict(list)
         missing_kline, missing_flow, member_rows, member_errors = [], [], [], []
+        member_seen, member_audit = set(), []
         for index, sector in enumerate(sectors, 1):
             secid = "90." + sector["sector_code"]
             try:
@@ -260,16 +273,37 @@ class MarketContextCollector:
                 for page in range(2, pages + 1):
                     more = self.fetch_json(clist_url(fs, "f12,f13,f14", page, 1000))
                     rows.extend(((more.get("data") or {}).get("diff") or []))
-                if total and len(rows) < total:
+                member_codes = {
+                    str(item.get("f12", "")).strip()
+                    for item in rows if item.get("f12")
+                }
+                member_complete = bool(total > 0 and len(member_codes) == total)
+                if not member_complete:
                     member_errors.append({
-                        "sector_code": sector["sector_code"], "expected": total, "received": len(rows)
+                        "sector_type": sector["sector_type"],
+                        "sector_code": sector["sector_code"],
+                        "expected": total, "received": len(rows),
+                        "unique_valid": len(member_codes), "pages": pages,
                     })
                 for item in rows:
                     row = normalize_member(sector, item, snapshot_date, collected_at)
-                    if row:
+                    code = str((row or {}).get("stock_code") or "").strip()
+                    key = (sector["sector_type"], sector["sector_code"], code)
+                    if row and code and key not in member_seen:
+                        member_seen.add(key)
                         member_rows.append(row)
+                member_audit.append({
+                    "sector_type": sector["sector_type"],
+                    "sector_code": sector["sector_code"],
+                    "reported_total": total, "received": len(rows),
+                    "unique_valid": len(member_codes), "pages": pages,
+                    "snapshot_complete": member_complete,
+                })
             except Exception as exc:
-                member_errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
+                member_errors.append({
+                    "sector_type": sector["sector_type"],
+                    "sector_code": sector["sector_code"], "error": repr(exc),
+                })
             if index % 25 == 0:
                 print(f"Eastmoney sectors progress {index}/{len(sectors)}", flush=True)
             self.sleep(0.12)
@@ -301,10 +335,18 @@ class MarketContextCollector:
             "status": "PASS" if not missing_flow else "PARTIAL",
             "methodology": "Vendor-calculated order-size flow; not actual institutional ownership flow",
         }
+        member_complete_count = sum(1 for item in member_audit if item["snapshot_complete"])
         audit["sector_membership"] = {
+            "sectors_total": len(sectors),
+            "sectors_with_member_snapshot": len(member_audit),
+            "sectors_complete": member_complete_count,
+            "sectors_incomplete": len(member_errors) + sum(
+                1 for item in member_audit if not item["snapshot_complete"]
+            ),
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path),
             "current_snapshot_errors": member_errors,
+            "status": "PASS" if len(member_audit) == len(sectors) and member_complete_count == len(sectors) else "PARTIAL",
             "historical_membership_backfill": "NOT_AVAILABLE_FROM_CURRENT_EASTMONEY_CONSTITUENT_ENDPOINT",
             "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",
         }
