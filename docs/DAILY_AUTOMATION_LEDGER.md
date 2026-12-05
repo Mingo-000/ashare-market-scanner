@@ -325,3 +325,13 @@
 - 保留原有10%普通主板涨停价计算方式，不擅自改写既有业务口径；该规则对历史特殊制度/复权口径仍需后续数据核验。
 - 新增`tests/unit/test_auction_pool.py`，使用隔离合成日线覆盖沪深板块映射、ST/退市、停牌、零成交、上市历史不足及正常收盘涨停。
 - 未触发正式竞价采集、未运行真实行情、未修改main/data/云端正式数据或09:27辅助workflow；task1继续暂停。
+
+
+## AUC-03 成交量单位统一（2026-12-05）
+
+- 已确认数据源单位不同：AKShare盘前接口成交量为手；BaoStock日线`volume`为股。
+- 竞价量比较前日成交量时，统一转换为股：`auction_volume_shares = auction_volume_lots * 100`，再计算`auction_volume_to_prevday_pct`。
+- 原始竞价成交量手数保留；新增换算股数、前日成交量股数和比例字段。
+- 前日成交量缺失/非正时标记异常，不计算量比。
+- 依据：AKShare盘前数据接口文档与BaoStock历史K线字段说明，见`AUCTION_0925_DATA_CONTRACT.md`。
+- 新增AUC-03单位转换测试；当前代码提交后CI正在执行，待结果确认。
