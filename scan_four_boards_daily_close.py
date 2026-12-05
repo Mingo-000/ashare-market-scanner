@@ -12,6 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
+from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 from matplotlib.patches import Rectangle
 
@@ -47,13 +49,29 @@ def evaluate(board,stock,hist,trade_date):
     prev=prior.iloc[-1]
     if min(float(today.low),float(today.high),float(today.open),float(today.close))<=0 or today.high<=today.low or prev.volume<=0:
         return None,"invalid_daily_bar"
-    vol_ratio=float(today.volume)/float(prev.volume)
+    try:
+        vol_ratio=calc_volume_ratio(float(today.volume),float(prev.volume))
+    except ValueError:
+        vol_ratio=float(today.volume)/float(prev.volume)
     prev3=float(prior.volume.iloc[-4:-1].mean())
-    shrink=float(prev.volume)/prev3 if prev3>0 else None
-    ma5=(float(prior.close.tail(4).sum())+float(today.close))/5
-    dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
-    close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
-    upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
+    if prev3>0:
+        try:
+            shrink=calc_prior3_shrink(prior.volume.tail(4).tolist())
+        except ValueError:
+            shrink=float(prev.volume)/prev3
+    else:
+        shrink=None
+    try:
+        ma5=moving_average_with_signal(prior.close.tail(4).tolist(),float(today.close),window=5)
+        dev=deviation_pct(float(today.close),ma5) if ma5>0 else 999
+        candle=candle_metrics(float(today.open),float(today.high),float(today.low),float(today.close))
+        close_pos=candle["close_position"]
+        upper=candle["upper_shadow_ratio"]
+    except ValueError:
+        ma5=(float(prior.close.tail(4).sum())+float(today.close))/5
+        dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
+        close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
+        upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
     # Build the next-day auction pool from every main-board closing limit-up,
     # while separately tagging whether the stock also passed A or B.
     limit_price=round(float(prev.close)*1.10+1e-9,2)
