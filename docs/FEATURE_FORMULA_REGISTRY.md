@@ -270,3 +270,11 @@ undefined
 - `optimize_daily_v3.py:build_events` now reuses shared daily-price features for signal-time MA5, deviation, candle close-position/upper-shadow and daily return, plus shared volume-ratio and prior-three-session contraction features.
 - Preserved the full-day signal cutoff, prior-four-closes-plus-signal MA5, prior-three-volume window, event fields, A/B labels, limit-up/next-open path and return proxies. No intraday 14:40 volume semantics were introduced.
 - Validation Run 47475149891 passed on CPython 3.11.18: compileall and all 104 offline unit tests passed; optimizer event fixture asserts the migrated feature outputs.
+
+
+## 17. Optimizer event-level feature reuse
+- `optimize_daily_v3.py:build_events` uses shared pure functions for signal-time MA5, MA5 deviation, candle close position and upper shadow, daily volume ratio, prior-day/prior-three-session contraction, daily return, and shared A/B pattern evaluation.
+- Static comparison with the main-branch implementation confirms the same full-day signal row, previous-four-closes-plus-signal MA5, prior-day volume denominator, prior-three-session shrink window, and close-to-close return. Event eligibility, limit-up next-open proxy, holding-period result fields and downstream pattern filtering remain unchanged.
+- Added a regression fixture for zero volume within the prior-three window when the average remains positive; the caller falls back to the legacy arithmetic.
+- Validation Run 47475251290 passed on CPython 3.11.18: compileall and all 105 offline unit tests passed.
+- No optimizer main, market-data access, backtest, parameter search, or production workflow was executed.
