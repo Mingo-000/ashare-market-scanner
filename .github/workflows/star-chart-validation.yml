@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - "validate_daily_chart.py"
-      - "scan_star_afternoon.py"
+      - "ashare/analysis/afternoon_1440.py"
+      - "ashare/orchestration/afternoon_1440_task.py"
       - ".github/workflows/star-chart-validation.yml"
   workflow_dispatch:
 
