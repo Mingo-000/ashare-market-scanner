@@ -321,6 +321,7 @@ class MarketContextCollector:
         )
 
         klines_by_date, flows_by_date = defaultdict(list), defaultdict(list)
+        invalid_kline_by_date, invalid_flow_by_date = defaultdict(list), defaultdict(list)
         missing_kline, missing_flow, member_rows, member_errors = [], [], [], []
         member_seen, member_audit = set(), []
         for index, sector in enumerate(sectors, 1):
@@ -333,6 +334,18 @@ class MarketContextCollector:
                     row = normalize_sector_kline(sector, line, start_date, end_date, response_collected_at)
                     if row:
                         klines_by_date[row["trade_date"]].append(row)
+                    else:
+                        raw_date = line.split(",", 1)[0].strip()
+                        try:
+                            datetime.strptime(raw_date, "%Y-%m-%d")
+                            in_range = start_date <= raw_date <= end_date
+                        except ValueError:
+                            in_range = True
+                        if in_range:
+                            invalid_kline_by_date[raw_date].append({
+                                "sector_code": sector["sector_code"],
+                                "reason": "INVALID_SCHEMA_OR_NUMERIC_OHLC",
+                            })
                 if not lines:
                     missing_kline.append(sector["sector_code"])
             except Exception as exc:
@@ -345,6 +358,18 @@ class MarketContextCollector:
                     row = normalize_sector_flow(sector, line, start_date, end_date, response_collected_at)
                     if row:
                         flows_by_date[row["trade_date"]].append(row)
+                    else:
+                        raw_date = line.split(",", 1)[0].strip()
+                        try:
+                            datetime.strptime(raw_date, "%Y-%m-%d")
+                            in_range = start_date <= raw_date <= end_date
+                        except ValueError:
+                            in_range = True
+                        if in_range:
+                            invalid_flow_by_date[raw_date].append({
+                                "sector_code": sector["sector_code"],
+                                "reason": "INVALID_SCHEMA_OR_NUMERIC_FLOW",
+                            })
                 if not lines:
                     missing_flow.append(sector["sector_code"])
             except Exception as exc:
@@ -414,19 +439,31 @@ class MarketContextCollector:
                 int(audit["sector_universe"].get(kind, {}).get("reported_total") or 0)
                 for kind in ("industry", "concept")
             )
+            invalid_kline_codes = sorted({
+                item["sector_code"] for item in invalid_kline_by_date.get(date, [])
+            })
+            invalid_flow_codes = sorted({
+                item["sector_code"] for item in invalid_flow_by_date.get(date, [])
+            })
             daily_coverage[date] = {
                 "reported_expected": reported_expected,
                 "known_expected": len(expected_codes), "received": len(kline_codes),
                 "missing_sector_codes": sorted(expected_codes - kline_codes),
+                "invalid_sector_codes": invalid_kline_codes,
+                "invalid_rows": len(invalid_kline_by_date.get(date, [])),
                 "universe_complete": universe_complete,
-                "complete": universe_complete and bool(expected_codes) and kline_codes == expected_codes,
+                "complete": universe_complete and bool(expected_codes)
+                    and kline_codes == expected_codes and not invalid_kline_codes,
             }
             flow_coverage[date] = {
                 "reported_expected": reported_expected,
                 "known_expected": len(expected_codes), "received": len(flow_codes),
                 "missing_sector_codes": sorted(expected_codes - flow_codes),
+                "invalid_sector_codes": invalid_flow_codes,
+                "invalid_rows": len(invalid_flow_by_date.get(date, [])),
                 "universe_complete": universe_complete,
-                "complete": universe_complete and bool(expected_codes) and flow_codes == expected_codes,
+                "complete": universe_complete and bool(expected_codes)
+                    and flow_codes == expected_codes and not invalid_flow_codes,
             }
             for row in kline_rows:
                 row.update({
@@ -468,6 +505,11 @@ class MarketContextCollector:
             "partial_files_saved": saved_partial_kline,
             "date_coverage": daily_coverage,
             "sectors_without_history": missing_kline,
+            "invalid_rows_count": sum(len(rows) for rows in invalid_kline_by_date.values()),
+            "invalid_rows_sample": [
+                {"trade_date": date, **item}
+                for date, rows in invalid_kline_by_date.items() for item in rows[:20]
+            ][:100],
             "status": "PASS" if universe_complete and daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
         }
         audit["sector_capital_flow"] = {
@@ -476,6 +518,11 @@ class MarketContextCollector:
             "partial_files_saved": saved_partial_flow,
             "date_coverage": flow_coverage,
             "sectors_without_flow": missing_flow,
+            "invalid_rows_count": sum(len(rows) for rows in invalid_flow_by_date.values()),
+            "invalid_rows_sample": [
+                {"trade_date": date, **item}
+                for date, rows in invalid_flow_by_date.items() for item in rows[:20]
+            ][:100],
             "status": "PASS" if universe_complete and flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
             "methodology": "Vendor-calculated order-size flow; not actual institutional ownership flow",
         }
