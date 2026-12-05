@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.storage.availability import write_daily_availability_manifest
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -291,6 +292,17 @@ def main(board_name=None):
             rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
             with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
                 w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
+        persisted_rows=[]
+        for row in valid_rows:
+            key=(row["code"],row["date"])
+            stored=merged_by_key.get(key)
+            if stored and all(str(stored.get(k,""))==str(row.get(k,"")) for k in ("open","high","low","close","preclose","volume","amount","tradestatus")):
+                persisted_rows.append(row)
+        availability_manifest=write_daily_availability_manifest(
+            BOARD,persisted_rows,data_dir=data_root(),
+            collection_id=os.getenv("GITHUB_RUN_ID") or os.getenv("ASHARE_RUN_ID") or "local",
+        )
+        report["availability_manifest"]=availability_manifest
         persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
