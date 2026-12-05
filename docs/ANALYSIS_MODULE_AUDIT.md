@@ -414,3 +414,12 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 - 历史回放和optimizer继续使用默认CSV契约；四条路径JSON均使用共享write_json_report。
 - Run 47476561681通过：CPython 3.11.18，compileall及116项离线单测通过。
 - 下一步审查MIME组装中重复的纯技术结构；邮件正文和附件选择仍归业务路径。
+
+## 36. 三套评分逻辑职责拆分（2026-12-05）
+
+- 14:40：score_afternoon_1440保持原有专属100分公式及字段适配；不得复用到日线回放或optimizer。
+- 历史回放：新增纯函数 score_replay_daily，从 classify_day 提取原公式；分项仍为close position×20、volume score≤15、MA5 deviation score≤15、contraction score≤15、body score≤10、A/B各5，最终round(...,3)。
+- 参数优化：新增纯函数 score_optimizer_event，从score_event提取原因子归一化与profile加权；balanced/momentum/quality/board_follow/gap_select权重仍由optimizer配置持有。score_event保留兼容包装。
+- 15:30路径只有A/B与收盘涨停交集，不存在原生评分，故不新增评分。
+- 固定样本测试按旧公式独立计算预期值；CI待本次提交运行。没有更改任何评分参数或筛选/排序流程。
+- 结论：评分计算可在技术层归入策略评分模块，但三套公式必须保持独立入口和独立权重，不共享统一评分模型。
