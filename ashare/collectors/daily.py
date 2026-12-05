@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
-from ashare.storage.availability import write_daily_availability_manifest
+from ashare.storage.availability import write_daily_availability_manifest, write_trade_calendar_manifest
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -97,6 +97,12 @@ def main(board_name=None):
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
+        calendar_manifest=write_trade_calendar_manifest(
+            BOARD,days,data_dir=data_root(),
+            available_at=datetime.now(BJ).isoformat(timespec="microseconds"),
+            collection_id=os.getenv("GITHUB_RUN_ID") or os.getenv("ASHARE_RUN_ID") or "local",
+        )
+        report["trade_calendar_manifest"]=calendar_manifest
         if HISTORY_DAYS not in (1,10,11,60):
             raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
