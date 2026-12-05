@@ -23,7 +23,7 @@ class OptimizerABIntegrationTests(unittest.TestCase):
             "close": 9.8, "volume": 100.0,
         }
         self.nextday = {
-            "date": self.dates[6], "name": "测试股份",
+            "date": self.dates[6], "name": "ST测试股份",
             "open": 9.9, "high": 10.1, "low": 9.8,
             "close": 10.0, "volume": 110.0,
         }
@@ -37,12 +37,14 @@ class OptimizerABIntegrationTests(unittest.TestCase):
             "breadth": 50.0, "median_return": 0.2, "mean_return": 0.3,
             "volume_ratio": 1.1, "amount_change": 2.0, "trend5": 0.1,
         }
+        daily_context = {
+            "boards": {board: dict(board_context) for board in BOARDS},
+            "market_breadth": 50.0, "market_median_return": 0.2,
+            "market_mean_return": 0.3, "market_volume_ratio": 1.1,
+        }
         self.contexts = {
-            self.dates[5]: {
-                "boards": {board: dict(board_context) for board in BOARDS},
-                "market_breadth": 50.0, "market_median_return": 0.2,
-                "market_mean_return": 0.3, "market_volume_ratio": 1.1,
-            }
+            self.dates[5]: daily_context,
+            self.dates[6]: daily_context,
         }
 
     def test_build_events_uses_shared_ab_rules_and_preserves_event_contract(self):
