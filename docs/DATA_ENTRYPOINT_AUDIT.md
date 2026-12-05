@@ -84,3 +84,11 @@
 - 旧市场上下文workflow的Runner、数据根目录、报告目录、持久化路径尚未适配新cloud-first架构，caller暂不切换。
 - 当前重构分支中的旧workflow定义含push触发路径；更改root脚本前必须核对main真实workflow触发状态，避免合并后触发旧回补任务。
 - 不改旧脚本、不改workflow、不触发真实数据任务，直至上述门禁逐项确认。
+
+
+## 8. 市场上下文持久化边界离线验证（2026-12-05）
+- 新增`tests/unit/test_market_context_persistence.py`，使用模拟Eastmoney响应和临时目录，不访问网络、不读取或写入真实data。
+- 覆盖行业/概念master快照、按交易日分文件的板块日线与资金流、当前成分快照、collector报告持久化；并验证已存在master/daily/flow/member文件不会被覆盖。
+- 首轮失败来自测试fixture未正确匹配`/fflow/daykline/get`路径；仅修复测试fixture，未改生产采集逻辑。
+- 最终PR Run [47495936685](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47495936685)通过：CPython 3.11.18、compileall通过、134项离线单测全部通过。
+- 这只验证collector文件持久化契约，不代表旧市场上下文workflow已切换；cloud Runner、data root、diagnostics报告目录及云端写入适配仍未实施。
