@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from ashare.collectors.market_context import MarketContextCollector
 from ashare.storage.paths import data_root, results_root
+from ashare.storage.availability import load_authoritative_trade_calendar
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
@@ -60,24 +61,54 @@ def main():
         path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
         return 0
-    signal_date = dates[-1]
     report = {
         "created_at": now.isoformat(),
-        "signal_date": signal_date,
+        "signal_date": None,
         "common_board_date_count": len(dates),
         "status": "NOT_STARTED",
     }
-    if signal_date != today:
+    try:
+        calendar_dates = load_authoritative_trade_calendar(root, available_before=now)
+    except ValueError as exc:
         report.update({
-            "status": "SKIPPED_NO_SAME_DAY_FOUR_BOARD_SESSION",
-            "reason": "A same-day membership snapshot is only captured when all four boards have today's daily file.",
+            "status": "SKIPPED_UNVERIFIED_TRADE_CALENDAR",
+            "reason": str(exc),
         })
         path = results_root("market-context-daily") / "collection_status.json"
         path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
         return 0
 
-    trade_dates = dates[-6:]
+    if not calendar_dates or calendar_dates[-1] != today:
+        report.update({
+            "status": "SKIPPED_NO_SAME_DAY_AUTHORITATIVE_SESSION",
+            "reason": "The latest BaoStock calendar session is not today.",
+            "latest_calendar_session": calendar_dates[-1] if calendar_dates else None,
+        })
+        path = results_root("market-context-daily") / "collection_status.json"
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
+        return 0
+
+    if today not in dates:
+        report.update({
+            "status": "SKIPPED_INCOMPLETE_SAME_DAY_BOARD_BARS",
+            "signal_date": today,
+            "reason": "At least one board has no same-day canonical daily CSV.",
+        })
+        path = results_root("market-context-daily") / "collection_status.json"
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
+        return 0
+
+    signal_date = today
+    trade_dates = calendar_dates[-6:]
+    report.update({
+        "signal_date": signal_date,
+        "authoritative_calendar_session_count": len(calendar_dates),
+        "trade_dates_requested": trade_dates,
+        "status": "NOT_STARTED",
+    })
     if len(trade_dates) < 6:
         report["warning"] = "Fewer than six common sessions; five-session comparisons may remain unavailable."
     collector = MarketContextCollector()
