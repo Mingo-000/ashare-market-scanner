@@ -843,3 +843,12 @@
 - 最新代码head：`add278461b14c753f440427c09eb43ee75d28a59`。CI Run [47512832840](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47512832840)仍停留在checkout步骤运行中；head对应CI Run [47513376938](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513376938)已创建并排队。未取得最终结果前不标记测试通过。
 - 未触发正式workflow、真实行情采集、回测、优化、task1/task3或邮件；未修改main、data分支、历史CSV、云端正式数据或Runner资产。PR #17继续Draft、未合并。
 - 下一步：先取得本轮CI结果并修复离线测试问题；随后继续审查采集层与分析层的数据完整性、字段语义和调用链，不进入回测阶段。
+
+
+## 2026-12-05 权威交易日历修复验证进展
+
+- BaoStock交易日历凭证、日线采集写入、四板块日历一致性读取及master/membership严格配对已提交。
+- CI Run [47512832840](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47512832840)成功，但对应的是上一版head `f7faf7842cedc874f4fc22116df729823caefc36`，不覆盖本轮新增日历代码。
+- 新增代码对应Run [47513376938](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513376938)：compile通过，192项测试中仅1项失败；失败原因为测试断言的错误消息正则文本与实现实际错误消息不一致，不是业务逻辑失败。
+- 已修正该测试断言。当前head为 `a56f5ed9a3018ca2b42621157d502a3c5c882cac`，复验Run [47513486419](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513486419)已创建并排队，等待结果。
+- 在复验通过前，本轮权威日历/快照配对代码状态为 `IMPLEMENTED`，测试状态仍为 `PENDING`；不提前标记验收通过。
