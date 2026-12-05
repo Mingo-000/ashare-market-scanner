@@ -50,12 +50,20 @@ def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, board
     recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
     market_context = market_context or {}
     market_summary = market_context.get("summary", {})
+    industry_context = market_summary.get("industry", {})
+    concept_context = market_summary.get("concept", {})
+    context_text = (
+        f"市场环境数据：{market_context.get('status','MISSING')}；"
+        f"行业涨幅均值 {industry_context.get('average_change_pct')}%、上涨比例 {industry_context.get('positive_change_ratio')}、"
+        f"量能变化 {industry_context.get('average_volume_change_pct')}%、正流入比例 {industry_context.get('positive_main_flow_ratio')}；"
+        f"概念涨幅均值 {concept_context.get('average_change_pct')}%、上涨比例 {concept_context.get('positive_change_ratio')}、"
+        f"量能变化 {concept_context.get('average_volume_change_pct')}%、正流入比例 {concept_context.get('positive_main_flow_ratio')}。"
+    )
     plain=[f"日期：{date}",f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
-           "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",
-           f"市场环境数据：{market_context.get('status','MISSING')}；行业平均涨幅 {market_summary.get('industry',{}).get('average_change_pct')}%；概念平均涨幅 {market_summary.get('concept',{}).get('average_change_pct')}%。"]
+           "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",context_text]
     html=[f"<html><body><h2>A股收盘筛选｜{date}</h2>",
           f"<p>沪深主板同时符合A/B形态（A或B）且收盘涨停：<b>{len(candidates)}只</b>。仅列交集，不列AB或涨停单独命中者。</p>",
-          f"<p>市场环境：{market_context.get('status','MISSING')}；行业平均涨幅 {market_summary.get('industry',{}).get('average_change_pct')}%；概念平均涨幅 {market_summary.get('concept',{}).get('average_change_pct')}%。</p>"]
+          f"<p>{context_text}</p>"]
     inline_images=[]
     for board in main_boards:
         group=[x for x in candidates if x["board"]==board]

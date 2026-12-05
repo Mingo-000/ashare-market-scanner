@@ -53,10 +53,14 @@ def build_auction_report(
     }
     write_json_report(json_path, report)
     market_context_summary = report["market_context"].get("summary", {})
+    industry_context = market_context_summary.get("industry", {})
+    concept_context = market_context_summary.get("concept", {})
     context_line = (
         f"市场环境：{report['market_context'].get('status', 'MISSING')}；"
-        f"行业平均涨幅 {market_context_summary.get('industry', {}).get('average_change_pct')}%；"
-        f"概念平均涨幅 {market_context_summary.get('concept', {}).get('average_change_pct')}%。"
+        f"行业涨幅均值 {industry_context.get('average_change_pct')}%、上涨比例 {industry_context.get('positive_change_ratio')}、"
+        f"量能变化 {industry_context.get('average_volume_change_pct')}%、正流入比例 {industry_context.get('positive_main_flow_ratio')}；"
+        f"概念涨幅均值 {concept_context.get('average_change_pct')}%、上涨比例 {concept_context.get('positive_change_ratio')}、"
+        f"量能变化 {concept_context.get('average_volume_change_pct')}%、正流入比例 {concept_context.get('positive_main_flow_ratio')}。"
     )
     if recommendations:
         items = "".join(
