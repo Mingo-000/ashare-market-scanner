@@ -220,3 +220,14 @@
 - 当前Eastmoney成分端点只提供当日快照，不能构造历史成分快照；历史回补采集的 `collected_at` 晚于历史模拟的次日09:26时会被正确排除，因此不能把今天回补的历史板块数据直接用于历史point-in-time回测。
 - 当前个股日线CSV仍缺少明确 `available_at`；个股相对强度、个股反转及个股量价标签仅在调用方提供带可用时间证明的日线输入时计算。
 - 本次仅开发分支代码、测试和文档；没有触发生产采集、回测、邮件、task1或修改云端数据。
+
+
+## 2026-12-05 个股可用时间清单与竞价上下文调用适配
+
+- 新增 `ashare/storage/availability.py`，以追加写入的独立CSV清单记录BaoStock日线每条 `trade_date + code` 的实际可用时间、来源和采集批次。
+- 日线采集器在日线文件持久化后写入清单，只登记本次采集且与最终持久化记录一致的行；不向旧日线CSV新增列、不重写旧历史文件。
+- 新增 `ashare/analysis/auction_market_context_io.py`，从正式data目录读取最近六个交易日行业/概念日线、信号日资金流和同日成分快照，并按可用时间清单筛选个股日线。
+- 没有可用时间清单、时间戳无时区或 `available_at > decision_at` 的个股日线均排除；今天回补的历史数据不能用于更早的模拟决策。
+- 新增 `ashare/orchestration/auction_analysis.py` 作为离线分析调用入口，将市场上下文传入 `evaluate_auction_batch`；仍明确返回 `PENDING_RULES`，不产生BUY。
+- 新增适配器、可用时间清单及调用入口的单元测试；等待CI验证。
+- 当前只是离线可调用分析入口，未接入正式task1 workflow，未启用任务，未触发真实采集、回测、邮件或云端数据变更。
