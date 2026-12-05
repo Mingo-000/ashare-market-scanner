@@ -181,3 +181,22 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 - 市场环境三版本持久化测试和分析映射测试已新增；尚未运行。
 - 14:40/15:30 workflow已增加离线编译/测试步骤及相应版本采集步骤；workflow未触发，故不能报告测试通过或生产上线。
 - 根目录`scan_four_boards_afternoon.py`尚保留；待全仓调用者盘点、离线测试和旧/新输出对照后再决定处理。
+
+## 2026-12-05 第4/5项任务链状态补充
+
+### 09:26竞价任务
+- 新增`ashare/orchestration/auction_task.py`，入口`python -m ashare.orchestration.auction_task`，按顺序调用0926市场环境采集、竞价数据采集、竞价分析报告、通知分发。
+- `ashare.collectors.auction.main(trade_date)`可由编排层调用并返回采集审计结果；根目录`collect_daily_auction.py`仍是原采集CLI兼容入口。
+- 新增`ashare/notifications/auction.py`，使用共享MIME/SMTP transport；编排层默认传`enabled=False`，实际返回`NOT_SENT_TASK1_PAUSED`。本轮没有创建或启用09:26 schedule。
+- 策略分析保留共享3%门槛及AB/普通涨停两条独立路径。策略专属买入/风险条件、竞价评分参数仍未确认，状态明确为`PENDING_RULES`/`NOT_CONFIGURED`；禁止把3%门槛单独当作买入信号。
+- 任务1状态：采集、分析、报告和通知调用链代码已搭建；策略评分配置和独立验收未完成；继续暂停。
+
+### 15:30收盘任务
+- `four-board-daily-close.yml`先采集1530市场环境版本，再采集四板块日线，最后运行`ashare.scanners.daily_close`。
+- scanner按1530版本读取市场环境，并把个股所属行业/概念的涨幅、资金流、量能变化特征写入逐股CSV和候选记录；邮件摘要加入行业/概念广度。
+- 15:30原策略和通知输出口径保持不变。
+
+### 尚未通过的验收
+- 所有新增测试尚未执行；workflow仅加入离线测试步骤，未触发。
+- 09:26没有新增schedule；task1继续暂停。
+- 不将代码已提交等同于验收通过或生产上线。
