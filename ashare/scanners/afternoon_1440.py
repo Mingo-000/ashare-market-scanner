@@ -5,10 +5,10 @@ import json, os, time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import requests
 import pandas as pd
 import matplotlib.pyplot as plt
-from storage_paths import data_root, universe_path, results_root
+from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.collectors.afternoon_1440 import fetch, parse_time, fetch_daily_chart_history
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -25,9 +25,7 @@ BJ=timezone(timedelta(hours=8))
 CFG=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
 P=CFG["params"]
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
-URL="https://ifzq.gtimg.cn/appstock/app/kline/mkline"
-HEADERS={"User-Agent":"Mozilla/5.0","Referer":"https://gu.qq.com/","Accept":"application/json,text/plain,*/*"}
-TIMEOUT=(5,12); TARGET_TIME=os.getenv("TARGET_TIME","14:40")
+TARGET_TIME=os.getenv("TARGET_TIME","14:40")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1440","today_cum_volume_raw","intraday_volume_factor",
  "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
@@ -53,27 +51,6 @@ def load_history(board):
     d=d.dropna(subset=["date","open","high","low","close","volume"])
     d=d.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
     return {str(k):g.reset_index(drop=True) for k,g in d.groupby("code")}
-
-def parse_time(v):
-    s=str(v).strip()
-    for fmt in ("%Y%m%d%H%M","%Y%m%d %H:%M","%Y-%m-%d %H:%M:%S","%Y-%m-%d %H:%M"):
-        try:return datetime.strptime(s,fmt)
-        except ValueError:pass
-    raise ValueError(f"unsupported timestamp {s!r}")
-
-def fetch(stock,trade_date):
-    sym=("sh" if stock["sec_code"].startswith("sh.") else "sz")+stock["code"]
-    r=requests.get(URL,params={"param":f"{sym},m5,,,640"},headers=HEADERS,timeout=TIMEOUT)
-    r.raise_for_status(); node=(r.json().get("data",{}).get(sym,{}) or {})
-    raw=node.get("m5",[]) or []; bars=[]; bad=0
-    for x in raw:
-        try:
-            if not isinstance(x,(list,tuple)) or len(x)<6: raise ValueError("short row")
-            bars.append({"dt":parse_time(x[0]),"open":float(x[1]),"close":float(x[2]),
-                         "high":float(x[3]),"low":float(x[4]),"volume":float(x[5])})
-        except Exception: bad+=1
-    bars.sort(key=lambda z:z["dt"])
-    return stock,bars,{"raw":len(raw),"parsed":len(bars),"bad":bad}
 
 def evaluate(stock,bars,hist,trade_date):
     day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME]
@@ -192,31 +169,6 @@ def score_record(rec):
             "score_candle":parts[3],"score_price":parts[4],
             "score_total":round(sum(parts),2)}
 
-
-def fetch_daily_chart_history(stock, trade_date):
-    """Fetch ~3 calendar months of daily OHLCV, ending no later than the scan date."""
-    sym=("sh" if stock["sec_code"].startswith("sh.") else "sz")+stock["code"]
-    url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
-    r=requests.get(url,params={"param":f"{sym},day,,,120,qfq"},headers=HEADERS,timeout=(8,20))
-    r.raise_for_status()
-    node=(r.json().get("data",{}).get(sym,{}) or {})
-    raw=node.get("qfqday") or node.get("day") or []
-    rows=[]
-    cutoff=pd.Timestamp(trade_date)
-    for x in raw:
-        try:
-            dt=pd.to_datetime(x[0],errors="raise")
-            if dt>cutoff: continue
-            rows.append({"date":dt,"open":float(x[1]),"close":float(x[2]),
-                         "high":float(x[3]),"low":float(x[4]),"volume":float(x[5])})
-        except Exception:
-            continue
-    d=pd.DataFrame(rows).drop_duplicates("date").sort_values("date")
-    if d.empty: raise RuntimeError(f"No daily chart bars for {sym} through {trade_date}")
-    d=d[d["date"]>=cutoff-pd.DateOffset(months=3)].copy()
-    if len(d)<30: raise RuntimeError(f"Only {len(d)} daily bars in three-month chart window for {sym}")
-    for n in (5,10,20,60): d[f"ma{n}"]=d["close"].rolling(n,min_periods=n).mean()
-    return d
 
 def save_candidate_chart(stock, rec, trade_date):
     d=fetch_daily_chart_history(stock,trade_date)

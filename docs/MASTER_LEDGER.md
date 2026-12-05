@@ -856,3 +856,12 @@
 - 旧根目录业务入口须先迁移其实现和所有调用方，再验证新调用链；确认不再被正式workflow/程序调用后，按已确认的legacy独立仓库封存政策处理。不得批量删除、覆盖或移动数据资产、历史文件、Runner资产或原始Git历史。
 - 本次实施以最新 `main` 为基线。PR #16 已于2026-12-05合并；此前“PR #16仍为Draft”的历史记录不再代表当前状态。后续工作在短期分支 `refactor/ashare-business-system` 进行，验收后再按PR流程进入main。
 - 当前main基线：`08b6028924c04c6c6c8e4e4b98da7cecf13ba8d3`。本次只登记架构约束并建立工作分支；未改动生产workflow、data分支、云端数据、Runner或正式任务状态，未触发采集、扫描、回测、优化或邮件。
+
+
+## 8.64 定时任务2采集职责回归ashare（2026-12-05，离线验证待执行）
+
+- 以main已合并的14:40扫描模块为基线，发现 `ashare/scanners/afternoon_1440.py` 仍直接请求Tencent目标5分钟K线、解析原始行，并直接请求Tencent日线图表数据；同时通过根目录 `storage_paths.py` 兼容门面读取存储路径。
+- 已在短期工作分支 `refactor/ashare-business-system` 将两类Tencent数据获取/行解析迁入 `ashare/collectors/afternoon_1440.py`，endpoint/header/timeout集中使用 `ashare.providers.tencent`；scanner改为消费collector结果，并直接导入 `ashare.storage.paths`。
+- 保留原请求参数、超时、响应字段、原始行异常计数、K线排序、图表日期截止/三个月窗口/至少30条数据门槛及MA5/10/20/60计算；不改14:40目标bar选择、策略条件、量纲换算、候选和报告。
+- 新增collector离线mock测试，覆盖时间格式、5分钟行解析/坏行计数及图表日线窗口。代码已提交，测试尚未执行；不得标记验收通过。
+- 本次不修改正式workflow、根目录生产入口、config.json、data分支、云端数据或Runner；未触发行情请求、扫描、报告、邮件或其他正式任务。
