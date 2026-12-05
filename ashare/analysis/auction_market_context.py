@@ -154,7 +154,6 @@ def build_auction_market_context(
     *,
     sector_daily_rows: Iterable[Mapping],
     membership_rows: Iterable[Mapping],
-    decision_at: str,
     sector_flow_rows: Iterable[Mapping] = (),
     stock_daily_context: Mapping[str, Mapping] | None = None,
     sector_master_rows: Iterable[Mapping] = (),
@@ -162,22 +161,13 @@ def build_auction_market_context(
 ) -> list[dict]:
     """Build one context row per stock from exact prior-session membership.
 
-    Sector data must include the signal date and up to five preceding trading
-    sessions. The decision timestamp is the following auction's 09:26 (or later).
-    Both sector rows and membership snapshots must have timezone-aware
-    collected_at timestamps no later than decision_at.
+    Sector data and membership snapshots must already be filtered by the
+    point-in-time loader. This module only calculates features from those inputs.
     """
     expected_dates = list(expected_trade_dates or [])
     if expected_dates and (expected_dates != sorted(set(expected_dates)) or expected_dates[-1] != signal_date):
         raise ValueError("expected_trade_dates must be unique, sorted, and end on signal_date")
     expected_date_set = set(expected_dates)
-    decision = _timestamp(decision_at)
-    if decision is None:
-        raise ValueError("decision_at must be a timezone-aware ISO timestamp")
-    if decision.strftime("%H:%M") < "09:26":
-        raise ValueError("decision_at must not precede the 09:26 final-result availability")
-    if decision.date().isoformat() <= signal_date:
-        raise ValueError("decision_at must be later than the prior signal session")
 
     daily_by_sector = defaultdict(list)
     signal_rows = []
@@ -187,7 +177,7 @@ def build_auction_market_context(
         if date > signal_date:
             continue
         collected = _timestamp(row.get("collected_at"))
-        if collected is None or collected > decision:
+        if collected is None:
             continue
         kind, code = str(row.get("sector_type", "")), str(row.get("sector_code", ""))
         if kind not in {"industry", "concept"} or not code:
@@ -205,7 +195,7 @@ def build_auction_market_context(
         if str(item.get("snapshot_date", "")) != signal_date:
             continue
         collected = _timestamp(item.get("collected_at"))
-        if collected is None or collected > decision:
+        if collected is None:
             continue
         kind = str(item.get("sector_type", ""))
         if kind in {"industry", "concept"} and item.get("sector_code"):
@@ -308,7 +298,7 @@ def build_auction_market_context(
         collected = _timestamp(row.get("collected_at"))
         if not code or kind not in {"industry", "concept"} or not sector_code:
             continue
-        if collected is None or collected > decision:
+        if collected is None:
             continue
         memberships[code].append((kind, sector_code))
         members_by_sector[(kind, sector_code)].add(code)
@@ -321,7 +311,7 @@ def build_auction_market_context(
     for member_code, sector_keys in memberships.items():
         source = (stock_daily_context or {}).get(member_code, {})
         available = _timestamp(source.get("available_at"))
-        if available is None or available > decision:
+        if available is None:
             continue
         member_rows = [
             item for item in source.get("rows", [])
@@ -362,7 +352,7 @@ def build_auction_market_context(
         if str(row.get("trade_date", "")) != signal_date:
             continue
         collected = _timestamp(row.get("collected_at"))
-        if collected is None or collected > decision:
+        if collected is None:
             continue
         key = (str(row.get("sector_type", "")), str(row.get("sector_code", "")))
         if key[0] in {"industry", "concept"} and key[1]:
@@ -684,8 +674,7 @@ def build_auction_market_context(
         stock_last_date = str(stock_rows[-1].get("date", stock_rows[-1].get("trade_date", ""))) if stock_rows else ""
         stock_return_1d = None
         stock_return_5d = None
-        if (stock_available is not None and stock_available <= decision
-                and stock_last_date == signal_date and len(stock_closes) >= 2):
+        if (stock_available is not None and stock_last_date == signal_date and len(stock_closes) >= 2):
             previous_date_matches = (
                 not expected_dates or
                 str(stock_rows[-2].get("date", stock_rows[-2].get("trade_date", ""))) == expected_dates[-2]
