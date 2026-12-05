@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ashare.collectors.auction import load_prior_limit_up_pool
+from ashare.collectors.auction import (\n    _is_limit_close, _main_board_limit_price, load_prior_limit_up_pool,\n)
 
 
 TRADE_DATE = "2026-12-09"
@@ -62,6 +62,18 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                          {("main_sh", "600001"), ("main_sh", "600008"), ("main_sz", "000001")})
         self.assertTrue(all(x["signal_date"] == DATES[-1].strftime("%Y-%m-%d") for x in pool))
         self.assertTrue(all(x["limit_price"] == 11.0 for x in pool))
+
+    def test_exchange_limit_price_rounding_and_minimum_tick(self):
+        # 10.05 * 1.10 = 11.055; exchange rule rounds half-up to 11.06.
+        self.assertEqual(_main_board_limit_price(10.05), 11.06)
+        # When rounding would leave less than one tick from previous close,
+        # the exchange rule requires at least one minimum price increment.
+        self.assertEqual(_main_board_limit_price(0.01), 0.02)
+
+    def test_limit_up_close_tolerance_does_not_admit_adjacent_cent(self):
+        self.assertTrue(_is_limit_close(11.06, 11.06))
+        self.assertFalse(_is_limit_close(11.05, 11.06))
+        self.assertFalse(_is_limit_close(11.07, 11.06))
 
     def test_board_code_normalization_rejects_wrong_exchange_suffix(self):
         with tempfile.TemporaryDirectory() as tmp:
