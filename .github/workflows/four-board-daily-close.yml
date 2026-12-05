@@ -104,3 +104,10 @@ jobs:
           done
       - name: Run 15:30 close strategy and save report in cloud
         run: python scan_four_boards_daily_close.py
+
+      - name: Collect point-in-time sector and constituent context for next session
+        if: always()
+        continue-on-error: true
+        run: |
+          python -c "import requests" 2>/dev/null || python -m pip install requests
+          python collect_daily_market_context.py
