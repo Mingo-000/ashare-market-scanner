@@ -486,3 +486,13 @@
 - 这是重构分支内的单路径代码迁移，不代表生产入口已切换；PR #16仍为Draft，main和正式workflow未变。
 - 该脚本继续只对沪深主板形成A/B与收盘涨停交集；四板块日线采集职责不变。
 - 下一步：等待CI验证；随后对照15:30旧evaluate固定样本的完整返回字段/筛选结果，再决定是否进入14:40适配；不得批量切换其余路径。
+
+
+## 8.31 15:30收盘策略A/B调用迁移与完整evaluate回归通过（2026-12-05）
+
+- VERIFIED_EXECUTION：PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470710347)成功；CPython 3.11.18，compileall通过，94项离线单元测试全部通过。
+- 重构分支 `scan_four_boards_daily_close.py:evaluate` 已使用 `evaluate_ab_daily_rows` 调用共享A/B纯函数。
+- 新增真实evaluate函数的固定合成样本回归：A形态与收盘涨停交集候选、涨停但不满足A/B的观察池、非涨停股票排除；三类行为均通过。
+- 15:30基础过滤、量比/MA5/影线条件、涨停判定、沪深主板策略范围、候选交集和返回字段未改；只替换A/B重复计算实现。
+- 本次仅重构分支代码；main及正式workflow未改，PR仍Draft。未触发15:30正式任务、行情采集、扫描邮件或真实数据回测。
+- 下一步：将相同适配模式用于历史回放路径，先测试 `classify_day` 完整返回，再单独评估optimizer；14:40权威源仍在task/afternoon-1440-strategy分支，不能拿重构分支旧14:45脚本替代。
