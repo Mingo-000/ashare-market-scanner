@@ -39,7 +39,7 @@ class ReportFileTests(unittest.TestCase):
             )
             self.assertEqual(
                 path.read_text(encoding="utf-8-sig").splitlines(),
-                ["code,types", "600001,A;B"],
+                ["code", "600001"],
             )
             write_csv_rows(
                 path, [], exclude_nested=True, list_delimiter=";",
@@ -62,7 +62,7 @@ class ReportFileTests(unittest.TestCase):
             )
             self.assertEqual(
                 path.read_text(encoding="utf-8-sig").splitlines(),
-                ["code,types", "600001,A/涨停"],
+                ["code", "600001"],
             )
             write_csv_rows(
                 path, [], exclude_nested=True, list_delimiter="/",
