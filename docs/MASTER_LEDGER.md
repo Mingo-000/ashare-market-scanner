@@ -458,3 +458,12 @@
 - VERIFIED_EXECUTION：本次同一CI也执行14:40评分纯函数及其固定样本测试；评分组件、舍入顺序、总分和缺失输入行为均通过测试。评分仍未接入旧扫描入口。
 - 下一步：建立14:40评分的兼容适配层，保持旧score_record(rec)字典接口和输出字段；先做固定样本接口等价测试，不切换正式扫描入口。
 - 未运行真实行情采集、扫描、回测、优化或生产邮件；未修改main、data分支、云端数据或正式workflow；PR #16仍为Draft。
+
+
+## 8.28 14:40评分兼容适配器首批实现（2026-12-05，待验证）
+
+- IMPLEMENTED：新增 `ashare/strategies/adapters.py::score_afternoon_record(record)`，将旧 `score_record(rec)` 字段映射到纯函数 `score_afternoon_1440`，并返回原有六个评分字段。
+- IMPLEMENTED：新增 `tests/unit/test_afternoon_scoring_adapter.py`，覆盖字段映射、缺失必需值、可选K线字段默认值、A/B形态分数组合。
+- 适配器仅翻译调用方提供的record，不加载数据、不应用候选资格、不改变评分权重、不触发任何任务；旧扫描器尚未切换。
+- TODO_OR_BLOCKED：适配器最新测试等待PR CI验证；验证通过后再对照旧 `score_record(rec)` 固定样本，审查是否可作为后续单独切换的兼容入口。
+- 未修改正式扫描脚本、workflow、策略参数、数据、main或云端资产；未运行真实行情或生产任务。
