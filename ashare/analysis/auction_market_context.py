@@ -218,7 +218,10 @@ def build_auction_market_context(
             continue
         if row.get("historical_membership") not in (False, "False", "false", 0, "0"):
             continue
-        code = str(row.get("stock_code", "")).strip().split(".")[0].zfill(6)
+        raw_stock_code = row.get("stock_code")
+        if raw_stock_code is None or not str(raw_stock_code).strip():
+            continue
+        code = str(raw_stock_code).strip().split(".")[0].zfill(6)
         kind, sector_code = str(row.get("sector_type", "")), str(row.get("sector_code", ""))
         collected = _timestamp(row.get("collected_at"))
         if not code or kind not in {"industry", "concept"} or not sector_code:
@@ -297,6 +300,10 @@ def build_auction_market_context(
             "industry_leader_change_pct": None,
             "industry_rank": None,
             "industry_rank_5d": None,
+            "industry_rank_universe_count": sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None),
+            "industry_rank_scope": "PROVIDED_ROWS_ONLY",
+            "industry_breadth_up_count": None,
+            "industry_breadth_down_count": None,
             "concept_change_1d_pct": None,
             "concept_change_5d_pct": None,
             "concept_amount_change_1d_pct": None,
@@ -312,6 +319,10 @@ def build_auction_market_context(
             "concept_leader_change_pct": None,
             "concept_rank": None,
             "concept_rank_5d": None,
+            "concept_rank_universe_count": sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None),
+            "concept_rank_scope": "PROVIDED_ROWS_ONLY",
+            "concept_breadth_up_count": None,
+            "concept_breadth_down_count": None,
             "stock_vs_industry_1d": None,
             "stock_vs_industry_5d": None,
             "stock_vs_concept_1d": None,
