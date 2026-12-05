@@ -94,7 +94,9 @@ jobs:
           python-version: "3.11"
       - name: Install collector and scanner dependencies only when unavailable
         run: |
-          python -c "import baostock, pandas, matplotlib" 2>/dev/null || python -m pip install baostock pandas matplotlib
+          python -c "import baostock, pandas, matplotlib, requests" 2>/dev/null || python -m pip install baostock pandas matplotlib requests
+      - name: Collect 15:30 market context snapshot
+        run: python -m ashare.collectors.market_context --snapshot-version 1530
       - name: Collect daily bars using the canonical four-board universe
         run: |
           set -euo pipefail

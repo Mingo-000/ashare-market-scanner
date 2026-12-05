@@ -17,6 +17,7 @@ def build_auction_report(
     trade_date: str,
     rows: Sequence[Mapping[str, Any]],
     output_dir: Path,
+    market_context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Persist all pool outcomes and a report body without sending notifications."""
     output_dir = Path(output_dir)
@@ -48,8 +49,15 @@ def build_auction_report(
         "full_pool_csv": str(csv_path),
         "report_body": str(body_path),
         "notification_status": "NOT_SENT_TASK1_PAUSED",
+        "market_context": dict(market_context or {"status": "MISSING"}),
     }
     write_json_report(json_path, report)
+    market_context_summary = report["market_context"].get("summary", {})
+    context_line = (
+        f"市场环境：{report['market_context'].get('status', 'MISSING')}；"
+        f"行业平均涨幅 {market_context_summary.get('industry', {}).get('average_change_pct')}%；"
+        f"概念平均涨幅 {market_context_summary.get('concept', {}).get('average_change_pct')}%。"
+    )
     if recommendations:
         items = "".join(
             "<li>{code} {name}｜竞价涨幅 {change}%｜评分 {score}</li>".format(
@@ -63,6 +71,7 @@ def build_auction_report(
         body = (
             f"<html><body><h2>09:25竞价分析｜{trade_date}</h2>"
             f"<p>通过策略买入条件：{len(recommendations)}只</p><ul>{items}</ul>"
+            f"<p>{context_line}</p>"
             "<p>全量股票及未通过原因见附件CSV。</p></body></html>"
         )
     else:
@@ -71,6 +80,7 @@ def build_auction_report(
             "<p>本次没有生成可执行买入推荐。</p>"
             "<p>当前竞价策略的专属买入条件、风险条件和评分规则尚未配置并验收；"
             "仅通过3%竞价涨幅门槛不代表买入信号。</p>"
+            f"<p>{context_line}</p>"
             "<p>全池股票、数据状态、策略状态及未通过原因均保留在附件CSV。</p>"
             "</body></html>"
         )

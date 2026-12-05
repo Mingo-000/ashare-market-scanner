@@ -38,7 +38,10 @@ def send_email(report, csv_paths, out_dir):
     total=report["candidate_total"]
     ab_total=report.get("ab_candidate_total",0); limit_total=report.get("limit_up_total",0)
     overlap=report.get("overlap_total",0)
+    market_context = report.get("market_context", {})
+    market_summary = market_context.get("summary", {})
     plain=[f"A股尾盘筛选日期：{d}",f"AB形态候选：{total}只；其中14:40涨停：{limit_total}只。",
+           f"市场环境数据：{market_context.get('status','MISSING')}；行业平均涨幅 {market_summary.get('industry',{}).get('average_change_pct')}%；概念平均涨幅 {market_summary.get('concept',{}).get('average_change_pct')}%。",
            "候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。",
            "初始100分评分仅用于候选排序，不代表成功概率；权重：形态30、成交量25、MA5位置20、K线质量15、价格位置10。",
            "邮件正文只列通过A/B的推荐股；全市场逐股结果（含未通过和数据异常）在CSV附件。",
@@ -49,6 +52,7 @@ def send_email(report, csv_paths, out_dir):
     html=["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
           f"<h2>A股尾盘筛选｜{d}</h2>",
           f"<p>AB形态候选：<b>{total}只</b>；其中14:40涨停：{limit_total}只。候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。</p>",
+          f"<p>市场环境：{market_context.get('status','MISSING')}；行业平均涨幅 {market_summary.get('industry',{}).get('average_change_pct')}%；概念平均涨幅 {market_summary.get('concept',{}).get('average_change_pct')}%。</p>",
           "<p>邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
           "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
     inline_images=[]
