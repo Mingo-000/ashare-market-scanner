@@ -27,6 +27,7 @@ class DailyMarketContextEntryTests(unittest.TestCase):
             (root / "boards/main_sh/daily").mkdir(parents=True)
             (root / "boards/main_sh/daily/2026-12-04.csv").write_text("date,code\\n", encoding="utf-8")
             output = root / "results"
+            output.mkdir(parents=True)
             data_root_mock.return_value = root
             results_root_mock.return_value = output
             self.assertEqual(main(), 0)
