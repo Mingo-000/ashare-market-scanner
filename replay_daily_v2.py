@@ -4,6 +4,8 @@ import csv, json, math
 from collections import defaultdict
 from pathlib import Path
 
+from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
+from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 
 BOARDS=("main_sh","main_sz","star","chinext")
@@ -115,10 +117,28 @@ def classify_day(row,hist,board):
     vols=[num(x,"volume") for x in prior5]; closes=[num(x,"close") for x in prior5]
     highs=[num(x,"high") for x in prior5]; lows=[num(x,"low") for x in prior5]
     if any(x is None for x in vols+closes+highs+lows): return None
-    ma5=(sum(closes[-4:])+cl)/5; dev=(cl/ma5-1)*100 if ma5>0 else 999
-    vol_ratio=vol/prev_vol; prev3_avg=sum(vols[-4:-1])/3
-    prev_shrink=prev_vol/prev3_avg if prev3_avg>0 else 999
-    close_pos=(cl-lo)/(hi-lo); upper=(hi-max(op,cl))/(hi-lo); lower=(min(op,cl)-lo)/(hi-lo)
+    prev3_avg=sum(vols[-4:-1])/3
+    try:
+        vol_ratio=volume_ratio(vol,prev_vol)
+    except ValueError:
+        vol_ratio=vol/prev_vol
+    if prev3_avg>0:
+        try:
+            prev_shrink=previous_volume_vs_prior3_average(vols[-4:])
+        except ValueError:
+            prev_shrink=prev_vol/prev3_avg
+    else:
+        prev_shrink=999
+    try:
+        ma5=moving_average_with_signal(closes[-4:],cl,window=5)
+        dev=deviation_pct(cl,ma5) if ma5>0 else 999
+        candle=candle_metrics(op,hi,lo,cl)
+        close_pos=candle["close_position"]
+        upper=candle["upper_shadow_ratio"]
+        lower=candle["lower_shadow_ratio"]
+    except ValueError:
+        ma5=(sum(closes[-4:])+cl)/5; dev=(cl/ma5-1)*100 if ma5>0 else 999
+        close_pos=(cl-lo)/(hi-lo); upper=(hi-max(op,cl))/(hi-lo); lower=(min(op,cl)-lo)/(hi-lo)
     # Daily full-session volume ratio is a proxy, not equivalent to the 14:45 intraday ratio.
     checks=[cl>op,cl>prev_close,1.1<=vol_ratio<=3.5,prev_shrink<=0.85,0<=dev<=6,upper<=0.45,cl>lo]
     if not all(checks): return None
