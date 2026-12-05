@@ -409,3 +409,11 @@
 - 已修正为：`previous_close=T-1信号日close`；`previous_volume_shares=T-1信号日volume`；`limit_reference_close=T-1信号日preclose`（只用于前一日涨停判断）；`prior_bar_close=T-2原始close`（审计）。
 - 新增/更新离线测试，确保除权日涨停识别使用preclose，而次日竞价涨幅/量比使用信号日close/volume。
 - 该问题属于AUC-03数据基准阻断项；PR #17需以最新head CI通过后再进入审核。未触发真实采集、回测、邮件或定时任务。
+
+
+## 2026-12-05 AUC-04历史开盘缺口规则恢复（PR #17）
+
+- 检索`replay_daily_v2.py`的`limit_up_next_day_open`路径，找到可追溯旧逻辑：次日开盘相对信号日收盘必须`gap > 0`，并排除通过次日完整日线OHLC识别的一字涨停不可成交情形；`optimize_daily_v3.py`沿用该次日高开路径。
+- 与用户已确认的`auction_change_pct > 3.0`硬排除合并后，恢复的初始共同候选区间为`0 < auction_change_pct <= 3.0`。已加入可配置的0%下限，0或负缺口两策略均拒绝；新增离线测试。
+- 重要限制：历史一字涨停不可成交判断依赖次日完整OHLC，09:26时无法知道；现有竞价数据又不含盘口队列/未匹配量方向，因此不能将这条日线回放代理直接当成实时可成交判断。正缺口通过仅进入`PENDING_RULES`，不生成BUY。
+- 历史回放固定持有期收益不是止损止盈规则；目前仍未找到可追溯的止损、止盈或最大亏损公式，不能编造。
