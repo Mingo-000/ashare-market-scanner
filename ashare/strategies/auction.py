@@ -188,6 +188,7 @@ def evaluate_auction_batch(
     prior_limit_up_pool: Iterable[Mapping[str, Any]],
     ab_pattern_candidates: Iterable[Mapping[str, Any]],
     max_auction_change_pct: float = 3.0,
+    min_auction_change_exclusive_pct: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Join 09:26 records to the prior limit-up pool and the separate A/B subset.
 
@@ -222,6 +223,7 @@ def evaluate_auction_batch(
                 record,
                 prior_signal=prior_signal,
                 max_auction_change_pct=max_auction_change_pct,
+                min_auction_change_exclusive_pct=min_auction_change_exclusive_pct,
             )
         results.append({
             "trade_date": record.get("trade_date", ""),
