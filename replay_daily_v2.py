@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.adapters import evaluate_ab_daily_rows\nfrom ashare.strategies.scoring import score_replay_daily
 from ashare.reporting.files import write_csv_rows, write_json_report
 
 BOARDS=("main_sh","main_sz","star","chinext")
