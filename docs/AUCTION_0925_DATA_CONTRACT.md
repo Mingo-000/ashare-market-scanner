@@ -149,3 +149,10 @@
 ## AUC-02：除权除息参考价
 
 涨停价基准必须使用交易所参考前收盘价。BaoStock日线`preclose`在除权除息日可能不同于上一交易日原始`close`。新版日线采集会保存`preclose`；竞价池使用信号日`preclose`计算涨停价，并保留`prior_bar_close`供审计。缺少有效`preclose`时整体失败关闭。现有历史CSV不回写，需等待后续正常日线采集生成新schema后再做真实覆盖验收。
+
+
+## AUC-03 前一交易日基准对齐修正
+
+- 竞价涨幅的基准必须是竞价日前一交易日（即信号日）收盘价；竞价量比基准必须是该信号日成交量。
+- 股票池构建中，`previous_close`现取信号日`close`，`previous_volume_shares`现取信号日`volume`；`limit_reference_close`单独保存信号日`preclose`，只用于判断信号日是否涨停。`prior_bar_close`保留更早一交易日原始收盘价供审计。
+- 旧实现误将信号日前一日的`preclose`/成交量用于次日竞价涨幅和量比，存在整体错一日问题；已修复并新增测试。
