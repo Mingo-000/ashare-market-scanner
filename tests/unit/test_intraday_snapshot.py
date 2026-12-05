@@ -1,5 +1,4 @@
 """Offline tests for the intraday quote snapshot collector."""
-import importlib
 import os
 import unittest
 from unittest.mock import patch
