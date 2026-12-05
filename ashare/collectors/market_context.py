@@ -155,14 +155,22 @@ class MarketContextCollector:
         sleep: Callable[[float], None] = time.sleep,
         data_dir: Path | None = None,
         report_dir: Path | None = None,
+        clock: Callable[[], datetime] | None = None,
     ):
         socket.setdefaulttimeout(30)
         self.session = requests.Session()
         self.session.headers.update(HEADERS)
         self.fetch_json = fetch_json or self._fetch_json
         self.sleep = sleep
+        self.clock = clock or (lambda: datetime.now(BJ))
         self.data_dir = Path(data_dir) if data_dir is not None else data_root() / "market_context" / "eastmoney_sectors"
         self.report_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "market-context-history"
+
+    def _available_at(self) -> str:
+        stamp = self.clock()
+        if not isinstance(stamp, datetime) or stamp.tzinfo is None:
+            raise ValueError("market-context response clock must return a timezone-aware datetime")
+        return stamp.astimezone(BJ).isoformat(timespec="microseconds")
 
     def _fetch_json(self, url: str, attempts: int = 3) -> dict:
         last_error = None
@@ -192,6 +200,7 @@ class MarketContextCollector:
                 payload = self.fetch_json(clist_url(fs, "f12,f14", page, 1000))
                 rows.extend((payload.get("data") or {}).get("diff") or [])
                 self.sleep(0.15)
+            universe_collected_at = self._available_at()
             seen = set()
             valid = []
             for row in rows:
@@ -211,13 +220,14 @@ class MarketContextCollector:
                     "reported_total": total, "received": len(rows),
                     "unique_valid": len(seen), "pages": pages,
                     "snapshot_complete": snapshot_complete,
-                    "collected_at": audit.get("created_at", ""),
+                    "collected_at": universe_collected_at,
                 })
             audit["sector_universe"][sector_type] = {
                 "reported_total": total, "received": len(rows),
                 "unique_valid": len(seen), "pages": pages,
                 "duplicate_or_invalid_count": max(0, len(rows) - len(seen)),
                 "snapshot_complete": snapshot_complete,
+                "collected_at": universe_collected_at,
             }
             if not snapshot_complete:
                 audit["warnings"].append(
@@ -232,14 +242,16 @@ class MarketContextCollector:
         now = now or datetime.now(BJ)
         if now.tzinfo is None:
             raise ValueError("market-context collection time must be timezone-aware")
-        collected_at = now.astimezone(BJ).isoformat()
+        collection_started_at = now.astimezone(BJ).isoformat(timespec="microseconds")
         actual_collection_date = now.astimezone(BJ).date().isoformat()
         snapshot_date = snapshot_date or actual_collection_date
         if snapshot_date != actual_collection_date:
             raise ValueError("current constituent endpoint cannot be labelled as a historical membership snapshot")
         snapshot_token = now.astimezone(BJ).strftime("%H%M%S%f")
         audit = {
-            "created_at": collected_at, "period": {"start": start_date, "end": end_date},
+            "created_at": collection_started_at,
+            "collection_started_at": collection_started_at,
+            "period": {"start": start_date, "end": end_date},
             "source_policy": "Eastmoney is the primary trading-sector taxonomy; no index data is collected.",
             "existing_data_policy": "Never overwrite an existing sector, flow, membership or master file.",
             "warnings": [], "sector_universe": {}, "sector_master": {},
@@ -283,9 +295,10 @@ class MarketContextCollector:
             secid = "90." + sector["sector_code"]
             try:
                 payload = self.fetch_json(history_url(secid, start_date, end_date))
+                response_collected_at = self._available_at()
                 lines = (payload.get("data") or {}).get("klines") or []
                 for line in lines:
-                    row = normalize_sector_kline(sector, line, start_date, end_date, collected_at)
+                    row = normalize_sector_kline(sector, line, start_date, end_date, response_collected_at)
                     if row:
                         klines_by_date[row["trade_date"]].append(row)
                 if not lines:
@@ -294,9 +307,10 @@ class MarketContextCollector:
                 missing_kline.append({"code": sector["sector_code"], "error": repr(exc)})
             try:
                 payload = self.fetch_json(flow_url(secid, start_date, end_date))
+                response_collected_at = self._available_at()
                 lines = (payload.get("data") or {}).get("klines") or []
                 for line in lines:
-                    row = normalize_sector_flow(sector, line, start_date, end_date, collected_at)
+                    row = normalize_sector_flow(sector, line, start_date, end_date, response_collected_at)
                     if row:
                         flows_by_date[row["trade_date"]].append(row)
                 if not lines:
@@ -313,6 +327,7 @@ class MarketContextCollector:
                 for page in range(2, pages + 1):
                     more = self.fetch_json(clist_url(fs, "f12,f13,f14", page, 1000))
                     rows.extend(((more.get("data") or {}).get("diff") or []))
+                member_collected_at = self._available_at()
                 member_codes = {
                     code for item in rows
                     if (code := _valid_stock_code(item.get("f12"))) is not None
@@ -326,7 +341,7 @@ class MarketContextCollector:
                         "unique_valid": len(member_codes), "pages": pages,
                     })
                 for item in rows:
-                    row = normalize_member(sector, item, snapshot_date, collected_at)
+                    row = normalize_member(sector, item, snapshot_date, member_collected_at)
                     code = str((row or {}).get("stock_code") or "").strip()
                     key = (sector["sector_type"], sector["sector_code"], code)
                     if row and code and key not in member_seen:
