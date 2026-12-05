@@ -253,3 +253,10 @@ The active task is to establish a clean, point-in-time 60-session daily dataset 
 - VERIFIED_EXECUTION：PR验证Run 47469447747成功，CPython 3.11.18，compileall通过，74项单元测试全部通过。
 - 新增的A/B五日纯策略函数及8项合成样本测试通过；尚未进行多路径旧新等价回归，未切换旧程序入口。
 - 业务任务的base filters、涨停、评分、市场过滤和报告逻辑仍留在原脚本。
+
+
+## 2026-12-05 A/B公式新旧对照复验（以主台账8.24为准）
+
+- VERIFIED_EXECUTION：PR验证Run 47469587000成功，compileall通过，78项单元测试全部通过。
+- 新A/B纯函数与旧公式参考实现通过多组固定样本逐项对照；未切换任何旧入口。
+- 后续先迁移14:40专属评分纯函数；其他评分公式不合并。
