@@ -34,21 +34,21 @@ SECTOR_TYPES = (("industry", "m:90+t:2+f:!50"), ("concept", "m:90+t:3+f:!50"))
 KLINE_FIELDS = [
     "trade_date", "source", "sector_type", "sector_code", "sector_name",
     "open", "close", "high", "low", "volume", "amount", "amplitude_pct",
-    "change_pct", "change_amount", "turnover_rate", "source_timestamp", "collected_at",
+    "change_pct", "change_amount", "turnover_rate", "source_timestamp", "collected_at", "snapshot_version",
 ]
 FLOW_FIELDS = [
     "trade_date", "source", "sector_type", "sector_code", "sector_name",
     "main_net_inflow", "small_net_inflow", "medium_net_inflow",
     "large_net_inflow", "super_large_net_inflow", "main_net_inflow_pct",
-    "flow_methodology", "collected_at",
+    "flow_methodology", "collected_at", "snapshot_version",
 ]
 MEMBER_FIELDS = [
     "snapshot_date", "source", "sector_type", "sector_code", "sector_name",
-    "stock_code", "market", "stock_name", "historical_membership", "collected_at",
+    "stock_code", "market", "stock_name", "historical_membership", "collected_at", "snapshot_version",
 ]
 MASTER_FIELDS = [
     "source", "sector_type", "sector_code", "sector_name",
-    "first_seen_at", "last_seen_at", "snapshot_date",
+    "first_seen_at", "last_seen_at", "snapshot_date", "snapshot_version",
 ]
 
 
@@ -79,7 +79,7 @@ def flow_url(secid: str, start: str, end: str) -> str:
     return "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?" + urlencode(params)
 
 
-def normalize_sector_kline(sector: dict, line: str, start: str, end: str, collected_at: str):
+def normalize_sector_kline(sector: dict, line: str, start: str, end: str, collected_at: str, snapshot_version: str | None = None):
     parts = line.split(",")
     if len(parts) < 11:
         return None
@@ -93,10 +93,11 @@ def normalize_sector_kline(sector: dict, line: str, start: str, end: str, collec
         "high": parts[3], "low": parts[4], "volume": parts[5], "amount": parts[6],
         "amplitude_pct": parts[7], "change_pct": parts[8], "change_amount": parts[9],
         "turnover_rate": parts[10], "source_timestamp": None, "collected_at": collected_at,
+        "snapshot_version": snapshot_version or "",
     }
 
 
-def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collected_at: str):
+def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collected_at: str, snapshot_version: str | None = None):
     parts = line.split(",")
     if len(parts) < 6:
         return None
@@ -111,10 +112,11 @@ def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collect
         "large_net_inflow": parts[4], "super_large_net_inflow": parts[5],
         "main_net_inflow_pct": parts[6] if len(parts) > 6 else "",
         "flow_methodology": FLOW_METHODOLOGY, "collected_at": collected_at,
+        "snapshot_version": snapshot_version or "",
     }
 
 
-def normalize_member(sector: dict, row: dict, snapshot_date: str, collected_at: str):
+def normalize_member(sector: dict, row: dict, snapshot_date: str, collected_at: str, snapshot_version: str | None = None):
     code = row.get("f12")
     return {
         "snapshot_date": snapshot_date, "source": "eastmoney_current_snapshot",
@@ -122,6 +124,7 @@ def normalize_member(sector: dict, row: dict, snapshot_date: str, collected_at: 
         "sector_name": sector["sector_name"], "stock_code": code,
         "market": row.get("f13", ""), "stock_name": row.get("f14", ""),
         "historical_membership": False, "collected_at": collected_at,
+        "snapshot_version": snapshot_version or "",
     }
 
 
@@ -201,14 +204,29 @@ class MarketContextCollector:
                 )
         return sectors
 
-    def collect(self, start_date: str, end_date: str, trade_dates: list[str], now: datetime | None = None) -> dict:
+    def collect(
+        self,
+        start_date: str,
+        end_date: str,
+        trade_dates: list[str],
+        now: datetime | None = None,
+        snapshot_version: str | None = None,
+    ) -> dict:
+        if snapshot_version is not None and snapshot_version not in {"0926", "1440", "1530"}:
+            raise ValueError(f"Unsupported market-context snapshot version: {snapshot_version}")
         now = now or datetime.now(BJ)
         snapshot_date = now.date().isoformat()
         collected_at = now.isoformat()
+        version_suffix = f"_{snapshot_version}" if snapshot_version else ""
         audit = {
-            "created_at": collected_at, "period": {"start": start_date, "end": end_date},
+            "created_at": collected_at, "snapshot_version": snapshot_version or "HISTORICAL",
+            "period": {"start": start_date, "end": end_date},
             "source_policy": "Eastmoney is the primary trading-sector taxonomy; no index data is collected.",
-            "existing_data_policy": "Never overwrite an existing sector, flow, membership or master file.",
+            "existing_data_policy": (
+                "Replace only the same named intraday snapshot version; preserve all other versions."
+                if snapshot_version else
+                "Never overwrite an existing sector, flow, membership or master file."
+            ),
             "warnings": [], "sector_universe": {}, "sector_master": {},
             "sector_daily": {}, "sector_capital_flow": {}, "sector_membership": {},
         }
@@ -217,8 +235,10 @@ class MarketContextCollector:
             raise RuntimeError("Eastmoney returned no industry/concept sectors")
         audit["sector_universe"]["total_sectors"] = len(sectors)
 
-        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
-        if not master.exists():
+        for sector in sectors:
+            sector["snapshot_version"] = snapshot_version or ""
+        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}{version_suffix}.csv"
+        if snapshot_version or not master.exists():
             _write_csv(master, sectors, MASTER_FIELDS)
             audit["sector_master"]["persisted"] = True
         else:
@@ -232,7 +252,7 @@ class MarketContextCollector:
                 payload = self.fetch_json(history_url(secid, start_date, end_date))
                 lines = (payload.get("data") or {}).get("klines") or []
                 for line in lines:
-                    row = normalize_sector_kline(sector, line, start_date, end_date, collected_at)
+                    row = normalize_sector_kline(sector, line, start_date, end_date, collected_at, snapshot_version)
                     if row:
                         klines_by_date[row["trade_date"]].append(row)
                 if not lines:
@@ -243,7 +263,7 @@ class MarketContextCollector:
                 payload = self.fetch_json(flow_url(secid, start_date, end_date))
                 lines = (payload.get("data") or {}).get("klines") or []
                 for line in lines:
-                    row = normalize_sector_flow(sector, line, start_date, end_date, collected_at)
+                    row = normalize_sector_flow(sector, line, start_date, end_date, collected_at, snapshot_version)
                     if row:
                         flows_by_date[row["trade_date"]].append(row)
                 if not lines:
@@ -265,7 +285,7 @@ class MarketContextCollector:
                         "sector_code": sector["sector_code"], "expected": total, "received": len(rows)
                     })
                 for item in rows:
-                    row = normalize_member(sector, item, snapshot_date, collected_at)
+                    row = normalize_member(sector, item, snapshot_date, collected_at, snapshot_version)
                     if row:
                         member_rows.append(row)
             except Exception as exc:
@@ -276,17 +296,17 @@ class MarketContextCollector:
 
         saved_kline = saved_flow = 0
         for date in trade_dates:
-            kline_path = self.data_dir / "daily" / f"{date}.csv"
-            flow_path = self.data_dir / "capital_flow" / f"{date}.csv"
-            if not kline_path.exists() and klines_by_date.get(date):
-                _write_csv(kline_path, sorted(klines_by_date[date], key=lambda row: row["sector_code"]), KLINE_FIELDS)
+            kline_path = self.data_dir / "daily" / f"{date}{version_suffix}.csv"
+            flow_path = self.data_dir / "capital_flow" / f"{date}{version_suffix}.csv"
+            if snapshot_version or (not kline_path.exists() and klines_by_date.get(date)):
+                _write_csv(kline_path, sorted(klines_by_date.get(date, []), key=lambda row: row["sector_code"]), KLINE_FIELDS)
                 saved_kline += 1
-            if not flow_path.exists() and flows_by_date.get(date):
-                _write_csv(flow_path, sorted(flows_by_date[date], key=lambda row: row["sector_code"]), FLOW_FIELDS)
+            if snapshot_version or (not flow_path.exists() and flows_by_date.get(date)):
+                _write_csv(flow_path, sorted(flows_by_date.get(date, []), key=lambda row: row["sector_code"]), FLOW_FIELDS)
                 saved_flow += 1
 
-        member_path = self.data_dir / "members" / f"current_{snapshot_date}.csv"
-        if member_rows and not member_path.exists():
+        member_path = self.data_dir / "members" / f"current_{snapshot_date}{version_suffix}.csv"
+        if snapshot_version or (member_rows and not member_path.exists()):
             _write_csv(member_path, member_rows, MEMBER_FIELDS)
         audit["sector_daily"] = {
             "sectors_total": len(sectors), "rows_total": sum(map(len, klines_by_date.values())),
@@ -309,13 +329,57 @@ class MarketContextCollector:
             "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",
         }
         self.report_dir.mkdir(parents=True, exist_ok=True)
-        report_path = self.report_dir / f"{snapshot_date}.json"
+        report_path = self.report_dir / f"{snapshot_date}{version_suffix}.json"
         report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
         audit["report_path"] = str(report_path)
         return audit
+
+
+    def collect_snapshot(
+        self,
+        snapshot_version: str,
+        trade_date: str | None = None,
+        now: datetime | None = None,
+    ) -> dict:
+        """Collect one of the three named daily market-context snapshots."""
+        if snapshot_version not in {"0926", "1440", "1530"}:
+            raise ValueError("snapshot_version must be one of: 0926, 1440, 1530")
+        now = now or datetime.now(BJ)
+        trade_date = trade_date or now.date().isoformat()
+        return self.collect(
+            trade_date, trade_date, [trade_date],
+            now=now, snapshot_version=snapshot_version,
+        )
+
 
 
 def collect_market_context(start_date: str, end_date: str, trade_dates: list[str]) -> dict:
     """Convenience entry point. Caller supplies the authoritative trading calendar."""
     return MarketContextCollector().collect(start_date, end_date, trade_dates)
 
+
+def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Collect a named daily market-context snapshot.")
+    parser.add_argument("--snapshot-version", required=True, choices=("0926", "1440", "1530"))
+    parser.add_argument("--trade-date", default=None)
+    args = parser.parse_args()
+    result = MarketContextCollector().collect_snapshot(
+        args.snapshot_version, trade_date=args.trade_date
+    )
+    print(json.dumps({
+        "snapshot_version": result.get("snapshot_version"),
+        "sector_daily": result.get("sector_daily"),
+        "sector_capital_flow": result.get("sector_capital_flow"),
+        "sector_membership": result.get("sector_membership"),
+        "report_path": result.get("report_path"),
+    }, ensure_ascii=False, indent=2), flush=True)
+    return 0 if (
+        result.get("sector_daily", {}).get("status") == "PASS"
+        and result.get("sector_capital_flow", {}).get("status") == "PASS"
+    ) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

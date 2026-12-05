@@ -77,6 +77,50 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertEqual(report["sector_daily"]["files_saved"], 1)
             self.assertEqual(report["sector_capital_flow"]["files_saved"], 1)
 
+
+    def test_daily_snapshots_keep_three_independent_versions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                fetch_json=self._fixture_fetcher(),
+                sleep=lambda _seconds: None,
+                data_dir=root / "data",
+                report_dir=root / "reports",
+            )
+            for version, hour, minute in (
+                ("0926", 9, 26), ("1440", 14, 40), ("1530", 15, 30)
+            ):
+                result = collector.collect_snapshot(
+                    version,
+                    trade_date="2026-12-04",
+                    now=datetime(2026, 12, 5, hour, minute, tzinfo=timezone.utc),
+                )
+                self.assertEqual(result["snapshot_version"], version)
+                self.assertTrue((root / "data" / "daily" / f"2026-12-04_{version}.csv").is_file())
+                self.assertTrue((root / "data" / "capital_flow" / f"2026-12-04_{version}.csv").is_file())
+                self.assertTrue((root / "data" / "members" / f"current_2026-12-05_{version}.csv").is_file())
+                self.assertTrue((root / "data" / f"sector_master_snapshot_2026-12-05_{version}.csv").is_file())
+                self.assertTrue(Path(result["report_path"]).is_file())
+
+            for version in ("0926", "1440", "1530"):
+                with (root / "data" / "daily" / f"2026-12-04_{version}.csv").open(
+                    encoding="utf-8-sig", newline=""
+                ) as handle:
+                    rows = list(csv.DictReader(handle))
+                self.assertEqual(len(rows), 2)
+                self.assertEqual({row["snapshot_version"] for row in rows}, {version})
+
+    def test_daily_snapshot_rejects_unknown_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            collector = MarketContextCollector(
+                fetch_json=self._fixture_fetcher(),
+                sleep=lambda _seconds: None,
+                data_dir=Path(tmp) / "data",
+                report_dir=Path(tmp) / "reports",
+            )
+            with self.assertRaises(ValueError):
+                collector.collect_snapshot("0927", trade_date="2026-12-04")
+
     def test_existing_sector_files_are_never_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
