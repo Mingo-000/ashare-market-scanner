@@ -6,11 +6,10 @@ missing date files and never overwrites an existing daily file.
 from __future__ import annotations
 
 import csv
+import re
 import time
 from collections import defaultdict
 from pathlib import Path
-
-import baostock as bs
 
 from ashare.storage.paths import data_root
 
@@ -23,11 +22,11 @@ CSV_FIELDS = [
 
 
 def board_for(code: str):
-    if code.startswith(("sh.60", "sh.68")) and len(code) == 9:
+    if re.fullmatch(r"sh\\.(60|68)\\d{4}", code):
         return "star" if code.startswith("sh.68") else "main_sh"
-    if code.startswith("sz.00") and len(code) == 9:
+    if re.fullmatch(r"sz\\.00\\d{4}", code):
         return "main_sz"
-    if code.startswith("sz.30") and len(code) == 9:
+    if re.fullmatch(r"sz\\.30\\d{4}", code):
         return "chinext"
     return None
 
@@ -49,12 +48,14 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def backfill_stock_history(trade_dates: list[str], audit: dict, api=bs) -> dict:
+def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dict:
     """Backfill missing daily files using each date's historical stock universe.
 
     Trading dates must be supplied by the caller. This function never invents a
     calendar, never rewrites an existing file, and only persists fully covered dates.
     """
+    if api is None:
+        import baostock as api
     board_dirs = {board: data_root() / "boards" / board / "daily" for board in BOARDS}
     missing_by_board = {
         board: [date for date in trade_dates if not (board_dirs[board] / (date + ".csv")).exists()]
