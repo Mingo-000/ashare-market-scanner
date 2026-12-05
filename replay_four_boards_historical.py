@@ -88,7 +88,9 @@ def run_date(trade_date, histories):
     csv_paths=renamed_paths
     report["email_status"]="PENDING"
     task.write_reports(report)
-    if os.getenv("SEND_EMAIL","true").lower() in ("1","true","yes"):
+    if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
+        report["email_status"]="NOT_SENT_SIMULATION"
+    elif os.getenv("SEND_EMAIL","true").lower() in ("1","true","yes"):
         try:
             report["email_status"]=task.send_email(report,csv_paths)
         except Exception as e:
