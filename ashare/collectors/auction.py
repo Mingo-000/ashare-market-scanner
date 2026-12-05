@@ -115,6 +115,8 @@ def load_prior_limit_up_pool(trade_date):
                     "full_code": str(raw_code),
                     "name": name,
                     "previous_close": float(prev["close"]),
+                    # BaoStock daily volume is shares; AKShare auction volume is lots.
+                    "previous_volume_shares": float(prev["volume"]),
                     "signal_close": float(today["close"]),
                     "limit_price": limit_price,
                 })
@@ -189,6 +191,9 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         "auction_amount": "",
         "auction_amount_unit": "UNVERIFIED",
         "previous_close": stock.get("previous_close", ""),
+        "previous_volume_shares": stock.get("previous_volume_shares", ""),
+        "auction_volume_shares": "",
+        "auction_volume_to_prevday_pct": "",
         "auction_change_pct": "",
         "price_field_check": "NOT_CHECKED",
         "unmatched_volume": "",
@@ -247,6 +252,7 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
     volume = _numeric(source_row.get("成交量"))
     amount = _numeric(source_row.get("成交额"))
     previous_close = _numeric(stock.get("previous_close"))
+    previous_volume_shares = _numeric(stock.get("previous_volume_shares"))
     if volume is None or volume < 0:
         record["row_status"] = "ANOMALOUS_VOLUME"
         record["error"] = "09:26 成交量 missing or negative"
@@ -259,10 +265,17 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         record["row_status"] = "ANOMALOUS_PREVIOUS_CLOSE"
         record["error"] = "Previous-session close missing or non-positive"
         return record
+    if previous_volume_shares is None or previous_volume_shares <= 0:
+        record["row_status"] = "ANOMALOUS_PREVIOUS_VOLUME"
+        record["error"] = "Previous-session BaoStock volume (shares) missing or non-positive"
+        return record
 
+    auction_volume_shares = volume * 100.0
     record.update({
         "auction_price": close_price,
         "auction_volume": volume,
+        "auction_volume_shares": auction_volume_shares,
+        "auction_volume_to_prevday_pct": round(auction_volume_shares / previous_volume_shares * 100.0, 6),
         "auction_amount": amount,
         "auction_change_pct": round((close_price / previous_close - 1) * 100, 6),
         "price_field_check": "MATCH",
