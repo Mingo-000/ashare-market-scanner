@@ -189,11 +189,16 @@ def main():
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
     csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING"; write_reports(report)
-    try: report["email_status"]=send_email(report,csv_paths)
-    except Exception as e: report["email_status"]="ERROR: "+repr(e)
+    if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
+        report["email_status"]="NOT_SENT_SIMULATION"
+    else:
+        try: report["email_status"]=send_email(report,csv_paths)
+        except Exception as e: report["email_status"]="ERROR: "+repr(e)
     write_reports(report)
     print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
-    if not report["email_status"].startswith("SMTP_ACCEPTED"): raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
+    if (not report["email_status"].startswith("SMTP_ACCEPTED")
+            and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
+        raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
 
 if __name__=="__main__": main()

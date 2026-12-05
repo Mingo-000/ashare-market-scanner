@@ -78,7 +78,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         history.loc[1, "close"] = float("inf")
         bars = [dict(row) for row in self.bars]
         bars[1]["high"] = float("inf")
-        record, _ = evaluate(self.stock, bars, history, "2026-12-04")
+        record, _ = evaluate(self.stock, bars, history, "2026-12-04", PARAMS)
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
         self.assertTrue(math.isinf(record["ma5"]))
