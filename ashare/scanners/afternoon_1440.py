@@ -4,9 +4,6 @@ import concurrent.futures as cf
 import json, os, time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from email.mime.application import MIMEApplication
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 import requests
 import pandas as pd
@@ -14,6 +11,7 @@ import matplotlib.pyplot as plt
 from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
+from ashare.reporting.mime import build_related_message
 from ashare.reporting.smtp import send_mime_message
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -336,14 +334,9 @@ def send_email(report,csv_paths):
     required=["SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO"]
     missing=[x for x in required if not os.getenv(x)]
     if missing:return "NOT_SENT_MISSING_SECRETS:"+",".join(missing)
-    from email.mime.image import MIMEImage
     host=os.environ["SMTP_HOST"]; port=int(os.environ["SMTP_PORT"]); user=os.environ["SMTP_USER"]
     recipients=[x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
     d=report["trade_date"]
-    msg=MIMEMultipart("mixed")
-    msg["Subject"]=f"A股尾盘筛选｜三个月日线图｜{d}"
-    msg["From"]=user; msg["To"]=", ".join(recipients)
-    related=MIMEMultipart("related"); alt=MIMEMultipart("alternative")
     total=report["candidate_total"]
     ab_total=report.get("ab_candidate_total",0); limit_total=report.get("limit_up_total",0)
     overlap=report.get("overlap_total",0)
@@ -360,7 +353,7 @@ def send_email(report,csv_paths):
           f"<p>AB形态候选：<b>{total}只</b>；其中14:40涨停：{limit_total}只。候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。</p>",
           "<p>邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
           "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
-    images=[]
+    inline_images=[]
     for b in report["boards"]:
         html.append(f"<h3>{b['board_name']}｜合并{b['candidate_count']}只（AB {b.get('ab_candidate_count',0)}；涨停 {b.get('limit_up_count',0)}）</h3>")
         if not b["candidates"]:
@@ -372,22 +365,21 @@ def send_email(report,csv_paths):
             if chart_path and chart_path.is_file():
                 cid=f"daily-{b['board']}-{c['code']}"
                 html.append(f"<img src='cid:{cid}' alt='{c['code']} {c['name']} 三个月日线图' style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 22px'>")
-                with chart_path.open("rb") as image_file: image_part=MIMEImage(image_file.read())
-                image_part.add_header("Content-ID",f"<{cid}>")
-                image_part.add_header("Content-Disposition","inline",filename=chart_path.name)
-                images.append(image_part)
+                with chart_path.open("rb") as image_file:
+                    inline_images.append((cid, chart_path.name, image_file.read(), None))
             else:
                 html.append(f"<p>日线图生成失败：{c.get('chart_error','未生成图表')}</p>")
     html.append("<p>CSV附件：全市场逐股筛选结果.csv；候选股票明细.csv。</p></body></html>")
-    alt.attach(MIMEText("\\n".join(plain),"plain","utf-8"))
-    alt.attach(MIMEText("\\n".join(html),"html","utf-8"))
-    related.attach(alt)
-    for image_part in images: related.attach(image_part)
-    msg.attach(related)
-    for csv_path in csv_paths:
-        with csv_path.open("rb") as f: part=MIMEApplication(f.read(),_subtype="csv")
-        part.add_header("Content-Disposition","attachment",filename=csv_path.name)
-        msg.attach(part)
+    attachments=[(csv_path.name, csv_path.read_bytes(), "csv") for csv_path in csv_paths]
+    msg=build_related_message(
+        subject=f"A股尾盘筛选｜三个月日线图｜{d}",
+        sender=user,
+        recipients=recipients,
+        plain_text="\\n".join(plain),
+        html_text="\\n".join(html),
+        inline_images=inline_images,
+        attachments=attachments,
+    )
     send_mime_message(
         msg,
         host=host,
