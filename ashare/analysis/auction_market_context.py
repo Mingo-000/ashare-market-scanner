@@ -78,6 +78,8 @@ def build_auction_market_context(
         raise ValueError("decision_at must be a timezone-aware ISO timestamp")
     if decision.strftime("%H:%M") < "09:26":
         raise ValueError("decision_at must not precede the 09:26 final-result availability")
+    if decision.date().isoformat() <= signal_date:
+        raise ValueError("decision_at must be later than the prior signal session")
 
     daily_by_sector = defaultdict(list)
     signal_rows = []
