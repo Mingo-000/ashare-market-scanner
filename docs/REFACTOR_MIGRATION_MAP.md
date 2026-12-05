@@ -285,3 +285,8 @@ artifacts/                 # 运行时目录，不提交main/data
 - 旧地图中 collect_intraday_5m、STAR全日5分钟生产采集等表述不能被理解为恢复/新建已弃用的STAR测试功能；任何新workflow均须重新对照主台账和日常自动化台账。
 - 数据分析模块第一轮静态审计见 docs/ANALYSIS_MODULE_AUDIT.md。实施次序为先纯特征，再策略纯函数，再报告拆分；扫描与回测复用同一features/strategies实现。
 - 本阶段不改变工作流、不恢复任务、不执行真实采集/扫描/回测/优化/邮件；不删除或移动旧脚本。
+
+## 数据入口caller审计补充（2026-12-05）
+- 兼容入口与实际workflow调用关系见`docs/DATA_ENTRYPOINT_AUDIT.md`。
+- 特别注意：旧`collect_market_context_history.py`仍被市场上下文回补workflow调用；新`ashare.collectors.market_context`和`ashare.orchestration.historical_backfill`尚未接管。完成逐项数据契约/输出路径/持久化等价核对前，不替换旧脚本。
+- 兼容wrapper存在不等于所有workflow caller已切换到新模块；workflow checkout分支与实际运行SHA必须单独核对。
