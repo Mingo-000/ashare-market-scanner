@@ -457,7 +457,7 @@ def build_auction_market_context(
             "industry_leader_change_pct": None,
             "industry_rank": None,
             "industry_rank_5d": None,
-            "industry_rank_universe_count": (len(expected_codes["industry"]) if rank_scope["industry"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None)),
+            "industry_rank_universe_count": (len(expected_codes["industry"]) if rank_scope["industry"] == "FULL_UNIVERSE" else len({str(item.get("sector_code")) for item in signal_rows if item.get("sector_type") == "industry" and _num(item.get("change_pct")) is not None})),
             "industry_universe_expected_count": universe_expected_count["industry"],
             "industry_universe_master_complete": universe_master_complete["industry"],
             "industry_daily_received_count": len({
@@ -505,7 +505,7 @@ def build_auction_market_context(
             "concept_leader_change_pct": None,
             "concept_rank": None,
             "concept_rank_5d": None,
-            "concept_rank_universe_count": (len(expected_codes["concept"]) if rank_scope["concept"] == "FULL_UNIVERSE" else sum(1 for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None)),
+            "concept_rank_universe_count": (len(expected_codes["concept"]) if rank_scope["concept"] == "FULL_UNIVERSE" else len({str(item.get("sector_code")) for item in signal_rows if item.get("sector_type") == "concept" and _num(item.get("change_pct")) is not None})),
             "concept_universe_expected_count": universe_expected_count["concept"],
             "concept_universe_master_complete": universe_master_complete["concept"],
             "concept_daily_received_count": len({
