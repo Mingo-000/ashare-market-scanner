@@ -240,3 +240,10 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 - 新增多组旧公式参考实现对照，A/B标签、前五日区间幅度、量能收缩事实一致；严格小于边界也已覆盖。
 - 等价结论仅限A/B原始形态计算，不涵盖各任务base filters、涨停交集、评分、回测成交路径和报告。
 - 下一步独立迁移14:40评分；replay/optimizer评分保持各自独立。
+
+
+## 18. 14:40专属评分函数迁移（待验证）
+
+- 已新增 ashare/strategies/scoring.py::score_afternoon_1440，按权威14:40策略分支 score_record 迁移100分排序公式。
+- 已新增 tests/unit/test_afternoon_scoring.py，含固定样本及旧公式对照；测试等待PR验证。
+- 14:40评分与replay_daily_v2评分、optimize_daily_v3 profile评分保持三个独立口径；未统一、未接入旧入口。
