@@ -114,6 +114,138 @@ def normalize_auction_rows(df, stock, trade_date, collected_at):
     }
 
 
+
+
+def _numeric(value):
+    try:
+        if value is None or str(value).strip() in ("", "-", "None", "nan"):
+            return None
+        return float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def standardize_final_result(rows, stock, trade_date, collected_at, source_status=None):
+    """Build one auditable 09:26-source final-result record per pool stock.
+
+    The provider timestamp remains 09:26; the business signal time remains 09:25.
+    No unsupported matched/unmatched or virtual-auction fields are inferred.
+    """
+    record = {
+        "trade_date": trade_date,
+        "signal_date": stock.get("signal_date", ""),
+        "board": stock.get("board", ""),
+        "code": str(stock.get("code", "")).zfill(6),
+        "name": stock.get("name", ""),
+        "source": SOURCE,
+        "source_timestamp": "09:26",
+        "business_signal_time": "09:25",
+        "record_type": "auction_final_result_source_0926",
+        "auction_price": "",
+        "auction_volume": "",
+        "auction_volume_unit": "lots",
+        "auction_amount": "",
+        "auction_amount_unit": "UNVERIFIED",
+        "previous_close": stock.get("previous_close", ""),
+        "auction_change_pct": "",
+        "price_field_check": "NOT_CHECKED",
+        "unmatched_volume": "",
+        "unmatched_side": "",
+        "unsupported_fields": "unmatched_volume,unmatched_side,virtual_match_price,virtual_match_volume",
+        "raw_fields_json": "",
+        "row_status": "MISSING",
+        "error": "",
+        "collected_at": collected_at,
+        "available_at": collected_at,
+    }
+    if rows is None or rows.empty:
+        record["row_status"] = source_status or "MISSING"
+        record["error"] = "No usable 09:26 provider row"
+        return record
+    if "时间" not in rows.columns:
+        record["row_status"] = "SOURCE_SCHEMA_ERROR"
+        record["error"] = "Missing provider time column 时间"
+        return record
+
+    times = pd.to_datetime(rows["时间"].astype(str), errors="coerce")
+    selected = rows.loc[times.dt.strftime("%H:%M") == "09:26"]
+    if selected.empty:
+        record["row_status"] = "MISSING"
+        record["error"] = "Provider response has no 09:26 row"
+        return record
+    if len(selected) > 1:
+        record["row_status"] = "ANOMALOUS_DUPLICATE_0926"
+        record["error"] = f"Provider returned {len(selected)} rows for 09:26"
+        return record
+
+    source_row = selected.iloc[0].to_dict()
+    record["source_timestamp"] = str(source_row.get("时间", "09:26"))
+    record["raw_fields_json"] = json.dumps(
+        {str(k): (None if pd.isna(v) else str(v)) for k, v in source_row.items()},
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    close_price = _numeric(source_row.get("收盘"))
+    latest_price = _numeric(source_row.get("最新价"))
+    if close_price is None or latest_price is None or close_price <= 0 or latest_price <= 0:
+        record["row_status"] = "ANOMALOUS_MISSING_PRICE"
+        record["error"] = "09:26 收盘/最新价 missing or non-positive"
+        return record
+    if abs(close_price - latest_price) > 0.001:
+        record["row_status"] = "ANOMALOUS_PRICE_FIELD_CONFLICT"
+        record["price_field_check"] = "MISMATCH"
+        record["error"] = f"09:26 收盘={close_price} differs from 最新价={latest_price}"
+        return record
+
+    volume = _numeric(source_row.get("成交量"))
+    amount = _numeric(source_row.get("成交额"))
+    previous_close = _numeric(stock.get("previous_close"))
+    if volume is None or volume < 0:
+        record["row_status"] = "ANOMALOUS_VOLUME"
+        record["error"] = "09:26 成交量 missing or negative"
+        return record
+    if amount is None or amount < 0:
+        record["row_status"] = "ANOMALOUS_AMOUNT"
+        record["error"] = "09:26 成交额 missing or negative"
+        return record
+    if previous_close is None or previous_close <= 0:
+        record["row_status"] = "ANOMALOUS_PREVIOUS_CLOSE"
+        record["error"] = "Previous-session close missing or non-positive"
+        return record
+
+    record.update({
+        "auction_price": close_price,
+        "auction_volume": volume,
+        "auction_amount": amount,
+        "auction_change_pct": round((close_price / previous_close - 1) * 100, 6),
+        "price_field_check": "MATCH",
+        "row_status": "COMPLETE",
+    })
+    return record
+
+
+def persist_final_result_records(path, records):
+    """Persist one row per pool stock without downgrading an existing complete row."""
+    by_key = {}
+    if path.exists():
+        old = pd.read_csv(path, dtype={"code": str}, encoding="utf-8-sig")
+        for row in old.to_dict("records"):
+            by_key[(str(row.get("trade_date", "")), str(row.get("board", "")),
+                    str(row.get("code", "")).zfill(6))] = row
+    for row in records:
+        key = (str(row.get("trade_date", "")), str(row.get("board", "")),
+               str(row.get("code", "")).zfill(6))
+        existing = by_key.get(key)
+        if existing and existing.get("row_status") == "COMPLETE" and row.get("row_status") != "COMPLETE":
+            continue
+        by_key[key] = row
+    if not by_key:
+        return 0
+    output = pd.DataFrame(by_key.values()).sort_values(["board", "code"])
+    output.to_csv(path, index=False, encoding="utf-8-sig")
+    return len(output)
+
+
 def fetch_one(ak, stock, trade_date, collected_at):
     last_error = None
     for attempt in range(1, 4):
@@ -145,12 +277,16 @@ def main():
 
     import akshare as ak
     records = []
+    final_result_records = []
     stock_audits = []
     source_limited = False
     for i, stock in enumerate(pool, 1):
         rows, audit = fetch_one(ak, stock, trade_date, collected_at)
         if not rows.empty:
             records.append(rows)
+        final_result_records.append(
+            standardize_final_result(rows, stock, trade_date, collected_at, audit.get("status"))
+        )
         stock_audits.append({
             "board": stock["board"], "code": stock["code"], "name": stock["name"], **audit
         })
@@ -164,6 +300,10 @@ def main():
                     "board": pending["board"], "code": pending["code"], "name": pending["name"],
                     "status": "not_attempted_source_rate_limit", "rows": 0
                 })
+                final_result_records.append(
+                    standardize_final_result(pd.DataFrame(), pending, trade_date, collected_at,
+                                              "NOT_ATTEMPTED")
+                )
             print("Source appears rate-limited; stop further requests to avoid extending the ban.", flush=True)
             break
         if audit["status"] == "no_auction_rows_for_trade_date":
@@ -172,11 +312,16 @@ def main():
                     "board": pending["board"], "code": pending["code"], "name": pending["name"],
                     "status": "not_attempted_no_current_day_data", "rows": 0
                 })
+                final_result_records.append(
+                    standardize_final_result(pd.DataFrame(), pending, trade_date, collected_at,
+                                              "NOT_ATTEMPTED")
+                )
             print("No current-day auction rows; stop the batch (likely a non-trading day or source not updated).", flush=True)
             break
         time.sleep(0.25)
 
     data_path = OUT_DIR / f"{trade_date}.csv"
+    final_result_path = OUT_DIR / f"{trade_date}_final.csv"
     new_data = pd.concat(records, ignore_index=True) if records else pd.DataFrame()
     if data_path.exists() and not new_data.empty:
         # Merge same-day retries without discarding already captured stocks.
@@ -189,6 +334,12 @@ def main():
         sort_cols = [c for c in ("board", "code", "时间") if c in new_data.columns]
         new_data = new_data.sort_values(sort_cols)
     new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
+    final_result_saved = persist_final_result_records(final_result_path, final_result_records)
+    final_complete = sum(x.get("row_status") == "COMPLETE" for x in final_result_records)
+    final_missing = sum(x.get("row_status") == "MISSING" for x in final_result_records)
+    final_anomalous = sum(str(x.get("row_status", "")).startswith("ANOMALOUS") or
+                          x.get("row_status") == "SOURCE_SCHEMA_ERROR"
+                          for x in final_result_records)
 
     complete = sum(x["status"] == "complete" for x in stock_audits)
     partial = sum(x["status"] == "partial" for x in stock_audits)
@@ -210,6 +361,14 @@ def main():
         "not_attempted_stock_count": sum(x["status"] == "not_attempted_source_rate_limit" for x in stock_audits),
         "no_auction_rows_stock_count": no_rows,
         "saved_rows": int(len(new_data)),
+        "final_result_data_file": str(final_result_path.relative_to(DATA_ROOT)),
+        "final_result_pool_records_saved": final_result_saved,
+        "final_result_complete_stock_count": final_complete,
+        "final_result_missing_stock_count": final_missing,
+        "final_result_anomalous_stock_count": final_anomalous,
+        "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
+        "final_result_basis": "AKShare 09:26 provider row; source timestamp retained; business signal time 09:25",
+        "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
         "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
         "status": "COMPLETE" if complete == len(pool) else ("EMPTY_POOL" if not pool else "PARTIAL"),
         "data_file": str(data_path.relative_to(DATA_ROOT)),
