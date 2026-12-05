@@ -40,6 +40,15 @@ class PriorLimitUpPoolTests(unittest.TestCase):
             sh_rows += stock_rows("sh.600004", "停牌股", status="0", volume=0)
             sh_rows += stock_rows("sh.600005", "零成交股", volume=0)
             sh_rows += stock_rows("sh.600006", "上市未满六个交易日", sessions=5)
+            # CSV numeric inference may turn integer flags into floats (1.0/0.0).
+            float_flag_active = stock_rows("sh.600008", "数值型正常交易标记", status=1.0)
+            for row in float_flag_active:
+                row["isST"] = 0.0
+            sh_rows += float_flag_active
+            float_flag_st = stock_rows("sh.600009", "数值型ST标记", status=1.0)
+            for row in float_flag_st:
+                row["isST"] = 1.0
+            sh_rows += float_flag_st
             sh_rows += stock_rows("sz.000007", "代码板块不匹配")
             pd.DataFrame(sh_rows).to_csv(sh / "history.csv", index=False, encoding="utf-8-sig")
             pd.DataFrame(stock_rows("sz.000001", "普通深市股")).to_csv(
@@ -50,7 +59,7 @@ class PriorLimitUpPoolTests(unittest.TestCase):
         self.assertEqual(dates, {"main_sh": DATES[-1].strftime("%Y-%m-%d"),
                                  "main_sz": DATES[-1].strftime("%Y-%m-%d")})
         self.assertEqual({(x["board"], x["code"]) for x in pool},
-                         {("main_sh", "600001"), ("main_sz", "000001")})
+                         {("main_sh", "600001"), ("main_sh", "600008"), ("main_sz", "000001")})
         self.assertTrue(all(x["signal_date"] == DATES[-1].strftime("%Y-%m-%d") for x in pool))
         self.assertTrue(all(x["limit_price"] == 11.0 for x in pool))
 
