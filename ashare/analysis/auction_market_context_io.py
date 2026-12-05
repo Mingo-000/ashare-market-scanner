@@ -7,6 +7,7 @@ from pathlib import Path
 from collections import defaultdict
 
 from ashare.storage.paths import data_root
+from ashare.storage.availability import load_authoritative_trade_calendar
 from ashare.analysis.auction_market_context import build_auction_market_context
 
 
@@ -72,55 +73,12 @@ def _latest_snapshot_pair(sector_root: Path, signal_date: str, decision: datetim
 
 
 def _authoritative_trade_dates(root: Path, signal_date: str, decision: datetime, count: int = 6) -> list[str]:
-    """Load matching BaoStock calendar snapshots; never infer sessions from bar files."""
-    selected = {}
-    for board in ("main_sh", "main_sz", "chinext", "star"):
-        folder = root / "boards" / board / "calendar"
-        candidates = []
-        if folder.is_dir():
-            for path in folder.glob("collection_*.csv"):
-                rows = _read_csv(path)
-                if not rows:
-                    continue
-                stamps = []
-                dates = []
-                valid = True
-                for row in rows:
-                    if row.get("board") != board or row.get("source") != "baostock_trade_calendar":
-                        valid = False
-                        break
-                    try:
-                        stamp = datetime.fromisoformat(str(row.get("available_at", "")).replace("Z", "+00:00"))
-                    except ValueError:
-                        valid = False
-                        break
-                    if stamp.tzinfo is None or stamp > decision:
-                        valid = False
-                        break
-                    day = str(row.get("trade_date", "")).strip()
-                    try:
-                        datetime.strptime(day, "%Y-%m-%d")
-                    except ValueError:
-                        valid = False
-                        break
-                    stamps.append(stamp)
-                    dates.append(day)
-                if not valid or not dates or dates != sorted(set(dates)) or len(set(stamps)) != 1:
-                    continue
-                candidates.append((stamps[0], path.name, dates))
-        if not candidates:
-            raise ValueError(f"Missing valid point-in-time BaoStock calendar manifest for {board}")
-        candidates.sort(key=lambda item: (item[0], item[1]))
-        selected[board] = candidates[-1][2]
-
-    calendars = {tuple(value) for value in selected.values()}
-    if len(calendars) != 1:
-        raise ValueError("Four-board BaoStock calendar manifests do not match")
-    dates = [day for day in next(iter(calendars)) if day <= signal_date]
+    """Get the latest sessions from matching BaoStock calendar snapshots."""
+    dates = load_authoritative_trade_calendar(root, available_before=decision)
+    dates = [day for day in dates if day <= signal_date]
     if not dates or dates[-1] != signal_date:
         raise ValueError("signal_date is absent from the authoritative BaoStock trading calendar")
     return dates[-count:]
-
 
 def _latest_sector_rows(folder: Path, trade_date: str, decision: datetime) -> list[dict]:
     candidates = []
