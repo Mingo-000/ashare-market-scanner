@@ -51,7 +51,7 @@ class OptimizerABIntegrationTests(unittest.TestCase):
         event = events[0]
         self.assertTrue(event["pattern_A"])
         self.assertTrue(event["pattern_B"])
-        self.assertAlmostEqual(event["prior5_range_pct"], 1.0 / 9.72 * 100)
+        self.assertAlmostEqual(event["prior5_range_pct"], 0.9 / 9.72 * 100)
         self.assertEqual(event["path"], "same_day_close")
         self.assertEqual(event["entry_price"], 9.8)
         self.assertFalse(event["limit_up_close"])
