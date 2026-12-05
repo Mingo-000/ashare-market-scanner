@@ -1,10 +1,7 @@
 name: Cloud migration resume and package
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cloud-migration-resume.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read

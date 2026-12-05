@@ -2,10 +2,6 @@ name: Cloud data migration
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cloud-migration.yml"
 
 permissions:
   contents: read

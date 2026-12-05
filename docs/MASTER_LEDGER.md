@@ -954,3 +954,16 @@
 - 根目录\`scan_four_boards_afternoon.py\`仍是14:40 workflow在\`task/afternoon-1440-strategy\`分支上的调用入口；根目录\`repair_chinext_history_gaps.py\`仍是手动缺口修复workflow入口。它们是后续业务迁移/legacy归档的明确依赖，暂不删除。
 - 根目录\`scan_star_afternoon.py\`是旧STAR 5分钟扫描程序；当前workflow仅把它列为chart-validation的push路径过滤条件，实际执行的是\`validate_daily_chart.py\`，没有workflow直接运行该扫描程序。待最终确认历史用途后可随旧盘中工具一起归档，不恢复其执行。
 - 本次仅更新开发分支的忽略规则、竞价路径统一和台账；未删除根data目录/历史资产，未修改main/data分支，未触发真实任务。
+
+
+## 8.71 工作流触发器与分支依赖第一轮收敛（2026-12-05）
+
+- 代码push不应启动迁移、历史回补、回放、优化或备用源研究任务。本轮仅调整开发分支的触发器，不运行这些workflow。
+- 已移除以下workflow的push自动触发：cloud-migration、half-year-star、half-year-main_sz、hybrid-daily-v2-replay、market-context-source-audit、ths-board-akshare-only、ths-board-source-failover。
+- cloud-migration-resume由仅push触发改为workflow_dispatch手动触发；hybrid-daily-v3-optimization由workflow_run自动接续改为workflow_dispatch手动触发，避免历史数据回补结束后自动启动优化。
+- half-year四板块历史回补链仍保留STAR手动入口及其后续workflow_run串行接续；本轮只移除其push入口，没有更改历史任务代码、目标分支或运行参数。
+- 上述旧workflow的部分执行步骤仍会向GitHub test/main分支提交历史数据或研究结果；在迁移至ashare云端研究/回补模块前，不得手动触发它们。本轮只切断代码push/自动接续，不代表这些旧执行体已经完成云端迁移。
+- 分支当前共27条。已确认的关键引用：main为正式基线；data为永久历史资产；refactor/ashare-business-system为唯一当前架构开发分支；task/afternoon-1440-strategy仍被14:40正式workflow的code_ref引用；test/star-60session-100pct仍被半年度历史回补链checkout；test/ths-source-failover仍被THS备用源workflow checkout；dev/phase-gated-afternoon-1440保留历史Meoz/策略来源代码追溯。
+- 其余历史分支（analysis、cleanup、develop、diagnostic、fix、integrate、ops、旧refactor、report、run、task、runner、strategy-dev、test等）尚未逐一完成代码/资产/PR/提交历史审计；不得批量删除。
+- 仍保留的正式时序：14:40和15:30日常workflow、10:00股票池刷新；四个单板块手动更新、创业板缺口修复和历史回补均为支持/手动入口。没有更改正式schedule、runner、板块参数或任务启停状态。
+- 本轮未合并PR、未删除任何分支/workflow、未触发数据采集/回测/优化/邮件，未修改main、data分支或云端资产。

@@ -1,12 +1,6 @@
 name: THS Board History Source Failover
 
 on:
-  push:
-    branches:
-      - test/ths-source-failover
-    paths:
-      - collect_ths_board_source_failover.py
-      - .github/workflows/ths-board-source-failover.yml
   workflow_dispatch:
 
 permissions:

@@ -1,8 +1,5 @@
 name: Half-Year Backfill 3/4 - Shenzhen Main Board
 on:
-  push:
-    branches: ["main"]
-    paths: [".github/workflows/launch-main-sz-chain.txt"]
   workflow_run:
     workflows: ["Half-Year Backfill 2/4 - Shanghai Main Board"]
     types: [completed]
