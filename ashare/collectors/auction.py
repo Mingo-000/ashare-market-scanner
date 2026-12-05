@@ -356,19 +356,34 @@ def persist_final_result_records(path, records):
     return len(output)
 
 
-def fetch_one(ak, stock, trade_date, collected_at):
+def fetch_one(ak, stock, trade_date, request_started_at):
+    """Fetch one stock and timestamp availability only after the response arrives."""
     last_error = None
     for attempt in range(1, 4):
         try:
             df = ak.stock_zh_a_hist_pre_min_em(symbol=stock["code"])
-            rows, audit = normalize_auction_rows(df, stock, trade_date, collected_at)
-            audit["attempts"] = attempt
+            response_received_at = now_bj().isoformat(timespec="microseconds")
+            rows, audit = normalize_auction_rows(
+                df, stock, trade_date, response_received_at
+            )
+            audit.update({
+                "attempts": attempt,
+                "request_started_at": request_started_at,
+                "collected_at": response_received_at,
+                "available_at": response_received_at,
+            })
             return rows, audit
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
             if attempt < 3:
                 time.sleep((2, 5)[attempt - 1])
-    return pd.DataFrame(), {"status": "error", "rows": 0, "error": last_error, "attempts": 3}
+    response_received_at = now_bj().isoformat(timespec="microseconds")
+    return pd.DataFrame(), {
+        "status": "error", "rows": 0, "error": last_error, "attempts": 3,
+        "request_started_at": request_started_at,
+        "collected_at": response_received_at,
+        "available_at": response_received_at,
+    }
 
 
 def main():
@@ -395,7 +410,10 @@ def main():
         if not rows.empty:
             records.append(rows)
         final_result_records.append(
-            standardize_final_result(rows, stock, trade_date, collected_at, audit.get("status"))
+            standardize_final_result(
+                rows, stock, trade_date,
+                audit.get("available_at", collected_at), audit.get("status"),
+            )
         )
         stock_audits.append({
             "board": stock["board"], "code": stock["code"], "name": stock["name"], **audit
@@ -411,7 +429,8 @@ def main():
                     "status": "not_attempted_source_rate_limit", "rows": 0
                 })
                 final_result_records.append(
-                    standardize_final_result(pd.DataFrame(), pending, trade_date, collected_at,
+                    standardize_final_result(pd.DataFrame(), pending, trade_date,
+                                              now_bj().isoformat(timespec="microseconds"),
                                               "NOT_ATTEMPTED")
                 )
             print("Source appears rate-limited; stop further requests to avoid extending the ban.", flush=True)
@@ -423,7 +442,8 @@ def main():
                     "status": "not_attempted_no_current_day_data", "rows": 0
                 })
                 final_result_records.append(
-                    standardize_final_result(pd.DataFrame(), pending, trade_date, collected_at,
+                    standardize_final_result(pd.DataFrame(), pending, trade_date,
+                                              now_bj().isoformat(timespec="microseconds"),
                                               "NOT_ATTEMPTED")
                 )
             print("No current-day auction rows; stop the batch (likely a non-trading day or source not updated).", flush=True)
@@ -475,6 +495,8 @@ def main():
         "prior_daily_dates_by_board": prior_dates,
         "source": SOURCE,
         "collection_time_bj": collected_at,
+        "collection_started_at_bj": collected_at,
+        "collection_completed_at_bj": now_bj().isoformat(timespec="microseconds"),
         "auction_window": "09:15-09:25",
         "expected_minute_snapshots_per_stock": 11,
         "supplemental_source_row": "09:26 (may carry the final 09:25 opening-match fields)",
