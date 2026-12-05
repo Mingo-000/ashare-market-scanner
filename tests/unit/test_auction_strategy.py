@@ -30,7 +30,6 @@ def complete(change):
         "code": "600001",
         "name": "测试股票",
         "row_status": "COMPLETE",
-        "source_semantics_status": "VALIDATED",
         "record_type": "auction_final_result_source_0926",
         "source_timestamp": "2026-12-03 09:26:00",
         "business_signal_time": "09:25",
@@ -54,17 +53,13 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
         self.assertIsNone(result["auction_score"])
 
 
-    def test_unverified_0926_source_semantics_blocks_strategy_evaluation(self):
+    def test_legacy_semantics_flag_no_longer_blocks_standardized_result(self):
         record = complete(1.0)
         record["source_semantics_status"] = "PENDING_FULL_POOL_VALIDATION"
         result = evaluate_auction_record(record, prior_signal={**POOL_ROW, "pattern_A": True})
-        self.assertEqual(
-            result["auction_gate_status"], "NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED"
-        )
-        self.assertEqual(
-            result["ordinary_limit_up_strategy_status"],
-            "NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED",
-        )
+        self.assertEqual(result["auction_gate_status"], "PASS")
+        self.assertEqual(result["ab_pattern_strategy_status"], "PENDING_RULES")
+        self.assertEqual(result["ordinary_limit_up_strategy_status"], "PENDING_RULES")
         self.assertNotEqual(result["buy_decision"], "BUY")
 
     def test_zero_or_negative_opening_gap_is_rejected_for_both_strategies(self):
