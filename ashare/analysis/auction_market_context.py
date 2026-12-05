@@ -43,6 +43,83 @@ def _compound_pct(values):
     return (factor - 1.0) * 100.0
 
 
+
+
+def _candle_features(current, previous):
+    """Describe a completed signal-day candle and a conservative reversal pattern."""
+    if not current:
+        return {
+            "direction": None, "close_position_pct": None,
+            "lower_shadow_pct_range": None, "upper_shadow_pct_range": None,
+            "reversal_signal": "INSUFFICIENT_OHLC",
+        }
+    open_price = _num(current.get("open"))
+    high = _num(current.get("high"))
+    low = _num(current.get("low"))
+    close = _num(current.get("close"))
+    if any(value is None for value in (open_price, high, low, close)) or high < low or high <= 0:
+        return {
+            "direction": None, "close_position_pct": None,
+            "lower_shadow_pct_range": None, "upper_shadow_pct_range": None,
+            "reversal_signal": "INSUFFICIENT_OHLC",
+        }
+    span = high - low
+    direction = "BULLISH" if close > open_price else "BEARISH" if close < open_price else "FLAT"
+    close_position = (close - low) / span * 100.0 if span > 0 else 50.0
+    lower_shadow = (min(open_price, close) - low) / span * 100.0 if span > 0 else 0.0
+    upper_shadow = (high - max(open_price, close)) / span * 100.0 if span > 0 else 0.0
+    reversal = "NO_CLEAR_REVERSAL"
+    if previous:
+        prev_open, prev_close = _num(previous.get("open")), _num(previous.get("close"))
+        if prev_open is not None and prev_close is not None:
+            if prev_close < prev_open and direction == "BULLISH" and (
+                close >= prev_open or (close > prev_close and close_position >= 70 and lower_shadow >= 25)
+            ):
+                reversal = "BULLISH_REVERSAL"
+            elif prev_close > prev_open and direction == "BEARISH" and (
+                close <= prev_open or (close < prev_close and close_position <= 30 and upper_shadow >= 25)
+            ):
+                reversal = "BEARISH_REVERSAL"
+    return {
+        "direction": direction,
+        "close_position_pct": close_position,
+        "lower_shadow_pct_range": lower_shadow,
+        "upper_shadow_pct_range": upper_shadow,
+        "reversal_signal": reversal,
+    }
+
+
+def _volume_features(rows, volume_key="volume", amount_key="amount"):
+    """Compare signal-day volume/amount with the prior session and prior five sessions."""
+    if not rows:
+        return {
+            "volume_change_1d_pct": None, "volume_vs_prev5_avg_pct": None,
+            "amount_change_1d_pct": None, "amount_vs_prev5_avg_pct": None,
+        }
+    current_volume = _num(rows[-1].get(volume_key))
+    current_amount = _num(rows[-1].get(amount_key))
+    previous_volume = _num(rows[-2].get(volume_key)) if len(rows) >= 2 else None
+    previous_amount = _num(rows[-2].get(amount_key)) if len(rows) >= 2 else None
+    prior_volumes = [_num(item.get(volume_key)) for item in rows[-6:-1]]
+    prior_amounts = [_num(item.get(amount_key)) for item in rows[-6:-1]]
+
+    def pct_change(current, baseline):
+        return (current / baseline - 1.0) * 100.0 if (
+            current is not None and baseline is not None and baseline > 0
+        ) else None
+
+    def vs_average(current, values):
+        valid = [value for value in values if value is not None and value >= 0]
+        return pct_change(current, sum(valid) / len(valid)) if len(valid) == 5 else None
+
+    return {
+        "volume_change_1d_pct": pct_change(current_volume, previous_volume),
+        "volume_vs_prev5_avg_pct": vs_average(current_volume, prior_volumes),
+        "amount_change_1d_pct": pct_change(current_amount, previous_amount),
+        "amount_vs_prev5_avg_pct": vs_average(current_amount, prior_amounts),
+    }
+
+
 def _rank_map(rows, field):
     ranked = []
     for row in rows:
@@ -158,16 +235,16 @@ def build_auction_market_context(
         changes = [_num(item.get("change_pct")) for item in history[-5:]]
         one_day = _num(signal.get("change_pct"))
         five_day = _compound_pct(changes) if len(changes) == 5 else None
-        previous_amount = _num(history[-2].get("amount")) if len(history) >= 2 else None
-        amount = _num(signal.get("amount"))
-        amount_change = ((amount / previous_amount) - 1.0) * 100.0 if (
-            amount is not None and previous_amount is not None and previous_amount > 0
-        ) else None
+        volume_metrics = _volume_features(history)
+        candle_metrics = _candle_features(signal, history[-2] if len(history) >= 2 else None)
         flow = flow_by_sector.get(key, {})
         sector_features[key] = {
             "change_1d": one_day,
             "change_5d": five_day,
-            "amount_change_1d": amount_change,
+            "amount_change_1d": volume_metrics["amount_change_1d_pct"],
+            **{"volume_" + name.removeprefix("volume_"): value for name, value in volume_metrics.items() if name.startswith("volume_")},
+            **{"amount_" + name.removeprefix("amount_"): value for name, value in volume_metrics.items() if name.startswith("amount_")},
+            **{"candle_" + name: value for name, value in candle_metrics.items()},
             "main_net_inflow": _num(flow.get("main_net_inflow")),
             "flow_methodology": flow.get("flow_methodology"),
             "flow_collected_at": _timestamp(flow.get("collected_at")),
@@ -190,6 +267,12 @@ def build_auction_market_context(
             "industry_change_1d_pct": None,
             "industry_change_5d_pct": None,
             "industry_amount_change_1d_pct": None,
+            "industry_volume_change_1d_pct": None,
+            "industry_volume_vs_prev5_avg_pct": None,
+            "industry_amount_vs_prev5_avg_pct": None,
+            "industry_reversal_signal": None,
+            "industry_close_position_pct": None,
+            "industry_lower_shadow_pct_range": None,
             "industry_main_net_inflow": None,
             "industry_flow_methodology": None,
             "industry_leader_change_pct": None,
@@ -198,6 +281,12 @@ def build_auction_market_context(
             "concept_change_1d_pct": None,
             "concept_change_5d_pct": None,
             "concept_amount_change_1d_pct": None,
+            "concept_volume_change_1d_pct": None,
+            "concept_volume_vs_prev5_avg_pct": None,
+            "concept_amount_vs_prev5_avg_pct": None,
+            "concept_reversal_signal": None,
+            "concept_close_position_pct": None,
+            "concept_lower_shadow_pct_range": None,
             "concept_main_net_inflow": None,
             "concept_flow_methodology": None,
             "concept_leader_change_pct": None,
@@ -207,6 +296,15 @@ def build_auction_market_context(
             "stock_vs_industry_5d": None,
             "stock_vs_concept_1d": None,
             "stock_vs_concept_5d": None,
+            "stock_reversal_signal": None,
+            "stock_close_position_pct": None,
+            "stock_lower_shadow_pct_range": None,
+            "stock_volume_change_1d_pct": None,
+            "stock_volume_vs_prev5_avg_pct": None,
+            "stock_amount_change_1d_pct": None,
+            "stock_amount_vs_prev5_avg_pct": None,
+            "stock_volume_vs_industry_pct": None,
+            "stock_amount_vs_industry_pct": None,
             "market_context_status": "NOT_AVAILABLE",
             "market_context_reason": "NO_VALID_SIGNAL_DATE_MEMBERSHIP_OR_SECTOR_ROWS",
             "available_at": None,
@@ -228,6 +326,9 @@ def build_auction_market_context(
                 "change_1d": [x["change_1d"] for x in features],
                 "change_5d": [x["change_5d"] for x in features],
                 "amount_change_1d": [x["amount_change_1d"] for x in features],
+                "volume_change_1d": [x["volume_change_1d_pct"] for x in features],
+                "volume_vs_prev5": [x["volume_vs_prev5_avg_pct"] for x in features],
+                "amount_vs_prev5": [x["amount_vs_prev5_avg_pct"] for x in features],
                 "main_net_inflow": [x["main_net_inflow"] for x in features],
                 "leader_change": [x["leader_change"] for x in features],
             }
@@ -238,6 +339,17 @@ def build_auction_market_context(
             row[prefix + "_change_1d_pct"] = mean_valid(values["change_1d"])
             row[prefix + "_change_5d_pct"] = mean_valid(values["change_5d"])
             row[prefix + "_amount_change_1d_pct"] = mean_valid(values["amount_change_1d"])
+            row[prefix + "_volume_change_1d_pct"] = mean_valid(values["volume_change_1d"])
+            row[prefix + "_volume_vs_prev5_avg_pct"] = mean_valid(values["volume_vs_prev5"])
+            row[prefix + "_amount_vs_prev5_avg_pct"] = mean_valid(values["amount_vs_prev5"])
+            row[prefix + "_reversal_signal"] = (
+                "BULLISH_REVERSAL" if any(x["candle_reversal_signal"] == "BULLISH_REVERSAL" for x in features)
+                else "BEARISH_REVERSAL" if any(x["candle_reversal_signal"] == "BEARISH_REVERSAL" for x in features)
+                else "NO_CLEAR_REVERSAL" if any(x["candle_reversal_signal"] == "NO_CLEAR_REVERSAL" for x in features)
+                else "INSUFFICIENT_OHLC"
+            )
+            row[prefix + "_close_position_pct"] = mean_valid([x["candle_close_position_pct"] for x in features])
+            row[prefix + "_lower_shadow_pct_range"] = mean_valid([x["candle_lower_shadow_pct_range"] for x in features])
             row[prefix + "_main_net_inflow"] = mean_valid(values["main_net_inflow"])
             methodologies = sorted({x["flow_methodology"] for x in features if x["flow_methodology"]})
             row[prefix + "_flow_methodology"] = ";".join(methodologies) if methodologies else None
@@ -260,6 +372,11 @@ def build_auction_market_context(
         ]
         stock_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
         stock_closes = [_num(item.get("close")) for item in stock_rows[-6:]]
+        stock_volume_metrics = _volume_features(stock_rows)
+        stock_candle_metrics = _candle_features(
+            stock_rows[-1] if stock_rows else None,
+            stock_rows[-2] if len(stock_rows) >= 2 else None,
+        )
         stock_last_date = str(stock_rows[-1].get("date", stock_rows[-1].get("trade_date", ""))) if stock_rows else ""
         stock_return_1d = None
         stock_return_5d = None
@@ -270,6 +387,13 @@ def build_auction_market_context(
                 if len(stock_closes) == 6:
                     stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
                 timestamps.append(stock_available)
+                row["stock_reversal_signal"] = stock_candle_metrics["reversal_signal"]
+                row["stock_close_position_pct"] = stock_candle_metrics["close_position_pct"]
+                row["stock_lower_shadow_pct_range"] = stock_candle_metrics["lower_shadow_pct_range"]
+                row["stock_volume_change_1d_pct"] = stock_volume_metrics["volume_change_1d_pct"]
+                row["stock_volume_vs_prev5_avg_pct"] = stock_volume_metrics["volume_vs_prev5_avg_pct"]
+                row["stock_amount_change_1d_pct"] = stock_volume_metrics["amount_change_1d_pct"]
+                row["stock_amount_vs_prev5_avg_pct"] = stock_volume_metrics["amount_vs_prev5_avg_pct"]
         for kind in ("industry", "concept"):
             features = by_type[kind]
             sector_1d = [x["change_1d"] for x in features if x["change_1d"] is not None]
@@ -278,6 +402,12 @@ def build_auction_market_context(
                 row["stock_vs_" + kind + "_1d"] = stock_return_1d - sum(sector_1d) / len(sector_1d)
             if stock_return_5d is not None and sector_5d:
                 row["stock_vs_" + kind + "_5d"] = stock_return_5d - sum(sector_5d) / len(sector_5d)
+        industry_volume = [x["volume_vs_prev5_avg_pct"] for x in by_type["industry"] if x["volume_vs_prev5_avg_pct"] is not None]
+        industry_amount = [x["amount_vs_prev5_avg_pct"] for x in by_type["industry"] if x["amount_vs_prev5_avg_pct"] is not None]
+        if row["stock_volume_vs_prev5_avg_pct"] is not None and industry_volume:
+            row["stock_volume_vs_industry_pct"] = row["stock_volume_vs_prev5_avg_pct"] - sum(industry_volume) / len(industry_volume)
+        if row["stock_amount_vs_prev5_avg_pct"] is not None and industry_amount:
+            row["stock_amount_vs_industry_pct"] = row["stock_amount_vs_prev5_avg_pct"] - sum(industry_amount) / len(industry_amount)
         if has_sector_features and timestamps:
             available = max(timestamps)
             row["available_at"] = available.isoformat()
