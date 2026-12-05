@@ -106,7 +106,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             self.assertEqual(result["industry_breadth_down_count"], 1)
             self.assertEqual(result["industry_breadth_flat_count"], 0)
             self.assertEqual(result["industry_breadth_sample_count"], 2)
-            self.assertEqual(result["industry_breadth_member_count"], 2)
+            self.assertEqual(result["industry_breadth_member_count"], 3)
             self.assertEqual(result["industry_breadth_members_received_count"], 2)
             self.assertFalse(result["industry_breadth_membership_complete"])
             self.assertEqual(result["industry_rank_scope"], "FULL_UNIVERSE")
