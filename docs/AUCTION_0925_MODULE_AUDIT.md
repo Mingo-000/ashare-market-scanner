@@ -6,7 +6,7 @@
 
 ## 1. 当前已经存在的辅助竞价数据采集
 
-主分支存在`.github/workflows/daily-main-board-auction.yml`，定义工作日北京时间09:27执行（UTC 01:27），代码checkout main，数据checkout data，运行`collect_daily_auction.py`，将`data/auction_daily/`新增结果写入data分支。
+此前主分支存在`.github/workflows/daily-main-board-auction.yml`，用于工作日09:27执行原始竞价快照采集并写入data分支；该独立辅助workflow现已按用户决定从main删除。历史数据及Git提交记录保留。
 
 主分支`collect_daily_auction.py`目前是完整采集脚本；重构分支已把它改为兼容CLI，实际逻辑迁入`ashare/collectors/auction.py`。
 
@@ -19,7 +19,7 @@
 - 记录缺失分钟、请求失败、未尝试股票；部分数据仍保留并明确标记，不得当作完整日数据。
 - 不计算买入条件、不评分、不生成推荐邮件。
 
-因此，09:27的workflow是“当前日竞价原始数据采集与归档”，不是用户定义的task1竞价策略推荐任务。
+因此，原09:27 workflow属于独立原始快照辅助任务，不是task1策略推荐任务；现已移除。09:26数据采集/标准化能力保留，后续应由正式竞价业务链调用，不再单独调度重复采集。
 
 ## 2. 与15:30收盘输出的关系
 
@@ -72,7 +72,7 @@
 - 当前data分支`data/auction_daily/`只有`2026-12-03.csv`、`2026-12-03_pool.csv`、`2026-12-03_report.json`三份文件；没有`data/auction_history/`目录。既有数据审计记录显示该日73只股票池中只有600130完整采集11个预期分钟快照，其余大部分请求失败/缺失。因此当前数据不足以回测3%阈值或训练竞价评分。
 - 当前main、refactor、test、strategy-dev、analysis分支均未找到`collect_historical_auction.py`文件；GitHub代码搜索也未找到当前文件。当前`test`分支的`hybrid-daily-v3-optimization.yml`仍引用该脚本进行编译和历史竞价回补，形成待核实的陈旧调用引用。未找到原始脚本前，不得假设其可运行或自行声称已迁移。
 - 这意味着竞价历史回测暂时没有足够、完整的历史原始数据，也没有当前可用的历史竞价采集程序；后续需先确认历史脚本是否能从Git历史/旧仓库恢复，或明确通过每日原始快照积累历史样本。任何回补都必须先明确数据源、覆盖率和成本。
-- 以上为只读核查；没有读取/改写竞价CSV内容，没有运行采集或回测，没有改data分支。
+- 以上历史核查为只读；本次仅删除main上的09:27 workflow并更新开发台账/审计文档，没有读取/改写竞价CSV内容，没有运行采集或回测，没有改data分支。
 
 
 ## 8. 竞价历史脚本、字段Schema与股票池对照（2026-12-05）
@@ -97,8 +97,8 @@
 - 当前日线池的固定10%计算也必须作为独立业务规则核对，不能擅自推广到特殊涨跌幅制度或新股无涨跌幅限制日期。
 
 ### 8.4 工作流状态核验
-- 主分支`.github/workflows/daily-main-board-auction.yml`当前文件仍定义工作日09:27 schedule；GitHub Workflow API返回状态`active`（workflow ID 439664293）。
-- 这条09:27 workflow只做原始快照采集和data归档，不是task1策略推荐链。task1仍未建立。
+- 主分支`.github/workflows/daily-main-board-auction.yml`已于2026-12-05按用户要求删除；对应独立09:27调度不再保留。删除workflow不删除历史数据或采集模块代码。
+- 原09:27 workflow只做原始快照采集和data归档，不是task1策略推荐链；现已移除。task1仍未建立，后续正式链应在09:26数据可用后分析和推送。
 - 该实时API状态与旧`WORKFLOW_INVENTORY.md`中“main全部工作流已暂停/仅repository_dispatch”的历史审计描述存在不一致；本次未修改、禁用或触发该workflow。后续必须以主分支实际workflow文件和GitHub当前状态为准，更新工作流总盘点，不能把文档历史快照当成当前状态。
 
 ### 8.5 数据可用性结论
