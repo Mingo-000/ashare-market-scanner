@@ -270,3 +270,10 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 - 14:40评分纯函数 `score_afternoon_1440` 同次验证通过；旧评分实现为 `task/afternoon-1440-strategy:scan_four_boards_afternoon.py::score_record`。
 - 评分的分项权重、clip边界、字段默认值、分项舍入和总分舍入均已静态核对；新函数与旧公式固定样本一致。
 - 下一步仅做旧record接口的薄适配器和独立测试，不改评分权重，不接入生产扫描入口。
+
+
+## 18. 14:40评分record兼容适配器（2026-12-05）
+
+新增 `ashare/strategies/adapters.py::score_afternoon_record(record)`，只负责旧record字段到纯评分函数参数的映射，并返回原有评分字段。旧字段映射包括A/B标签、14:40累计量比、MA5乖离、上影线、收盘位置、开收盘价、最低价及下影线比例；后三项沿用旧record缺省值0。适配器没有筛选、排序、IO或任务副作用。
+
+新增适配器固定样本测试，当前等待PR CI验证。正式14:40扫描入口未切换；后续须确认与旧 `score_record(rec)` 的返回字段及有效输入输出完全一致后，再考虑单独替换评分调用点。
