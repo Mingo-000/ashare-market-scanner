@@ -48,7 +48,6 @@ class AuctionMarketContextTests(unittest.TestCase):
             "sector_daily_rows": self.sectors,
             "membership_rows": self.members,
             "sector_flow_rows": self.flows,
-            "decision_at": "2026-12-05T09:26:00+08:00",
         }
         args.update(kwargs)
         return build_auction_market_context(**args)[0]
@@ -221,27 +220,17 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
         self.assertIsNone(row["industry_change_1d_pct"])
 
-    def test_membership_collected_after_decision_is_excluded(self):
-        members = [{**self.members[0], "collected_at": "2026-12-05T09:27:00+08:00"}]
-        row = self.build(membership_rows=members)
-        self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
-
-    def test_sector_rows_collected_after_decision_are_excluded(self):
-        sectors = [
+    def test_feature_builder_does_not_repeat_point_in_time_filtering(self):
+        late_members = [{**self.members[0], "collected_at": "2026-12-05T09:27:00+08:00"}]
+        row = self.build(membership_rows=late_members)
+        self.assertEqual(row["market_context_status"], "AVAILABLE")
+        late_sectors = [
             {**item, "collected_at": "2026-12-05T09:27:00+08:00"}
             if item["trade_date"] == self.signal_date else item
             for item in self.sectors
         ]
-        row = self.build(sector_daily_rows=sectors)
-        self.assertEqual(row["market_context_status"], "NOT_AVAILABLE")
-
-    def test_decision_time_must_be_timezone_aware_and_after_0926(self):
-        with self.assertRaises(ValueError):
-            self.build(decision_at="2026-12-05T09:25:00+08:00")
-        with self.assertRaises(ValueError):
-            self.build(decision_at="2026-12-05T09:26:00")
-        with self.assertRaises(ValueError):
-            self.build(decision_at="2026-12-04T09:26:00+08:00")
+        row = self.build(sector_daily_rows=late_sectors)
+        self.assertEqual(row["market_context_status"], "AVAILABLE")
 
 
 if __name__ == "__main__":
