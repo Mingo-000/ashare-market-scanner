@@ -52,10 +52,14 @@ class MarketContextPersistenceTests(unittest.TestCase):
             )
 
             base = root / "data"
-            self.assertTrue((base / "sector_master_snapshot_2026-12-05.csv").exists())
+            master_files = list(base.glob("sector_master_snapshot_2026-12-05_*.csv"))
+            self.assertEqual(len(master_files), 1)
+            self.assertTrue(master_files[0].exists())
             self.assertTrue((base / "daily" / "2026-12-04.csv").exists())
             self.assertTrue((base / "capital_flow" / "2026-12-04.csv").exists())
-            self.assertTrue((base / "members" / "current_2026-12-05.csv").exists())
+            member_files = list((base / "members").glob("current_2026-12-05_*.csv"))
+            self.assertEqual(len(member_files), 1)
+            self.assertTrue(member_files[0].exists())
             self.assertTrue(Path(result["report_path"]).exists())
 
             with (base / "daily" / "2026-12-04.csv").open(encoding="utf-8-sig", newline="") as handle:
@@ -68,10 +72,19 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertEqual(len(flow_rows), 2)
             self.assertTrue(all(row["source"] == "eastmoney_vendor_calculated" for row in flow_rows))
 
-            with (base / "members" / "current_2026-12-05.csv").open(encoding="utf-8-sig", newline="") as handle:
+            with member_files[0].open(encoding="utf-8-sig", newline="") as handle:
                 member_rows = list(csv.DictReader(handle))
             self.assertEqual(len(member_rows), 2)
             self.assertTrue(all(row["historical_membership"] == "False" for row in member_rows))
+            with master_files[0].open(encoding="utf-8-sig", newline="") as handle:
+                master_rows = list(csv.DictReader(handle))
+            self.assertEqual(len(master_rows), 2)
+            self.assertTrue(all(row["snapshot_complete"] == "True" for row in master_rows))
+            self.assertTrue(all(row["membership_complete"] == "True" for row in master_rows))
+            self.assertTrue(all(row["membership_reported_total"] == "1" for row in master_rows))
+            self.assertEqual(result["sector_membership"]["status"], "PASS")
+            self.assertEqual(result["sector_master"]["status"], "PASS")
+            self.assertTrue(result["sector_daily"]["date_coverage"]["2026-12-04"]["complete"])
 
             report = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
             self.assertEqual(report["sector_daily"]["files_saved"], 1)
@@ -82,10 +95,10 @@ class MarketContextPersistenceTests(unittest.TestCase):
             root = Path(tmp)
             data = root / "data"
             for path, original in (
-                (data / "sector_master_snapshot_2026-12-05.csv", "original-master\n"),
+                (data / "sector_master_snapshot_2026-12-05_180000000000.csv", "original-master\n"),
                 (data / "daily" / "2026-12-04.csv", "original-daily\n"),
                 (data / "capital_flow" / "2026-12-04.csv", "original-flow\n"),
-                (data / "members" / "current_2026-12-05.csv", "original-members\n"),
+                (data / "members" / "current_2026-12-05_180000000000.csv", "original-members\n"),
             ):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(original, encoding="utf-8")
@@ -102,7 +115,7 @@ class MarketContextPersistenceTests(unittest.TestCase):
             )
 
             self.assertEqual(
-                (data / "sector_master_snapshot_2026-12-05.csv").read_text(encoding="utf-8"),
+                (data / "sector_master_snapshot_2026-12-05_180000000000.csv").read_text(encoding="utf-8"),
                 "original-master\n",
             )
             self.assertEqual(
@@ -114,7 +127,7 @@ class MarketContextPersistenceTests(unittest.TestCase):
                 "original-flow\n",
             )
             self.assertEqual(
-                (data / "members" / "current_2026-12-05.csv").read_text(encoding="utf-8"),
+                (data / "members" / "current_2026-12-05_180000000000.csv").read_text(encoding="utf-8"),
                 "original-members\n",
             )
 
