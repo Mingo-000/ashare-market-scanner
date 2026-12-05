@@ -113,12 +113,12 @@ class AuctionMarketContextTests(unittest.TestCase):
     def test_full_universe_rank_requires_complete_master_and_all_sector_rows(self):
         master = [
             {"snapshot_date": self.signal_date, "sector_type": "industry",
-             "sector_code": code, "snapshot_complete": "True",
+             "sector_code": code, "reported_total": "2", "snapshot_complete": "True",
              "collected_at": "2026-12-04T16:20:00+08:00"}
             for code in ("BK1001", "BK1002")
         ] + [
             {"snapshot_date": self.signal_date, "sector_type": "concept",
-             "sector_code": "BK2001", "snapshot_complete": "True",
+             "sector_code": "BK2001", "reported_total": "1", "snapshot_complete": "True",
              "collected_at": "2026-12-04T16:20:00+08:00"}
         ]
         row = self.build(sector_master_rows=master)
@@ -132,6 +132,9 @@ class AuctionMarketContextTests(unittest.TestCase):
         partial = self.build(sector_daily_rows=incomplete, sector_master_rows=master)
         self.assertEqual(partial["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
         self.assertEqual(partial["industry_rank_universe_count"], 1)
+        self.assertEqual(partial["industry_universe_expected_count"], 2)
+        self.assertEqual(partial["industry_daily_received_count"], 1)
+        self.assertAlmostEqual(partial["industry_daily_coverage_pct"], 50.0)
 
         incomplete_master = [
             {**item, "snapshot_complete": "False"} if item["sector_code"] == "BK1002" else item
