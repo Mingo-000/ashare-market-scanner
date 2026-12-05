@@ -262,3 +262,12 @@
 
 
 - 盘中时点快照模块已迁入 `ashare/collectors/intraday_snapshot.py`，根脚本保留兼容CLI；原Eastmoney字段、分页、重试、ST过滤、快照标签和状态判断保持不变，数据根目录统一接入 `data_root()`，报告使用run隔离 `results_root()`。新增离线测试。首次CI发现测试错误地假设Runner没有BOARD环境变量，已将测试改为显式清空该变量后重新导入模块；业务代码编译通过，复验Run [47459213845](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459213845) 已成功：Checkout、Python环境、compileall和完整单元测试均通过。
+
+
+## 8.11 Python运行环境评估（2026-12-05）
+
+- 评估结论：当前正式云端任务继续使用 CPython 3.11（GitHub Actions `setup-python` 的 `python-version: "3.11"`）；不升级云端系统Python，不将正式任务直接切到最新主版本。
+- 理由：当前项目仍在迁移旧业务代码，BaoStock是核心依赖，其PyPI classifiers仅标注Python 3.6/3.9；通用wheel不代表已验证Python 3.15的完整兼容性。Python 3.11仍在安全维护期，3.11小版本补丁可由 `setup-python` 的3.11选择器更新。
+- 后续兼容性路线：在不执行真实采集、回测、报告或生产写入的隔离环境中，依次验证3.12、3.13、3.14；3.15暂不作为生产版本。完整依赖导入和离线测试通过并记录后，再评估生产升级。
+- 云Runner日志中的“requested version not found in local cache”应先区分Actions工具缓存缺少对应解释器与系统Python版本问题；不可据此直接升级系统Python。系统Python变更可能影响Runner及其他系统工具。
+- 新增 `docs/RUNTIME_ENVIRONMENT.md` 记录正式基线、升级路径和依赖管理原则。当前已检查的架构验证、云端日线、收盘扫描、竞价工作流均选择Python 3.11；尚未完成全部历史工作流的版本盘点，后续随工作流迁移统一核对。
