@@ -868,3 +868,12 @@
 - CI Run [47513872418](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47513872418)成功：compile通过，193项离线单测全部通过。对应代码head `56229d5665a85a4f292808b353758d5b8e411adb`。
 - 未触发正式workflow或真实采集；未执行回测/优化/邮件；未修改main、data分支、历史CSV、云端正式数据或Runner。PR #17继续Draft、未合并。
 - 当前仍待完成：09:26 AKShare最终撮合字段语义的全股票池/多交易日来源级验收，以及真实运行后四板块采集覆盖率验收；这些需要明确授权的实际数据采集证据，离线测试不能替代。
+
+
+## 2026-12-05 行业/概念采集逐响应可用时间修正
+
+- 发现Eastmoney行业/概念采集器此前把批次启动时间复用为行业全集、板块日线、资金流及成分快照所有行的 `collected_at`。采集涉及大量板块和多次分页请求，批次可能持续较久；该时间会错误地把后续才返回的数据标记为更早可用。
+- 现将 `collection_started_at/created_at` 保留为批次启动时间；行业/概念全集按分页完成时间记录，板块日线和资金流分别按各板块API响应返回时间记录，成分快照按该板块全部成员分页返回时间记录。
+- 新增可注入响应时钟，离线固定样本验证各数据集的 `collected_at` 晚于批次启动时间，且不同板块响应时间可区分；未使用系统时间臆造历史可用时间。
+- CI Run [47514240549](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47514240549)成功：compile通过，193项离线单测全部通过。对应代码head `b9d9aa18460b7bc294e9c5da37834c8dc4a5128a`。
+- 未触发真实Eastmoney请求、正式workflow、task1/task3、回测、优化或邮件；未修改main、data分支、历史CSV、云端正式数据或Runner。PR #17仍Draft、未合并。
