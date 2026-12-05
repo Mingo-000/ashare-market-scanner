@@ -88,7 +88,7 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
             },
         )
         self.assertEqual(result["auction_gate_status"], "PASS")
-        self.assertEqual(result["auction_change_vs_reference"], "ABOVE_3_PERCENT_REFERENCE")
+        self.assertEqual(result["auction_change_vs_reference"], "ABOVE_REFERENCE")
         self.assertEqual(result["market_context_status"], "AVAILABLE")
         self.assertEqual(result["ab_pattern_strategy_status"], "PENDING_RULES")
         self.assertEqual(result["ordinary_limit_up_strategy_status"], "PENDING_RULES")
@@ -161,6 +161,28 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
             "NOT_APPLICABLE_NO_PRIOR_AB_SIGNAL",
         )
         self.assertEqual(results[0]["ordinary_limit_up_strategy_status"], "PENDING_RULES")
+
+
+    def test_batch_joins_market_context_by_signal_date_board_and_code(self):
+        context = {
+            "signal_date": "2026-12-02",
+            "board": "main_sh",
+            "code": "600001",
+            "industry_context": "strong",
+            "concept_context": "strong",
+            "industry_rank": 2,
+            "concept_rank": 1,
+        }
+        results = evaluate_auction_batch(
+            [complete(4.8)],
+            prior_limit_up_pool=[POOL_ROW],
+            ab_pattern_candidates=[AB_ROW],
+            market_context_rows=[context],
+        )
+        self.assertEqual(results[0]["auction_change_vs_reference"], "ABOVE_REFERENCE")
+        self.assertEqual(results[0]["market_context_status"], "AVAILABLE")
+        self.assertEqual(results[0]["industry_rank"], 2)
+        self.assertEqual(results[0]["concept_rank"], 1)
 
     def test_batch_rejects_record_missing_from_prior_limit_up_pool(self):
         results = evaluate_auction_batch(
