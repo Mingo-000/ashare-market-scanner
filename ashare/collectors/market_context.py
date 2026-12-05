@@ -510,7 +510,9 @@ class MarketContextCollector:
                 {"trade_date": date, **item}
                 for date, rows in invalid_kline_by_date.items() for item in rows[:20]
             ][:100],
-            "status": "PASS" if universe_complete and daily_coverage and all(x["complete"] for x in daily_coverage.values()) else "PARTIAL",
+            "status": "PASS" if universe_complete and daily_coverage
+                and all(x["complete"] for x in daily_coverage.values())
+                and not any(invalid_kline_by_date.values()) else "PARTIAL",
         }
         audit["sector_capital_flow"] = {
             "rows_total": sum(map(len, flows_by_date.values())),
@@ -523,7 +525,9 @@ class MarketContextCollector:
                 {"trade_date": date, **item}
                 for date, rows in invalid_flow_by_date.items() for item in rows[:20]
             ][:100],
-            "status": "PASS" if universe_complete and flow_coverage and all(x["complete"] for x in flow_coverage.values()) else "PARTIAL",
+            "status": "PASS" if universe_complete and flow_coverage
+                and all(x["complete"] for x in flow_coverage.values())
+                and not any(invalid_flow_by_date.values()) else "PARTIAL",
             "methodology": "Vendor-calculated order-size flow; not actual institutional ownership flow",
         }
         member_complete_count = sum(1 for item in member_audit if item["snapshot_complete"])
