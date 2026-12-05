@@ -52,6 +52,21 @@ def _latest_snapshot_rows(folder: Path, prefix: str, signal_date: str, decision:
     return eligible[-1][2]
 
 
+def _common_session_dates(root: Path, signal_date: str, count: int = 6) -> list[str]:
+    board_dates = []
+    for board in ("main_sh", "main_sz", "chinext", "star"):
+        folder = root / "boards" / board / "daily"
+        dates = {
+            path.stem for path in folder.glob("*.csv")
+            if len(path.stem) == 10 and path.stem <= signal_date
+        } if folder.is_dir() else set()
+        board_dates.append(dates)
+    if not board_dates:
+        return []
+    common = set.intersection(*board_dates)
+    return sorted(common)[-count:]
+
+
 def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
     if not folder.is_dir():
         return []
@@ -81,10 +96,16 @@ def load_auction_market_context(
         raise ValueError("decision_at must be after the signal date and not before 09:26")
 
     root = Path(data_dir) if data_dir is not None else data_root()
+    expected_trade_dates = _common_session_dates(root, signal_date)
+    if not expected_trade_dates or expected_trade_dates[-1] != signal_date:
+        raise ValueError(
+            "signal_date must exist in the common four-board daily calendar; "
+            "refusing non-consecutive market-context calculations"
+        )
     sector_root = root / "market_context" / "eastmoney_sectors"
     sector_daily_rows = []
-    for path in _last_date_files(sector_root / "daily", signal_date):
-        sector_daily_rows.extend(_read_csv(path))
+    for day in expected_trade_dates:
+        sector_daily_rows.extend(_read_csv(sector_root / "daily" / f"{day}.csv"))
     flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
     membership_rows = _latest_snapshot_rows(
         sector_root / "members", "current_", signal_date, decision,
@@ -118,8 +139,11 @@ def load_auction_market_context(
         if not codes:
             continue
         daily_folder = root / "boards" / board / "daily"
-        daily_files = _last_date_files(daily_folder, signal_date)
-        dates = {path.stem for path in daily_files}
+        daily_files = [
+            daily_folder / f"{day}.csv" for day in expected_trade_dates
+            if (daily_folder / f"{day}.csv").is_file()
+        ]
+        dates = set(expected_trade_dates)
         bars_by_code = defaultdict(list)
         for path in daily_files:
             for row in _read_csv(path):
@@ -170,5 +194,6 @@ def load_auction_market_context(
         sector_flow_rows=flow_rows,
         stock_daily_context=stock_daily_context,
         sector_master_rows=sector_master_rows,
+        expected_trade_dates=expected_trade_dates,
         decision_at=decision_at,
     )
