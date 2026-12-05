@@ -84,7 +84,12 @@ jobs:
         run: |
           python -c "import requests" 2>/dev/null || python -m pip install requests
       - name: Collect all-market industry and concept context
-        run: python -m ashare.orchestration.runner --task market-context-1530 ${TRADE_DATE:+--trade-date "$TRADE_DATE"}
+        run: |
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task market-context-1530 --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task market-context-1530
+          fi
 
   daily-boards:
     needs: [bootstrap, validate]
@@ -118,7 +123,12 @@ jobs:
         run: |
           python -c "import baostock, pandas" 2>/dev/null || python -m pip install baostock pandas
       - name: Collect one independent board daily-bar dataset
-        run: python -m ashare.orchestration.runner --task daily-board --board "$BOARD" ${TRADE_DATE:+--trade-date "$TRADE_DATE"}
+        run: |
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
+          fi
 
   analyze-and-report:
     needs: [bootstrap, validate, market-context, daily-boards]
