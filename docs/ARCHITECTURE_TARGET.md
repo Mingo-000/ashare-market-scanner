@@ -172,3 +172,10 @@ diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py �
 新增 `ashare.orchestration.historical_backfill`，作为旧复合脚本的替代编排入口。它按原业务顺序取得BaoStock权威交易日历，调用历史股票日线回补模块，再调用Eastmoney市场上下文采集模块，并汇总总报告和最终状态。交易日历适配器位于 `ashare.providers.baostock`；日线回补和行业/概念采集仍是两个完整业务模块，编排层不复制业务逻辑。
 
 当前入口支持 `START_DATE` / `END_DATE` 环境变量，默认日期沿用旧脚本；运行方式为 `python -m ashare.orchestration.historical_backfill`。已完成离线单元测试，但尚未连接生产工作流，也未执行真实数据采集。旧脚本和旧工作流继续保留，待固定样本新旧结果对照及调用链迁移后再处理。
+
+
+## 15. 只读市场上下文来源审计
+
+旧 `audit_market_context_sources.py` 已迁入 `ashare.diagnostics.market_context_sources`。它仅验证Eastmoney行业/概念列表、当前成分股、板块历史及指数历史接口的可用性和返回结构，不采集或写入正式市场数据。保留旧检查范围、日期参数和PASS判定；网络请求通过依赖注入隔离测试，报告使用run隔离诊断路径。旧根脚本和工作流尚未切换。
+
+5分钟旧复合脚本需要进一步拆为BaoStock数据采集和Tencent时间戳对照诊断；新采集模块不得覆盖或删除已存在日期文件，不能继承旧脚本的破坏性写文件行为。
