@@ -123,3 +123,12 @@ old/               # 已归档旧版程序和工作流，保留历史证据
 5. 在新主项目移除已被替代的旧实现；仍有用途的兼容CLI/必要配置保留，直到调用链完全迁移。
 
 归档仅复制代码，不迁移或删除GitHub原始数据、历史CSV、报告、manifest、data分支、云端正式数据和Runner资产。不得因建立legacy仓库而删除或重写原分支、原仓库历史。legacy仓库不作为生产运行来源。
+
+
+## 9. 下一批采集模块迁移边界与工作流风险（2026-12-05）
+
+- `collect_market_context_history.py` 是复合脚本：包含BaoStock股票日线缺口回补，以及Eastmoney行业/概念历史K线、供应商计算资金流和当前成分股快照。市场上下文模块只承接后者；股票日线回补必须与现有 `ashare.collectors.daily` 的职责关系先明确，不能复制一套平行日线引擎。
+- 当前成分股接口只提供当前快照，不能回填成历史成员关系；资金流字段保留供应商计算方法说明，不得描述为交易所确认的机构资金流。
+- `audit_market_context_sources.py` 属于只读诊断；`fetch_intraday_snapshot.py` 属于时点快照而非5分钟K线；`diagnose_star_5min_and_collect_baostock.py` 需要把5分钟采集与来源对照诊断分开。
+- 现有market-context回补workflow会在main相关文件push时触发，并写入旧测试分支；STAR 5分钟workflow会在push时运行GitHub-hosted Runner、写回main并发送正式邮件。不得因替换根脚本或PR合并意外触发。调用方和数据落点未审查完成前，旧脚本/工作流保持原样。
+- 迁移先做业务模块与纯函数测试，再做调用链迁移和工作流编排；不运行真实市场采集、历史回补、邮件或生产写入来验证架构。
