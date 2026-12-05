@@ -512,3 +512,9 @@ PR进入 main / 发布版本
 - 历史回放classify_day已复用共享日线价格与成交量特征，保持完整日线数据时点、A/B窗口、基础过滤、独立评分和涨停字段。
 - Run 47474677260通过：CPython 3.11.18，compileall及102项离线单测全部通过。
 - 下一步梳理optimizer市场/板块横截面特征；其旧覆盖集合及空样本口径不可擅自修正。
+
+
+## 33. optimizer市场环境特征接入（2026-12-05）
+- optimizer build_context现复用共享market_breadth特征，保留旧市场/板块计算口径与成交额覆盖集合差异。
+- Run 47474962307通过：CPython 3.11.18，compileall及104项离线单测通过。
+- 下一步处理build_events中的个股日线特征复用；不运行参数优化或回测。
