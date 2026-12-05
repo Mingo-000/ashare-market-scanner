@@ -838,5 +838,7 @@
   - 盘中快照：`ashare/collectors/intraday_snapshot.py`、`fetch_intraday_snapshot.py`、`tests/unit/test_intraday_snapshot.py`。
   - 科创板全日5分钟：`star-5min-baostock-daily.yml`、`five_minute.py`、`star_five_minute.py`、`five_minute_source_comparison.py`、采集/比对入口、供应商探测脚本及对应单元测试。
 - 保留14:40策略所需的尾盘目标5分钟K线采集逻辑；本次没有删除14:40目标时段采集，也没有改动09:26竞价采集、日线采集或市场上下文采集。
+
+- 补充清理：四板块5分钟供应商探测脚本`probe_baostock_5min.py`、`probe_eastmoney_5min.py`、`probe_mairui_5min.py`一并删除；它们属于旧5分钟数据源探测工具，不是14:40正式目标K线采集。
 - 保留已归档的历史JSON/CSV/报告和Git提交历史；未删除data分支、云端数据、Runner资产或任何历史数据文件。
 - 删除提交仅改变上述四个代码分支；未触发任何workflow、采集、扫描、报告、回测、优化或邮件。后续应以当前分支head为准继续核对调用链，不得重新引入这两套旧工具流。
