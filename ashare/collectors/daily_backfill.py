@@ -22,11 +22,11 @@ CSV_FIELDS = [
 
 
 def board_for(code: str):
-    if re.fullmatch(r"sh\\.(60|68)\\d{4}", code):
+    if re.fullmatch(r"sh[.](60|68)[0-9]{4}", code):
         return "star" if code.startswith("sh.68") else "main_sh"
-    if re.fullmatch(r"sz\\.00\\d{4}", code):
+    if re.fullmatch(r"sz[.]00[0-9]{4}", code):
         return "main_sz"
-    if re.fullmatch(r"sz\\.30\\d{4}", code):
+    if re.fullmatch(r"sz[.]30[0-9]{4}", code):
         return "chinext"
     return None
 
