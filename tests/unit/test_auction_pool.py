@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ashare.collectors.auction import (\n    _is_limit_close, _main_board_limit_price, load_prior_limit_up_pool,\n)
+from ashare.collectors.auction import (
+    _is_limit_close, _main_board_limit_price, load_prior_limit_up_pool,
+)
 
 
 TRADE_DATE = "2026-12-09"
