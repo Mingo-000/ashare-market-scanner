@@ -20,6 +20,15 @@ class ReportFileTests(unittest.TestCase):
                 ["date,name,code", "2026-12-05,测试,", "2026-12-06,,600001"],
             )
 
+    def test_csv_optional_list_delimiter_is_applied_when_lists_are_included(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "list.csv"
+            write_csv_rows(path, [{"types": ["A", "B"]}], list_delimiter="/")
+            self.assertEqual(
+                path.read_text(encoding="utf-8-sig").splitlines(),
+                ["types", "A/B"],
+            )
+
     def test_empty_csv_preserves_no_data_marker_and_utf8_without_bom(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "empty.csv"
@@ -27,7 +36,7 @@ class ReportFileTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"no_data\n")
 
 
-    def test_1440_csv_rules_exclude_nested_fields_join_lists_and_keep_empty_marker_row(self):
+    def test_1440_csv_rules_exclude_nested_fields_and_keep_empty_marker_row(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "afternoon.csv"
             write_csv_rows(
@@ -50,7 +59,7 @@ class ReportFileTests(unittest.TestCase):
                 ["message", "No screening rows"],
             )
 
-    def test_daily_close_csv_rules_keep_slash_lists_and_header_only_empty_file(self):
+    def test_daily_close_csv_rules_exclude_nested_fields_and_header_only_empty_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "close.csv"
             write_csv_rows(
