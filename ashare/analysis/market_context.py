@@ -1,4 +1,4 @@
-"""Market-wide industry/concept breadth, sector flow and stock membership context.
+"""Market-wide industry/concept breadth and stock membership context.
 
 This module reads one explicitly named snapshot version and derives descriptive
 market context. It does not change candidate eligibility, strategy thresholds,
@@ -40,11 +40,9 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
     if frame.empty:
         return {
             "sector_count": 0, "average_change_pct": None,
-            "positive_change_ratio": None, "main_net_inflow_total": None,
-            "positive_main_flow_ratio": None, "top_gainers": [], "top_main_inflow": [],
+            "positive_change_ratio": None, "top_gainers": [],
         }
     change = pd.to_numeric(frame.get("change_pct"), errors="coerce")
-    flow = pd.to_numeric(frame.get("main_net_inflow"), errors="coerce")
     def top_rows(column):
         if column not in frame.columns:
             return []
@@ -66,10 +64,7 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
         if "volume_change_pct" in frame.columns and pd.to_numeric(frame["volume_change_pct"], errors="coerce").notna().any() else None,
         "volume_increase_ratio": _number((pd.to_numeric(frame["volume_change_pct"], errors="coerce") > 0).mean())
         if "volume_change_pct" in frame.columns and pd.to_numeric(frame["volume_change_pct"], errors="coerce").notna().any() else None,
-        "main_net_inflow_total": _number(flow.sum()) if flow.notna().any() else None,
-        "positive_main_flow_ratio": _number((flow > 0).mean()) if flow.notna().any() else None,
         "top_gainers": top_rows("change_pct"),
-        "top_main_inflow": top_rows("main_net_inflow"),
     }
 
 
@@ -87,7 +82,6 @@ def analyze_market_context(
     files = {
         "sector_master": base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv",
         "sector_daily": base / "daily" / f"{trade_date}_{snapshot_version}.csv",
-        "capital_flow": base / "capital_flow" / f"{trade_date}_{snapshot_version}.csv",
         "members": base / "members" / f"current_{trade_date}_{snapshot_version}.csv",
     }
     missing = [str(path) for path in files.values() if not path.is_file()]
@@ -101,26 +95,17 @@ def analyze_market_context(
 
     master = _read(files["sector_master"])
     daily = _read(files["sector_daily"])
-    flow = _read(files["capital_flow"])
     members = _read(files["members"])
     master = master.drop_duplicates(SECTOR_KEY, keep="last")
     daily_columns = [column for column in (
         "sector_type", "sector_code", "change_pct", "turnover_rate",
         "volume", "amount", "open", "close", "high", "low",
     ) if column in daily.columns]
-    flow_columns = [column for column in (
-        "sector_type", "sector_code", "main_net_inflow", "main_net_inflow_pct",
-        "small_net_inflow", "medium_net_inflow", "large_net_inflow",
-        "super_large_net_inflow",
-    ) if column in flow.columns]
     sectors = master[[column for column in (
         "sector_type", "sector_code", "sector_name"
     ) if column in master.columns]].copy()
     if daily_columns:
         sectors = sectors.merge(daily[daily_columns].drop_duplicates(SECTOR_KEY, keep="last"),
-                                on=SECTOR_KEY, how="left")
-    if flow_columns:
-        sectors = sectors.merge(flow[flow_columns].drop_duplicates(SECTOR_KEY, keep="last"),
                                 on=SECTOR_KEY, how="left")
     previous_files = sorted(
         path for path in (base / "daily").glob("*.csv")
@@ -143,21 +128,20 @@ def analyze_market_context(
     else:
         sectors["member_count"] = 0
 
-    for column in ("change_pct", "main_net_inflow", "main_net_inflow_pct", "member_count"):
+    for column in ("change_pct", "member_count"):
         if column in sectors.columns:
             sectors[column] = pd.to_numeric(sectors[column], errors="coerce")
     industry = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("industry")]
     concept = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("concept")]
     expected_sectors = max(len(master), 1)
     daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / expected_sectors
-    flow_coverage = len(flow.drop_duplicates(SECTOR_KEY)) / expected_sectors
     membership_coverage = (
         len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
         if all(column in members.columns for column in SECTOR_KEY) else 0.0
     )
     context_status = (
         "PASS"
-        if not master.empty and daily_coverage >= 1.0 and flow_coverage >= 1.0
+        if not master.empty and daily_coverage >= 1.0
         and membership_coverage >= 1.0
         else "PARTIAL"
     )
@@ -166,7 +150,6 @@ def analyze_market_context(
         "snapshot_version": snapshot_version,
         "sector_count": int(len(sectors)),
         "sector_daily_coverage": _number(daily_coverage),
-        "sector_flow_coverage": _number(flow_coverage),
         "membership_sector_coverage": _number(membership_coverage),
         "industry": _sector_summary(industry),
         "concept": _sector_summary(concept),
@@ -182,8 +165,6 @@ def analyze_market_context(
             "sector_code": str(row.get("sector_code", "")),
             "sector_name": str(row.get("sector_name", "")),
             "change_pct": _number(row.get("change_pct")),
-            "main_net_inflow": _number(row.get("main_net_inflow")),
-            "main_net_inflow_pct": _number(row.get("main_net_inflow_pct")),
             "volume_change_pct": _number(row.get("volume_change_pct")),
             "member_count": _number(row.get("member_count")),
         }
@@ -207,12 +188,10 @@ def analyze_market_context(
         for sector_type, prefix in (("industry", "industry"), ("concept", "concept")):
             group = [sector for sector in related if sector["sector_type"] == sector_type]
             changes = [sector["change_pct"] for sector in group if sector["change_pct"] is not None]
-            flows = [sector["main_net_inflow"] for sector in group if sector["main_net_inflow"] is not None]
             volume_changes = [sector["volume_change_pct"] for sector in group if sector["volume_change_pct"] is not None]
             item[f"{prefix}_names"] = [sector["sector_name"] for sector in group]
             item[f"{prefix}_avg_change_pct"] = _number(sum(changes) / len(changes)) if changes else None
             item[f"{prefix}_avg_volume_change_pct"] = _number(sum(volume_changes) / len(volume_changes)) if volume_changes else None
-            item[f"{prefix}_main_net_inflow"] = _number(sum(flows)) if flows else None
             item[f"{prefix}_positive_change_ratio"] = (
                 _number(sum(value > 0 for value in changes) / len(changes)) if changes else None
             )
@@ -238,8 +217,6 @@ def attach_stock_context(record: dict, analysis: dict) -> dict:
         "market_context_concept_names": "、".join(context.get("concept_names", [])),
         "market_context_industry_avg_change_pct": context.get("industry_avg_change_pct"),
         "market_context_concept_avg_change_pct": context.get("concept_avg_change_pct"),
-        "market_context_industry_main_net_inflow": context.get("industry_main_net_inflow"),
-        "market_context_concept_main_net_inflow": context.get("concept_main_net_inflow"),
         "market_context_industry_avg_volume_change_pct": context.get("industry_avg_volume_change_pct"),
         "market_context_concept_avg_volume_change_pct": context.get("concept_avg_volume_change_pct"),
         "market_context_industry_positive_change_ratio": context.get("industry_positive_change_ratio"),
