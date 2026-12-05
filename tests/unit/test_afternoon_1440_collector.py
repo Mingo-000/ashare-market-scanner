@@ -1,8 +1,12 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from datetime import datetime
 from unittest.mock import Mock, patch
 
 from ashare.collectors.afternoon_1440 import (
+    collect_board,
     fetch,
     fetch_daily_chart_history,
     parse_time,
@@ -24,6 +28,38 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             parse_time("2026-12-04 14:40:00"),
             datetime(2026, 12, 4, 14, 40),
         )
+
+
+    @patch("ashare.collectors.afternoon_1440.fetch")
+    @patch("ashare.collectors.afternoon_1440.load_universe")
+    @patch("ashare.storage.paths.results_root")
+    def test_collect_board_persists_normalized_rows_and_collection_audit(
+        self, results_root, load_universe, fetch_mock
+    ):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            results_root.return_value = Path(temp_dir)
+            load_universe.return_value = [self.stock]
+            fetch_mock.return_value = (
+                self.stock,
+                [{
+                    "dt": datetime(2026, 12, 4, 14, 40),
+                    "open": 10.0, "close": 10.2, "high": 10.3,
+                    "low": 9.9, "volume": 12.0,
+                }],
+                {"raw": 1, "parsed": 1, "bad": 0},
+            )
+            result = collect_board("main_sh", "2026-12-04", max_workers=1)
+            self.assertEqual(result["valid_target_bars"], 1)
+            self.assertEqual(result["raw_rows"], 1)
+            self.assertEqual(result["parsed_rows"], 1)
+            self.assertEqual(result["bad_rows"], 0)
+            saved = Path(result["collection_file"])
+            self.assertTrue(saved.is_file())
+            payload = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertEqual(payload["board"], "main_sh")
+            self.assertEqual(payload["target_time"], "14:40")
+            self.assertEqual(payload["stocks"][0]["bars"][0]["dt"], "2026-12-04T14:40:00")
+            self.assertEqual(payload["request_errors"], [])
 
     @patch("ashare.collectors.afternoon_1440.requests.get")
     def test_fetch_normalizes_rows_and_counts_bad_rows(self, get):
