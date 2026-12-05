@@ -49,7 +49,7 @@ class ResearchReportingTests(unittest.TestCase):
         self.assertIn("最后 4 个信号日", report)
         self.assertIn("same_day_close", report)
         self.assertIn("62.5%", report)
-        self.assertIn("6,000组参数选择偏差", report)
+        self.assertIn("6,000组搜索仍可能产生参数选择偏差", report)
 
     def test_optimizer_report_handles_no_eligible_best_parameters(self):
         report = render_optimizer_markdown(
