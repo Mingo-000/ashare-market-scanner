@@ -967,3 +967,16 @@
 - 其余历史分支（analysis、cleanup、develop、diagnostic、fix、integrate、ops、旧refactor、report、run、task、runner、strategy-dev、test等）尚未逐一完成代码/资产/PR/提交历史审计；不得批量删除。
 - 仍保留的正式时序：14:40和15:30日常workflow、10:00股票池刷新；四个单板块手动更新、创业板缺口修复和历史回补均为支持/手动入口。没有更改正式schedule、runner、板块参数或任务启停状态。
 - 本轮未合并PR、未删除任何分支/workflow、未触发数据采集/回测/优化/邮件，未修改main、data分支或云端资产。
+
+
+## 8.72 采集层全任务盘点与分层迁移顺序确认（2026-12-05）
+
+- 用户确认后续按层顺序重构：先完整厘清采集层任务并将业务代码独立归位到`ashare/collectors/`，再依次处理数据分析层、量化层、通知层、回测层；每层完成调用链迁移和离线验收后再进入下一层。
+- 新增`docs/COLLECTION_LAYER_INVENTORY.md`，盘点四板块日线、股票池刷新、14:40目标bar、09:26竞价、行业/概念/资金流、历史日线回补、创业板缺口修复、一次性旧初始化，以及历史研究/诊断workflow中的采集依赖。
+- 盘点确认：14:40 collector目前只有底层请求/解析函数，股票池读取、并发采集、目标bar识别、采集统计和落盘仍在scanner；正式workflow仍checkout旧分支并运行根目录入口，未完成迁移。
+- 盘点确认：股票池刷新业务虽已在ashare，但位于`ashare/universe/refresh.py`，并且两个workflow仍调用根目录薄入口；后续需将外部数据采集职责归入collector，保留纯领域规则在universe目录。
+- 盘点确认：创业板缺口修复业务仍在根目录`repair_chinext_history_gaps.py`，手动workflow仍调用旧脚本；需迁入`ashare/collectors/daily_repair.py`。
+- 盘点确认：09:26竞价collector和兼容入口存在，但当前GitHub workflow目录没有可确认的调用者；仓库外任务触发方式/运行状态待核实，不擅自新增或恢复09:27辅助采集。
+- 盘点确认：行业/概念/资金流历史采集已在ashare并由手动历史回补workflow调用；当前未发现每日增量workflow。若14:40分析要使用当日板块/概念强度和资金流，需先补齐时点和日常采集闭环。
+- 半年度回补workflow仍checkout旧测试分支并运行旧采集入口；它们属于按需历史回补，须单独迁入ashare云端，不与日常采集混合。
+- 本次仅新增采集层盘点文档和台账记录；没有改采集业务代码、正式workflow、任务schedule、main/data分支或云端数据，没有触发真实采集、分析、回测、邮件。

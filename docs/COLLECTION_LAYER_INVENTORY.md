@@ -1,0 +1,75 @@
+# 采集层任务与调用关系盘点
+
+盘点基线：`refactor/ashare-business-system`，PR #18 当前head `d42f8ab736f0707723863803665dd1dafe0fe4f8`。
+盘点日期：2026-12-05。
+
+本文是采集层重构的任务清单和当前代码证据，不代表所有任务已经迁移或通过验收。以仓库当前workflow和代码为准；云端外部定时器/手工运行记录不在GitHub仓库中，不能据此推断。
+
+## 一、采集层边界
+
+采集层负责外部数据获取、原始响应解析、字段标准化、来源/时点/单位标注、数据质量校验和持久化。采集层可以输出采集质量审计文件，但不负责策略判断、候选评分、交易决策或邮件推送。
+
+统一生产数据入口为 `ashare.storage.paths`，生产数据只写入云端 `ASHARE_DATA_ROOT`；结果/诊断分别写入对应云端目录。生产路径缺失时必须明确失败，不得退回仓库根目录 `data/`。
+
+workflow只负责触发、运行环境、参数、调用顺序；不复制采集业务逻辑。四板块共用同一采集实现，板块差异通过参数传入。
+
+## 二、现有采集任务清单
+
+| 任务 | 业务范围/数据 | 当前实现 | 当前调用入口 | 当前状态与缺口 |
+|---|---|---|---|---|
+| 四板块日线增量采集 | 沪主板、深主板、创业板、科创板日线OHLCV、成交额、交易状态等；支持指定板块和历史天数 | `ashare/collectors/daily.py` | 15:30 workflow直接调用模块；四个单板块手动workflow经`_cloud-runner-bootstrap.yml`调用 | 核心采集已在ashare；需继续检查模块内是否混入报告/调度职责，以及所有历史回补workflow是否仍使用旧分支/入口。15:30流程保持原四板块顺序和参数。 |
+| 股票池刷新 | BaoStock交易日历、当日四板块上市且正常交易股票、ST/退市过滤、四板块CSV及manifest | `ashare/universe/refresh.py` | `universe-refresh-daily.yml`（工作日10:00北京时间）和手动初始化workflow仍调用根目录薄入口`refresh_four_board_universe.py` | 实现已在ashare，但外部数据获取与股票池业务混在`universe/`而非采集层；应拆分为`ashare/collectors/universe.py`，保留可复用的股票代码/板块规则在universe域模块；workflow改为直接调用新模块。不得改变10:00时点、股票池过滤和文件契约。 |
+| 14:40尾盘目标K线 | 四板块每只股票目标14:40–14:45五分钟bar；并获取报告用约三个月日线图表数据 | `ashare/collectors/afternoon_1440.py`目前只有请求、解析函数 | 正式workflow仍checkout `task/afternoon-1440-strategy`并运行根目录`scan_four_boards_afternoon.py` | **未完成迁移**：股票池读取、并发请求编排、目标bar识别、采集统计和采集结果落盘仍由`ashare/scanners/afternoon_1440.py`控制；正式workflow仍走旧分支/旧入口。须完整迁入collector；分析层只消费规范化采集结果。不得恢复盘中快照或科创板全日5分钟采集。 |
+| 09:26竞价采集 | 前一交易日沪深主板收盘涨停股池；AKShare当前日竞价数据，保留09:15–09:25分钟观察行和09:26来源行；生成逐股标准化记录、缺失/异常状态 | `ashare/collectors/auction.py`；根目录`collect_daily_auction.py`仅为兼容CLI | 当前main/开发分支workflow清单中未发现调用该CLI或直接调用该collector的workflow | collector业务实现已在ashare，但仓库内没有可确认的workflow调用链。必须将“任务由哪个外部定时器/任务入口触发、实际运行时点、是否仍在运行”列为待核实项；不能擅自新增或恢复09:27任务。09:25业务信号时间与09:26供应商数据时间继续分开记录。 |
+| 行业/概念/资金流与成分股快照 | Eastmoney行业、概念板块列表；板块历史日线；供应商计算的资金流；当前成分股快照（不是历史成分股） | `ashare/collectors/market_context.py` | 目前由手动`market-context-history-backfill.yml`经`ashare.orchestration.historical_backfill`调用 | 历史回补采集已在ashare；未发现独立的日常增量采集workflow。若14:40分析需要当日板块/概念强度和资金流，必须先明确数据更新时间、供应商字段和采集触发时点，再建设日常采集入口；不能把历史回补当成每日更新。 |
+| 历史个股日线回补 | 按BaoStock交易日历补齐四板块缺失日线；只提升完整日期文件，不覆盖已有文件 | `ashare/collectors/daily_backfill.py` | 手动`market-context-history-backfill.yml`经`ashare.orchestration.historical_backfill`调用 | 已在ashare；按需手动任务，不属于日常定时采集。需检查研究/半年度回补workflow，避免继续checkout旧测试分支并向GitHub写运行数据。 |
+| 创业板日线缺口修复 | 读取创业板近60个交易日文件，识别缺失记录并向BaoStock复查、验证和修复 | 根目录`repair_chinext_history_gaps.py` | 手动`chinext-history-gap-repair.yml`仍编译并运行根目录脚本 | **未迁移**：脚本包含完整采集、修复、校验和报告逻辑，并直接依赖根目录`storage_paths.py`。应拆入`ashare/collectors/daily_repair.py`，workflow改为模块调用；保持只修复符合原规则的缺口，不覆盖有效历史记录。 |
+| 一次性旧历史初始化 | Eastmoney抓取全市场股票池及最近日线，写入根目录`data/daily` | 根目录`initialize_history.py` | 当前workflow清单未发现调用 | 旧的一次性脚本，不属于当前正式采集链；与BaoStock股票池刷新、日线采集和历史回补职责重叠。先保留并确认历史用途/资产影响，不直接迁入生产，也不删除。 |
+
+## 三、研究、回补和诊断workflow中的采集依赖
+
+| workflow/入口 | 当前采集相关行为 | 处理原则 |
+|---|---|---|
+| `half-year-star.yml`、`half-year-main_sh.yml`、`half-year-main_sz.yml`、`half-year-chinext.yml` | checkout `test/star-60session-100pct`，运行该分支的`fetch_board_history.py`，用于半年度历史数据回补 | 作为按需历史回补链单独迁移到ashare云端；保留原日期范围、板块参数和数据契约；迁移前不手动触发，不再把旧测试分支作为未来正式代码来源。 |
+| `market-context-history-backfill.yml` | 手动调用`ashare.orchestration.historical_backfill`，依次调用个股日线回补和市场上下文回补 | 当前已进入ashare；继续验证所有输出均在云端，且不覆盖已有历史文件。 |
+| `chinext-history-gap-repair.yml` | 手动调用根目录缺口修复脚本 | 按上表迁入collector。 |
+| `universe-refresh-daily.yml`、`universe-initialize-cloud.yml` | 调用根目录股票池兼容入口 | 改为直接调用ashare采集模块，避免workflow依赖根目录业务入口。 |
+| `four-board-afternoon-scan.yml` | checkout旧14:40策略分支并运行根目录混合脚本 | 采集迁移、离线对照和调用链验收完成后再切换；当前旧分支必须保留。 |
+| `market-context-source-audit.yml` | 只读探测Eastmoney数据源可用性、字段和历史覆盖，不写生产行情数据 | 属于diagnostics，不并入正式collector。其实现已在`ashare/diagnostics/market_context_sources.py`，workflow仍需核对是否直接调用模块。 |
+| `hybrid-daily-v2-replay.yml`、`hybrid-daily-v3-optimization.yml` | 历史回放/优化研究入口；部分仍checkout旧分支或编译旧脚本 | 不是日常采集任务；其中如需数据回补，应调用独立历史collector/回补编排，并将结果保存云端。策略回放与优化逻辑留在回测层。 |
+| THS/备用数据源研究workflow、供应商探测脚本 | 历史备用源试验或诊断，不属于已确认的日常主数据源 | 保持研究/诊断隔离；未确认用途前不并入生产collector、不触发、不批量删除。 |
+
+## 四、采集层目标文件职责
+
+目标采集模块按业务任务独立，不按板块复制：
+
+- `ashare/collectors/daily.py`：四板块常规日线采集。
+- `ashare/collectors/universe.py`：四板块股票池外部数据获取、过滤校验和快照持久化；`ashare/universe/`保留纯领域规则/查询能力。
+- `ashare/collectors/afternoon_1440.py`：14:40股票池读取、并发抓取目标bar、日线图表原始数据获取、采集质量统计及规范化采集结果落盘；不得放策略筛选和报告邮件。
+- `ashare/collectors/auction.py`：前一日涨停池数据准备、当前日竞价原始数据采集、标准化和质量归档；不做买入决策。
+- `ashare/collectors/market_context.py`：行业/概念列表、板块日线、资金流、当前成分股快照采集。
+- `ashare/collectors/daily_backfill.py`：历史个股日线缺失数据回补。
+- `ashare/collectors/daily_repair.py`：指定板块日线文件缺口修复，当前先承接创业板既有修复规则。
+
+供应商协议、HTTP客户端和BaoStock登录/交易日历等共享技术能力放在`ashare/providers/`，但不得把某个业务任务的股票池、筛选规则或采集编排放进provider。
+
+## 五、迁移顺序与验收门槛
+
+1. 先冻结本清单中的任务边界、输入输出、数据来源、时间语义、单位、存储位置和触发入口；对仓库外定时器标记为待核实，不凭猜测补建。
+2. 逐项检查采集模块是否只承担采集职责；将股票池刷新、14:40完整采集编排、创业板缺口修复等缺失/错层实现迁入对应collector文件。
+3. 每个collector建立离线Mock/固定样本测试，覆盖成功、空数据、字段异常、部分缺失、重复记录、重试及不可覆盖规则。
+4. 逐项修改所有workflow和程序调用方，统一直接调用ashare模块；workflow保留原触发方式、时间、runner、参数和顺序。
+5. 对照旧实现输出，确认字段、单位、数据范围、日期边界、失败统计和持久化行为一致。
+6. 完成调用链核查后，才处理根目录旧实现和旧分支；不删除历史数据、Git历史、云端数据或Runner资产。
+7. 采集层整体验收后再开始数据分析层，不并行推进后续层。
+
+## 六、本次盘点发现的未决事项
+
+- 09:26竞价collector在仓库内有实现和兼容入口，但当前GitHub workflow目录没有可确认的调用者；需核实外部任务入口/运行记录。不得据此恢复09:27辅助采集。
+- 行业/概念/资金流已有历史采集能力，但没有确认的每日增量workflow；若当日板块强度需要用于14:40分析，必须补齐数据时点和日常采集闭环。
+- 14:40采集完整编排仍在scanner，正式workflow仍调用旧分支根入口，是当前第一优先修复项。
+- 创业板缺口修复仍在根目录，workflow仍调用旧脚本。
+- 股票池刷新模块位于`ashare/universe/`且workflow仍通过根目录薄入口调用，需要按采集层边界重新归位。
+- 半年度回补workflow仍checkout旧测试分支并执行旧采集入口；它们是历史回补，不可混入日常定时任务。
+- 一次性`initialize_history.py`没有发现当前workflow调用，先保留待历史用途确认。
+- 本盘点没有检查云端主机上的外部cron、systemd timer或手动触发记录；因此不对仓库外任务的启停状态作结论。
