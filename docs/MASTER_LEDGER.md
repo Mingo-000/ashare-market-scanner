@@ -249,3 +249,13 @@
 - 补充：`main(board_name=None)` 支持由运行编排方直接传入板块；未传入时仍读取原有 `BOARD` 环境变量，兼容旧CLI和现有工作流。
 
 - 当前重构分支最新PR验证Run [47458868807](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47458868807)，head `41506fc7e05ee08d984e2ec2570c1165b299c9c2`，状态 `VERIFIED_EXECUTION`（成功）；Checkout、Python 3.11环境、compileall及完整unittest均通过。仅执行编译和单元测试，不执行正式业务任务。
+
+
+## 8.10 盘中时点快照采集迁移（2026-12-05）
+
+- IMPLEMENTED：将原 fetch_intraday_snapshot.py 完整业务逻辑迁入 ashare/collectors/intraday_snapshot.py，根目录保留同名兼容CLI。
+- 保留Eastmoney接口、四板块查询参数、原始字段映射、分页总量一致性检查、3次请求重试、ST/退市名称过滤、无报价/停牌状态标记、快照标签校验和CSV列定义；不将其解释为5分钟K线或策略扫描。
+- 仅将数据输出根目录改为 data_root()/boards/{board}/intraday，报告改为 results_root("intraday-snapshot") 的run隔离目录；板块和快照标签在 main() 执行时校验，模块可在未配置 BOARD 时导入。
+- 新增离线单元测试覆盖数字标准化、无板块导入、非法板块和非法快照标签拒绝；不访问Eastmoney，不写入数据。
+- 代码搜索未发现该脚本的其他代码调用，历史审计也未发现专用工作流；根目录CLI兼容入口继续保留。此项仍需CI验证，未运行真实快照采集。
+- SAFETY：5分钟采集/诊断脚本、只读数据源审计脚本及其既有工作流保持不变；尤其不修改有push触发和正式邮件副作用的STAR 5分钟工作流。
