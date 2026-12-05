@@ -62,5 +62,17 @@ class ABPatternTests(unittest.TestCase):
             evaluate_ab_patterns(**sample)
 
 
+    def test_b_range_uses_shared_prior_range_feature(self):
+        result = evaluate_ab_patterns(**self.inputs)
+        expected = (max(self.inputs["prior_highs"]) - min(self.inputs["prior_lows"])) / (sum(self.inputs["prior_closes"]) / 5) * 100
+        self.assertAlmostEqual(result["prior5_range_pct"], expected)
+
+    def test_invalid_prior_range_is_rejected(self):
+        sample = dict(self.inputs)
+        sample["prior_closes"] = [-10, -10, -10, -10, -10]
+        with self.assertRaises(ValueError):
+            evaluate_ab_patterns(**sample)
+
+
 if __name__ == "__main__":
     unittest.main()
