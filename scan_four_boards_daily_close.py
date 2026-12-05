@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """15:30 close scan: four-board daily storage, main-board A/B AND close-limit-up email."""
-import csv, json, os
+import json, os
 from datetime import datetime, timedelta, timezone
 from email.mime.application import MIMEApplication
 from email.mime.image import MIMEImage
@@ -15,7 +15,7 @@ from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
 from ashare.reporting.smtp import send_mime_message
-from ashare.reporting.files import write_json_report
+from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 from matplotlib.patches import Rectangle
 
@@ -126,14 +126,10 @@ def make_chart(rec,history):
     return path
 
 def save_csv(path,rows):
-    fields=[]
-    for r in rows:
-        for k,v in r.items():
-            if k not in fields and not isinstance(v,(list,dict)): fields.append(k)
-    if not fields: fields=["message"]
-    with path.open("w",newline="",encoding="utf-8-sig") as f:
-        w=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore"); w.writeheader()
-        for r in rows: w.writerow({k:"/".join(v) if isinstance(v,list) else v for k,v in r.items()})
+    write_csv_rows(
+        path, rows, exclude_nested=True, list_delimiter="/",
+        empty_fields=["message"],
+    )
 
 def send_email(date,candidates,boards,all_rows,candidate_csv,all_csv):
     required=("SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO")
