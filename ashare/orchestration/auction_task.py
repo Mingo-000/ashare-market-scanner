@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pandas as pd
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,6 +25,7 @@ from ashare.reporting.auction import build_auction_report
 from ashare.strategies.auction import evaluate_auction_batch
 from ashare.config import load_strategy_params
 
+PARAMS = load_strategy_params()
 BOARDS = {"main_sh": "沪市主板", "main_sz": "深市主板", "chinext": "创业板", "star": "科创板"}
 AUCTION_DIR = "auction_daily"
 

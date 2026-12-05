@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
 from ashare.analysis.afternoon_1440 import evaluate
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
@@ -17,11 +18,9 @@ from ashare.reporting.afternoon_1440 import (
     write_reports as write_afternoon_reports,
 )
 
-ROOT=Path(__file__).resolve().parents[2]
 OUT=results_root("four-board-afternoon-scan")
 BJ=timezone(timedelta(hours=8))
-CFG=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
-P=CFG["params"]
+P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 TARGET_TIME=os.getenv("TARGET_TIME","14:40")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
