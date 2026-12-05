@@ -317,6 +317,7 @@ def build_auction_market_context(
     # Derive constituent breadth from the exact signal-date membership snapshot
     # and stock bars that have explicit point-in-time availability provenance.
     constituent_returns = defaultdict(list)
+    constituent_available_at = {}
     for member_code, sector_keys in memberships.items():
         source = (stock_daily_context or {}).get(member_code, {})
         available = _timestamp(source.get("available_at"))
@@ -346,8 +347,14 @@ def build_auction_market_context(
                 or current_close <= 0 or previous_close <= 0):
             continue
         change = (current_close / previous_close - 1.0) * 100.0
+        membership_stamp = membership_available.get(member_code)
+        used_at = max(
+            stamp for stamp in (available, membership_stamp) if stamp is not None
+        )
         for key in set(sector_keys):
             constituent_returns[key].append(change)
+            previous_stamp = constituent_available_at.get(key)
+            constituent_available_at[key] = max(previous_stamp, used_at) if previous_stamp else used_at
 
     flow_by_sector = {}
     for source in sector_flow_rows:
@@ -413,6 +420,7 @@ def build_auction_market_context(
             "flow_collected_at": _timestamp(flow.get("collected_at")),
             "leader_change": _num(signal.get("leader_stock_change_pct")),
             "constituent_change_values": constituent_returns.get(key, []),
+            "breadth_available_at": constituent_available_at.get(key),
             "breadth_member_count": membership_expected_by_sector.get(key),
             "breadth_members_received_count": len(members_by_sector.get(key, set())),
             "breadth_membership_complete": membership_complete_by_sector.get(key),
@@ -645,6 +653,7 @@ def build_auction_market_context(
             )
             timestamps.extend(x["collected_at"] for x in features if x["collected_at"])
             timestamps.extend(x["flow_collected_at"] for x in features if x["flow_collected_at"])
+            timestamps.extend(x["breadth_available_at"] for x in features if x["breadth_available_at"])
         stock_source = (stock_daily_context or {}).get(code, {})
         stock_available = _timestamp(stock_source.get("available_at"))
         stock_rows = [
@@ -692,7 +701,6 @@ def build_auction_market_context(
             )
             if exact_six_sessions and all(value is not None and value > 0 for value in stock_closes):
                 stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
-                timestamps.append(stock_available)
                 row["stock_reversal_signal"] = stock_candle_metrics["reversal_signal"]
                 row["stock_volume_price_confirmation"] = _volume_price_confirmation(
                     stock_return_1d, stock_volume_metrics["volume_vs_prev5_avg_pct"],
@@ -704,6 +712,8 @@ def build_auction_market_context(
                 row["stock_volume_vs_prev5_avg_pct"] = stock_volume_metrics["volume_vs_prev5_avg_pct"]
                 row["stock_amount_change_1d_pct"] = stock_volume_metrics["amount_change_1d_pct"]
                 row["stock_amount_vs_prev5_avg_pct"] = stock_volume_metrics["amount_vs_prev5_avg_pct"]
+        if stock_available is not None and (stock_return_1d is not None or stock_return_5d is not None):
+            timestamps.append(stock_available)
         for kind in ("industry", "concept"):
             features = by_type[kind]
             sector_1d = [x["change_1d"] for x in features if x["change_1d"] is not None]
