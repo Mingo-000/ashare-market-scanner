@@ -96,3 +96,11 @@
 - 主分支`daily-main-board-auction.yml`定义北京时间09:27当前日竞价快照采集，读取09:15–09:25数据并允许09:26补充行，写入data分支。
 - 该workflow不做策略分析/评分/推荐邮件；用户定义的task1 09:25策略链仍未部署。
 - 现状和待办见`docs/AUCTION_0925_MODULE_AUDIT.md`；本次未修改或触发workflow。
+
+
+## 6. 09:27竞价辅助采集workflow状态复核（2026-12-05）
+
+- 主分支`.github/workflows/daily-main-board-auction.yml`实际仍定义工作日schedule：`27 1 * * 1-5` UTC（北京时间09:27）。
+- GitHub Actions Workflow API返回该workflow为`active`，ID `439664293`。这是辅助原始竞价采集与data归档，不包含task1策略分析、评分或推荐邮件。
+- 因此第4节“main当前19个YAML工作流均为on: repository_dispatch”只是较早审计快照，不能作为当前所有workflow的状态结论；至少09:27辅助workflow仍是active+schedule。
+- 本次只读复核，没有禁用、修改或触发workflow。task1策略链仍未部署并保持暂停。后续若要统一暂停状态，必须由用户明确确认是否也暂停这条辅助原始数据采集workflow。
