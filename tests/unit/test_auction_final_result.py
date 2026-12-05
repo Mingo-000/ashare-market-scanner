@@ -83,6 +83,17 @@ class AuctionFinalResultTests(unittest.TestCase):
         result = standardize_final_result(rows, STOCK, "2026-12-03", "collected")
         self.assertEqual(result["row_status"], "ANOMALOUS_DUPLICATE_0926")
 
+    def test_non_finite_provider_values_are_rejected(self):
+        result = standardize_final_result(
+            provider_rows(**{"成交量": float("inf")}), STOCK, "2026-12-03", "collected"
+        )
+        self.assertEqual(result["row_status"], "ANOMALOUS_VOLUME")
+        result = standardize_final_result(
+            provider_rows(**{"收盘": float("inf"), "最新价": float("inf")}),
+            STOCK, "2026-12-03", "collected"
+        )
+        self.assertEqual(result["row_status"], "ANOMALOUS_MISSING_PRICE")
+
     def test_missing_previous_daily_volume_is_anomalous(self):
         stock = dict(STOCK)
         stock["previous_volume_shares"] = ""
