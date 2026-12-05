@@ -64,6 +64,7 @@ def build_auction_market_context(
     sector_daily_rows: Iterable[Mapping],
     membership_rows: Iterable[Mapping],
     decision_at: str,
+    stock_daily_context: Mapping[str, Mapping] | None = None,
 ) -> list[dict]:
     """Build one context row per stock from exact prior-session membership.
 
@@ -227,6 +228,30 @@ def build_auction_market_context(
                 (x["rank_5d"] for x in features if x["rank_5d"] is not None), default=None
             )
             timestamps.extend(x["collected_at"] for x in features if x["collected_at"])
+        stock_source = (stock_daily_context or {}).get(code, {})
+        stock_available = _timestamp(stock_source.get("available_at"))
+        stock_rows = [
+            item for item in stock_source.get("rows", [])
+            if str(item.get("date", item.get("trade_date", ""))) <= signal_date
+        ]
+        stock_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
+        stock_closes = [_num(item.get("close")) for item in stock_rows[-6:]]
+        stock_return_1d = None
+        stock_return_5d = None
+        if stock_available is not None and stock_available <= decision and len(stock_closes) >= 2:
+            if all(value is not None and value > 0 for value in stock_closes):
+                stock_return_1d = (stock_closes[-1] / stock_closes[-2] - 1.0) * 100.0
+                if len(stock_closes) == 6:
+                    stock_return_5d = (stock_closes[-1] / stock_closes[0] - 1.0) * 100.0
+                timestamps.append(stock_available)
+        for kind in ("industry", "concept"):
+            features = by_type[kind]
+            sector_1d = [x["change_1d"] for x in features if x["change_1d"] is not None]
+            sector_5d = [x["change_5d"] for x in features if x["change_5d"] is not None]
+            if stock_return_1d is not None and sector_1d:
+                row["stock_vs_" + kind + "_1d"] = stock_return_1d - sum(sector_1d) / len(sector_1d)
+            if stock_return_5d is not None and sector_5d:
+                row["stock_vs_" + kind + "_5d"] = stock_return_5d - sum(sector_5d) / len(sector_5d)
         if timestamps:
             available = max(timestamps)
             row["available_at"] = available.isoformat()
