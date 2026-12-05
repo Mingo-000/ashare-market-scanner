@@ -269,3 +269,10 @@
 - 1日/5日排名覆盖声明仍以master全集和实际唯一板块行核验；五日特征必须有连续六个共同交易日。
 - source audit workflow改为手动触发、腾讯云Runner执行、云端diagnostics保存，移除GitHub artifact上传和push自动触发。
 - CI Run 47512064926成功，185项测试通过；未运行真实采集、task3、task1或回测。
+
+## 2026-12-05 源字段语义门禁审计
+
+- 当前09:26源字段语义只有第三方20只样本证据，故采集输出保持`PENDING_FULL_POOL_VALIDATION`；成交额单位保持`UNVERIFIED`。
+- 策略入口必须先检查`source_semantics_status == VALIDATED`，否则`NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED`并停止评估，不能输出BUY。
+- 最新CI Run 47512576195成功，186项测试全部通过。PR #17仍Draft未合并。
+- 当前工作范围为数据采集与分析，不包含回测、参数优化或收益评估。
