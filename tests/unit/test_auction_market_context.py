@@ -110,6 +110,35 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertGreater(row["stock_amount_vs_prev5_avg_pct"], 0)
         self.assertEqual(row["available_at"], "2026-12-04T16:20:00+08:00")
 
+    def test_context_available_at_includes_latest_constituent_bar_used_for_breadth(self):
+        dates = ["2026-11-27", "2026-11-30", "2026-12-01",
+                 "2026-12-02", "2026-12-03", "2026-12-04"]
+        self.members.append({
+            "snapshot_date": self.signal_date, "stock_code": "600002",
+            "sector_type": "industry", "sector_code": "BK1001",
+            "historical_membership": False,
+            "collected_at": "2026-12-04T16:15:00+08:00",
+        })
+        rows_a = [
+            {"date": day, "close": close, "open": close - 0.1,
+             "high": close + 0.2, "low": close - 0.2,
+             "volume": 1000 + i * 100, "amount": 10000 + i * 1000}
+            for i, (day, close) in enumerate(zip(dates, [9.8, 10, 10.1, 10.2, 10.0, 10.6]))
+        ]
+        rows_b = [
+            {"date": day, "close": close, "open": close + 0.1,
+             "high": close + 0.2, "low": close - 0.2,
+             "volume": 900 + i * 50, "amount": 9000 + i * 500}
+            for i, (day, close) in enumerate(zip(dates, [10.4, 10.3, 10.2, 10.1, 10.0, 9.9]))
+        ]
+        context = {
+            "600001": {"available_at": "2026-12-04T16:20:00+08:00", "rows": rows_a},
+            "600002": {"available_at": "2026-12-04T16:45:00+08:00", "rows": rows_b},
+        }
+        row = self.build(stock_daily_context=context)
+        self.assertEqual(row["available_at"], "2026-12-04T16:45:00+08:00")
+        self.assertEqual(row["industry_breadth_sample_count"], 2)
+
     def test_full_universe_rank_requires_complete_master_and_all_sector_rows(self):
         master = [
             {"snapshot_date": self.signal_date, "sector_type": "industry",
