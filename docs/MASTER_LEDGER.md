@@ -312,3 +312,5 @@
 - 新报告进入run隔离的diagnostics目录；旧根脚本及只读审计工作流未修改，尚未切换调用入口。
 - 新增离线测试覆盖URL参数、数据解析、注入传输、全成功判定和空行业列表失败判定。此前首轮测试失败是测试错误地将URL中的字面加号按表单规则解码为空格；已修正测试为检查原始URL查询串，不改原URL构造行为。
 - 5分钟采集程序复核发现其还会覆盖或删除同日期CSV，违反原始数据永久保留规则；新迁移版本必须拒绝覆盖/删除，并把Tencent对照诊断与BaoStock正式采集分开。旧工作流和旧程序保持不变。
+
+- 当前分支最新验证Run [47460869561](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460869561) 成功：CPython 3.11.18、pip 26.3，compileall通过，37项单元测试全部通过。此前Run [47460651481](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460651481) 的唯一失败为测试对URL字面加号的错误解码预期，已修正测试且未改业务URL行为。
