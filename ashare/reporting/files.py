@@ -33,7 +33,7 @@ def write_csv_rows(
         elif empty_fields is None:
             path.write_text("no_data\n", encoding="utf-8")
             return
-    fields: list[str] = list(empty_fields or [])
+    fields: list[str] = list(empty_fields or []) if not output_rows else []
     for row in output_rows:
         for key, value in row.items():
             if exclude_nested and isinstance(value, (dict, list)):
