@@ -7,7 +7,7 @@ from ashare.reporting.mime import build_related_message
 
 class ReportingMimeTests(unittest.TestCase):
     def test_builds_legacy_mixed_related_alternative_tree(self):
-        png = b"\\x89PNG\\r\\n\\x1a\\n" + b"offline-image-payload"
+        png = b"\x89PNG\r\n\x1a\n" + b"offline-image-payload"
         message = build_related_message(
             subject="测试报告",
             sender="sender@example.com",
