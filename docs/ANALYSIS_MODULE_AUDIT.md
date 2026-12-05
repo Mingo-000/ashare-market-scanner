@@ -277,3 +277,8 @@ features层应输出原始量比、MA5乖离、影线比例、收盘位置和历
 新增 `ashare/strategies/adapters.py::score_afternoon_record(record)`，只负责旧record字段到纯评分函数参数的映射，并返回原有评分字段。旧字段映射包括A/B标签、14:40累计量比、MA5乖离、上影线、收盘位置、开收盘价、最低价及下影线比例；后三项沿用旧record缺省值0。适配器没有筛选、排序、IO或任务副作用。
 
 新增适配器固定样本测试，当前等待PR CI验证。正式14:40扫描入口未切换；后续须确认与旧 `score_record(rec)` 的返回字段及有效输入输出完全一致后，再考虑单独替换评分调用点。
+
+
+## 19. 14:40评分兼容适配器验证结果（2026-12-05）
+
+PR验证Run [47470263866](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470263866)成功，compileall及88项离线单测全部通过。新增 `score_afternoon_record(record)` 的旧字段映射和输出契约测试通过。适配器尚未接入正式扫描入口。下一阶段按路径逐个验证A/B调用方适配，优先15:30收盘路径，不跨路径批量替换。
