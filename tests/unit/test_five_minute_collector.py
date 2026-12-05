@@ -1,5 +1,6 @@
 """Offline tests for the STAR BaoStock five-minute collector."""
 import csv
+from datetime import timedelta
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -46,11 +47,18 @@ class FakeApi:
 
 
 def sample_rows(date, count=48):
-    return [
-        [date, f"{date.replace('-', '')}{93000 + index * 500:06d}", "sh.688001",
-         "10", "10.2", "9.9", "10.1", "100", "1000", "3"]
-        for index in range(count)
-    ]
+    day = datetime.strptime(date, "%Y-%m-%d")
+    rows = []
+    for index in range(count):
+        if index < 24:
+            stamp = day.replace(hour=9, minute=30) + timedelta(minutes=5 * index)
+        else:
+            stamp = day.replace(hour=13, minute=0) + timedelta(minutes=5 * (index - 24))
+        rows.append([
+            date, stamp.strftime("%Y%m%d%H%M%S"), "sh.688001",
+            "10", "10.2", "9.9", "10.1", "100", "1000", "3",
+        ])
+    return rows
 
 
 class FiveMinuteCollectorTests(unittest.TestCase):
