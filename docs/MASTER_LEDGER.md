@@ -247,3 +247,5 @@
 - 后续提交会触发新的PR验证；仅执行编译和单元测试，不触发任何行情采集、扫描、回测、优化或正式通知。
 
 - 补充：`main(board_name=None)` 支持由运行编排方直接传入板块；未传入时仍读取原有 `BOARD` 环境变量，兼容旧CLI和现有工作流。
+
+- 当前重构分支最新PR验证Run [47458868807](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47458868807)，head `41506fc7e05ee08d984e2ec2570c1165b299c9c2`，状态 `PENDING`（已创建、等待Runner）；只包含编译和单元测试，不执行正式业务任务。
