@@ -77,15 +77,21 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
         self.assertTrue(result["ab_pattern_eligible"])
         self.assertEqual(result["ab_pattern_strategy_status"], "PENDING_RULES")
 
-    def test_above_three_percent_is_hard_rejection_for_both_strategies(self):
+    def test_above_three_percent_remains_for_contextual_evaluation(self):
         result = evaluate_auction_record(
-            complete(3.0001), prior_signal={**POOL_ROW, "pattern_A": True}
+            complete(5.2), prior_signal={**POOL_ROW, "pattern_A": True},
+            market_context={
+                "industry_context": "strong",
+                "concept_context": "strong",
+                "stock_vs_industry_5d": 2.1,
+                "stock_vs_concept_5d": 3.4,
+            },
         )
-        self.assertEqual(result["auction_gate_status"], "REJECTED_CHANGE_ABOVE_MAX")
-        self.assertEqual(result["ab_pattern_strategy_status"], "REJECTED_CHANGE_ABOVE_MAX")
-        self.assertEqual(
-            result["ordinary_limit_up_strategy_status"], "REJECTED_CHANGE_ABOVE_MAX"
-        )
+        self.assertEqual(result["auction_gate_status"], "PASS")
+        self.assertEqual(result["auction_change_vs_reference"], "ABOVE_3_PERCENT_REFERENCE")
+        self.assertEqual(result["market_context_status"], "AVAILABLE")
+        self.assertEqual(result["ab_pattern_strategy_status"], "PENDING_RULES")
+        self.assertEqual(result["ordinary_limit_up_strategy_status"], "PENDING_RULES")
 
     def test_incomplete_source_is_not_a_strategy_failure_or_buy_signal(self):
         record = complete(1.0)
@@ -121,15 +127,15 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
         )
         self.assertEqual(result["auction_gate_status"], "NOT_EVALUATED_INVALID_CHANGE")
 
-    def test_threshold_must_be_non_negative_and_finite(self):
+    def test_reference_and_minimum_threshold_must_be_non_negative(self):
         with self.assertRaises(ValueError):
             evaluate_auction_record(
-                complete(1.0), prior_signal=POOL_ROW, max_auction_change_pct=-1
+                complete(1.0), prior_signal=POOL_ROW, auction_change_reference_pct=-1
             )
         with self.assertRaises(ValueError):
             evaluate_auction_record(
                 complete(1.0), prior_signal=POOL_ROW,
-                min_auction_change_exclusive_pct=3.0,
+                min_auction_change_exclusive_pct=-0.1,
             )
 
     def test_batch_join_marks_both_strategy_overlap(self):
