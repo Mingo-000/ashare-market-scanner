@@ -120,6 +120,33 @@ class FiveMinuteCollectorTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "original immutable data\n")
             self.assertFalse(api.logged_in)
 
+    def test_existing_complete_file_is_validated_and_preserved(self):
+        date = "2026-12-04"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "data"
+            data.mkdir()
+            path = data / f"{date}_5min_baostock.csv"
+            with path.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=FIELDS.split(",") + ["name"])
+                writer.writeheader()
+                for row in sample_rows(date):
+                    writer.writerow(dict(zip(FIELDS.split(","), row), name="样本股"))
+            original = path.read_bytes()
+            api = FakeApi([])
+            result = collect_star_five_minute(
+                trade_date=date,
+                stocks=[{"code": "sh.688001", "name": "样本股"}],
+                api=api,
+                data_dir=data,
+                report_dir=root / "reports",
+                minimum_universe_count=1,
+            )
+            self.assertEqual(result["collection_verdict"], "EXISTING_DATA_PRESERVED_FULL")
+            self.assertTrue(result["baostock_data_is_canonical"])
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse(api.logged_in)
+
     def test_incomplete_collection_is_marked_partial(self):
         date = "2026-12-04"
         api = FakeApi(sample_rows(date, count=12))
