@@ -375,8 +375,8 @@ def send_email(report,csv_paths):
         subject=f"A股尾盘筛选｜三个月日线图｜{d}",
         sender=user,
         recipients=recipients,
-        plain_text="\\n".join(plain),
-        html_text="\\n".join(html),
+        plain_text="\n".join(plain),
+        html_text="\n".join(html),
         inline_images=inline_images,
         attachments=attachments,
     )
