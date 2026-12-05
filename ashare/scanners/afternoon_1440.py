@@ -321,11 +321,11 @@ def save_screening_csvs(report):
     all_rows=[r for b in report["boards"] for r in b.get("all_stock_rows",[])]
     candidate_rows=[c for b in report["boards"] for c in b.get("candidates",[]) if c.get("final_candidate")]
     write_csv_rows(
-        all_path, all_rows, exclude_nested=True,
+        all_path, all_rows, exclude_nested=True, list_delimiter=";",
         empty_rows=[{"message":"No screening rows"}],
     )
     write_csv_rows(
-        candidate_path, candidate_rows, exclude_nested=True,
+        candidate_path, candidate_rows, exclude_nested=True, list_delimiter=";",
         empty_rows=[{"message":"No screening rows"}],
     )
     report["csv_attachments"]={"all_market":{"file":all_path.name,"rows":len(all_rows)},
