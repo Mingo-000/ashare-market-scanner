@@ -126,6 +126,11 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
             evaluate_auction_record(
                 complete(1.0), prior_signal=POOL_ROW, max_auction_change_pct=-1
             )
+        with self.assertRaises(ValueError):
+            evaluate_auction_record(
+                complete(1.0), prior_signal=POOL_ROW,
+                min_auction_change_exclusive_pct=3.0,
+            )
 
     def test_batch_join_marks_both_strategy_overlap(self):
         results = evaluate_auction_batch(
