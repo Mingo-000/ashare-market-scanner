@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Four-board A/B strategy scan with staged diagnostics and temporary validation CSV."""
 import concurrent.futures as cf
-import csv, json, os, time
+import json, os, time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from email.mime.application import MIMEApplication
