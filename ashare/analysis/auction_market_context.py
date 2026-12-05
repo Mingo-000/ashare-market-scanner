@@ -57,7 +57,9 @@ def _candle_features(current, previous):
     high = _num(current.get("high"))
     low = _num(current.get("low"))
     close = _num(current.get("close"))
-    if any(value is None for value in (open_price, high, low, close)) or high < low or high <= 0:
+    if (any(value is None for value in (open_price, high, low, close))
+            or high < low or high <= 0 or low < 0
+            or not (low <= open_price <= high and low <= close <= high):
         return {
             "direction": None, "close_position_pct": None,
             "lower_shadow_pct_range": None, "upper_shadow_pct_range": None,
@@ -105,7 +107,7 @@ def _volume_features(rows, volume_key="volume", amount_key="amount"):
 
     def pct_change(current, baseline):
         return (current / baseline - 1.0) * 100.0 if (
-            current is not None and baseline is not None and baseline > 0
+            current is not None and current >= 0 and baseline is not None and baseline > 0
         ) else None
 
     def vs_average(current, values):
