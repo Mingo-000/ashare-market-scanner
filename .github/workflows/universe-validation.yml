@@ -8,6 +8,10 @@ on:
       - "storage_paths.py"
       - "refresh_four_board_universe.py"
       - "fetch_board_history.py"
+      - "probe_historical_5m_providers.py"
+      - "replay_four_boards_historical.py"
+      - "replay_hybrid_55day.py"
+      - "validate_daily_chart.py"
       - "repair_chinext_history_gaps.py"
       - "tests/**"
       - ".github/workflows/universe-*.yml"
@@ -32,6 +36,6 @@ jobs:
           python -c "import sys; print(sys.executable)"
           python -m pip --version
       - name: Compile package and compatibility entry points
-        run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py
+        run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py probe_historical_5m_providers.py replay_four_boards_historical.py replay_hybrid_55day.py validate_daily_chart.py
       - name: Run storage contract tests
         run: python -m unittest discover -s tests -v
