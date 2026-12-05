@@ -96,6 +96,7 @@ def collect_star_five_minute(
     data_dir: Path | None = None,
     report_dir: Path | None = None,
     now: datetime | None = None,
+    minimum_universe_count: int = 400,
 ) -> dict:
     """Collect BaoStock 5m bars for the existing STAR universe; never replace prior data."""
     if api is None:
@@ -103,7 +104,7 @@ def collect_star_five_minute(
     now = now or datetime.now(BJ)
     trade_date = trade_date or get_target_trade_date(today=now.date(), api=api)
     stocks = stocks if stocks is not None else load_star_universe()
-    if len(stocks) < 400:
+    if len(stocks) < minimum_universe_count:
         raise RuntimeError(f"STAR universe unexpectedly small: {len(stocks)}")
 
     target_dir = Path(data_dir) if data_dir is not None else data_root() / "boards" / "star" / "intraday"
@@ -134,6 +135,8 @@ def collect_star_five_minute(
 
         all_rows, per_stock, errors = [], {}, []
         retries_total = 0
+        persisted_new_file = False
+        concurrent_existing_file = False
         try:
             for index, stock in enumerate(stocks, 1):
                 rows, error, retries = fetch_baostock_one(api, stock["code"], trade_date)
@@ -160,9 +163,10 @@ def collect_star_five_minute(
         if all_rows:
             try:
                 _write_csv(csv_path, all_rows)
+                persisted_new_file = True
             except FileExistsError:
                 # A concurrent run may have created the immutable date file.
-                pass
+                concurrent_existing_file = True
 
         stocks_with_48 = sum(1 for rows in per_stock.values() if len(rows) >= 48)
         audit.update({
@@ -175,8 +179,10 @@ def collect_star_five_minute(
             "baostock_data_csv": str(csv_path) if csv_path.exists() else None,
             "baostock_data_csv_bytes": csv_path.stat().st_size if csv_path.exists() else 0,
             "baostock_errors_sample": errors[:50],
+            "data_file_created_by_this_run": persisted_new_file,
             "collection_verdict": (
-                "BAOSTOCK_FULL_UNIVERSE_COLLECTED"
+                "EXISTING_DATA_PRESERVED_NOT_OVERWRITTEN" if concurrent_existing_file
+                else "BAOSTOCK_FULL_UNIVERSE_COLLECTED"
                 if len(all_rows) > 0 and not errors and stocks_with_48 == len(stocks)
                 else "BAOSTOCK_DATA_NOT_YET_AVAILABLE"
                 if len(all_rows) == 0 and not errors
