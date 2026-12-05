@@ -57,3 +57,59 @@ def score_afternoon_1440(
         "score_price": parts[4],
         "score_total": round(sum(parts), 2),
     }
+
+def score_replay_daily(
+    *,
+    close_position: float,
+    volume_ratio_today_vs_prev: float,
+    ma5_deviation_pct: float,
+    previous_volume_shrink: float,
+    signal_open: float,
+    signal_high: float,
+    signal_low: float,
+    signal_close: float,
+    pattern_a: bool,
+    pattern_b: bool,
+) -> float:
+    """Replay-only score. Keep its legacy 20/15/15/10/10 split independent."""
+    vol_score = max(0, 15 - abs(volume_ratio_today_vs_prev - 1.8) * 5)
+    dev_score = max(0, 15 - abs(ma5_deviation_pct - 2.5) * 3)
+    contraction_score = max(0, min(15, (0.85 - previous_volume_shrink) * 20))
+    body_score = max(0, min(10, (signal_close - signal_open) / (signal_high - signal_low) * 10))
+    score = (
+        close_position * 20
+        + vol_score
+        + dev_score
+        + contraction_score
+        + body_score
+        + (5 if pattern_a else 0)
+        + (5 if pattern_b else 0)
+    )
+    return round(score, 3)
+
+
+def score_optimizer_event(event, profile_weights) -> float:
+    """Optimizer-only profile score; caller owns profile selection and ranking."""
+    def pct(value):
+        return max(0.0, min(1.0, value))
+
+    factors = {
+        "close": pct(event["close_position"]),
+        "volume": pct(1 - abs(event["volume_ratio"] - 1.8) / 3.0),
+        "shrink": pct((1.15 - event["prev_volume_shrink"]) / 0.55),
+        "dev": pct(1 - abs(event["ma5_deviation_pct"] - 2.5) / 7),
+        "shadow": pct(1 - event["upper_shadow"]),
+        "ret": pct((event["day_return_pct"] + 1) / 7),
+        "board": pct(
+            0.45 * event["board_breadth"] / 100
+            + 0.20 * (event["board_median_return"] + 3) / 6
+            + 0.20 * (event["board_trend5_pct"] + 3) / 6
+            + 0.15 * (event["board_amount_change_pct"] + 50) / 100
+        ),
+        "market": pct(
+            0.65 * event["market_breadth"] / 100
+            + 0.35 * (event["market_median_return"] + 3) / 6
+        ),
+        "gap": pct(1 - abs((event["next_gap_pct"] or 0) - 3) / 7),
+    }
+    return sum(profile_weights[key] * factors[key] for key in profile_weights)
