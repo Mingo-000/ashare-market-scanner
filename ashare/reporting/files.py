@@ -12,21 +12,48 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 
-def write_csv_rows(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
-    """Write legacy research CSV rows with ordered union fields and empty marker."""
-    if not rows:
-        path.write_text("no_data\n", encoding="utf-8")
-        return
-    fields: list[str] = []
-    for row in rows:
-        for key in row:
+def write_csv_rows(
+    path: Path,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    exclude_nested: bool = False,
+    list_delimiter: str | None = None,
+    empty_rows: Sequence[Mapping[str, Any]] | None = None,
+    empty_fields: Sequence[str] | None = None,
+) -> None:
+    """Write CSV while retaining each caller's legacy field/list/empty rules.
+
+    Defaults preserve replay/optimizer behavior: ordered union fields, UTF-8
+    BOM, and a plain no_data marker for an empty result.
+    """
+    output_rows = list(rows)
+    if not output_rows:
+        if empty_rows is not None:
+            output_rows = list(empty_rows)
+        elif empty_fields is None:
+            path.write_text("no_data\n", encoding="utf-8")
+            return
+    fields: list[str] = list(empty_fields or [])
+    for row in output_rows:
+        for key, value in row.items():
+            if exclude_nested and isinstance(value, (dict, list)):
+                continue
             if key not in fields:
                 fields.append(key)
+    if not fields:
+        fields = ["message"]
     with path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(rows)
-
+        for row in output_rows:
+            normalized = {}
+            for key, value in row.items():
+                if key not in fields:
+                    continue
+                if list_delimiter is not None and isinstance(value, list):
+                    value = list_delimiter.join(map(str, value))
+                normalized[key] = value
+            writer.writerow(normalized)
 
 def write_json_report(path: Path, report: Any) -> None:
     """Write a UTF-8, non-ASCII-preserving, two-space-indented JSON report."""
