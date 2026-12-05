@@ -784,3 +784,13 @@
 - 当前main/refactor/test/strategy-dev/analysis分支未找到`collect_historical_auction.py`；test分支`hybrid-daily-v3-optimization.yml`仍引用该脚本，属于待核实的陈旧调用。
 - 下一步需核实历史脚本能否从Git历史/旧仓库恢复；否则制定逐日积累历史竞价样本方案。未有足够数据前，不宣称已完成3%阈值回测或竞价评分优化。
 - 该核查只读取目录元数据/代码引用，未读取或改动竞价CSV内容，未执行采集/回测或更改data分支。详见`docs/AUCTION_0925_MODULE_AUDIT.md`。
+
+
+## 8.60 竞价字段/股票池审计与市场上下文持久化测试（2026-12-05）
+- 市场上下文collector新增持久化/不覆盖离线测试，PR Run [47495936685](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47495936685)通过：CPython 3.11.18、compileall及134项离线单测全部通过；仅使用模拟响应和临时目录。
+- 09:25竞价审计已找到历史Meoz脚本，位于`dev/phase-gated-afternoon-1440`分支；它是付费API历史回补工具，默认关闭，不是实时task1。此前“所有已检查分支均未找到”的表述已修正为“当前main/refactor/test/strategy-dev未找到，dev分支存在”。
+- Meoz数据把09:20–09:24逐分钟快照与独立09:25最终撮合字段分开；AKShare当前采集器仅保留盘前分钟行情字段及09:26补充行，未建立Meoz未匹配量/方向等字段的等价映射。09:26行是否可代表09:25最终撮合尚未在本项目完成来源级验证。
+- 当前09:27辅助采集池是前一交易日沪深主板收盘涨停全池；Meoz历史回补池来自回放候选CSV并筛选limit_up_close=true，范围不同，不可直接混作同一历史样本。
+- 主分支09:27辅助采集workflow文件仍有工作日schedule，GitHub API状态为active；该流程仅原始采集/归档，与task1策略推荐分离。此状态与旧工作流总盘点“全部暂停”快照不一致，尚未修改或触发workflow；后续需核对暂停政策是否包含该辅助采集流程。
+- 当前data分支竞价历史只有一天且覆盖严重不足，不能据此优化3%阈值、评分权重或验证两种策略。
+- 下一步：建立竞价原始输入schema与字段映射清单，明确最终撮合时间语义、数据可用时间、股票池版本和缺失状态；在买入条件/风险条件/评分公式有可追溯依据前，不实现虚构策略。task1保持暂停。
