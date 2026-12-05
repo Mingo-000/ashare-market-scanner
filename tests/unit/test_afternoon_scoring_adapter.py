@@ -74,6 +74,24 @@ class AfternoonScoringAdapterTests(unittest.TestCase):
                 b_range_max_pct=12.0,
             )
 
+    def test_daily_row_adapter_preserves_legacy_nonpositive_mean_close_fallback(self):
+        prior_rows = [
+            {"close": 0.0, "volume": volume, "high": 1.0, "low": -1.0}
+            for volume in (100.0, 100.0, 100.0, 80.0, 80.0)
+        ]
+        result = evaluate_ab_daily_rows(
+            prior_rows,
+            signal_close=1.0,
+            close_position=0.8,
+            a_close_position_min=0.6,
+            b_close_position_min=0.7,
+            b_range_max_pct=12.0,
+        )
+        self.assertFalse(result["pattern_a"])
+        self.assertFalse(result["pattern_b"])
+        self.assertEqual(result["prior5_range_pct"], 20000.0)
+        self.assertTrue(result["volume_contraction"])
+
     def test_daily_row_adapter_preserves_chronological_order(self):
         prior_rows = [
             {"close": close, "volume": volume, "high": high, "low": low}
