@@ -35,7 +35,31 @@ def main():
     now = datetime.now(BJ)
     today = now.date().isoformat()
     root = data_root()
-    dates = common_daily_dates(root)
+    try:
+        dates = common_daily_dates(root)
+    except RuntimeError as exc:
+        report = {
+            "created_at": now.isoformat(),
+            "signal_date": None,
+            "common_board_date_count": 0,
+            "status": "SKIPPED_INCOMPLETE_FOUR_BOARD_CALENDAR",
+            "reason": str(exc),
+        }
+        path = results_root("market-context-daily") / "collection_status.json"
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
+        return 0
+    if not dates:
+        report = {
+            "created_at": now.isoformat(),
+            "signal_date": None,
+            "common_board_date_count": 0,
+            "status": "SKIPPED_NO_COMMON_SESSION",
+        }
+        path = results_root("market-context-daily") / "collection_status.json"
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
+        return 0
     signal_date = dates[-1]
     report = {
         "created_at": now.isoformat(),
