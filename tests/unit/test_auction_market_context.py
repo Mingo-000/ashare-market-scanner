@@ -54,6 +54,27 @@ class AuctionMarketContextTests(unittest.TestCase):
         self.assertIsNone(row["stock_vs_industry_1d"])
         self.assertIsNone(row["stock_vs_concept_5d"])
 
+
+    def test_calculates_stock_relative_strength_only_with_dated_stock_source(self):
+        stock_daily_context = {
+            "600001": {
+                "available_at": "2026-12-04T16:20:00+08:00",
+                "rows": [
+                    {"date": day, "close": close}
+                    for day, close in zip(
+                        ["2026-11-30", "2026-12-01", "2026-12-02",
+                         "2026-12-03", "2026-12-04"],
+                        [10, 10.1, 10.2, 10.3, 10.6],
+                    )
+                ],
+            }
+        }
+        row = self.build(stock_daily_context=stock_daily_context)
+        self.assertIsNone(row["stock_vs_industry_5d"])
+        self.assertAlmostEqual(row["stock_vs_industry_1d"], (10.6 / 10.3 - 1) * 100 - 1.4)
+        self.assertAlmostEqual(row["stock_vs_concept_1d"], (10.6 / 10.3 - 1) * 100 - 2.4)
+        self.assertEqual(row["available_at"], "2026-12-04T16:20:00+08:00")
+
     def test_current_membership_snapshot_is_not_backfilled(self):
         members = [{**self.members[0], "snapshot_date": "2026-12-05"}]
         row = self.build(membership_rows=members)
