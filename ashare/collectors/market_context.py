@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import socket
 import time
 from collections import defaultdict
@@ -152,7 +151,7 @@ class MarketContextCollector:
         self.fetch_json = fetch_json or self._fetch_json
         self.sleep = sleep
         self.data_dir = Path(data_dir) if data_dir is not None else data_root() / "market_context" / "eastmoney_sectors"
-        self.report_dir = Path(report_dir) if report_dir is not None else diagnostics_root("market-context-history")
+        self.report_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "market-context-history"
 
     def _fetch_json(self, url: str, attempts: int = 4) -> dict:
         last_error = None
@@ -322,11 +321,3 @@ def collect_market_context(start_date: str, end_date: str, trade_dates: list[str
     """Convenience entry point. Caller supplies the authoritative trading calendar."""
     return MarketContextCollector().collect(start_date, end_date, trade_dates)
 
-
-if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Collect Eastmoney industry/concept context and vendor flow.")
-    parser.add_argument("--start-date", default=os.getenv("START_DATE", "2026-06-01"))
-    parser.add_argument("--end-date", default=os.getenv("END_DATE", "2026-12-01"))
-    parser.error("Use the project orchestration entry point with an authoritative trading calendar.")
