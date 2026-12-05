@@ -95,3 +95,60 @@ def write_trade_calendar_manifest(
         "last_trade_date": dates[-1],
         "available_at": parsed.astimezone(BJ).isoformat(),
     }
+
+
+def load_authoritative_trade_calendar(
+    data_dir: Path,
+    *,
+    available_before: str | datetime,
+    boards: Iterable[str] = ("main_sh", "main_sz", "chinext", "star"),
+) -> list[str]:
+    """Load identical, point-in-time BaoStock calendars for all requested boards."""
+    cutoff_value = available_before.isoformat() if isinstance(available_before, datetime) else str(available_before)
+    cutoff = datetime.fromisoformat(cutoff_value.replace("Z", "+00:00"))
+    if cutoff.tzinfo is None:
+        raise ValueError("available_before must be timezone-aware")
+    selected = {}
+    for board in boards:
+        if board not in {"main_sh", "main_sz", "star", "chinext"}:
+            raise ValueError(f"Unsupported board: {board}")
+        folder = Path(data_dir) / "boards" / board / "calendar"
+        candidates = []
+        if folder.is_dir():
+            for path in folder.glob("collection_*.csv"):
+                with path.open(newline="", encoding="utf-8-sig") as handle:
+                    rows = list(csv.DictReader(handle))
+                if not rows:
+                    continue
+                stamps, dates = [], []
+                valid = True
+                for row in rows:
+                    if row.get("board") != board or row.get("source") != "baostock_trade_calendar":
+                        valid = False
+                        break
+                    try:
+                        stamp = datetime.fromisoformat(str(row.get("available_at", "")).replace("Z", "+00:00"))
+                    except ValueError:
+                        valid = False
+                        break
+                    if stamp.tzinfo is None or stamp > cutoff:
+                        valid = False
+                        break
+                    day = str(row.get("trade_date", "")).strip()
+                    try:
+                        datetime.strptime(day, "%Y-%m-%d")
+                    except ValueError:
+                        valid = False
+                        break
+                    stamps.append(stamp)
+                    dates.append(day)
+                if not valid or not dates or dates != sorted(set(dates)) or len(set(stamps)) != 1:
+                    continue
+                candidates.append((stamps[0], path.name, dates))
+        if not candidates:
+            raise ValueError(f"Missing valid point-in-time BaoStock calendar manifest for {board}")
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        selected[board] = candidates[-1][2]
+    if len({tuple(value) for value in selected.values()}) != 1:
+        raise ValueError("Four-board BaoStock calendar manifests do not match")
+    return next(iter(selected.values()))
