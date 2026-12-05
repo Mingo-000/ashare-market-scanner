@@ -61,6 +61,8 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["signal_close"], 4.4)
         self.assertEqual(result["price_field_check"], "MATCH")
         self.assertEqual(result["auction_amount_unit"], "UNVERIFIED")
+        self.assertEqual(result["source_semantics_status"], "PENDING_FULL_POOL_VALIDATION")
+        self.assertEqual(result["source_semantics_basis"], "THIRD_PARTY_20_STOCK_SAMPLE_ONLY")
         self.assertEqual(result["unmatched_volume"], "")
         self.assertIn("unmatched_side", result["unsupported_fields"])
         self.assertIn("成交额", result["raw_fields_json"])
