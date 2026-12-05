@@ -4,6 +4,8 @@ import csv, json, math
 from collections import defaultdict
 from pathlib import Path
 
+from ashare.strategies.adapters import evaluate_ab_daily_rows
+
 BOARDS=("main_sh","main_sz","star","chinext")
 HORIZONS=(1,2,3,5)
 SLIPPAGE_BPS=(0,5,10,20)
@@ -12,7 +14,6 @@ STAMP_DUTY_RATE=0.0005
 TRANSFER_RATE=0.00001
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"output"/"hybrid_55day_v2"
-OUT.mkdir(parents=True,exist_ok=True)
 
 def num(row,key,default=None):
     try:
@@ -121,11 +122,17 @@ def classify_day(row,hist,board):
     # Daily full-session volume ratio is a proxy, not equivalent to the 14:45 intraday ratio.
     checks=[cl>op,cl>prev_close,1.1<=vol_ratio<=3.5,prev_shrink<=0.85,0<=dev<=6,upper<=0.45,cl>lo]
     if not all(checks): return None
-    weak=closes[-1]<closes[0] and sum(vols[-2:])/2<sum(vols[:3])/3
-    a_pass=weak and close_pos>=0.60
-    prior_range=(max(highs)-min(lows))/max(sum(closes)/5,0.01)*100
-    contract=sum(vols[-2:])/2<sum(vols[:3])/3
-    b_pass=prior_range<=12 and contract and cl>=sum(closes)/5 and close_pos>=0.70
+    ab=evaluate_ab_daily_rows(
+        prior5,
+        signal_close=cl,
+        close_position=close_pos,
+        a_close_position_min=0.60,
+        b_close_position_min=0.70,
+        b_range_max_pct=12.0,
+    )
+    a_pass=ab["pattern_a"]
+    b_pass=ab["pattern_b"]
+    prior_range=ab["prior5_range_pct"]
     if not (a_pass or b_pass): return None
     vol_score=max(0,15-abs(vol_ratio-1.8)*5)
     dev_score=max(0,15-abs(dev-2.5)*3)
@@ -139,6 +146,7 @@ def classify_day(row,hist,board):
             "limit_up":is_limit_up(row,prev_close,board)}
 
 def main():
+    OUT.mkdir(parents=True,exist_ok=True)
     board_data,dates,source_audit=load_data()
     warmup=5
     signal_dates=dates[warmup:]
