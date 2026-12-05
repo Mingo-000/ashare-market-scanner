@@ -64,6 +64,7 @@ def build_auction_market_context(
     sector_daily_rows: Iterable[Mapping],
     membership_rows: Iterable[Mapping],
     decision_at: str,
+    sector_flow_rows: Iterable[Mapping] = (),
     stock_daily_context: Mapping[str, Mapping] | None = None,
 ) -> list[dict]:
     """Build one context row per stock from exact prior-session membership.
@@ -136,6 +137,18 @@ def build_auction_market_context(
         memberships[code].append((kind, sector_code))
         membership_available[code] = max(membership_available.get(code, collected), collected)
 
+    flow_by_sector = {}
+    for source in sector_flow_rows:
+        row = dict(source)
+        if str(row.get("trade_date", "")) != signal_date:
+            continue
+        collected = _timestamp(row.get("collected_at"))
+        if collected is None or collected > decision:
+            continue
+        key = (str(row.get("sector_type", "")), str(row.get("sector_code", "")))
+        if key[0] in {"industry", "concept"} and key[1]:
+            flow_by_sector[key] = row
+
     sector_features = {}
     for key, rows in daily_by_sector.items():
         signal = next((item for item in reversed(rows) if str(item.get("trade_date", "")) == signal_date), None)
@@ -150,11 +163,14 @@ def build_auction_market_context(
         amount_change = ((amount / previous_amount) - 1.0) * 100.0 if (
             amount is not None and previous_amount is not None and previous_amount > 0
         ) else None
+        flow = flow_by_sector.get(key, {})
         sector_features[key] = {
             "change_1d": one_day,
             "change_5d": five_day,
             "amount_change_1d": amount_change,
-            "main_net_inflow": _num(signal.get("main_net_inflow")),
+            "main_net_inflow": _num(flow.get("main_net_inflow")),
+            "flow_methodology": flow.get("flow_methodology"),
+            "flow_collected_at": _timestamp(flow.get("collected_at")),
             "leader_change": _num(signal.get("leader_stock_change_pct")),
             "rank_1d": ranks_1d.get(key),
             "rank_5d": rank5.get(key),
@@ -231,6 +247,7 @@ def build_auction_market_context(
                 (x["rank_5d"] for x in features if x["rank_5d"] is not None), default=None
             )
             timestamps.extend(x["collected_at"] for x in features if x["collected_at"])
+            timestamps.extend(x["flow_collected_at"] for x in features if x["flow_collected_at"])
         stock_source = (stock_daily_context or {}).get(code, {})
         stock_available = _timestamp(stock_source.get("available_at"))
         stock_rows = [
