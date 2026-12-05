@@ -246,3 +246,8 @@ undefined
 `ashare/strategies/adapters.py::evaluate_ab_daily_rows` 接收按时间旧→新排列的5条OHLCV映射记录，并显式接收信号价、收盘位置及A/B阈值。字段映射为 `close`、`volume`、`high`、`low`；不自动补齐窗口、不排序、不推断信号日期，也不应用任务基础过滤。
 
 首个调用方为重构分支 `scan_four_boards_daily_close.py:evaluate`。调用方负责从历史DataFrame取出 `prior.tail(5)`，传入完整日线收盘价与收盘位置；适配器只转交公共A/B数学规则。14:40目标bar、replay及optimizer尚未切换。旧record顺序、数据截止时点和各路径的过滤条件必须由调用方保证。
+
+
+## 14. 15:30收盘策略A/B调用验证
+
+重构分支 `scan_four_boards_daily_close.py:evaluate` 已调用 `evaluate_ab_daily_rows`。PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470710347)通过，包含完整evaluate固定样本：A与收盘涨停交集、涨停但A/B未通过、非涨停排除。该验证确认A/B公共函数接入没有改变这三类筛选结果；不代表真实市场全量回测或生产邮件验收。
