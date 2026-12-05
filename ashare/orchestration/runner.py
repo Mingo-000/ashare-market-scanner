@@ -10,9 +10,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
     parser.add_argument("--task", required=True, choices=("afternoon-1440", "daily-close", "market-context-1530", "daily-board", "auction", "historical-backfill"))
     parser.add_argument("--trade-date", default=None)
+    parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
     args = parser.parse_args(argv)
     if args.trade_date:
         os.environ["TRADE_DATE"] = args.trade_date
+    if args.board:
+        os.environ["BOARD"] = args.board
 
     if args.task == "afternoon-1440":
         from ashare.orchestration.afternoon_1440_task import main as task_main
