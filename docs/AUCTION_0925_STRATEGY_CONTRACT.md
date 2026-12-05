@@ -106,6 +106,7 @@
 - 行业、概念、个股分别计算信号日成交量/成交额相对前一交易日变化。
 - 有连续5个前置交易日数据时，计算信号日成交量/成交额相对前5日均值的变化百分比；历史不足或字段缺失则保持null。
 - 个股量能相对行业量能的变化差异单独输出，识别个股是否比所属行业更放量。
+- 增加量价协同状态：`PRICE_VOLUME_CONFIRMED`、`PRICE_UP_NO_FULL_VOLUME_CONFIRMATION`、`VOLUME_EXPANSION_WITH_WEAK_PRICE`、`NO_POSITIVE_VOLUME_CONFIRMATION`、`INSUFFICIENT_DATA`；多行业/概念归属出现不同状态时标记为混合/部分确认。
 - 09:26竞价成交量相对信号日前日成交量的比例继续使用标准化竞价记录中的 `auction_volume_to_prevday_pct`；它与日线量能指标分开保留，不相互替代。
 - 放量不必然代表强势：必须结合价格方向、收盘位置、反转标签和板块同步性判断；放量下跌/上影线放大也可能是抛压，不作为正向加分的默认条件。
 
