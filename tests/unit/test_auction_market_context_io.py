@@ -211,7 +211,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                     data_dir=root, available_at="2026-12-04T16:30:00+08:00",
                     collection_id="same",
                 )
-            with self.assertRaisesRegex(ValueError, "calendars do not match"):
+            with self.assertRaisesRegex(ValueError, "calendar manifests do not match"):
                 load_auction_market_context(
                     "2026-12-04", ["600001"],
                     decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
