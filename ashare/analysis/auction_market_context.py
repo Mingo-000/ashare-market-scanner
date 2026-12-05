@@ -161,8 +161,10 @@ def build_auction_market_context(
     output = []
     for raw_code in stock_codes:
         code = str(raw_code).strip().split(".")[0].zfill(6)
+        board = "main_sh" if code.startswith("60") else "main_sz" if code.startswith("00") else ""
         row = {
             "signal_date": signal_date,
+            "board": board,
             "code": code,
             "industry_context": None,
             "concept_context": None,
