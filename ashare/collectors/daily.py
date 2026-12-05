@@ -19,10 +19,6 @@ SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-time
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
-if BOARD not in VALID_BOARDS:
-    raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
-OUT=results_root("board-daily-collection")
-REPORT=OUT/(BOARD+"_baostock_report.json")
 FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
 PRICE_FIELDS=("open","high","low","close")
 NUMERIC=PRICE_FIELDS+("volume","amount")
@@ -72,10 +68,13 @@ def fetch_stock_rows(code, start_date, end_date):
     return None, last_error, MAX_REQUEST_ATTEMPTS - 1
 
 def write_report(x):
-    REPORT.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
+    report_path=results_root("board-daily-collection")/(BOARD+"_baostock_report.json")
+    report_path.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
 def main():
+    if BOARD not in VALID_BOARDS:
+        raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
     t0=time.monotonic(); logged=False
     report={"tested_at_beijing":datetime.now(BJ).isoformat(),"as_of_date":TODAY.isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
