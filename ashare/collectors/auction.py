@@ -159,7 +159,12 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         "available_at": collected_at,
     }
     if rows is None or rows.empty:
-        record["row_status"] = source_status or "MISSING"
+        status_map = {
+            "error": "SOURCE_ERROR",
+            "empty": "MISSING",
+            "no_auction_rows_for_trade_date": "MISSING",
+        }
+        record["row_status"] = status_map.get(source_status, source_status or "MISSING")
         record["error"] = "No usable 09:26 provider row"
         return record
     if "时间" not in rows.columns:
@@ -340,6 +345,8 @@ def main():
     final_anomalous = sum(str(x.get("row_status", "")).startswith("ANOMALOUS") or
                           x.get("row_status") == "SOURCE_SCHEMA_ERROR"
                           for x in final_result_records)
+    final_source_errors = sum(x.get("row_status") == "SOURCE_ERROR" for x in final_result_records)
+    final_not_attempted = sum(x.get("row_status") == "NOT_ATTEMPTED" for x in final_result_records)
 
     complete = sum(x["status"] == "complete" for x in stock_audits)
     partial = sum(x["status"] == "partial" for x in stock_audits)
@@ -366,6 +373,8 @@ def main():
         "final_result_complete_stock_count": final_complete,
         "final_result_missing_stock_count": final_missing,
         "final_result_anomalous_stock_count": final_anomalous,
+        "final_result_source_error_stock_count": final_source_errors,
+        "final_result_not_attempted_stock_count": final_not_attempted,
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
         "final_result_basis": "AKShare 09:26 provider row; source timestamp retained; business signal time 09:25",
         "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
