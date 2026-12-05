@@ -282,3 +282,13 @@
 
 - 验证Run [47459865942](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47459865942) 已成功：Python运行信息、compileall和27项单元测试全部通过。日志明确显示两台云Runner分别使用CPython 3.11.18，解释器位于各自Runner的 `_work/_tool/Python/3.11.18/x64/bin/python`，pip为26.3；这是Actions工具缓存环境，不是系统Python升级。验证工作流新增Python版本、解释器路径和pip版本输出，后续可直接查看环境。
 - 历史回补测试最初误把 `sz.301001` 当作非法代码；该代码属于创业板30开头代码段，测试已修正为接受301代码并用真正格式错误的代码做拒绝验证。业务分类规则未改变。
+
+
+## 8.13 历史数据回补任务编排迁移（2026-12-05）
+
+- IMPLEMENTED：新增共享BaoStock交易日历适配器 `ashare/providers/baostock.py`，由调用方传入起止日期，登录后读取交易日并确保退出；不在模块导入时连接BaoStock。
+- IMPLEMENTED：新增 `ashare/orchestration/historical_backfill.py`，将旧混合脚本的执行顺序组织为“获取权威交易日历 → 历史股票日线回补 → Eastmoney行业/概念、板块K线、供应商资金流和当前成分股快照”。业务逻辑仍分别由 `daily_backfill` 与 `market_context` 负责，编排层只负责顺序、总报告和最终PASS/PARTIAL/FAILED判定。
+- 保留旧任务默认日期（START_DATE=2026-06-01、END_DATE=2026-12-01），允许环境变量覆盖；报告写入run隔离的diagnostics目录。交易日历为空时立即失败，不执行后续数据写入。
+- 新增离线测试覆盖交易日筛选、BaoStock退出、日历失败短路、模块执行顺序、总报告保存和PARTIAL门禁。未访问真实BaoStock/Eastmoney，未运行真实历史回补，未写入任何正式数据。
+- PR验证Run [47460215110](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460215110) 成功：CPython 3.11.18、pip 26.3、compileall通过，32项单元测试全部通过。
+- 当前仅形成可调用的编排入口 `python -m ashare.orchestration.historical_backfill`；尚未接入或修改任何生产工作流。旧 `collect_market_context_history.py` 和对应push触发工作流保持原样，避免触发实际历史采集及旧测试分支写入。
