@@ -467,3 +467,12 @@
 - 适配器仅翻译调用方提供的record，不加载数据、不应用候选资格、不改变评分权重、不触发任何任务；旧扫描器尚未切换。
 - TODO_OR_BLOCKED：适配器最新测试等待PR CI验证；验证通过后再对照旧 `score_record(rec)` 固定样本，审查是否可作为后续单独切换的兼容入口。
 - 未修改正式扫描脚本、workflow、策略参数、数据、main或云端资产；未运行真实行情或生产任务。
+
+
+## 8.29 14:40评分record兼容适配器验证通过（2026-12-05）
+
+- VERIFIED_EXECUTION：PR验证Run [47470263866](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470263866)成功；CPython 3.11.18，compileall通过，88项离线单元测试全部通过。
+- 新增适配器 `score_afternoon_record(record)` 的字段映射、六个返回字段、缺失必需值及旧可选字段默认行为均通过固定样本测试。
+- 适配器仅作为兼容层；正式14:40扫描器仍调用旧 `score_record`，没有替换旧入口。
+- 下一步按业务路径逐个迁移A/B调用适配：先为15:30收盘策略建立固定输入适配和完整evaluate样本回归，确认基础过滤、涨停交集与旧输出不变后，才在重构分支替换该路径的A/B内部重复公式。不得一次性切换14:40/replay/optimizer。
+- 无真实行情、扫描、回测、优化或生产邮件；无workflow、main、data或云端资产变更。
