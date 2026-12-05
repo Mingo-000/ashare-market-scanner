@@ -179,3 +179,10 @@ diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py �
 旧 `audit_market_context_sources.py` 已迁入 `ashare.diagnostics.market_context_sources`。它仅验证Eastmoney行业/概念列表、当前成分股、板块历史及指数历史接口的可用性和返回结构，不采集或写入正式市场数据。保留旧检查范围、日期参数和PASS判定；网络请求通过依赖注入隔离测试，报告使用run隔离诊断路径。旧根脚本和工作流尚未切换。
 
 5分钟旧复合脚本需要进一步拆为BaoStock数据采集和Tencent时间戳对照诊断；新采集模块不得覆盖或删除已存在日期文件，不能继承旧脚本的破坏性写文件行为。
+
+
+## 16. STAR全日5分钟采集与来源对照诊断
+
+BaoStock全日5分钟数据采集迁入 `ashare.collectors.five_minute`，仅负责STAR板块既有股票池。Tencent原生5分钟数据获取及时间戳对照迁入 `ashare.diagnostics.five_minute_source_comparison`；Tencent endpoint/header/timeout集中在 `ashare.providers.tencent`，采集模块不再依赖策略扫描脚本。
+
+新采集器保留旧版已完成交易日选择、股票池范围、BaoStock字段与查询参数、重试和48根完整性判定。为遵守数据资产不可覆盖/删除规则，已有日期CSV一律保留并跳过，不再沿用旧脚本覆盖或删除文件的行为。当前未连接任何工作流，旧STAR正式邮件链保持原样。
