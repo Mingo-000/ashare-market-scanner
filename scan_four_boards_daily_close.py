@@ -16,8 +16,8 @@ from ashare.features.daily_price import candle_metrics, deviation_pct, moving_av
 from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
 from ashare.reporting.smtp import send_mime_message
 from ashare.reporting.files import write_csv_rows, write_json_report
+from ashare.reporting.charts import draw_candlesticks_and_volume
 from ashare.strategies.adapters import evaluate_ab_daily_rows
-from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parent
 OUT=results_root("four-board-daily-close")
@@ -108,13 +108,12 @@ def evaluate(board,stock,hist,trade_date):
 def make_chart(rec,history):
     d=history.tail(60).copy()
     fig,(ax,vax)=plt.subplots(2,1,figsize=(10,5.8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
-    xs=list(range(len(d)))
-    for i,r in enumerate(d.itertuples(index=False)):
-        up=r.close>=r.open; color="#d00" if up else "#159447"
-        ax.vlines(i,r.low,r.high,color=color,linewidth=.9)
-        ax.add_patch(Rectangle((i-.28,min(r.open,r.close)),.56,max(abs(r.close-r.open),.001),
-                               facecolor="white" if up else color,edgecolor=color,linewidth=.9))
-        vax.bar(i,r.volume,width=.6,facecolor="white" if up else color,edgecolor=color,linewidth=.8)
+    xs=draw_candlesticks_and_volume(
+        ax,vax,d.itertuples(index=False),
+        up_color="#d00",down_color="#159447",
+        candle_width=0.56,volume_width=0.6,
+        wick_linewidth=0.9,body_linewidth=0.9,volume_linewidth=0.8,
+    )
     ax.plot(xs,d.close.rolling(5).mean(),label="MA5",linewidth=1)
     ax.set_title(f'{rec["code"]} {rec["name"]}｜{" / ".join(rec["types"])}｜{rec["signal_date"]}')
     ax.legend(loc="upper left"); ax.grid(alpha=.18); vax.grid(axis="y",alpha=.18)
