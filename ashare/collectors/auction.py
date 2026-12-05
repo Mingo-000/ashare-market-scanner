@@ -338,7 +338,9 @@ def main():
     if not new_data.empty:
         sort_cols = [c for c in ("board", "code", "时间") if c in new_data.columns]
         new_data = new_data.sort_values(sort_cols)
-    new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
+    # Do not replace an existing raw snapshot file with an empty file on a failed fetch.
+    if not new_data.empty:
+        new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
     final_result_saved = persist_final_result_records(final_result_path, final_result_records)
     final_complete = sum(x.get("row_status") == "COMPLETE" for x in final_result_records)
     final_missing = sum(x.get("row_status") == "MISSING" for x in final_result_records)
@@ -376,6 +378,8 @@ def main():
         "final_result_source_error_stock_count": final_source_errors,
         "final_result_not_attempted_stock_count": final_not_attempted,
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
+        "final_result_status": "COMPLETE" if final_complete == len(pool) else ("EMPTY_POOL" if not pool else "PARTIAL"),
+        "raw_snapshot_status": "COMPLETE" if complete == len(pool) else ("EMPTY_POOL" if not pool else "PARTIAL"),
         "final_result_basis": "AKShare 09:26 provider row; source timestamp retained; business signal time 09:25",
         "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
         "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
@@ -387,10 +391,14 @@ def main():
     report_path = OUT_DIR / f"{trade_date}_report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "stock_audits"}, ensure_ascii=False, indent=2), flush=True)
-    # A partial day is still persisted; the report makes gaps explicit.
-    if errors or partial or no_rows or source_limited:
-        print("WARNING: auction collection is partial; raw results and per-stock diagnostics were persisted.", flush=True)
-        raise SystemExit("PARTIAL_AUCTION_COLLECTION: inspect per-stock diagnostics; do not treat as complete backtest coverage.")
+    # The 09:26 final-result row is the primary first-phase input. Missing
+    # 09:15-09:25 minute snapshots are supplementary and must not block a
+    # complete final-result dataset.
+    if final_complete != len(pool) or final_missing or final_anomalous or final_source_errors or final_not_attempted:
+        print("WARNING: 09:26 final-result collection is partial; inspect per-stock diagnostics.", flush=True)
+        raise SystemExit("PARTIAL_AUCTION_FINAL_RESULT_COLLECTION: final-result coverage is incomplete.")
+    if partial or errors or no_rows or source_limited:
+        print("INFO: 09:26 final results are complete; supplementary minute snapshots are partial.", flush=True)
 
 
 if __name__ == "__main__":
