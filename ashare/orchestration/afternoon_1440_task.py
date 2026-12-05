@@ -8,6 +8,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.config import load_strategy_params
+from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
 from ashare.analysis.afternoon_1440 import evaluate
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
@@ -77,7 +78,7 @@ def scan_board(board,trade_date):
     reasons=defaultdict(int)
     for s,bars,_ in results:
         completed_codes.add(s["code"])
-        rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date,P)
+        rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date,P,TARGET_TIME)
         reasons[reason]+=1
         if rec:
             all_stock_rows.append({**rec,"screening_result":reason})

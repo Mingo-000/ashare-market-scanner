@@ -6,9 +6,9 @@ from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_r
 
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 
-def evaluate(stock,bars,hist,trade_date,params):
-    day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=TARGET_TIME]
-    target=[b for b in day if b["dt"].strftime("%H:%M")==TARGET_TIME]
+def evaluate(stock,bars,hist,trade_date,params,target_time="14:40"):
+    day=[b for b in bars if b["dt"].strftime("%Y-%m-%d")==trade_date and b["dt"].strftime("%H:%M")<=target_time]
+    target=[b for b in day if b["dt"].strftime("%H:%M")==target_time]
     if not target:return None,"missing_target_bar"
     if hist is None:return None,"insufficient_daily_history"
     # Historical replay must never use daily bars from the target date or later.
