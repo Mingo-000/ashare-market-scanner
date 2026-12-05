@@ -164,17 +164,24 @@ def evaluate_auction_record(
     context = market_context or {}
     context_fields = (
         "industry_context", "concept_context",
+        "industry_change_1d_pct", "industry_change_5d_pct",
+        "industry_amount_change_1d_pct", "industry_main_net_inflow",
+        "industry_leader_change_pct", "industry_rank", "industry_rank_5d",
+        "concept_change_1d_pct", "concept_change_5d_pct",
+        "concept_amount_change_1d_pct", "concept_main_net_inflow",
+        "concept_leader_change_pct", "concept_rank", "concept_rank_5d",
         "stock_vs_industry_1d", "stock_vs_industry_5d",
         "stock_vs_concept_1d", "stock_vs_concept_5d",
-        "industry_rank", "concept_rank",
+        "market_context_reason", "available_at",
     )
-    context_available = False
     for field in context_fields:
-        value = context.get(field)
-        result[field] = value
-        if value not in (None, ""):
-            context_available = True
-    result["market_context_status"] = "AVAILABLE" if context_available else "NOT_AVAILABLE"
+        result[field] = context.get(field)
+    supplied_status = context.get("market_context_status")
+    if supplied_status in {"AVAILABLE", "NOT_AVAILABLE"}:
+        result["market_context_status"] = supplied_status
+    else:
+        context_available = any(context.get(field) not in (None, "") for field in context_fields)
+        result["market_context_status"] = "AVAILABLE" if context_available else "NOT_AVAILABLE"
 
     pattern_a = _as_bool(prior_signal.get("pattern_A", prior_signal.get("pattern_a", False)))
     pattern_b = _as_bool(prior_signal.get("pattern_B", prior_signal.get("pattern_b", False)))
