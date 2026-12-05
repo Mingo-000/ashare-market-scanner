@@ -830,3 +830,13 @@
 - 09:15—09:25分钟行仅作补充原始审计数据，不作为主数据成功门槛；完整09:26结果不得被分钟快照缺失阻断。
 - 缺失、异常、源错误、未尝试均记入全池CSV并使主数据采集状态为PARTIAL。
 - 空响应不得清空已有原始文件；完整标准化记录不得被不完整重试覆盖。
+
+## 8.62 删除未确认的盘中快照与科创板全日5分钟旧工具流（2026-12-05）
+
+- 用户明确要求完全删除“盘中行情快照”程序，以及科创板全日5分钟采集的两套旧程序/工具流；这两项均不属于当前三条正式定时任务的已确认需求。
+- 已从main、task/afternoon-1440-strategy、refactor/quant-research-architecture、task/auction-pool-limit-price-rounding四个相关分支删除对应代码与workflow：
+  - 盘中快照：`ashare/collectors/intraday_snapshot.py`、`fetch_intraday_snapshot.py`、`tests/unit/test_intraday_snapshot.py`。
+  - 科创板全日5分钟：`star-5min-baostock-daily.yml`、`five_minute.py`、`star_five_minute.py`、`five_minute_source_comparison.py`、采集/比对入口、供应商探测脚本及对应单元测试。
+- 保留14:40策略所需的尾盘目标5分钟K线采集逻辑；本次没有删除14:40目标时段采集，也没有改动09:26竞价采集、日线采集或市场上下文采集。
+- 保留已归档的历史JSON/CSV/报告和Git提交历史；未删除data分支、云端数据、Runner资产或任何历史数据文件。
+- 删除提交仅改变上述四个代码分支；未触发任何workflow、采集、扫描、报告、回测、优化或邮件。后续应以当前分支head为准继续核对调用链，不得重新引入这两套旧工具流。
