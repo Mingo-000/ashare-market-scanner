@@ -118,13 +118,20 @@ def normalize_sector_flow(sector: dict, line: str, start: str, end: str, collect
     }
 
 
+def _valid_stock_code(value):
+    code = str(value or "").strip()
+    return code if len(code) == 6 and code.isdigit() else None
+
+
 def normalize_member(sector: dict, row: dict, snapshot_date: str, collected_at: str):
-    code = row.get("f12")
+    code = _valid_stock_code(row.get("f12"))
+    if code is None:
+        return None
     return {
         "snapshot_date": snapshot_date, "source": "eastmoney_current_snapshot",
         "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
         "sector_name": sector["sector_name"], "stock_code": code,
-        "market": row.get("f13", ""), "stock_name": row.get("f14", ""),
+        "market": row.get("f13", ""), "stock_name": str(row.get("f14") or "").strip(),
         "historical_membership": False, "collected_at": collected_at,
     }
 
@@ -186,7 +193,8 @@ class MarketContextCollector:
             seen = set()
             valid = []
             for row in rows:
-                code, name = row.get("f12"), row.get("f14")
+                code = str(row.get("f12") or "").strip()
+                name = str(row.get("f14") or "").strip()
                 if not code or not name or code in seen:
                     continue
                 seen.add(code)
@@ -220,8 +228,13 @@ class MarketContextCollector:
         now: datetime | None = None, snapshot_date: str | None = None,
     ) -> dict:
         now = now or datetime.now(BJ)
-        collected_at = now.isoformat()
-        snapshot_date = snapshot_date or now.date().isoformat()
+        if now.tzinfo is None:
+            raise ValueError("market-context collection time must be timezone-aware")
+        collected_at = now.astimezone(BJ).isoformat()
+        actual_collection_date = now.astimezone(BJ).date().isoformat()
+        snapshot_date = snapshot_date or actual_collection_date
+        if snapshot_date != actual_collection_date:
+            raise ValueError("current constituent endpoint cannot be labelled as a historical membership snapshot")
         snapshot_token = now.astimezone(BJ).strftime("%H%M%S%f")
         audit = {
             "created_at": collected_at, "period": {"start": start_date, "end": end_date},
@@ -277,8 +290,8 @@ class MarketContextCollector:
                     more = self.fetch_json(clist_url(fs, "f12,f13,f14", page, 1000))
                     rows.extend(((more.get("data") or {}).get("diff") or []))
                 member_codes = {
-                    str(item.get("f12", "")).strip()
-                    for item in rows if item.get("f12")
+                    code for item in rows
+                    if (code := _valid_stock_code(item.get("f12"))) is not None
                 }
                 member_complete = bool(total > 0 and len(member_codes) == total)
                 if not member_complete:
