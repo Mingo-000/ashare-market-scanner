@@ -52,3 +52,25 @@
 ## 6. 安全声明
 
 本审计未修改任何workflow、任务时间/状态、main、data分支、历史CSV、云端数据、Runner或SMTP配置；未触发采集、回补、扫描、邮件或研究任务。PR #16保持Draft。
+
+## 7. 旧市场上下文脚本与新模块的初步等价审查
+
+### 已确认保持一致的核心业务规则
+- 交易日历由BaoStock提供；旧脚本在main中查询，新编排由`ashare.providers.baostock.get_trade_dates`提供给调用方。
+- 四板块股票代码映射、历史股票池按交易日查询、只取正常交易股票、排除ST/退市名称，逻辑一致。
+- 个股日线历史请求字段、日频/前复权参数、按股票批量请求、最多3次重试、价格/成交量/交易状态校验、只写完整日期且不覆盖已有日期，迁移到`daily_backfill.py`。
+- Eastmoney行业/概念列表、板块日线、vendor资金流和当前成分快照的URL参数、字段顺序、日期过滤和分页逻辑基本保持；新模块将解析步骤显式拆为normalize函数。
+- 板块日线、资金流、当前成分仍按日期分文件；已存在文件跳过，不覆盖；当前成分仍明确标记非历史membership。
+- PASS判定仍要求个股日线无缺失/错误、板块日线PASS、资金流PASS；不把当前成分快照误当作历史成分。
+
+### 已确认的调用契约差异（阻止直接替换旧入口）
+1. **数据根目录**：旧脚本固定写`ROOT/data`与`ROOT/output`；新模块通过`data_root()`、`diagnostics_root()`读取运行环境，支持cloud-first。这是目标架构所需差异，但旧workflow必须先明确`ASHARE_RUNTIME_MODE`和`ASHARE_DATA_ROOT`，否则数据写入位置可能与原workflow的git add路径不同。
+2. **报告目录/结构**：旧脚本写一个`output/market_context_history/{date}.json`综合报告；新collector写`diagnostics/market-context-history/{date}.json`，新orchestration另写`diagnostics/historical-backfill/{date}.json`。旧workflow当前只stage旧output目录，直接换入口会漏掉新诊断报告。
+3. **报告字段路径**：新编排报告把collector的`report_path`另存为`market_context_report_path`，并额外写自己的`report_path`；需核对下游脚本是否依赖旧报告的精确路径或字段。
+4. **执行身份/环境**：旧market-context workflow checkout测试分支并使用GitHub-hosted Runner；新目标是云端运行和云端数据根目录。不能只改Python入口而不处理Runner/环境/持久化边界。
+5. **日期默认值**：旧脚本默认END_DATE为2026-12-01；新编排默认同值，但workflow显式传入2026-12-02。正式替换必须保留调用方显式日期优先级，不以模块默认值覆盖workflow输入。
+
+### 尚需补充的验证
+- 当前`test_daily_backfill.py`只覆盖板块映射，尚缺完整日期才落盘/已有日期绝不覆盖的针对性固定样本测试。
+- 当前`test_market_context.py`覆盖URL、字段标准化、当前成分语义和依赖注入，但未覆盖完整collector的日期文件持久化与已有文件跳过。
+- 在补齐必要离线契约测试前，不切换旧入口；不需要为了形式而重测整个历史数据集。
