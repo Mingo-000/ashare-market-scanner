@@ -34,6 +34,12 @@ def _absolute_env_path(name: str) -> Path | None:
     return path
 
 
+def _safe_identifier(value: str, label: str) -> str:
+    if not value or value in {".", ".."} or "/" in value or "\\" in value:
+        raise ValueError(f"Invalid {label}: {value!r}")
+    return value
+
+
 def data_root() -> Path:
     configured = _absolute_env_path("ASHARE_DATA_ROOT")
     if configured is not None:
@@ -49,12 +55,6 @@ def data_root() -> Path:
             "Refusing to fall back to the GitHub checkout."
         )
     return REPO_ROOT / "data"
-
-
-def _safe_identifier(value: str, label: str) -> str:
-    if not value or value in {".", ".."} or "/" in value or "\\" in value:
-        raise ValueError(f"Invalid {label}: {value!r}")
-    return value
 
 
 def results_root(namespace: str | None = None) -> Path:
