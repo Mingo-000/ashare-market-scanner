@@ -255,3 +255,9 @@
 - master与membership必须使用同一采集批次token配对；不能混用不同批次的成分快照。
 - source feasibility audit仅手动触发，在腾讯云Runner执行，报告写云端diagnostics，不上传GitHub artifact。
 - CI Run 47512064926通过，185项测试通过。
+
+## 2026-12-05 09:26源字段语义状态
+
+- 标准化记录明确标记`PENDING_FULL_POOL_VALIDATION`，证据基础仅为第三方20只样本；成交量单位记录为手，成交额单位仍`UNVERIFIED`。
+- 未通过全池源字段语义验收的数据，分析入口返回`NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED`，不进入策略候选判断、不产生BUY。
+- 本阶段不做回测或参数优化；当前CI Run 47512576195通过，186项测试通过。
