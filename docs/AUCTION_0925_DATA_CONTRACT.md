@@ -124,3 +124,13 @@
 - 09:15—09:25分钟原始快照属于补充审计数据；即使这些分钟行不完整，只要09:26标准化结果覆盖完整，也不阻断主数据采集成功。
 - 原始快照和标准化结果都不得因空响应而清空既有文件。已保存的完整标准化记录不得被缺失/异常重试结果降级覆盖。
 - 报告同时输出\`final_result_status\`与\`raw_snapshot_status\`，避免把分钟快照完整性误认为竞价主数据完整性。
+
+
+## 成交量单位统一补充（2026-12-05）
+
+- AKShare `stock_zh_a_hist_pre_min_em` 的`成交量`单位为手；1手=100股。参考AKShare官方接口文档的盘前数据字段说明：<https://akshare-hh.readthedocs.io/en/latest/data/stock/stock.html>。
+- 当前日线来自BaoStock `query_history_k_data_plus`，`volume`单位为股。参考BaoStock API字段说明：<https://github.com/kay-ou/SimTradeData/blob/main/docs/reference/baostock_api/BaoStock_API_Reference.md>。
+- 因此竞价量与前一日成交量比较前，必须将AKShare竞价成交量（手）乘100换算为股，再除以BaoStock前一日成交量（股）。
+- 标准化结果新增`previous_volume_shares`、`auction_volume_shares`、`auction_volume_to_prevday_pct`；原始`auction_volume`仍保留手数，不覆盖原始值。
+- 前一日成交量缺失或非正时，该股标记`ANOMALOUS_PREVIOUS_VOLUME`，不输出伪造量比。
+- 成交额单位仍保留`UNVERIFIED`，不凭成交量单位推断成交额单位。
