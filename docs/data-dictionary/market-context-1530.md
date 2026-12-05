@@ -31,29 +31,6 @@ Path: `market_context/eastmoney_sectors/daily/YYYY-MM-DD_1530.csv`
 | collected_at | Collector timestamp (Beijing timezone) |
 | snapshot_version | Snapshot label, e.g. `1530` |
 
-## 2. Sector capital flow
-
-Path: `market_context/eastmoney_sectors/capital_flow/YYYY-MM-DD_1530.csv`
-
-| Column | Meaning |
-|---|---|
-| trade_date | Trading date |
-| source | `eastmoney_vendor_calculated` |
-| sector_type | `industry` or `concept` |
-| sector_code | Eastmoney sector code |
-| sector_name | Sector display name |
-| main_net_inflow | Vendor-calculated main-order net inflow |
-| small_net_inflow | Vendor-calculated small-order net inflow |
-| medium_net_inflow | Vendor-calculated medium-order net inflow |
-| large_net_inflow | Vendor-calculated large-order net inflow |
-| super_large_net_inflow | Vendor-calculated super-large-order net inflow |
-| main_net_inflow_pct | Main net inflow percentage |
-| flow_methodology | Methodology note |
-| collected_at | Collector timestamp |
-| snapshot_version | Snapshot label |
-
-**Caveat:** these are Eastmoney order-size-classified estimates, not exchange-confirmed institutional flows or verified beneficial ownership.
-
 ## 3. Current sector constituents
 
 Path: `market_context/eastmoney_sectors/members/current_YYYY-MM-DD_1530.csv`
@@ -91,7 +68,7 @@ Path: `market_context/eastmoney_sectors/sector_master_snapshot_YYYY-MM-DD_1530.c
 
 ## 5. Derived analysis fields (not raw CSV columns)
 
-The analysis layer derives sector counts, average change, positive-change ratio, average volume change, volume-increase ratio, total main net inflow, positive-flow ratio, top five gainers, top five main-inflow sectors, and per-stock linked industry/concept context.
+The analysis layer derives sector counts, average change, positive-change ratio, average volume change, volume-increase ratio, top five gainers, and per-stock linked industry/concept context.
 
 These derived fields are outputs of analysis and must not be written back into the raw collection CSVs.
 
@@ -99,6 +76,6 @@ These derived fields are outputs of analysis and must not be written back into t
 
 - Broad-market index OHLCV
 - Tick-by-tick trades or order-book depth
-- Exchange-confirmed institutional ownership/flows
+- Sector capital-flow estimates (not collected or used)
 - Historical constituent membership snapshots before the collector began storing them
 - Stock daily bars (handled by the four independent board daily-bar jobs)
