@@ -91,3 +91,8 @@
 - `fetch_intraday_snapshot.py`对应新盘中快照模块，本轮已审阅workflow未发现直接调用。
 - 14:40 workflow仍指定`task/afternoon-1440-strategy`；15:30 workflow仍执行旧兼容入口组合。以上均不代表本次已迁移正式调用方。
 - 本补充仅静态核对，未修改或触发任何workflow。
+
+## 09:25竞价策略与09:27采集workflow区分（2026-12-05）
+- 主分支`daily-main-board-auction.yml`定义北京时间09:27当前日竞价快照采集，读取09:15–09:25数据并允许09:26补充行，写入data分支。
+- 该workflow不做策略分析/评分/推荐邮件；用户定义的task1 09:25策略链仍未部署。
+- 现状和待办见`docs/AUCTION_0925_MODULE_AUDIT.md`；本次未修改或触发workflow。
