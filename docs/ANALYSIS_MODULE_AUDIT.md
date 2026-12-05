@@ -371,3 +371,10 @@ PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/act
 - 成交额变化仍保持旧版非同一股票集合的分子/分母口径，不做算法修正。
 - Run 47474962307通过：compileall及104项离线单测全部通过，含固定横截面与空板块测试。
 - 未运行优化器、回测、参数搜索或生产任务。
+
+
+## 32. optimizer事件个股特征接入（2026-12-05）
+- optimize_daily_v3.build_events已接入共享daily_price与volume特征，覆盖MA5、乖离率、收盘位置、上影线、日收益、量比和前日/此前3日缩量。
+- 保留完整日线信号时点、窗口、A/B标签、涨停/次日开盘事件路径、字段与收益代理；异常输入回退旧公式。
+- Run 47475149891通过：compileall及104项离线单测全部通过。
+- 至此四条正式路径已复用共享个股价格/成交量features；optimizer build_context已复用市场/板块features。下一阶段梳理三个独立评分口径，不合并权重。
