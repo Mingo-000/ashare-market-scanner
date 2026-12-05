@@ -158,7 +158,7 @@ def evaluate_auction_record(
 
     result["auction_change_reference_pct"] = reference
     result["auction_change_vs_reference"] = (
-        "ABOVE_3_PERCENT_REFERENCE" if change > reference
+        "ABOVE_REFERENCE" if change > reference
         else "AT_OR_BELOW_3_PERCENT_REFERENCE"
     )
     context = market_context or {}
