@@ -93,6 +93,8 @@ def _latest_sector_rows(folder: Path, trade_date: str, decision: datetime) -> li
     latest = {}
     for path in candidates:
         for row in _read_csv(path):
+            if str(row.get("trade_date", "")) != trade_date:
+                continue
             try:
                 stamp = datetime.fromisoformat(str(row.get("collected_at", "")).replace("Z", "+00:00"))
             except ValueError:
