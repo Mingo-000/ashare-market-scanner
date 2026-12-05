@@ -66,11 +66,15 @@ class MarketContextPersistenceTests(unittest.TestCase):
                 daily_rows = list(csv.DictReader(handle))
             self.assertEqual(len(daily_rows), 2)
             self.assertEqual({row["close"] for row in daily_rows}, {"11"})
+            self.assertTrue(all(row["snapshot_complete"] == "True" for row in daily_rows))
+            self.assertTrue(all(row["snapshot_expected_count"] == "2" for row in daily_rows))
+            self.assertTrue(all(row["snapshot_received_count"] == "2" for row in daily_rows))
 
             with (base / "capital_flow" / "2026-12-04.csv").open(encoding="utf-8-sig", newline="") as handle:
                 flow_rows = list(csv.DictReader(handle))
             self.assertEqual(len(flow_rows), 2)
             self.assertTrue(all(row["source"] == "eastmoney_vendor_calculated" for row in flow_rows))
+            self.assertTrue(all(row["snapshot_complete"] == "True" for row in flow_rows))
 
             with member_files[0].open(encoding="utf-8-sig", newline="") as handle:
                 member_rows = list(csv.DictReader(handle))
