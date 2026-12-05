@@ -25,6 +25,11 @@ class MarketContextPersistenceTests(unittest.TestCase):
                     if query.get("fields") == ["f12,f14"]:
                         return {"data": {"total": 1, "diff": [{"f12": "BK002", "f14": "概念一"}]}}
                     return {"data": {"total": 1, "diff": [{"f12": "000001", "f13": "0", "f14": "示例股二"}]}}
+                if fs.startswith("b:"):
+                    code = fs.split(":", 1)[1].split()[0]
+                    stock = "600000" if code == "BK001" else "000001"
+                    name = "示例股" if code == "BK001" else "示例股二"
+                    return {"data": {"total": 1, "diff": [{"f12": stock, "f13": "1", "f14": name}]}}
             if parsed.path.endswith("/kline/get"):
                 if "fflow" in parsed.path:
                     return {"data": {"klines": [f"2026-12-04,{flow},2,3,4,5,6"]}}
