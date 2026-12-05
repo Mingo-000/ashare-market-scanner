@@ -1,0 +1,125 @@
+"""Read point-in-time market-context inputs from canonical cloud data files."""
+from __future__ import annotations
+
+import csv
+from datetime import datetime
+from pathlib import Path
+from collections import defaultdict
+
+from ashare.storage.paths import data_root
+from ashare.analysis.auction_market_context import build_auction_market_context
+
+
+def _read_csv(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _valid_decision(value: str) -> datetime:
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("decision_at must be timezone-aware")
+    return parsed
+
+
+def _last_date_files(folder: Path, signal_date: str, count: int = 6) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    return sorted(
+        (path for path in folder.glob("*.csv")
+         if len(path.stem) == 10 and path.stem <= signal_date),
+        key=lambda path: path.stem,
+    )[-count:]
+
+
+def load_auction_market_context(
+    signal_date: str,
+    stock_codes,
+    *,
+    decision_at: str,
+    data_dir: Path | str | None = None,
+) -> list[dict]:
+    """Load only rows whose recorded availability is no later than the decision.
+
+    Stock bars without a matching append-only availability manifest are excluded.
+    Historical backfills therefore cannot be misrepresented as data available at
+    an earlier simulated auction decision.
+    """
+    decision = _valid_decision(decision_at)
+    if decision.strftime("%H:%M") < "09:26" or decision.date().isoformat() <= signal_date:
+        raise ValueError("decision_at must be after the signal date and not before 09:26")
+
+    root = Path(data_dir) if data_dir is not None else data_root()
+    sector_root = root / "market_context" / "eastmoney_sectors"
+    sector_daily_rows = []
+    for path in _last_date_files(sector_root / "daily", signal_date):
+        sector_daily_rows.extend(_read_csv(path))
+    flow_rows = _read_csv(sector_root / "capital_flow" / f"{signal_date}.csv")
+    membership_rows = _read_csv(sector_root / "members" / f"current_{signal_date}.csv")
+
+    wanted = {str(code).strip().split(".")[0].zfill(6) for code in stock_codes}
+    stock_daily_context = {}
+    board_for_code = {
+        code: "main_sh" if code.startswith("60") else "main_sz" if code.startswith("00") else None
+        for code in wanted
+    }
+    for board in ("main_sh", "main_sz"):
+        codes = {code for code, item_board in board_for_code.items() if item_board == board}
+        if not codes:
+            continue
+        daily_folder = root / "boards" / board / "daily"
+        daily_files = _last_date_files(daily_folder, signal_date)
+        dates = {path.stem for path in daily_files}
+        bars_by_code = defaultdict(list)
+        for path in daily_files:
+            for row in _read_csv(path):
+                code = str(row.get("code", "")).strip().split(".")[0].zfill(6)
+                if code in codes and row.get("date") == path.stem:
+                    bars_by_code[code].append(row)
+
+        availability_by_key = defaultdict(list)
+        availability_folder = root / "boards" / board / "availability"
+        if availability_folder.is_dir():
+            for path in availability_folder.glob("*.csv"):
+                for row in _read_csv(path):
+                    code = str(row.get("code", "")).strip().split(".")[0].zfill(6)
+                    trade_date = str(row.get("trade_date", "")).strip()
+                    if code not in codes or trade_date not in dates:
+                        continue
+                    try:
+                        available = datetime.fromisoformat(
+                            str(row.get("available_at", "")).replace("Z", "+00:00")
+                        )
+                    except ValueError:
+                        continue
+                    if available.tzinfo is None or available > decision:
+                        continue
+                    availability_by_key[(code, trade_date)].append(available)
+
+        for code in codes:
+            valid_rows = []
+            valid_times = []
+            for row in bars_by_code.get(code, []):
+                key = (code, str(row.get("date", "")))
+                times = availability_by_key.get(key, [])
+                if not times:
+                    continue
+                valid_rows.append(row)
+                valid_times.append(max(times))
+            if valid_rows and valid_times:
+                stock_daily_context[code] = {
+                    "rows": sorted(valid_rows, key=lambda row: row["date"]),
+                    "available_at": max(valid_times).isoformat(),
+                }
+
+    return build_auction_market_context(
+        signal_date=signal_date,
+        stock_codes=stock_codes,
+        sector_daily_rows=sector_daily_rows,
+        membership_rows=membership_rows,
+        sector_flow_rows=flow_rows,
+        stock_daily_context=stock_daily_context,
+        decision_at=decision_at,
+    )
