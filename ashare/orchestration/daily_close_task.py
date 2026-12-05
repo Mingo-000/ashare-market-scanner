@@ -8,10 +8,10 @@ from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.collectors.market_context import MarketContextCollector
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
+from ashare.notifications.daily_close import send_email as send_close_email
 from ashare.reporting.daily_close import (
     make_chart as build_close_chart,
     save_csv as write_close_csv,
-    send_email as send_close_email,
 )
 from ashare.analysis.daily_close import evaluate_daily_close
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context

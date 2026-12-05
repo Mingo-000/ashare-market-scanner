@@ -14,9 +14,9 @@ from ashare.collectors.market_context import MarketContextCollector
 from ashare.analysis.afternoon_1440 import evaluate
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.reporting.charts import draw_candlesticks_and_volume
+from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
-    send_email as send_afternoon_email,
     write_reports as write_afternoon_reports,
 )
 

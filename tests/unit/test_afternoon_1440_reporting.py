@@ -10,7 +10,7 @@ from email.parser import BytesParser
 
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs,
-    send_email,
+    write_reports,
     write_reports,
 )
 
@@ -81,7 +81,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
             "EMAIL_TO": "receiver@example.com",
         }
         with patch.dict(os.environ, env, clear=True), patch(
-            "ashare.reporting.afternoon_1440.send_mime_message"
+            "ashare.notifications.afternoon_1440.send_mime_message"
         ) as send:
             status = send_email(report, csv_paths, self.out)
         self.assertEqual(status, "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:0")

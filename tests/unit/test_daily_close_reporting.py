@@ -7,7 +7,8 @@ from unittest.mock import patch
 from email import policy
 from email.parser import BytesParser
 
-from ashare.reporting.daily_close import save_csv, send_email
+from ashare.reporting.daily_close import save_csv
+from ashare.notifications.daily_close import send_email
 
 
 class DailyCloseReportingTests(unittest.TestCase):
@@ -46,9 +47,9 @@ class DailyCloseReportingTests(unittest.TestCase):
             "EMAIL_TO": "receiver@example.com",
         }
         with patch.dict(os.environ, env, clear=True), patch(
-            "ashare.reporting.daily_close.make_chart", return_value=self.png
+            "ashare.notifications.daily_close.build_close_chart", return_value=self.png
         ) as chart, patch(
-            "ashare.reporting.daily_close.send_mime_message"
+            "ashare.notifications.daily_close.send_mime_message"
         ) as send:
             status = send_email(
                 "2026-12-04", [candidate], boards, [], self.candidate_csv,
