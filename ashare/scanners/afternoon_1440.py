@@ -110,12 +110,21 @@ def evaluate(stock,bars,hist,trade_date):
         except ValueError:
             # Legacy behavior allows a zero within the prior three if their mean is positive.
             prev_shrink=previous_day_volume/yesterday_prev3
-    ma5=moving_average_with_signal(hist["close"].tail(4).tolist(), cl, window=5)
-    dev=deviation_pct(cl,ma5) if ma5>0 else 999
-    candle=candle_metrics(op,hi,lo,cl)
-    pos=candle["close_position"]
-    lower=candle["lower_shadow_ratio"]
-    upper=candle["upper_shadow_ratio"]
+    try:
+        ma5=moving_average_with_signal(hist["close"].tail(4).tolist(), cl, window=5)
+        dev=deviation_pct(cl,ma5) if ma5>0 else 999
+        candle=candle_metrics(op,hi,lo,cl)
+        pos=candle["close_position"]
+        lower=candle["lower_shadow_ratio"]
+        upper=candle["upper_shadow_ratio"]
+    except ValueError:
+        # Keep the legacy arithmetic for malformed/non-finite vendor or daily inputs.
+        ma5=(float(hist["close"].tail(4).sum())+cl)/5
+        dev=(cl/ma5-1)*100 if ma5>0 else 999
+        rng=hi-lo
+        pos=(cl-lo)/rng
+        lower=(min(op,cl)-lo)/rng
+        upper=(hi-max(op,cl))/rng
     tests=[
       ("阳线（14:40价格>当日开盘）",cl>op),
       ("收盘高于昨收",cl>float(prev["close"])),
@@ -151,7 +160,10 @@ def evaluate(stock,bars,hist,trade_date):
       "final_candidate":bool(a_pass or b_pass),"first_failed_filter":first_failed,
       "data_status":"OK","strategy_status":"PASS" if (a_pass or b_pass) else "FAIL",
       "types":types,"pattern":"；".join((["A类：近期走弱缩量后探底回升"] if a_pass else [])+(["B类：区间缩量整理后转强"] if b_pass else [])+(["14:40时点处于涨停价"] if limit_up_at_target else []))}
-    rec.update(score_afternoon_record(rec))
+    try:
+        rec.update(score_afternoon_record(rec))
+    except ValueError:
+        rec.update(score_record(rec))
     return rec,("candidate" if (a_pass or b_pass) else (first_failed or "base_filter_not_met"))
 
 
