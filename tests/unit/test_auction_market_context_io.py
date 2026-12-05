@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ashare.analysis.auction_market_context_io import load_auction_market_context
+from ashare.analysis.auction_market_context_io import load_auction_market_context, _latest_snapshot_pair
 from ashare.storage.availability import write_daily_availability_manifest, write_trade_calendar_manifest
 
 
@@ -215,6 +215,50 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                     "2026-12-04", ["600001"],
                     decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
                 )
+
+    def test_missing_common_daily_bar_does_not_shorten_authoritative_calendar(self):
+        dates = ["2026-11-27", "2026-11-30", "2026-12-01",
+                 "2026-12-02", "2026-12-03", "2026-12-04"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                folder = root / "boards" / board / "daily"
+                folder.mkdir(parents=True, exist_ok=True)
+                for day in dates:
+                    (folder / f"{day}.csv").write_text(
+                        "date,code\\n", encoding="utf-8-sig"
+                    )
+            # The official calendar still contains this session, but every board's bar file is absent.
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                (root / "boards" / board / "daily" / "2026-12-01.csv").unlink()
+                write_trade_calendar_manifest(
+                    board, dates, data_dir=root,
+                    available_at="2026-12-04T16:30:00+08:00",
+                    collection_id="calendar",
+                )
+            self.assertEqual(
+                len(list((root / "boards/main_sh/calendar").glob("collection_*.csv"))), 1
+            )
+            # The adapter does not infer a shorter session window from the remaining bar files.
+            with self.assertRaisesRegex(ValueError, "signal_date"):
+                load_auction_market_context(
+                    "2026-12-04", ["600001"],
+                    decision_at="2026-12-05T09:26:00+08:00", data_dir=root,
+                )
+
+    def test_master_without_same_batch_membership_is_not_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "market_context/eastmoney_sectors"
+            self._write(root / "sector_master_snapshot_2026-12-04_batch.csv", [{
+                "snapshot_date": "2026-12-04", "sector_type": "industry",
+                "sector_code": "BK1001", "collected_at": "2026-12-04T16:00:00+08:00",
+            }])
+            master, members = _latest_snapshot_pair(
+                root, "2026-12-04",
+                __import__("datetime").datetime.fromisoformat("2026-12-05T09:26:00+08:00"),
+            )
+            self.assertEqual(master, [])
+            self.assertEqual(members, [])
 
     def test_calendar_snapshot_after_decision_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
