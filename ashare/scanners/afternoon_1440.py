@@ -15,6 +15,7 @@ from storage_paths import data_root, universe_path, results_root
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.smtp import send_mime_message
+from ashare.reporting.files import write_json_report
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
 from matplotlib.patches import Rectangle
 
@@ -413,7 +414,7 @@ def send_email(report,csv_paths):
 def write_reports(report):
     clean={k:v for k,v in report.items()}
     for b in clean["boards"]: b.pop("validation_rows",None)
-    (OUT/"four_board_afternoon_report.json").write_text(json.dumps(clean,ensure_ascii=False,indent=2),encoding="utf-8")
+    write_json_report(OUT/"four_board_afternoon_report.json",clean)
     md=[f"# A股四大板块尾盘筛选 {report['trade_date']}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
