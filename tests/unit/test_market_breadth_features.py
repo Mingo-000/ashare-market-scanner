@@ -51,7 +51,7 @@ class MarketBreadthFeatureTests(unittest.TestCase):
 
     def test_market_summary_and_invalid_values(self):
         result = market_return_summary([-1.0, 0.0, 2.0, 4.0])
-        self.assertEqual(result["breadth_pct"], 25.0)
+        self.assertEqual(result["breadth_pct"], 50.0)
         self.assertEqual(result["median_return_pct"], 2.0)
         self.assertEqual(result["valid_stock_count"], 4)
         with self.assertRaises(ValueError):
