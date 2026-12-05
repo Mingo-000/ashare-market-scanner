@@ -1,5 +1,6 @@
 """Import contract tests for business collectors."""
 import importlib
+import inspect
 import os
 import sys
 import types
@@ -17,6 +18,7 @@ class DailyCollectorImportTests(unittest.TestCase):
                 module = importlib.import_module("ashare.collectors.daily")
                 self.assertEqual(module.BOARD, "")
                 self.assertTrue(callable(module.main))
+                self.assertIn("board_name", inspect.signature(module.main).parameters)
                 sys.modules.pop("ashare.collectors.daily", None)
 
 
