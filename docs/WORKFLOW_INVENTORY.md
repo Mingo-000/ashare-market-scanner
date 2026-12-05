@@ -104,3 +104,9 @@
 - GitHub Actions Workflow API返回该workflow为`active`，ID `439664293`。这是辅助原始竞价采集与data归档，不包含task1策略分析、评分或推荐邮件。
 - 因此第4节“main当前19个YAML工作流均为on: repository_dispatch”只是较早审计快照，不能作为当前所有workflow的状态结论；至少09:27辅助workflow仍是active+schedule。
 - 本次只读复核，没有禁用、修改或触发workflow。task1策略链仍未部署并保持暂停。后续若要统一暂停状态，必须由用户明确确认是否也暂停这条辅助原始数据采集workflow。
+
+## 09:25竞价历史回补旧入口核查（2026-12-05）
+- 当前main/refactor/test/strategy-dev/analysis分支未找到`collect_historical_auction.py`；但test分支`hybrid-daily-v3-optimization.yml`仍在compile和运行步骤引用该脚本。此workflow属于待核实的历史研究链，不可触发。
+- data分支目前仅有2026-12-03一日且不完整的`auction_daily`采集结果；没有`auction_history`目录。该样本不能用于3%阈值或竞价评分回测。
+- 当前09:27辅助workflow只采集原始快照并归档，不等同task1策略分析/报告。
+- 详见`docs/AUCTION_0925_MODULE_AUDIT.md`；未修改或运行该workflow。
