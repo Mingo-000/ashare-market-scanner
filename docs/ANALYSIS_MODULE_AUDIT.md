@@ -289,3 +289,10 @@ PR验证Run [47470263866](https://github.com/Mingo-000/ashare-market-scanner/act
 重构分支的 `scan_four_boards_daily_close.py:evaluate` 已改为调用 `ashare.strategies.adapters.evaluate_ab_daily_rows`，由适配器将前5个完整交易日的OHLCV行映射至 `evaluate_ab_patterns`。原有基础过滤、收盘涨停判定、沪深主板范围及A/B与涨停交集逻辑保持在旧evaluate函数中。
 
 新增测试验证五日窗口、时间顺序、A/B双通过和共同缩量条件。此项仍需CI及完整evaluate固定样本验证；不代表生产工作流已切换，main和正式workflow未修改。
+
+
+## 21. 15:30收盘A/B调用迁移验证通过（2026-12-05）
+
+PR验证Run [47470710347](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47470710347)成功，compileall及94项离线单元测试全部通过。新增测试直接调用 `scan_four_boards_daily_close.evaluate`，覆盖A形态与涨停交集、涨停观察池但A/B未通过、非涨停排除。重构分支已将A/B判断委托给公共纯函数，其他筛选条件与输出结构保持原样。
+
+后续先迁移历史回放的A/B调用并测试完整 `classify_day` 输出，再评估optimizer。14:40策略权威源仍为 `task/afternoon-1440-strategy` 分支；重构分支旧14:45文件不是迁移基准。
