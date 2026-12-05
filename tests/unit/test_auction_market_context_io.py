@@ -53,7 +53,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                 self._write(root / "boards/main_sh/daily" / f"{day}.csv", [stock_rows[-1], other_stock_rows[-1]])
 
             self._write(
-                root / "market_context/eastmoney_sectors/members/current_2026-12-04.csv",
+                root / "market_context/eastmoney_sectors/members/current_2026-12-04_161000.csv",
                 [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
                   "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
                   "historical_membership": "False", "collected_at": "2026-12-04T16:10:00+08:00"},
@@ -65,8 +65,20 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                 root / "market_context/eastmoney_sectors/sector_master_snapshot_2026-12-04_161500000000.csv",
                 [{"snapshot_date": "2026-12-04", "sector_type": "industry",
                   "sector_code": "BK1001", "snapshot_complete": "True",
-                  "membership_reported_total": "2", "membership_complete": "True",
+                  "membership_reported_total": "3", "membership_complete": "False",
                   "collected_at": "2026-12-04T16:15:00+08:00"}],
+            )
+            self._write(
+                root / "market_context/eastmoney_sectors/members/current_2026-12-04_092700.csv",
+                [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600001",
+                  "historical_membership": "False", "collected_at": "2026-12-05T09:27:00+08:00"},
+                 {"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600002",
+                  "historical_membership": "False", "collected_at": "2026-12-05T09:27:00+08:00"},
+                 {"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
+                  "sector_type": "industry", "sector_code": "BK1001", "stock_code": "600003",
+                  "historical_membership": "False", "collected_at": "2026-12-05T09:27:00+08:00"}],
             )
             self._write(
                 root / "market_context/eastmoney_sectors/capital_flow/2026-12-04.csv",
@@ -96,9 +108,9 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             self.assertEqual(result["industry_breadth_sample_count"], 2)
             self.assertEqual(result["industry_breadth_member_count"], 2)
             self.assertEqual(result["industry_breadth_members_received_count"], 2)
-            self.assertTrue(result["industry_breadth_membership_complete"])
+            self.assertFalse(result["industry_breadth_membership_complete"])
             self.assertEqual(result["industry_rank_scope"], "FULL_UNIVERSE")
-            self.assertAlmostEqual(result["industry_breadth_coverage_pct"], 100.0)
+            self.assertAlmostEqual(result["industry_breadth_coverage_pct"], 200.0 / 3.0)
             self.assertGreater(result["industry_top_constituent_change_pct"], 0)
 
     def test_excludes_stock_bars_collected_after_decision(self):
