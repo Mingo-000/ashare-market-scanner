@@ -41,14 +41,17 @@ class ReportFileTests(unittest.TestCase):
             path = Path(directory) / "afternoon.csv"
             write_csv_rows(
                 path,
-                [{"code": "600001", "types": ["A", "B"], "details": {"x": 1}}],
+                [
+                    {"code": "600001", "types": ["A", "B"], "details": {"x": 1}},
+                    {"code": "600002", "types": "C"},
+                ],
                 exclude_nested=True,
                 list_delimiter=";",
                 empty_rows=[{"message": "No screening rows"}],
             )
             self.assertEqual(
                 path.read_text(encoding="utf-8-sig").splitlines(),
-                ["code", "600001"],
+                ["code,types", "600001,A;B", "600002,C"],
             )
             write_csv_rows(
                 path, [], exclude_nested=True, list_delimiter=";",
@@ -64,14 +67,17 @@ class ReportFileTests(unittest.TestCase):
             path = Path(directory) / "close.csv"
             write_csv_rows(
                 path,
-                [{"code": "600001", "types": ["A", "涨停"], "details": {"x": 1}}],
+                [
+                    {"code": "600001", "types": ["A", "涨停"], "details": {"x": 1}},
+                    {"code": "600002", "types": "B"},
+                ],
                 exclude_nested=True,
                 list_delimiter="/",
                 empty_fields=["message"],
             )
             self.assertEqual(
                 path.read_text(encoding="utf-8-sig").splitlines(),
-                ["code", "600001"],
+                ["code,types", "600001,A/涨停", "600002,B"],
             )
             write_csv_rows(
                 path, [], exclude_nested=True, list_delimiter="/",
