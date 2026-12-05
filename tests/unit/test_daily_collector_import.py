@@ -19,6 +19,8 @@ class DailyCollectorImportTests(unittest.TestCase):
                 self.assertEqual(module.BOARD, "")
                 self.assertTrue(callable(module.main))
                 self.assertIn("board_name", inspect.signature(module.main).parameters)
+                self.assertIn("preclose", module.FIELDS.split(","))
+                self.assertIn("preclose", module.PRICE_FIELDS)
                 sys.modules.pop("ashare.collectors.daily", None)
 
 
