@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Collect current-day pre-open snapshots for prior-session main-board limit-ups.
 
-The collector intentionally stores only 09:15-09:25 snapshots from
-AKShare stock_zh_a_hist_pre_min_em. It does not reconstruct historical auctions.
+The collector stores 09:15-09:25 pre-open snapshots plus the supplemental
+09:26 provider row used by the first-phase final-result standardizer. It does
+not reconstruct historical auctions.
 """
 import json
 import math
@@ -11,6 +12,7 @@ import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import pandas as pd
@@ -38,6 +40,32 @@ def _is_one(value):
         return float(str(value).strip()) == 1.0
     except (TypeError, ValueError):
         return str(value).strip().lower() in {"true", "yes", "y"}
+
+
+def _main_board_limit_price(previous_close):
+    """Calculate the ordinary 10% limit price using exchange tick rounding."""
+    try:
+        previous = Decimal(str(previous_close))
+        if not previous.is_finite() or previous <= 0:
+            return None
+        limit = (previous * Decimal("1.10")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    # Exchange rules require at least one minimum tick from the previous close.
+    if abs(limit - previous) < Decimal("0.01"):
+        limit = previous + Decimal("0.01")
+    return float(limit)
+
+
+def _is_limit_close(close, limit_price):
+    try:
+        actual = Decimal(str(close))
+        expected = Decimal(str(limit_price))
+        return actual.is_finite() and abs(actual - expected) <= Decimal("0.001")
+    except (InvalidOperation, TypeError, ValueError):
+        return False
 
 
 def _main_board_code(code, board):
@@ -115,8 +143,8 @@ def load_prior_limit_up_pool(trade_date):
                 continue
             if "volume" not in rows.columns or pd.isna(today.get("volume")) or float(today["volume"]) <= 0:
                 continue
-            limit_price = round(float(prev["close"]) * 1.10 + 1e-9, 2)
-            if abs(float(today["close"]) - limit_price) <= 0.011:
+            limit_price = _main_board_limit_price(prev["close"])
+            if limit_price is not None and _is_limit_close(today["close"], limit_price):
                 pool.append({
                     "trade_date": trade_date,
                     "signal_date": latest.strftime("%Y-%m-%d"),
