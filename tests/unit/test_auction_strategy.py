@@ -52,6 +52,14 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
         self.assertEqual(result["buy_decision"], "NOT_EVALUATED_RULES_UNCONFIRMED")
         self.assertIsNone(result["auction_score"])
 
+
+    def test_zero_or_negative_opening_gap_is_rejected_for_both_strategies(self):
+        for change in (0.0, -0.01):
+            result = evaluate_auction_record(complete(change), prior_signal={**POOL_ROW, "pattern_A": True})
+            self.assertEqual(result["auction_gate_status"], "REJECTED_NON_POSITIVE_GAP")
+            self.assertEqual(result["ab_pattern_strategy_status"], "REJECTED_NON_POSITIVE_GAP")
+            self.assertEqual(result["ordinary_limit_up_strategy_status"], "REJECTED_NON_POSITIVE_GAP")
+
     def test_ordinary_strategy_does_not_require_ab_signal(self):
         result = evaluate_auction_record(
             complete(1.2), prior_signal={**POOL_ROW, "pattern_A": False, "pattern_B": False}
