@@ -245,3 +245,5 @@
 - 已将 `BOARD` 合法性检查移入 `main()`，将报告目录创建延后至 `write_report()`；只调整模块初始化时机，不改变采集业务、字段、阈值、重试、数据路径或报告内容。新增 `tests/unit/test_daily_collector_import.py` 检查未设置 `BOARD` 时模块可导入。原有测试用例及其日期边界条件保持不变。
 - `TODO_OR_BLOCKED`：PR验证Run [47457298855](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47457298855) 最终失败，但日志证实失败发生在 `actions/checkout@v4` 拉取GitHub代码阶段：连接GitHub 443超时/TLS连接中断；Python setup、compileall和单元测试均被跳过。这是Runner到GitHub的网络/传输问题，不是代码测试失败，也不能标记为代码验证通过。
 - 后续提交会触发新的PR验证；仅执行编译和单元测试，不触发任何行情采集、扫描、回测、优化或正式通知。
+
+- 补充：`main(board_name=None)` 支持由运行编排方直接传入板块；未传入时仍读取原有 `BOARD` 环境变量，兼容旧CLI和现有工作流。
