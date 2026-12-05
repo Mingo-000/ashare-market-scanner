@@ -276,3 +276,10 @@
 - 策略入口必须先检查`source_semantics_status == VALIDATED`，否则`NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED`并停止评估，不能输出BUY。
 - 最新CI Run 47512576195成功，186项测试全部通过。PR #17仍Draft未合并。
 - 当前工作范围为数据采集与分析，不包含回测、参数优化或收益评估。
+
+## 2026-12-05 用户确认的竞价链简化
+
+- 新采集只保留AKShare 09:26最终结果行；不再保存09:15–09:25分钟快照。历史既有原始快照保留，不执行删除或覆盖。
+- 移除`PENDING_FULL_POOL_VALIDATION` / `VALIDATED`二次语义门槛；09:26标准化记录完成基础字段处理后可进入分析，缺失/异常仍按数据状态处理。
+- 分析时点过滤统一由`auction_market_context_io.py`执行；`auction_market_context.py`只接收已筛选输入并计算特征。
+- 本次为代码结构简化，不改变task1暂停状态，不触发真实采集、正式workflow、回测或邮件。
