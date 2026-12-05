@@ -540,6 +540,8 @@ def build_auction_market_context(
                 row[prefix + "_breadth_flat_count"] = features[0]["breadth_flat_count"]
                 row[prefix + "_breadth_sample_count"] = features[0]["breadth_sample_count"]
                 row[prefix + "_breadth_member_count"] = features[0]["breadth_member_count"]
+                row[prefix + "_breadth_members_received_count"] = features[0]["breadth_members_received_count"]
+                row[prefix + "_breadth_membership_complete"] = features[0]["breadth_membership_complete"]
             row[prefix + "_rank"] = min(
                 (x["rank_1d"] for x in features if x["rank_1d"] is not None), default=None
             )
