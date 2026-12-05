@@ -16,8 +16,8 @@ from ashare.features.daily_price import candle_metrics, deviation_pct, moving_av
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 from ashare.reporting.smtp import send_mime_message
 from ashare.reporting.files import write_csv_rows, write_json_report
+from ashare.reporting.charts import draw_candlesticks_and_volume
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
-from matplotlib.patches import Rectangle
 
 ROOT=Path(__file__).resolve().parents[2]
 OUT=results_root("four-board-afternoon-scan")
@@ -223,18 +223,12 @@ def save_candidate_chart(stock, rec, trade_date):
     folder=OUT/"charts"; folder.mkdir(parents=True,exist_ok=True)
     filename=f'{stock["board"]}_{stock["code"]}_daily_3m.png'; path=folder/filename
     fig,(ax,volax)=plt.subplots(2,1,figsize=(13,8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
-    xs=list(range(len(d)))
-    for i,row in enumerate(d.itertuples(index=False)):
-        up=row.close>=row.open
-        color="#e60000" if up else "#00a32a"
-        ax.vlines(i,row.low,row.high,color=color,linewidth=0.9)
-        bottom=min(row.open,row.close); height=max(abs(row.close-row.open),0.001)
-        ax.add_patch(Rectangle((i-0.32,bottom),0.64,height,
-                               facecolor="white" if up else color,
-                               edgecolor=color,linewidth=0.9))
-        volax.bar(i,row.volume,width=0.64,
-                  facecolor="white" if up else color,
-                  edgecolor=color,linewidth=0.9)
+    xs=draw_candlesticks_and_volume(
+        ax,volax,d.itertuples(index=False),
+        up_color="#e60000",down_color="#00a32a",
+        candle_width=0.64,volume_width=0.64,
+        wick_linewidth=0.9,body_linewidth=0.9,volume_linewidth=0.9,
+    )
     for n in (5,10,20,60):
         ax.plot(xs,d[f"ma{n}"],linewidth=0.9,label=f"MA{n}")
     ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="选股日")
