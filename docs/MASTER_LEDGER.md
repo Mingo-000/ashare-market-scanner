@@ -519,3 +519,12 @@
 
 - CI首次执行Run [47472119720](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47472119720)失败，定位为新增合成夹具未为全部信号日期提供market context（KeyError），并非生产公式/优化逻辑失败；同时修正了夹具中prior range期望值。
 - 已补齐每个signal date的固定context，并将下一日样本标记为ST以避免额外事件污染测试；修正后等待新一轮CI。不得将首次失败记录为通过。
+
+
+## 8.34 参数优化A/B迁移验证通过与四路径统一复核（2026-12-05）
+
+- VERIFIED_EXECUTION：PR验证Run [47472234993](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47472234993) 成功；CPython 3.11.18，compileall通过，98项离线单元测试全部通过。此前Run 47472119720的失败已定位为合成测试夹具缺少日期上下文，修正后通过。
+- VERIFIED_STATIC_REVIEW：重新核对14:40权威策略分支、重构分支15:30收盘脚本、replay_daily_v2.py、optimize_daily_v3.py。四条路径A/B数学条件一致：五个已完成交易日、首末收盘比较、最近2日均量严格小于前3日均量、B区间/均价、信号价格与收盘位置门槛。
+- VERIFIED_CALLERS：15:30、历史回放、参数优化三条重构分支调用路径已使用evaluate_ab_daily_rows；本轮98项测试覆盖对应集成行为。各自基础过滤、涨停处理、评分、事件筛选及交易路径仍留在原调用方。
+- 14:40边界：权威实现位于task/afternoon-1440-strategy分支，使用14:35—14:40目标bar；重构分支根目录scan_four_boards_afternoon.py仍是旧14:45版本，不能作为14:40迁移基线。因此本轮没有修改该旧文件，也没有宣称14:40调用方已迁移。下一步先把权威14:40业务入口纳入重构分支的正确模块边界，再在该入口使用现有公共适配器；不改变目标bar、量纲换算、基础过滤、评分或报告。
+- 本轮只做CI与静态代码核对；未运行真实行情、扫描、回测、参数搜索、生产邮件或正式任务；未修改main、data、workflow、云端数据或任务状态。
