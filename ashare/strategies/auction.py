@@ -165,14 +165,24 @@ def evaluate_auction_record(
     context_fields = (
         "industry_context", "concept_context",
         "industry_change_1d_pct", "industry_change_5d_pct",
-        "industry_amount_change_1d_pct", "industry_main_net_inflow",
+        "industry_amount_change_1d_pct", "industry_volume_change_1d_pct",
+        "industry_volume_vs_prev5_avg_pct", "industry_amount_vs_prev5_avg_pct",
+        "industry_reversal_signal", "industry_close_position_pct",
+        "industry_lower_shadow_pct_range", "industry_main_net_inflow",
         "industry_flow_methodology", "industry_leader_change_pct", "industry_rank", "industry_rank_5d",
         "concept_change_1d_pct", "concept_change_5d_pct",
-        "concept_amount_change_1d_pct", "concept_main_net_inflow",
+        "concept_amount_change_1d_pct", "concept_volume_change_1d_pct",
+        "concept_volume_vs_prev5_avg_pct", "concept_amount_vs_prev5_avg_pct",
+        "concept_reversal_signal", "concept_close_position_pct",
+        "concept_lower_shadow_pct_range", "concept_main_net_inflow",
         "concept_flow_methodology", "concept_leader_change_pct", "concept_rank", "concept_rank_5d",
         "stock_vs_industry_1d", "stock_vs_industry_5d",
         "stock_vs_concept_1d", "stock_vs_concept_5d",
-        "market_context_reason", "available_at",
+        "stock_reversal_signal", "stock_close_position_pct",
+        "stock_lower_shadow_pct_range", "stock_volume_change_1d_pct",
+        "stock_volume_vs_prev5_avg_pct", "stock_amount_change_1d_pct",
+        "stock_amount_vs_prev5_avg_pct", "stock_volume_vs_industry_pct",
+        "stock_amount_vs_industry_pct", "market_context_reason", "available_at",
     )
     for field in context_fields:
         result[field] = context.get(field)
