@@ -143,6 +143,22 @@ class AuctionMarketContextTests(unittest.TestCase):
         unverified = self.build(sector_master_rows=incomplete_master)
         self.assertEqual(unverified["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
 
+    def test_duplicate_sector_rows_prevent_full_universe_rank_claim(self):
+        master = [
+            {"snapshot_date": self.signal_date, "sector_type": "industry",
+             "sector_code": code, "reported_total": "2", "snapshot_complete": "True",
+             "collected_at": "2026-12-04T16:20:00+08:00"}
+            for code in ("BK1001", "BK1002")
+        ]
+        duplicate = [
+            {**row} for row in self.sectors
+            if row["sector_type"] == "industry" and row["sector_code"] == "BK1001"
+            and row["trade_date"] == self.signal_date
+        ]
+        row = self.build(sector_master_rows=master, sector_daily_rows=self.sectors + duplicate)
+        self.assertEqual(row["industry_rank_scope"], "PROVIDED_ROWS_ONLY")
+        self.assertEqual(row["industry_daily_received_count"], 2)
+
     def test_current_membership_snapshot_is_not_backfilled(self):
         members = [{**self.members[0], "snapshot_date": "2026-12-05"}]
         row = self.build(membership_rows=members)
