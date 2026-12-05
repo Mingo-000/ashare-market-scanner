@@ -292,3 +292,14 @@
 - 新增离线测试覆盖交易日筛选、BaoStock退出、日历失败短路、模块执行顺序、总报告保存和PARTIAL门禁。未访问真实BaoStock/Eastmoney，未运行真实历史回补，未写入任何正式数据。
 - PR验证Run [47460215110](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47460215110) 成功：CPython 3.11.18、pip 26.3、compileall通过，32项单元测试全部通过。
 - 当前仅形成可调用的编排入口 `python -m ashare.orchestration.historical_backfill`；尚未接入或修改任何生产工作流。旧 `collect_market_context_history.py` 和对应push触发工作流保持原样，避免触发实际历史采集及旧测试分支写入。
+
+
+## 8.14 5分钟采集与数据源审计调用链复核（2026-12-05）
+
+- 旧 `diagnose_star_5min_and_collect_baostock.py` 是复合程序：先按最近30天BaoStock交易日历选取严格已完成的最近交易日，再读取科创板当前股票池，使用Tencent原生5分钟接口做时间戳对照，同时通过BaoStock逐股采集全日5分钟数据，最终写入CSV和对照JSON。
+- 该脚本直接导入 `scan_star_afternoon.py` 的Tencent URL/headers/timeout，形成采集程序对策略扫描脚本的反向依赖；迁移时应把Tencent连接参数移至共享provider，不应让采集模块依赖策略脚本。
+- 旧脚本在导入时创建本地output/data目录；数据CSV以日期命名并直接覆盖已有文件，无数据时还会删除已有CSV。这与已确认的云端数据永久保留、不得覆盖/删除原始数据规则冲突。新模块必须采用云端data_root并拒绝覆盖/删除已有数据，必要时另存版本化文件；不复制该破坏性行为。
+- 当前仅采集STAR板块，股票池来自 data/boards/star/universe.csv，校验至少400只；不得擅自扩展到其他板块，需保持该既有范围。
+- 旧 `audit_market_context_sources.py` 是只读可行性诊断，访问Eastmoney行业/概念列表、当前成分股、板块历史和指数历史；默认日期为AUDIT_START_DATE=20260901、AUDIT_END_DATE=20261201；只写诊断JSON，不写市场数据。
+- 工作流风险保持：STAR 5分钟工作流在GitHub-hosted Runner执行，push可触发，写回main并发送QQ正式邮件；市场上下文审计工作流在main相关文件push时执行外网只读请求并上传artifact。两者均未修改、未触发。
+- 本轮仅完成代码/工作流调用链审查；5分钟采集、Tencent时间戳对照和只读来源审计尚未迁移。后续按“BaoStock采集模块 + 独立Tencent来源诊断模块 + 只读市场上下文审计模块”拆分，保留原入口和工作流直到调用迁移验收。
