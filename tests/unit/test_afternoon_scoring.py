@@ -1,7 +1,9 @@
 import math
 import unittest
 
-from ashare.strategies.scoring import (\n    score_afternoon_1440, score_replay_daily, score_optimizer_event,\n)
+from ashare.strategies.scoring import (
+    score_afternoon_1440, score_replay_daily, score_optimizer_event,
+)
 
 
 class AfternoonScoringTests(unittest.TestCase):
