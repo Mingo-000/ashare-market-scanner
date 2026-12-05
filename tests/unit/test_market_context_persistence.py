@@ -180,6 +180,36 @@ class MarketContextPersistenceTests(unittest.TestCase):
             self.assertTrue(Path(result["report_path"]).is_file())
             self.assertEqual(len(list((root / "reports").glob("2026-12-05_*.json"))), 1)
 
+    def test_invalid_sector_kline_is_reported_and_prevents_complete_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_fetch = self._fixture_fetcher()
+
+            def fetch(url):
+                parsed = urlparse(url)
+                query = parse_qs(parsed.query)
+                if parsed.path.endswith("/kline/get") and query.get("secid") == ["90.BK001"]:
+                    return {"data": {"klines": [
+                        "2026-12-04,10,11,9,12,1000,2000,3,4,1,2"
+                    ]}}
+                return valid_fetch(url)
+
+            collector = MarketContextCollector(
+                fetch_json=fetch,
+                sleep=lambda _seconds: None,
+                data_dir=root / "data",
+                report_dir=root / "reports",
+            )
+            result = collector.collect(
+                "2026-12-04", "2026-12-04", ["2026-12-04"],
+                now=datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc),
+            )
+            daily = result["sector_daily"]
+            self.assertEqual(daily["status"], "PARTIAL")
+            self.assertEqual(daily["invalid_rows_count"], 1)
+            self.assertEqual(daily["date_coverage"]["2026-12-04"]["invalid_sector_codes"], ["BK001"])
+            self.assertFalse(daily["date_coverage"]["2026-12-04"]["complete"])
+
     def test_current_membership_endpoint_cannot_be_labelled_historically(self):
         collector = MarketContextCollector(
             fetch_json=lambda _url: self.fail("source must not be called"),
