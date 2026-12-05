@@ -325,3 +325,7 @@
 - 新增采集器及Tencent诊断离线测试。最新head验证Run [47461405721](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47461405721) 成功：CPython 3.11.18、pip 26.3、compileall通过，44项单元测试全部通过。
 - 当前新模块尚未连接工作流；旧根脚本及STAR正式邮件工作流保持不变，未运行真实BaoStock/Tencent请求，未写入云端数据。
 - MAIN分支操作说明：创建Tencent provider时曾因漏传branch参数短暂在main新增同名文件，发现后立即通过下一提交删除；已再次核实该文件在main不存在、仅存在于refactor分支。main当前文件树已恢复原状，未改动其他文件/数据，相关push路径也未触发旧采集或邮件工作流。该操作在main历史中留下新增与删除两条提交，没有重写历史。
+
+- 进一步强化5分钟数据完整性门禁：只有所有STAR股票均至少48根且无查询错误时，才写入正式日期CSV；部分数据仅保存到当前run隔离的diagnostics目录，标记为PARTIAL，不进入正式日线数据目录。已有日期CSV会先检查每只股票是否达到48根，再标记为EXISTING_DATA_PRESERVED_FULL或EXISTING_DATA_PRESERVED_INCOMPLETE；无论哪种情况都不覆盖、不删除。
+- 新增 `ashare/orchestration/star_five_minute.py`，负责读取采集结果、调用独立Tencent对照诊断、汇总兼容旧报告字段并写入run隔离报告。BaoStock采集与Tencent时间戳比较不再混在同一个业务模块中。
+- 最终当前head Run [47461939336](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47461939336) 成功：CPython 3.11.18、pip 26.3、compileall通过，47项单元测试全部通过。Run [47461879817](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47461879817) 的两项失败均来自测试断言仍按旧的“部分CSV写入正式目录/不验证旧文件”行为预期；已更新测试以匹配主台账要求，后续Run通过。
