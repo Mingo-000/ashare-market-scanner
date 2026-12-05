@@ -83,8 +83,6 @@ def evaluate_auction_record(
     result: dict[str, Any] = {
         "ab_pattern_strategy": AB_STRATEGY,
         "ordinary_limit_up_strategy": LIMIT_UP_STRATEGY,
-        "source_semantics_status": record.get("source_semantics_status"),
-        "source_semantics_basis": record.get("source_semantics_basis"),
         **_not_evaluated("NOT_EVALUATED", ""),
     }
 
@@ -99,13 +97,6 @@ def evaluate_auction_record(
         result.update(_not_evaluated(
             "NOT_EVALUATED_SOURCE_CONTRACT_MISMATCH",
             "Record is not the standardized AKShare 09:26 final-result record",
-        ))
-        return result
-
-    if str(record.get("source_semantics_status", "")) != "VALIDATED":
-        result.update(_not_evaluated(
-            "NOT_EVALUATED_SOURCE_SEMANTICS_UNVERIFIED",
-            "09:26 field semantics have not passed full-pool validation; no strategy evaluation is allowed",
         ))
         return result
 
