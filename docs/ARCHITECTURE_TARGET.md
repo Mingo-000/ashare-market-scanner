@@ -165,3 +165,10 @@ diagnose_star_5min_and_collect_baostock.py 与 audit_market_context_sources.py �
 ## 13. 历史股票日线回补模块
 
 旧混合脚本中的历史股票日线回补完整迁入 `ashare.collectors.daily_backfill`。其业务流程和数据校验保持旧版行为：按缺失交易日获取历史股票池，分四板块、排除ST/退市，对股票逐一请求日线，只有整日完整且有效才写文件，并且绝不覆盖已存在的日期文件。交易日历由任务入口提供，数据写入使用统一 `data_root()`。该模块尚未接入正式任务入口，旧混合脚本和工作流保持原样。
+
+
+## 14. 历史数据回补任务编排入口
+
+新增 `ashare.orchestration.historical_backfill`，作为旧复合脚本的替代编排入口。它按原业务顺序取得BaoStock权威交易日历，调用历史股票日线回补模块，再调用Eastmoney市场上下文采集模块，并汇总总报告和最终状态。交易日历适配器位于 `ashare.providers.baostock`；日线回补和行业/概念采集仍是两个完整业务模块，编排层不复制业务逻辑。
+
+当前入口支持 `START_DATE` / `END_DATE` 环境变量，默认日期沿用旧脚本；运行方式为 `python -m ashare.orchestration.historical_backfill`。已完成离线单元测试，但尚未连接生产工作流，也未执行真实数据采集。旧脚本和旧工作流继续保留，待固定样本新旧结果对照及调用链迁移后再处理。
