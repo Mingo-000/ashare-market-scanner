@@ -236,9 +236,11 @@ def build_auction_market_context(
         ]
         stock_rows.sort(key=lambda item: str(item.get("date", item.get("trade_date", ""))))
         stock_closes = [_num(item.get("close")) for item in stock_rows[-6:]]
+        stock_last_date = str(stock_rows[-1].get("date", stock_rows[-1].get("trade_date", ""))) if stock_rows else ""
         stock_return_1d = None
         stock_return_5d = None
-        if stock_available is not None and stock_available <= decision and len(stock_closes) >= 2:
+        if (stock_available is not None and stock_available <= decision
+                and stock_last_date == signal_date and len(stock_closes) >= 2):
             if all(value is not None and value > 0 for value in stock_closes):
                 stock_return_1d = (stock_closes[-1] / stock_closes[-2] - 1.0) * 100.0
                 if len(stock_closes) == 6:
