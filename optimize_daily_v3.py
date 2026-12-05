@@ -11,7 +11,8 @@ from ashare.features.market_breadth import (
     market_return_summary,
     mean_volume_ratio,
 )
-from ashare.strategies.adapters import evaluate_ab_daily_rows\nfrom ashare.strategies.scoring import score_optimizer_event
+from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.strategies.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
