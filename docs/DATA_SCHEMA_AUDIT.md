@@ -93,3 +93,11 @@ data分支没有5分钟历史数据。14:40采集结果目前由扫描流程实�
 4. 所有时间使用Asia/Shanghai；原始源时间、bar区间和可用时间分别记录，防止前视偏差。
 5. 每个策略/回测/优化实验必须固定data commit、代码commit、策略版本、参数版本和样本区间。
 6. 权威data分支只接受验收后的数据；测试和研究程序只读data，所有输出写入独立artifacts/test或artifacts/research。
+
+
+## AUC-02补充：BaoStock参考前收盘价
+
+- 当前data分支历史日线CSV（截至2026-12-02）只有10列，不含`preclose`。BaoStock日线API提供`preclose`，其值为交易所参考前收盘价；除权除息日可能不同于前一交易日原始`close`。
+- 新版`ashare.collectors.daily`已请求并校验`preclose`，在新采集日CSV中增加该列；既有历史CSV不回写、不覆盖。
+- AUC-02竞价池以信号日`preclose`计算涨停价，并另存`prior_bar_close`。若信号日有效`preclose`缺失/非正数，整体失败关闭，不生成可能不完整的池。
+- 旧历史CSV仍不满足该要求；需等未来正常日线采集生成含`preclose`的新交易日数据后，才能进行只读真实数据验证。
