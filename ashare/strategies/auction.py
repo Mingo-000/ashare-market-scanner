@@ -68,16 +68,17 @@ def evaluate_auction_record(
     record: Mapping[str, Any],
     *,
     prior_signal: Mapping[str, Any] | None,
-    max_auction_change_pct: float = 3.0,
+    auction_change_reference_pct: float = 3.0,
     min_auction_change_exclusive_pct: float = 0.0,
+    market_context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Apply source/pool gates and the recovered positive-gap / user 3% limits."""
-    maximum = _number(max_auction_change_pct)
+    """Apply source/pool gates; 3% is a context reference, never a hard rejection."""
+    reference = _number(auction_change_reference_pct)
     minimum = _number(min_auction_change_exclusive_pct)
-    if maximum is None or maximum < 0:
-        raise ValueError("max_auction_change_pct must be a finite non-negative number")
-    if minimum is None or minimum < 0 or minimum >= maximum:
-        raise ValueError("min_auction_change_exclusive_pct must be finite, non-negative and below max")
+    if reference is None or reference < 0:
+        raise ValueError("auction_change_reference_pct must be finite and non-negative")
+    if minimum is None or minimum < 0:
+        raise ValueError("min_auction_change_exclusive_pct must be finite and non-negative")
 
     result: dict[str, Any] = {
         "ab_pattern_strategy": AB_STRATEGY,
@@ -155,15 +156,25 @@ def evaluate_auction_record(
         })
         return result
 
-    if change > maximum:
-        result.update({
-            "auction_gate_status": "REJECTED_CHANGE_ABOVE_MAX",
-            "ab_pattern_strategy_status": "REJECTED_CHANGE_ABOVE_MAX",
-            "ordinary_limit_up_strategy_status": "REJECTED_CHANGE_ABOVE_MAX",
-            "buy_decision": "REJECTED_CHANGE_ABOVE_MAX",
-            "strategy_reason": f"Auction change {change:.6g}% exceeds {maximum:.6g}%",
-        })
-        return result
+    result["auction_change_reference_pct"] = reference
+    result["auction_change_vs_reference"] = (
+        "ABOVE_3_PERCENT_REFERENCE" if change > reference
+        else "AT_OR_BELOW_3_PERCENT_REFERENCE"
+    )
+    context = market_context or {}
+    context_fields = (
+        "industry_context", "concept_context",
+        "stock_vs_industry_1d", "stock_vs_industry_5d",
+        "stock_vs_concept_1d", "stock_vs_concept_5d",
+        "industry_rank", "concept_rank",
+    )
+    context_available = False
+    for field in context_fields:
+        value = context.get(field)
+        result[field] = value
+        if value not in (None, ""):
+            context_available = True
+    result["market_context_status"] = "AVAILABLE" if context_available else "NOT_AVAILABLE"
 
     pattern_a = _as_bool(prior_signal.get("pattern_A", prior_signal.get("pattern_a", False)))
     pattern_b = _as_bool(prior_signal.get("pattern_B", prior_signal.get("pattern_b", False)))
@@ -176,8 +187,10 @@ def evaluate_auction_record(
     result["buy_decision"] = "NOT_EVALUATED_RULES_UNCONFIRMED"
     result["score_status"] = "NOT_CONFIGURED"
     result["strategy_reason"] = (
-        "Shared auction gate passed. Strategy-specific entry/risk rules and "
-        "scoring remain unconfigured; no buy recommendation is generated."
+        "Positive opening gap passed. The 3% level is a reference/risk feature, "
+        "not an exclusion. Industry/concept strength and relative-strength context "
+        "must be evaluated with auction data; entry/risk rules and scoring remain "
+        "unconfigured, so no buy recommendation is generated."
     )
     return result
 
@@ -187,8 +200,9 @@ def evaluate_auction_batch(
     *,
     prior_limit_up_pool: Iterable[Mapping[str, Any]],
     ab_pattern_candidates: Iterable[Mapping[str, Any]],
-    max_auction_change_pct: float = 3.0,
+    auction_change_reference_pct: float = 3.0,
     min_auction_change_exclusive_pct: float = 0.0,
+    market_context_rows: Iterable[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
     """Join 09:26 records to the prior limit-up pool and the separate A/B subset.
 
@@ -198,6 +212,7 @@ def evaluate_auction_batch(
     """
     limit_up_index = _index_unique(prior_limit_up_pool, "prior_limit_up_pool")
     ab_index = _index_unique(ab_pattern_candidates, "ab_pattern_candidates")
+    context_index = _index_unique(market_context_rows, "market_context_rows") if market_context_rows else {}
     results = []
     for record in auction_records:
         key = _pool_key(record)
@@ -222,8 +237,9 @@ def evaluate_auction_batch(
             result = evaluate_auction_record(
                 record,
                 prior_signal=prior_signal,
-                max_auction_change_pct=max_auction_change_pct,
+                auction_change_reference_pct=auction_change_reference_pct,
                 min_auction_change_exclusive_pct=min_auction_change_exclusive_pct,
+                market_context=context_index.get(key),
             )
         results.append({
             "trade_date": record.get("trade_date", ""),
