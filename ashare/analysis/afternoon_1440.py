@@ -82,7 +82,7 @@ def evaluate(stock,bars,hist,trade_date,params,target_time="14:40"):
     if limit_up_at_target: types.append("涨停")
     if base and not (a_pass or b_pass):first_failed="A/B形态条件未通过"
     rec={"board":stock["board"],"board_name":BOARDS[stock["board"]],"code":stock["code"],"name":stock["name"],
-      "bar_time":trade_date+" "+TARGET_TIME,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
+      "bar_time":trade_date+" "+target_time,"bar_open":t["open"],"bar_high":t["high"],"bar_low":t["low"],
       "bar_close":t["close"],"bar_volume":t["volume"]*volume_factor,"bar_volume_raw":t["volume"],"intraday_volume_factor":volume_factor,"session_open":op,"session_high":hi,"session_low":lo,
       "session_close":cl,"today_cum_volume_to_1440":today_vol,"today_cum_volume_raw":today_vol_raw,"intraday_volume_factor":volume_factor,"today_vs_previous_day_volume_multiple":vol_multiple,"previous_day_full_volume":previous_day_volume,"yesterday_close":float(prev["close"]),
       "previous_3day_avg_volume":yesterday_prev3,"yesterday_vs_previous_3day_avg_multiple":prev_shrink,

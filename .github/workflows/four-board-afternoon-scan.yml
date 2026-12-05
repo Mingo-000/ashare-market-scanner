@@ -53,4 +53,4 @@ jobs:
       - name: Collect 14:40 market context snapshot
         run: python -m ashare.collectors.market_context --snapshot-version 1440
       - name: Scan four boards and save report/charts in cloud
-        run: python -m ashare.orchestration.afternoon_1440_task
+        run: python -m ashare.orchestration.runner --task afternoon-1440

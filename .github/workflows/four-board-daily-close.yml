@@ -111,4 +111,4 @@ jobs:
             BOARD="$board" python -m ashare.collectors.daily
           done
       - name: Run 15:30 close strategy and save report in cloud
-        run: python -m ashare.orchestration.daily_close_task
+        run: python -m ashare.orchestration.runner --task daily-close
