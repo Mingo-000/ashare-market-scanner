@@ -35,6 +35,12 @@ class DailyCloseEvaluateTests(unittest.TestCase):
         self.assertTrue(record["pattern_A"])
         self.assertTrue(record["limit_up_close"])
         self.assertEqual(record["types"], ["A", "涨停"])
+        self.assertAlmostEqual(record["volume_ratio"], 1.2)
+        self.assertAlmostEqual(record["yesterday_volume_ratio"], 700.0 / 900.0)
+        self.assertAlmostEqual(record["ma5"], 9.624)
+        self.assertAlmostEqual(record["ma5_deviation_pct"], (10.12 / 9.624 - 1.0) * 100.0)
+        self.assertAlmostEqual(record["close_position"], 1.0)
+        self.assertAlmostEqual(record["upper_shadow_ratio"], 0.0)
 
     def test_limit_up_only_pool_remains_separate_from_ab_intersection(self):
         record, reason = evaluate(
@@ -45,6 +51,19 @@ class DailyCloseEvaluateTests(unittest.TestCase):
         self.assertTrue(record["limit_up_close"])
         self.assertFalse(record["pattern_A"])
         self.assertFalse(record["pattern_B"])
+
+    def test_legacy_volume_shrink_handles_zero_inside_prior_three_sessions(self):
+        history = self.make_history()
+        history.loc[2, "volume"] = 0.0
+        prior = history[history.date < pd.Timestamp("2026-12-03")]
+        expected = float(prior.iloc[-1].volume) / float(prior.volume.iloc[-4:-1].mean())
+        record, reason = evaluate(
+            "main_sh", {"code": "sh.600001", "name": "测试股份"},
+            history, "2026-12-03",
+        )
+        self.assertIsNotNone(record)
+        self.assertAlmostEqual(record["yesterday_volume_ratio"], expected)
+        self.assertEqual(reason, "limit_up_only")
 
     def test_non_limit_up_stock_is_still_excluded_before_candidate_output(self):
         record, reason = evaluate(
