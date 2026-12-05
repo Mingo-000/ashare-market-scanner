@@ -66,6 +66,17 @@ class OptimizerABIntegrationTests(unittest.TestCase):
         self.assertIn("net_1d_pct", event)
         self.assertIn("next_buy_eligible", event)
 
+    def test_build_events_preserves_zero_volume_prior_three_fallback(self):
+        # The prior-three window includes a zero, but its average remains positive.
+        # The shared helper rejects zero; the caller must retain legacy arithmetic.
+        self.prior_rows[1]["volume"] = 0.0
+        events = build_events(self.board_data, self.dates, self.contexts)
+        self.assertEqual(len(events), 1)
+        self.assertAlmostEqual(
+            events[0]["prev_volume_shrink"],
+            80.0 / ((0.0 + 100.0 + 80.0) / 3.0),
+        )
+
     def test_build_events_keeps_non_pattern_events_for_later_config_filtering(self):
         # No volume contraction: neither A nor B, but event construction still
         # records the eligible non-limit-up signal for selected_by_day to filter.
