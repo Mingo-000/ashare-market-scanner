@@ -342,13 +342,23 @@ def main():
     if not new_data.empty:
         new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
     final_result_saved = persist_final_result_records(final_result_path, final_result_records)
-    final_complete = sum(x.get("row_status") == "COMPLETE" for x in final_result_records)
-    final_missing = sum(x.get("row_status") == "MISSING" for x in final_result_records)
-    final_anomalous = sum(str(x.get("row_status", "")).startswith("ANOMALOUS") or
-                          x.get("row_status") == "SOURCE_SCHEMA_ERROR"
-                          for x in final_result_records)
-    final_source_errors = sum(x.get("row_status") == "SOURCE_ERROR" for x in final_result_records)
-    final_not_attempted = sum(x.get("row_status") == "NOT_ATTEMPTED" for x in final_result_records)
+    pool_keys = {(str(x["board"]), str(x["code"]).zfill(6)) for x in pool}
+    saved_final = pd.read_csv(final_result_path, dtype={"code": str}, encoding="utf-8-sig") if final_result_path.exists() else pd.DataFrame()
+    saved_status = {}
+    if not saved_final.empty:
+        saved_today = saved_final[saved_final["trade_date"].astype(str) == trade_date]
+        for row in saved_today.to_dict("records"):
+            key = (str(row.get("board", "")), str(row.get("code", "")).zfill(6))
+            if key in pool_keys:
+                saved_status[key] = str(row.get("row_status", "MISSING"))
+    final_complete = sum(saved_status.get(key) == "COMPLETE" for key in pool_keys)
+    final_missing = sum(saved_status.get(key) == "MISSING" for key in pool_keys)
+    final_anomalous = sum(saved_status.get(key, "").startswith("ANOMALOUS") or
+                          saved_status.get(key) == "SOURCE_SCHEMA_ERROR"
+                          for key in pool_keys)
+    final_source_errors = sum(saved_status.get(key) == "SOURCE_ERROR" for key in pool_keys)
+    final_not_attempted = sum(saved_status.get(key) == "NOT_ATTEMPTED" for key in pool_keys)
+    final_unrecorded = len(pool_keys - set(saved_status))
 
     complete = sum(x["status"] == "complete" for x in stock_audits)
     partial = sum(x["status"] == "partial" for x in stock_audits)
@@ -377,6 +387,7 @@ def main():
         "final_result_anomalous_stock_count": final_anomalous,
         "final_result_source_error_stock_count": final_source_errors,
         "final_result_not_attempted_stock_count": final_not_attempted,
+        "final_result_unrecorded_stock_count": final_unrecorded,
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
         "final_result_status": "EMPTY_POOL" if not pool else ("COMPLETE" if final_complete == len(pool) else "PARTIAL"),
         "raw_snapshot_status": "EMPTY_POOL" if not pool else ("COMPLETE" if complete == len(pool) else "PARTIAL"),
@@ -394,7 +405,7 @@ def main():
     # The 09:26 final-result row is the primary first-phase input. Missing
     # 09:15-09:25 minute snapshots are supplementary and must not block a
     # complete final-result dataset.
-    if final_complete != len(pool) or final_missing or final_anomalous or final_source_errors or final_not_attempted:
+    if final_complete != len(pool) or final_missing or final_anomalous or final_source_errors or final_not_attempted or final_unrecorded:
         print("WARNING: 09:26 final-result collection is partial; inspect per-stock diagnostics.", flush=True)
         raise SystemExit("PARTIAL_AUCTION_FINAL_RESULT_COLLECTION: final-result coverage is incomplete.")
     if partial or errors or no_rows or source_limited:
