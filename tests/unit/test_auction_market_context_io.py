@@ -17,6 +17,13 @@ class AuctionMarketContextIOTests(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
+    def _write_other_board_calendar(self, root, dates):
+        for board in ("main_sz", "chinext", "star"):
+            folder = root / "boards" / board / "daily"
+            folder.mkdir(parents=True, exist_ok=True)
+            for day in dates:
+                (folder / f"{day}.csv").write_text("date,code\\n", encoding="utf-8-sig")
+
     def test_loads_only_point_in_time_rows_and_stock_bar_provenance(self):
         dates = ["2026-11-27", "2026-11-30", "2026-12-01",
                  "2026-12-02", "2026-12-03", "2026-12-04"]
@@ -52,6 +59,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                             [sector_rows[-1]])
                 self._write(root / "boards/main_sh/daily" / f"{day}.csv", [stock_rows[-1], other_stock_rows[-1]])
 
+            self._write_other_board_calendar(root, dates)
             self._write(
                 root / "market_context/eastmoney_sectors/members/current_2026-12-04_161000.csv",
                 [{"snapshot_date": "2026-12-04", "source": "eastmoney_current_snapshot",
@@ -127,6 +135,7 @@ class AuctionMarketContextIOTests(unittest.TestCase):
                 "date": day, "code": "600001", "open": 10, "high": 11,
                 "low": 9, "close": 10.5, "volume": 100, "amount": 1000,
             }])
+            self._write_other_board_calendar(root, [day])
             write_daily_availability_manifest(
                 "main_sh", [{"date": day, "code": "600001"}], data_dir=root,
                 available_at="2026-12-05T09:27:00+08:00", collection_id="late",
