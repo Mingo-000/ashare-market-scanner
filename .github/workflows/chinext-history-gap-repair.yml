@@ -37,5 +37,5 @@ jobs:
       - name: Compile and repair using canonical cloud universe
         run: |
           set -euo pipefail
-          python -m py_compile repair_chinext_history_gaps.py storage_paths.py
-          python repair_chinext_history_gaps.py
+          python -m py_compile ashare/collectors/daily_repair.py
+          python -m ashare.collectors.daily_repair
