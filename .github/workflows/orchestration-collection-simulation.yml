@@ -1,0 +1,105 @@
+name: Business System - Isolated Collection Simulation
+
+on:
+  push:
+    branches:
+      - refactor/ashare-business-system
+    paths:
+      - ".github/workflows/orchestration-collection-simulation.yml"
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Trading date to replay for collection validation"
+        required: false
+        default: "2026-12-04"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ashare-collection-simulation
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+
+  afternoon-1440:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      TRADE_DATE: ${{ github.event.inputs.trade_date || '2026-12-04' }}
+      TARGET_TIME: "14:40"
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/afternoon-results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_SKIP_MARKET_CONTEXT_COLLECTION: "true"
+      ASHARE_DISABLE_NOTIFICATIONS: "true"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install simulation dependencies only when unavailable
+        run: |
+          python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+      - name: Compile and verify 14:40 analysis/collection
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/orchestration/afternoon_1440_task.py ashare/orchestration/runner.py
+          python -m unittest discover -s tests/unit -p 'test_afternoon_1440_*.py' -v
+      - name: Run 14:40 collection simulation without writing production data or sending mail
+        run: python -m ashare.orchestration.runner --task afternoon-1440 --trade-date "$TRADE_DATE"
+
+  daily-collection:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 120
+    env:
+      TRADE_DATE: ${{ github.event.inputs.trade_date || '2026-12-04' }}
+      SOURCE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/daily-data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/daily-results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/daily-research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/simulations/${{ github.run_id }}/daily-diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_SIMULATION_MODE: "true"
+      ASHARE_DISABLE_NOTIFICATIONS: "true"
+      HISTORY_DAYS: "1"
+      ALLOW_INCOMPLETE_DAILY: "false"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install daily collection dependencies only when unavailable
+        run: |
+          python -c "import baostock, pandas, requests" 2>/dev/null || python -m pip install baostock pandas requests
+      - name: Prepare isolated universe snapshot for simulation
+        run: |
+          set -euo pipefail
+          mkdir -p "$ASHARE_DATA_ROOT/boards" "$ASHARE_DATA_ROOT/universe"
+          for board in main_sh main_sz chinext star; do
+            mkdir -p "$ASHARE_DATA_ROOT/boards/$board"
+            cp "$SOURCE_DATA_ROOT/boards/$board/universe.csv" "$ASHARE_DATA_ROOT/boards/$board/universe.csv"
+          done
+          if [ -f "$SOURCE_DATA_ROOT/universe/current_manifest.json" ]; then
+            cp "$SOURCE_DATA_ROOT/universe/current_manifest.json" "$ASHARE_DATA_ROOT/universe/current_manifest.json"
+          fi
+      - name: Compile and run isolated daily collection simulation
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/daily.py ashare/collectors/market_context.py ashare/orchestration/daily_close_task.py ashare/orchestration/runner.py
+          python -m ashare.orchestration.runner --task daily-close --trade-date "$TRADE_DATE"
