@@ -311,6 +311,8 @@ class SinaClient:
     def get_member_count(self, sector_code):
         response = self.request(MEMBER_COUNT_URL, params={"node": sector_code})
         raw = str(response.text or "").strip()
+        if raw == "[]":
+            return 0
         # This endpoint commonly returns a bare numeric string, sometimes
         # quoted or formatted with a trailing decimal suffix.
         bare_number = re.fullmatch(r"""["']?(\d+)(?:\.0+)?["']?;?""", raw)
@@ -356,15 +358,38 @@ class SinaClient:
             raise ValueError(f"Sina member page for {sector_code} is not a list")
         return [item for item in payload if isinstance(item, dict)]
 
-    def get_members(self, sector_code, expected_count):
-        if expected_count <= 0:
-            return []
-        pages = (expected_count + self.page_size - 1) // self.page_size
+    def get_members(self, sector_code, expected_count=None):
+        # Page until Sina returns a short page. The count endpoint is stale for
+        # some non-empty boards and returns [] for valid empty boards.
         rows = []
-        for page in range(1, pages + 1):
-            rows.extend(self.get_members_page(sector_code, page))
+        for page in range(1, 101):
+            page_rows = self.get_members_page(sector_code, page)
+            if len(page_rows) > self.page_size:
+                raise ValueError(
+                    f"Sina page {page} exceeded page_size={self.page_size} for {sector_code}"
+                )
+            rows.extend(page_rows)
             if self.breaker_open:
                 raise SinaCircuitBreakerOpen("Sina breaker opened during member pagination")
+            if len(page_rows) < self.page_size:
+                break
+        else:
+            raise ValueError(f"Sina member pagination exceeded 100 pages for {sector_code}")
+
+        if not rows:
+            # An empty member page is accepted only when the independent count
+            # endpoint also confirms zero (its empty-array response means zero).
+            count = self.get_member_count(sector_code)
+            if count != 0:
+                raise ValueError(
+                    f"Sina member page is empty but count endpoint reports {count} for {sector_code}"
+                )
+            return rows
+        if expected_count is not None and len(rows) < expected_count:
+            raise ValueError(
+                f"Sina pagination under-returned members for {sector_code}: "
+                f"expected_at_least={expected_count}, received={len(rows)}"
+            )
         return rows
 
 
@@ -445,9 +470,15 @@ class MarketConstituentsCollector:
                 audit.update({"status": "BASELINE_REQUIRED", "message": "Run the one-time baseline first."})
                 return self._save_audit(audit)
             if is_last_trading_day is None:
-                is_last_trading_day = is_last_trading_day_of_week(
-                    trade_date, calendar_provider=calendar_provider
-                )
+                try:
+                    is_last_trading_day = is_last_trading_day_of_week(
+                        trade_date, calendar_provider=calendar_provider
+                    )
+                except Exception as exc:
+                    audit.update({
+                        "status": "CALENDAR_CHECK_FAILED", "fatal_error": repr(exc),
+                    })
+                    return self._save_audit(audit)
             if not is_last_trading_day:
                 audit["status"] = "SKIPPED_NOT_LAST_TRADING_DAY"
                 return self._save_audit(audit)
@@ -507,8 +538,8 @@ class MarketConstituentsCollector:
         for index, sector in enumerate(sectors, 1):
             key = (sector["sector_type"], sector["sector_code"])
             try:
-                expected = self.client.get_member_count(sector["sector_code"])
-                source_members = self.client.get_members(sector["sector_code"], expected)
+                source_members = self.client.get_members(sector["sector_code"], expected_count=None)
+                expected = len(source_members)
                 normalized, seen = [], set()
                 for item in source_members:
                     code, market = _stock_identity(item)
@@ -549,6 +580,7 @@ class MarketConstituentsCollector:
                     "circuit_breaker_open": self.client.breaker_open,
                 })
                 if self.client.breaker_open:
+                    audit["circuit_breaker_open"] = True
                     break
             if index % 25 == 0:
                 print(f"Sina constituents progress {index}/{len(sectors)}", flush=True)
@@ -711,6 +743,12 @@ class MarketIndexCollector:
             "created_at": now.isoformat(), "trade_date": trade_date,
             "snapshot_version": snapshot_version, "source": "sina", "status": "IN_PROGRESS",
         }
+        if output.is_file():
+            audit.update({
+                "status": "SKIPPED_ALREADY_COLLECTED",
+                "sector_daily": {"status": "ALREADY_COLLECTED", "file": str(output)},
+            })
+            return self._save_audit(audit)
         if trading_day is None:
             try:
                 trading_day = is_trading_day(trade_date, calendar_provider=calendar_provider)
@@ -724,12 +762,6 @@ class MarketIndexCollector:
             audit.update({
                 "status": "SKIPPED_NOT_TRADING_DAY",
                 "sector_daily": {"status": "SKIPPED_NOT_TRADING_DAY"},
-            })
-            return self._save_audit(audit)
-        if output.is_file():
-            audit.update({
-                "status": "SKIPPED_ALREADY_COLLECTED",
-                "sector_daily": {"status": "ALREADY_COLLECTED", "file": str(output)},
             })
             return self._save_audit(audit)
         snapshot_dir = MarketConstituentsCollector.latest_snapshot_dir(self.data_dir)

@@ -9,7 +9,8 @@ import requests
 
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector, MarketIndexCollector, SinaClient,
-    SinaCircuitBreakerOpen, _json_payload, _walk_sina_nodes, is_last_trading_day_of_week,
+    MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
+    _walk_sina_nodes, is_last_trading_day_of_week,
 )
 
 
@@ -64,6 +65,58 @@ class MarketContextSinaTests(unittest.TestCase):
     def test_legacy_sina_javascript_payload_parser_handles_unquoted_keys(self):
         payload = _json_payload('[{symbol:"sh600001", name:"样本股", value:undefined}]')
         self.assertEqual(payload, [{"symbol": "sh600001", "name": "样本股", "value": None}])
+
+    def test_member_pagination_uses_short_page_not_stale_count(self):
+        class Response:
+            status_code = 200
+            encoding = "utf-8"
+            apparent_encoding = "utf-8"
+            def __init__(self, text, url):
+                self.text, self.url = text, url
+            def raise_for_status(self):
+                return None
+
+        class Session:
+            def __init__(self):
+                self.headers = {}
+                self.pages = []
+            def get(self, url, params=None, timeout=None):
+                page = int(params["page"])
+                self.pages.append(page)
+                rows = [
+                    {"symbol": f"sh{600000 + page * 100 + i:06d}", "name": f"股票{i}"}
+                    for i in range(100 if page == 1 else 2)
+                ]
+                return Response(json.dumps(rows, ensure_ascii=False), url)
+
+        session = Session()
+        client = SinaClient(session=session, sleep=lambda _: None)
+        rows = client.get_members("new_test")
+        self.assertEqual(len(rows), 102)
+        self.assertEqual(session.pages, [1, 2])
+
+    def test_empty_member_page_is_valid_when_count_endpoint_returns_empty_array(self):
+        class Response:
+            status_code = 200
+            encoding = "utf-8"
+            apparent_encoding = "utf-8"
+            def __init__(self, text, url):
+                self.text, self.url = text, url
+            def raise_for_status(self):
+                return None
+
+        class Session:
+            def __init__(self):
+                self.headers = {}
+                self.urls = []
+            def get(self, url, params=None, timeout=None):
+                self.urls.append(url)
+                return Response("[]", url)
+
+        session = Session()
+        client = SinaClient(session=session, sleep=lambda _: None)
+        self.assertEqual(client.get_members("gn_empty"), [])
+        self.assertEqual(session.urls, [MEMBER_DATA_URL, MEMBER_COUNT_URL])
 
     def test_http_403_opens_circuit_breaker_immediately(self):
         class ForbiddenResponse:
