@@ -31,7 +31,8 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
             )
             member_calls = []
             collector._index_frame = lambda sector, start, end: pd.DataFrame([
-                {"日期": "2026-12-05", "开盘价": 10, "最高价": 12, "最低价": 9,
+                {"日期": "2026-12-05", "trade_date": "2026-12-05",
+                 "开盘价": 10, "最高价": 12, "最低价": 9,
                  "收盘价": 11, "成交量": 100, "成交额": 200},
             ])
             def fake_members(sector):
