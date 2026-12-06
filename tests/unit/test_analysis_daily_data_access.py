@@ -24,7 +24,7 @@ class DailyBarsAccessTests(unittest.TestCase):
         pd.DataFrame([
             {"date": "2026-01-03", "code": "sh.600001", "open": 10.5, "high": 12,
              "low": 10, "close": 11.6, "volume": 125},
-        ]).to_csv(daily / "2026-01-03-correction.csv", index=False)
+        ]).to_csv(daily / "2026-01-03z-correction.csv", index=False)
         universe = self.root / "boards" / "main_sh" / "universe.csv"
         pd.DataFrame([
             {"board": "main_sh", "code": "sh.600001", "name": "测试"},
