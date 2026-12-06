@@ -80,7 +80,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         self.assertEqual(status, "features_ready")
         self.assertAlmostEqual(features["ma5"], (22 + 23 + 24 + 25 + 9.8) / 5)
         self.assertAlmostEqual(features["ma10"], (17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 10)
-        self.assertAlmostEqual(features["ma25"], (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 25)
+        self.assertAlmostEqual(features["ma25"], (2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 25)
 
     def test_legacy_shrink_ratio_is_preserved_when_prior_three_include_zero(self):
         history = self.history.copy()
