@@ -99,17 +99,6 @@ def analyze_market_context(
         data_root() / "market_context" / "sina_sectors"
     )
     master_path, members_path, membership_manifest = _latest_sina_membership(base)
-    # Legacy THS files are read-only fallback for old historical replay folders.
-    if master_path is None:
-        legacy_master = base / f"sector_master_snapshot_{trade_date}.csv"
-        legacy_members = base / "members" / f"current_{trade_date}.csv"
-        master_path = legacy_master if legacy_master.is_file() else (
-            base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv"
-        )
-        members_path = legacy_members if legacy_members.is_file() else (
-            base / "members" / f"current_{trade_date}_{snapshot_version}.csv"
-        )
-
     daily_path = base / "daily" / f"{trade_date}_{snapshot_version}.csv"
     files = {"sector_master": master_path, "sector_daily": daily_path, "members": members_path}
     missing = [str(path) for path in files.values() if path is None or not path.is_file()]
