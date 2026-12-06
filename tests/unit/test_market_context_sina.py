@@ -372,8 +372,8 @@ class MarketContextSinaTests(unittest.TestCase):
                 )
 
         client = SinaClient(session=Session(), sleep=lambda _: None)
-        with self.assertRaisesRegex(ValueError, "count mismatch"):
-            client.get_members("new_test", expected_count=1)
+        with self.assertRaisesRegex(ValueError, "under-returned"):
+            client.get_members("new_test", expected_count=3)
 
 
 if __name__ == "__main__":
