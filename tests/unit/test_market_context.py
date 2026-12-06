@@ -94,6 +94,15 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertEqual(intraday["sector_membership"]["sectors_missing"], 0)
             self.assertEqual(len(calls), 2)
 
+            next_monday = pd.Timestamp("2026-12-14 15:30:00", tz="Asia/Shanghai").to_pydatetime()
+            failed_refresh = collector.collect_members_snapshot(
+                trade_date="2026-12-14",
+                now=next_monday,
+            )
+            self.assertEqual(failed_refresh["status"], "PARTIAL_USING_PREVIOUS_SNAPSHOT")
+            self.assertEqual(failed_refresh["fallback_snapshot_file"], str(weekly_file))
+            self.assertFalse((root / "data" / "members" / "weekly_2026-W51.csv").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
