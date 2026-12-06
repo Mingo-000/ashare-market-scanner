@@ -85,8 +85,18 @@ jobs:
             echo "Cloud program differs or is absent; downloading exact GitHub commit."
             STAGE="$(mktemp -d "$CODE_BASE/.stage-$GITHUB_RUN_ID-XXXXXX")"
             trap 'rm -rf "$STAGE"' EXIT
-            git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch \
-              --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
+            CLONE_OK=false
+            for ATTEMPT in 1 2 3; do
+              rm -rf "$STAGE/repo"
+              if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch \
+                --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"; then
+                CLONE_OK=true
+                break
+              fi
+              echo "::warning::Git clone attempt $ATTEMPT/3 failed; retrying"
+              sleep "$((ATTEMPT * 5))"
+            done
+            test "$CLONE_OK" = true || { echo "::error::Unable to clone fixed business-code branch after 3 attempts"; exit 1; }
 
             CLONED_SHA="$(git -C "$STAGE/repo" rev-parse HEAD)"
             if [ "$CLONED_SHA" != "$TARGET_SHA" ]; then
