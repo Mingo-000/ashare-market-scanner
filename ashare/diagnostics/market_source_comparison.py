@@ -1,4 +1,4 @@
-"""Read-only comparison of Sina, Tencent and Tongdaxin market data sources.
+"""Read-only comparison of Sina, Tencent, Tongdaxin and AKShare market data sources.
 
 All outputs are isolated under ASHARE_DIAGNOSTICS_ROOT. No production data is read or written.
 """
@@ -210,10 +210,118 @@ def run_tdx():
     result["note"]="No HTTP status exists for the documented TQ SDK calls. No credentials, client DLL or server connection are assumed."
     SUMMARY["sources"][name]=result
 
+
+def run_akshare():
+    name = "akshare"
+    b = Breaker(name)
+    d = OUT / name
+    d.mkdir(parents=True, exist_ok=True)
+    result = {"status": "started", "board_counts": {}, "member_counts": {},
+              "quote_fields": {}, "boards": [], "errors": [], "circuit_breaker_open": False}
+    try:
+        import akshare as ak
+    except Exception as e:
+        result["status"] = "blocked_package_missing"
+        result["fatal_error"] = repr(e)
+        SUMMARY["sources"][name] = result
+        return
+
+    original_request = requests.sessions.Session.request
+
+    def monitored_request(session, method, url, **kwargs):
+        b.check()
+        started = time.monotonic()
+        try:
+            response = original_request(session, method, url, **kwargs)
+            elapsed = round((time.monotonic() - started) * 1000, 1)
+            status = response.status_code
+            HTTP_LOG.append({"source": name, "url": response.url, "http_status": status,
+                             "elapsed_ms": elapsed, "bytes": len(response.content),
+                             "error": f"HTTP {status}" if status >= 400 else ""})
+            if status >= 400:
+                b.fail(status)
+                response.raise_for_status()
+            b.ok()
+            return response
+        except Exception as e:
+            last = HTTP_LOG[-1] if HTTP_LOG and HTTP_LOG[-1]["source"] == name else {}
+            if not last or last.get("url") != url:
+                HTTP_LOG.append({"source": name, "url": url, "http_status": None,
+                                 "elapsed_ms": round((time.monotonic()-started)*1000, 1),
+                                 "bytes": 0, "error": repr(e)})
+                b.fail()
+            raise
+
+    requests.sessions.Session.request = monitored_request
+    try:
+        board_specs = [
+            ("industry", ak.stock_board_industry_name_em, ak.stock_board_industry_cons_em),
+            ("concept", ak.stock_board_concept_name_em, ak.stock_board_concept_cons_em),
+        ]
+        for kind, list_func, member_func in board_specs:
+            b.check()
+            names_df = list_func()
+            names_path = d / f"{kind}_boards.csv"
+            names_df.to_csv(names_path, index=False, encoding="utf-8-sig")
+            records = names_df.to_dict(orient="records")
+            result["board_counts"][kind] = len(records)
+            name_col = next((c for c in ("板块名称", "名称") if c in names_df.columns), None)
+            code_col = next((c for c in ("板块代码", "代码") if c in names_df.columns), None)
+            if not name_col:
+                raise ValueError(f"{kind}: cannot identify board-name column; columns={list(names_df.columns)}")
+            result["quote_fields"][kind] = list(names_df.columns)
+            kind_members = 0
+            kind_ok = 0
+            for idx, board in enumerate(records):
+                b.check()
+                board_name = str(board.get(name_col, "")).strip()
+                board_code = str(board.get(code_col, "")).strip() if code_col else ""
+                try:
+                    members_df = member_func(symbol=board_name)
+                    members = members_df.to_dict(orient="records")
+                    members_df.to_csv(d / f"{kind}_{idx:04d}_{re.sub(r'[^A-Za-z0-9_-]', '_', board_name)}.csv",
+                                      index=False, encoding="utf-8-sig")
+                    codes = []
+                    for row in members:
+                        for key in ("代码", "证券代码", "股票代码"):
+                            if row.get(key):
+                                codes.append(str(row[key]))
+                                break
+                    fields = list(members_df.columns)
+                    kind_members += len(members)
+                    kind_ok += 1
+                    result["boards"].append({"kind": kind, "name": board_name, "code": board_code,
+                        "members": len(members), "unique_codes": len(set(codes)),
+                        "duplicate_codes": len(codes)-len(set(codes)), "fields": fields,
+                        "sample": members[:2], "status": "ok" if members else "empty"})
+                except Exception as e:
+                    result["errors"].append({"kind": kind, "board": board_name, "error": repr(e)})
+                    result["boards"].append({"kind": kind, "name": board_name, "code": board_code,
+                                             "status": "failed", "error": repr(e)})
+                    if b.open:
+                        break
+            result["member_counts"][kind] = {"total_rows": kind_members,
+                "boards_with_members": kind_ok, "boards_total": len(records),
+                "coverage": round(kind_ok/len(records), 4) if records else 0}
+            if b.open:
+                break
+        expected_kinds = {"industry", "concept"}
+        complete_lists = set(result["board_counts"]) == expected_kinds and all(result["board_counts"].get(k, 0) > 0 for k in expected_kinds)
+        complete_members = all(result.get("member_counts", {}).get(k, {}).get("coverage", 0) == 1 for k in expected_kinds)
+        result["status"] = "complete" if complete_lists and complete_members else ("partial" if result["board_counts"] else "failed")
+    except Exception as e:
+        result["status"] = "partial" if result["board_counts"] else "failed"
+        result["fatal_error"] = repr(e)
+        result["traceback"] = traceback.format_exc()
+    finally:
+        requests.sessions.Session.request = original_request
+    result["circuit_breaker_open"] = b.open
+    SUMMARY["sources"][name] = result
+
 def main():
     OUT.mkdir(parents=True,exist_ok=False)
-    for src in ("sina","tencent","tdx"): (OUT/src).mkdir(parents=True,exist_ok=True)
-    run_sina(); run_tencent(); run_tdx()
+    for src in ("sina","tencent","tdx","akshare"): (OUT/src).mkdir(parents=True,exist_ok=True)
+    run_sina(); run_tencent(); run_tdx(); run_akshare()
     SUMMARY["finished_at"]=datetime.now().astimezone().isoformat()
     SUMMARY["http_request_count"]=len(HTTP_LOG)
     SUMMARY["http_status_counts"]={}
@@ -230,6 +338,7 @@ def main():
         a=s["sina"]; w.writerow(["sina",a.get("status"),a.get("board_counts",{}).get("industry"),a.get("board_counts",{}).get("concept"),a.get("member_counts",{}).get("total_rows"),a.get("member_counts",{}).get("coverage"),"See summary.json"])
         t=s["tencent"]; w.writerow(["tencent",t.get("status"),t.get("board_counts",{}).get("hy2"),t.get("board_counts",{}).get("gn"),"", "",t.get("member_capability")])
         x=s["tdx"]; w.writerow(["tdx",x.get("status"),"","","","","HTTP N/A; "+x.get("note","")])
+        k=s["akshare"]; w.writerow(["akshare",k.get("status"),k.get("board_counts",{}).get("industry"),k.get("board_counts",{}).get("concept"),k.get("member_counts",{}), "", "See summary.json"])
     # Emit a compact, readable report to Actions logs while keeping full evidence on cloud.
     print("=== MARKET SOURCE DIAGNOSTIC SUMMARY ===")
     print(json.dumps({
@@ -240,7 +349,7 @@ def main():
             name: {
                 key: value.get(key) for key in (
                     "status", "board_counts", "member_counts", "quote_fields",
-                    "probes", "member_capability", "sdk_candidates",
+                    "probes", "member_capability", "sdk_candidates", "boards",
                     "http_status", "circuit_breaker_open", "errors", "fatal_error", "note"
                 ) if key in value
             } for name, value in SUMMARY["sources"].items()
@@ -249,7 +358,7 @@ def main():
         "http_status_counts": SUMMARY["http_status_counts"],
     }, ensure_ascii=False, separators=(",", ":")))
     print("=== HTTP REQUEST SUMMARY BY SOURCE ===")
-    for source in ("sina", "tencent", "tdx"):
+    for source in ("sina", "tencent", "tdx", "akshare"):
         rows = [row for row in HTTP_LOG if row["source"] == source]
         counts = {}
         for row in rows:
