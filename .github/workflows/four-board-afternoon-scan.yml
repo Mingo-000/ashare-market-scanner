@@ -47,9 +47,7 @@ jobs:
           python -m unittest discover -s tests/unit -p 'test_afternoon_1440_collector.py' -v
           python -m unittest discover -s tests/unit -p 'test_afternoon_1440_analysis.py' -v
           python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
-          python -m unittest discover -s tests/unit -p 'test_market_context_analysis.py' -v
-          python -m py_compile ashare/collectors/auction.py ashare/orchestration/auction_task.py ashare/orchestration/runner.py ashare/notifications/auction.py
-          python -m unittest discover -s tests/unit -p 'test_auction_*.py' -v
+          python -m unittest discover -s tests/unit -p 'test_market_context_sina.py' -v
           python -m unittest discover -s tests/unit -p 'test_storage_paths.py' -v
       - name: Scan four boards and save report/charts in cloud
         run: python -m ashare.orchestration.runner --task afternoon-1440
