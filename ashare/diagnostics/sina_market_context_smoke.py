@@ -52,6 +52,19 @@ def main() -> int:
             }
             if count == 0:
                 raise RuntimeError(f"Sina member endpoint returned an empty {kind} sample board")
+        # Regression probe for the board that previously returned one repeated
+        # constituent across pages; report raw and unique counts separately.
+        duplicate_probe_rows = client.get_members("new_swzz")
+        duplicate_counts = {}
+        for item in duplicate_probe_rows:
+            code, _market = _stock_identity(item)
+            duplicate_counts[code] = duplicate_counts.get(code, 0) + 1
+        report["duplicate_probe"] = {
+            "sector_code": "new_swzz",
+            "raw_rows": len(duplicate_probe_rows),
+            "unique_codes": len(duplicate_counts),
+            "duplicate_codes": sorted(code for code, count in duplicate_counts.items() if count > 1),
+        }
         report["status"] = "PASS"
     except Exception as exc:
         report["status"] = "FAILED"

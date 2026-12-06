@@ -172,6 +172,32 @@ class MarketContextSinaTests(unittest.TestCase):
             )
             self.assertEqual(repeated["status"], "SKIPPED_ALREADY_COLLECTED")
 
+    def test_duplicate_identical_members_are_deduplicated_with_warning(self):
+        sector = {"sector_type": "industry", "sector_code": "new_a", "sector_name": "行业A"}
+        members = {
+            "new_a": [
+                {"symbol": "sh600000", "name": "浦发银行"},
+                {"symbol": "sh600000", "name": "浦发银行"},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            collector = MarketConstituentsCollector(
+                base, base / "reports", FakeSina([sector], members),
+            )
+            result = collector.collect_members_snapshot("2026-12-07", mode="baseline")
+            self.assertEqual(result["status"], "PASS")
+            snapshot = Path(result["snapshot_dir"])
+            with (snapshot / "members.csv").open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["stock_code"], "600000")
+            with (snapshot / "sector_master.csv").open(encoding="utf-8", newline="") as handle:
+                master_rows = list(csv.DictReader(handle))
+            self.assertEqual(master_rows[0]["member_count_expected"], "2")
+            self.assertEqual(master_rows[0]["member_count_actual"], "1")
+            self.assertEqual(result["warnings"][0]["duplicate_count"], 1)
+
     def test_incomplete_weekly_snapshot_preserves_previous_complete_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"

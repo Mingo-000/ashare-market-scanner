@@ -540,24 +540,39 @@ class MarketConstituentsCollector:
             try:
                 source_members = self.client.get_members(sector["sector_code"], expected_count=None)
                 expected = len(source_members)
-                normalized, seen = [], set()
+                normalized, seen = [], {}
+                duplicate_codes = []
                 for item in source_members:
                     code, market = _stock_identity(item)
+                    stock_name = str(item.get("name") or "").strip()
                     if code in seen:
-                        raise ValueError(f"duplicate constituent {code}")
-                    seen.add(code)
-                    normalized.append({
+                        previous = seen[code]
+                        if previous["market"] != market:
+                            raise ValueError(f"conflicting duplicate constituent market for {code}")
+                        if previous["stock_name"] and stock_name and previous["stock_name"] != stock_name:
+                            raise ValueError(f"conflicting duplicate constituent name for {code}")
+                        if not previous["stock_name"] and stock_name:
+                            previous["stock_name"] = stock_name
+                        duplicate_codes.append(code)
+                        continue
+                    row = {
                         "snapshot_date": trade_date, "source": "sina",
                         "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
                         "sector_name": sector["sector_name"], "stock_code": code,
-                        "market": market, "stock_name": str(item.get("name") or "").strip(),
+                        "market": market, "stock_name": stock_name,
                         "historical_membership": False, "collected_at": now.isoformat(),
                         "snapshot_version": mode.upper(),
+                    }
+                    seen[code] = row
+                    normalized.append(row)
+                if duplicate_codes:
+                    audit.setdefault("warnings", []).append({
+                        "sector_type": sector["sector_type"],
+                        "sector_code": sector["sector_code"],
+                        "warning": "duplicate_constituents_deduplicated",
+                        "duplicate_count": len(duplicate_codes),
+                        "duplicate_stock_codes": sorted(set(duplicate_codes)),
                     })
-                if len(normalized) != expected:
-                    raise ValueError(
-                        f"member count mismatch: expected={expected}, received={len(normalized)}"
-                    )
                 previous = previous_master_map.get(key, {})
                 master_rows.append({
                     "source": "sina", "sector_type": sector["sector_type"],
@@ -568,7 +583,7 @@ class MarketConstituentsCollector:
                     "first_seen_at": previous.get("first_seen_at") or trade_date,
                     "last_seen_at": trade_date, "member_count_expected": expected,
                     "member_count_actual": len(normalized),
-                    "membership_status": "EMPTY_VALID" if expected == 0 else "COMPLETE",
+                    "membership_status": "EMPTY_VALID" if len(normalized) == 0 else "COMPLETE",
                     "snapshot_date": trade_date, "snapshot_version": mode.upper(),
                 })
                 rows.extend(normalized)
