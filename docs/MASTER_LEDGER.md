@@ -1247,3 +1247,12 @@
 - 新增 `tests/unit/test_collection_task_dispatch.py`，覆盖runner路由、collector调用和失败状态退出码。
 - main上的 `universe-refresh-daily.yml` 与 `universe-initialize-cloud.yml` 改为调用 `python -m ashare.orchestration.runner --task universe-refresh`，不再绕过统一编排层直接调用collector。
 - 以上仅完成代码与工作流接线；尚未在Runner执行测试或真实股票池更新。必须在PR验证通过后，再做云端只读/模拟验证；未经单独授权不触发真实股票池覆盖更新。
+
+
+## 8.94 股票池runner路由复核与验证状态（2026-12-06，北京时间）
+
+- 复核发现首次接入 `universe-refresh` 时runner任务白名单出现重复项，且collection分发列表未接入，已修正。
+- 当前 `ashare/orchestration/runner.py` 中 `universe-refresh` 在CLI白名单中仅出现一次，并明确进入 `ashare.orchestration.collection_task.main("universe-refresh")`；collector任务再调用 `ashare.collectors.universe.refresh()`。
+- 对应单元测试已加入，覆盖runner分发、collector成功和失败退出码。
+- 当前PR head为本轮重构提交；GitHub Actions没有返回该head对应的PR验证run。当前环境没有可用的workflow_dispatch写入接口，因此尚未执行真实CI；不得把静态复核说成测试通过。
+- 下一步先取得最新head的PR离线验证结果，再验证main bootstrap日志中的固定分支、目标SHA与实际checkout SHA一致；未通过前不运行真实股票池更新。
