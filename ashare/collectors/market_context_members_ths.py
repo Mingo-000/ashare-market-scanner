@@ -195,10 +195,52 @@ class THSMembersMixin:
             temporary_path = weekly_path.with_suffix(".csv.tmp")
             _write_csv(temporary_path, list(unique.values()), MEMBER_FIELDS)
             temporary_path.replace(weekly_path)
+
+            # Derive a local weekly add/remove ledger by comparing two complete
+            # snapshots. This is NOT an upstream THS change-log endpoint.
+            previous_keys = {
+                (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", ""))
+                for row in previous_rows
+            }
+            current_keys = set(unique)
+            change_rows = []
+            for key in sorted(current_keys - previous_keys):
+                row = unique[key]
+                change_rows.append({
+                    "snapshot_date": trade_date, "action": "add",
+                    "sector_type": key[0], "sector_code": key[1],
+                    "sector_name": row.get("sector_name", ""),
+                    "stock_code": key[2], "stock_name": row.get("stock_name", ""),
+                    "previous_snapshot": str(previous_path or ""),
+                })
+            previous_by_key = {
+                (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", "")): row
+                for row in previous_rows
+            }
+            for key in sorted(previous_keys - current_keys):
+                row = previous_by_key[key]
+                change_rows.append({
+                    "snapshot_date": trade_date, "action": "remove",
+                    "sector_type": key[0], "sector_code": key[1],
+                    "sector_name": row.get("sector_name", ""),
+                    "stock_code": key[2], "stock_name": row.get("stock_name", ""),
+                    "previous_snapshot": str(previous_path or ""),
+                })
+            changes_dir = self.data_dir / "members" / "changes"
+            changes_path = changes_dir / f"weekly_changes_{iso_year}-W{iso_week:02d}.csv"
+            if not changes_path.exists():
+                _write_csv(changes_path, change_rows, [
+                    "snapshot_date", "action", "sector_type", "sector_code",
+                    "sector_name", "stock_code", "stock_name", "previous_snapshot",
+                ])
             audit.update({
                 "status": "PASS",
                 "current_snapshot_file": str(weekly_path),
                 "current_snapshot_rows": len(unique),
+                "changes_file": str(changes_path),
+                "changes_added": sum(row["action"] == "add" for row in change_rows),
+                "changes_removed": sum(row["action"] == "remove" for row in change_rows),
+                "change_log_source": "locally_derived_from_two_complete_weekly_snapshots",
             })
         self.report_dir.mkdir(parents=True, exist_ok=True)
         report_path = self.report_dir / f"{trade_date}_weekly_members.json"
