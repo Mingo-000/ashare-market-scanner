@@ -32,7 +32,6 @@ def main(argv: list[str] | None = None) -> int:
         return task_main()
     if args.task in (
         "market-context-0926", "market-context-1440", "market-context-1530",
-        "market-context-members-weekly",
         "market-constituents-baseline", "market-constituents-weekly", "daily-board",
     ):
         from ashare.orchestration.collection_task import main as task_main
