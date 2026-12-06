@@ -205,6 +205,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
         snapshot_version: str | None = None,
         collect_members: bool = True,
     ) -> dict:
+        """Orchestrate the independent weekly-member and intraday-index collectors."""
         if snapshot_version is not None and snapshot_version not in {"0926", "1440", "1530"}:
             raise ValueError(f"Unsupported market-context snapshot version: {snapshot_version}")
         now = now or datetime.now(BJ)
@@ -227,236 +228,67 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
             "sector_daily": {},
             "sector_membership": {},
         }
+
         sectors = self.get_sector_universe(snapshot_date, audit)
         audit["sector_universe"]["total_sectors"] = len(sectors)
         for sector in sectors:
             sector["snapshot_version"] = snapshot_version or ""
 
-        # Taxonomy is cached by collection date. All intraday versions read
-        # the latest completed weekly membership snapshot; only index bars
-        # remain version-specific.
-        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
-        audit["sector_master"] = {"path": str(master), "shared_daily_snapshot": True}
+        master_path = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
+        audit["sector_master"] = {
+            "path": str(master_path),
+            "shared_daily_snapshot": True,
+        }
 
-        member_path = self.data_dir / "members" / f"current_{snapshot_date}.csv"
-        member_rows = []
-        cached_member_keys = set()
+        member_refresh = None
         if collect_members:
-            if member_path.is_file():
-                cached_frame = pd.read_csv(member_path, dtype=str, keep_default_na=False)
-                if {"sector_type", "sector_code", "stock_code"}.issubset(cached_frame.columns):
-                    member_rows = cached_frame.to_dict("records")
-            else:
-                cached_path, cached_rows = self._latest_members_snapshot()
-                if cached_path is not None:
-                    member_path, member_rows = cached_path, cached_rows
-        else:
-            cached_path, cached_rows = self._latest_members_snapshot()
-            if cached_path is not None:
-                member_path, member_rows = cached_path, cached_rows
-        cached_member_keys = {
-            (row["sector_type"], row["sector_code"]) for row in member_rows
+            member_refresh = self.collect_members_snapshot(
+                trade_date=snapshot_date,
+                now=now,
+            )
+        member_path, member_rows = self._latest_members_snapshot()
+        expected_member_keys = {
+            (row["sector_type"], row["sector_code"]) for row in sectors
+        }
+        present_member_keys = {
+            (row.get("sector_type", ""), row.get("sector_code", ""))
+            for row in member_rows
             if row.get("sector_type") and row.get("sector_code")
         }
-        klines_by_date: dict[str, list[dict]] = {}
-        missing_kline = []
-        member_errors = []
-        fetched_member_keys = set()
-        reused_member_keys = set(cached_member_keys)
-        index_attempted = 0
-        index_completed = 0
-        index_consecutive_failures = 0
-        index_circuit_breaker = None
-        for index, sector in enumerate(sectors, 1):
-            index_attempted += 1
-            try:
-                frame = self._retry(lambda: self._index_frame(sector, start_date, end_date))
-                index_consecutive_failures = 0
-                if frame.empty:
-                    missing_kline.append(sector["sector_code"])
-                else:
-                    index_completed += 1
-                    previous_close = None
-                    for item in frame.to_dict("records"):
-                        close = item.get("收盘价")
-                        open_price = item.get("开盘价")
-                        high = item.get("最高价")
-                        low = item.get("最低价")
-                        volume = item.get("成交量")
-                        amount = item.get("成交额")
-                        if any(pd.isna(x) for x in (close, open_price, high, low, volume, amount)):
-                            missing_kline.append({
-                                "code": sector["sector_code"],
-                                "date": item["trade_date"],
-                                "error": "null OHLCV",
-                            })
-                            previous_close = close
-                            continue
-                        change_pct = (
-                            (close / previous_close - 1) * 100
-                            if previous_close is not None and previous_close > 0 else None
-                        )
-                        change_amount = close - previous_close if previous_close is not None else None
-                        amplitude = (
-                            (high - low) / previous_close * 100
-                            if previous_close is not None and previous_close > 0 else None
-                        )
-                        row = {
-                            "trade_date": item["trade_date"], "source": "ths",
-                            "sector_type": sector["sector_type"],
-                            "sector_code": sector["sector_code"],
-                            "sector_name": sector["sector_name"],
-                            "open": open_price, "close": close, "high": high, "low": low,
-                            "volume": volume, "amount": amount,
-                            "amplitude_pct": amplitude, "change_pct": change_pct,
-                            "change_amount": change_amount, "turnover_rate": None,
-                            "source_timestamp": None, "collected_at": collected_at,
-                            "snapshot_version": snapshot_version or "",
-                        }
-                        klines_by_date.setdefault(item["trade_date"], []).append(row)
-                        previous_close = close
-            except Exception as exc:
-                response = getattr(exc, "response", None)
-                status_code = getattr(response, "status_code", None)
-                failed_url = getattr(getattr(exc, "request", None), "url", None)
-                if not failed_url and response is not None:
-                    failed_url = getattr(response, "url", None)
-                safe_headers = {}
-                if response is not None:
-                    for header in ("server", "content-type", "retry-after", "x-cache", "via", "date", "location"):
-                        value = response.headers.get(header)
-                        if value:
-                            safe_headers[header] = value
-                body_excerpt = ""
-                if response is not None:
-                    try:
-                        body_excerpt = str(response.text or "")[:300]
-                    except Exception:
-                        body_excerpt = ""
-                classification = (
-                    "authentication_or_session_rejected" if status_code == 401
-                    else ("access_denied_or_anti_bot" if status_code == 403
-                    else ("rate_limited" if status_code == 429
-                    else ("upstream_server_error" if status_code and status_code >= 500
-                    else "network_or_parser_error")))
-                )
-                missing_kline.append({
-                    "code": sector["sector_code"],
-                    "error_type": type(exc).__name__,
-                    "error": str(exc)[:500],
-                    "http_status": status_code,
-                    "failure_classification": classification,
-                    "url": failed_url,
-                    "response_headers": safe_headers,
-                    "response_body_excerpt": body_excerpt,
-                })
-                index_consecutive_failures += 1
-                if status_code in (401, 403, 429):
-                    index_circuit_breaker = {
-                        "triggered": True,
-                        "reason": "access_denied" if status_code in (401, 403) else "rate_limited",
-                        "http_status": status_code,
-                        "failed_sector": sector.get("sector_code"),
-                        "failed_url": failed_url,
-                        "sectors_attempted": index_attempted,
-                        "sectors_completed": index_completed,
-                        "sectors_unattempted": len(sectors) - index_attempted,
-                    }
-                    break
-                if index_consecutive_failures >= 3:
-                    index_circuit_breaker = {
-                        "triggered": True,
-                        "reason": "three_consecutive_collection_failures",
-                        "failed_sector": sector.get("sector_code"),
-                        "sectors_attempted": index_attempted,
-                        "sectors_completed": index_completed,
-                        "sectors_unattempted": len(sectors) - index_attempted,
-                    }
-                    break
-
-            sector_key = (sector["sector_type"], sector["sector_code"])
-            if collect_members and sector_key not in cached_member_keys:
-                try:
-                    rows = self._retry(lambda: self._members(sector))
-                    for row in rows:
-                        row.update({
-                            "snapshot_date": snapshot_date, "collected_at": collected_at,
-                            "snapshot_version": "",
-                        })
-                        member_rows.append(row)
-                    if rows:
-                        fetched_member_keys.add(sector_key)
-                    else:
-                        member_errors.append({
-                            "sector_code": sector["sector_code"],
-                            "error": "THS current constituent table returned no rows",
-                        })
-                except Exception as exc:
-                    member_errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
-
-            if index % 25 == 0:
-                print(f"THS sectors progress {index}/{len(sectors)}", flush=True)
-            self.sleep(0.12)
-
-        saved_kline = 0
-        for date in trade_dates:
-            path = self.data_dir / "daily" / f"{date}{suffix}.csv"
-            if index_circuit_breaker and snapshot_version:
-                continue
-            if snapshot_version or (not path.exists() and klines_by_date.get(date)):
-                _write_csv(
-                    path,
-                    sorted(klines_by_date.get(date, []), key=lambda row: (row["sector_type"], row["sector_code"])),
-                    KLINE_FIELDS,
-                )
-                saved_kline += 1
-
-        # Persist a single dated constituent snapshot shared by all intraday
-        # versions. Existing rows are retained; only newly fetched sectors append.
-        if collect_members and fetched_member_keys:
-            unique_members = {}
-            for row in member_rows:
-                key = (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", ""))
-                unique_members[key] = row
-            _write_csv(member_path, list(unique_members.values()), MEMBER_FIELDS)
-        expected_member_keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
-        present_member_keys = {
-            (row.get("sector_type", ""), row.get("sector_code", "")) for row in member_rows
-        }
         missing_member_keys = expected_member_keys - present_member_keys
-        for sector_type, sector_code in sorted(missing_member_keys):
-            if not any(item.get("sector_code") == sector_code for item in member_errors):
-                member_errors.append({"sector_code": sector_code, "error": "No cached or newly fetched members"})
-        audit["sector_daily"] = {
-            "sectors_total": len(sectors),
-            "rows_total": sum(map(len, klines_by_date.values())),
-            "dates_with_data": len(klines_by_date),
-            "files_saved": saved_kline,
-            "sectors_without_history": missing_kline,
-            "sectors_attempted": index_attempted,
-            "sectors_completed": index_completed,
-            "sectors_unattempted": len(sectors) - index_attempted,
-            "circuit_breaker": index_circuit_breaker,
-            "status": (
-                "FAILED_CIRCUIT_BREAKER" if index_circuit_breaker
-                else ("PASS" if not missing_kline else "PARTIAL")
-            ),
-        }
+        member_errors = (member_refresh or {}).get("errors", [])
+
+        audit["sector_daily"] = self.collect_index_data(
+            sectors=sectors,
+            start_date=start_date,
+            end_date=end_date,
+            trade_dates=trade_dates,
+            collected_at=collected_at,
+            snapshot_version=snapshot_version,
+        )
         audit["sector_membership"] = {
             "current_snapshot_rows": len(member_rows),
-            "current_snapshot_file": str(member_path),
+            "current_snapshot_file": str(member_path) if member_path else "",
             "shared_weekly_snapshot": True,
-            "cache_hit": bool(reused_member_keys),
-            "sectors_reused": len(reused_member_keys),
-            "sectors_fetched": len(fetched_member_keys),
+            "cache_hit": bool(member_rows) and member_refresh is None,
+            "sectors_reused": len(present_member_keys),
+            "sectors_fetched": (member_refresh or {}).get("sectors_fetched", 0),
             "sectors_missing": len(missing_member_keys),
             "current_snapshot_errors": member_errors,
+            "weekly_refresh_status": (member_refresh or {}).get("status", "NOT_REQUESTED"),
             "historical_membership_backfill": "NOT_AVAILABLE_FROM_CURRENT_THS_CONSTITUENT_ENDPOINT",
-            "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",
+            "warning": (
+                "Current membership snapshot is not historical membership and must not be "
+                "backfilled into prior dates."
+            ),
         }
+
         self.report_dir.mkdir(parents=True, exist_ok=True)
         report_path = self.report_dir / f"{snapshot_date}{suffix}.json"
-        report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        report_path.write_text(
+            json.dumps(audit, ensure_ascii=False, indent=2, default=str),
+            encoding="utf-8",
+        )
         audit["report_path"] = str(report_path)
         return audit
 
