@@ -16,7 +16,7 @@ class MarketContextAnalysisTests(unittest.TestCase):
             pd.DataFrame([
                 {"sector_type": "industry", "sector_code": "881001", "sector_name": "行业A"},
                 {"sector_type": "concept", "sector_code": "301001", "sector_name": "概念A"},
-            ]).to_csv(base / "sector_master_snapshot_2026-12-05_1530.csv", index=False, encoding="utf-8-sig")
+            ]).to_csv(base / "sector_master_snapshot_2026-12-05.csv", index=False, encoding="utf-8-sig")
             pd.DataFrame([
                 {"trade_date": "2026-12-05", "source": "ths", "sector_type": "industry",
                  "sector_code": "881001", "change_pct": 2.5, "volume": 100},
@@ -26,7 +26,7 @@ class MarketContextAnalysisTests(unittest.TestCase):
             pd.DataFrame([
                 {"sector_type": "industry", "sector_code": "881001", "stock_code": "600001"},
                 {"sector_type": "concept", "sector_code": "301001", "stock_code": "600001"},
-            ]).to_csv(base / "members" / "current_2026-12-05_1530.csv", index=False, encoding="utf-8-sig")
+            ]).to_csv(base / "members" / "current_2026-12-05.csv", index=False, encoding="utf-8-sig")
             result = analyze_market_context("2026-12-05", "1530", base)
             self.assertEqual(result["status"], "PASS")
             self.assertEqual(result["summary"]["industry"]["average_change_pct"], 2.5)

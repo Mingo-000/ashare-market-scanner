@@ -20,6 +20,51 @@ class FakeAK:
 
 
 class MarketContextTHSPersistenceTests(unittest.TestCase):
+    def test_members_and_taxonomy_are_fetched_once_and_shared_across_intraday_versions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                data_dir=root / "ths_sectors",
+                report_dir=root / "reports",
+                sleep=lambda _: None,
+                ak_module=FakeAK,
+            )
+            member_calls = []
+            collector._index_frame = lambda sector, start, end: pd.DataFrame([
+                {"日期": "2026-12-05", "开盘价": 10, "最高价": 12, "最低价": 9,
+                 "收盘价": 11, "成交量": 100, "成交额": 200},
+            ])
+            def fake_members(sector):
+                member_calls.append((sector["sector_type"], sector["sector_code"]))
+                return [{
+                    "snapshot_date": "", "source": "ths_current_snapshot",
+                    "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
+                    "sector_name": sector["sector_name"], "stock_code": "600001",
+                    "market": "SH", "stock_name": "样本股", "historical_membership": False,
+                    "collected_at": "", "snapshot_version": "",
+                }]
+            collector._members = fake_members
+
+            first = collector.collect_snapshot(
+                "0926", trade_date="2026-12-05",
+                now=datetime(2026, 12, 5, 9, 26, tzinfo=timezone.utc),
+            )
+            second = collector.collect_snapshot(
+                "1440", trade_date="2026-12-05",
+                now=datetime(2026, 12, 5, 14, 40, tzinfo=timezone.utc),
+            )
+
+            self.assertEqual(len(member_calls), 2)
+            self.assertEqual(first["sector_membership"]["sectors_fetched"], 2)
+            self.assertEqual(second["sector_membership"]["sectors_fetched"], 0)
+            self.assertEqual(second["sector_membership"]["sectors_reused"], 2)
+            base = root / "ths_sectors"
+            self.assertTrue((base / "members" / "current_2026-12-05.csv").is_file())
+            self.assertTrue((base / "sector_master_snapshot_2026-12-05.csv").is_file())
+            self.assertTrue((base / "daily" / "2026-12-05_0926.csv").is_file())
+            self.assertTrue((base / "daily" / "2026-12-05_1440.csv").is_file())
+            self.assertFalse((base / "members" / "current_2026-12-05_1440.csv").exists())
+
     def test_persists_ths_daily_members_master_without_overwriting_old_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

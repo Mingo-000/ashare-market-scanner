@@ -130,6 +130,22 @@ class MarketContextCollector:
         raise RuntimeError(repr(last_error))
 
     def get_sector_universe(self, snapshot_date: str, audit: dict) -> list[dict]:
+        # The taxonomy is stable within a trading day; all intraday snapshots
+        # reuse one dated master rather than requesting both lists repeatedly.
+        master_path = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
+        if master_path.is_file():
+            cached = pd.read_csv(master_path, dtype=str, keep_default_na=False)
+            required = {"sector_type", "sector_code", "sector_name"}
+            if required.issubset(cached.columns) and not cached.empty:
+                sectors = cached.to_dict("records")
+                keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
+                if len(keys) == len(sectors) and all(row["sector_type"] in {"industry", "concept"} for row in sectors):
+                    audit["sector_universe"]["cache_hit"] = True
+                    audit["sector_universe"]["total_sectors"] = len(sectors)
+                    audit["sector_universe"]["industry"] = sum(row["sector_type"] == "industry" for row in sectors)
+                    audit["sector_universe"]["concept"] = sum(row["sector_type"] == "concept" for row in sectors)
+                    return sectors
+
         ak = self._ak()
         sectors = []
         for sector_type, function in (
@@ -159,6 +175,9 @@ class MarketContextCollector:
                 "unique_valid": len(valid), "pages": 1,
             }
             sectors.extend(valid)
+        _write_csv(master_path, sectors, MASTER_FIELDS)
+        audit["sector_universe"]["cache_hit"] = False
+        audit["sector_universe"]["total_sectors"] = len(sectors)
         return sectors
 
     def _index_frame(self, sector: dict, start_date: str, end_date: str) -> pd.DataFrame:
@@ -279,16 +298,26 @@ class MarketContextCollector:
         for sector in sectors:
             sector["snapshot_version"] = snapshot_version or ""
 
-        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}{suffix}.csv"
-        if snapshot_version or not master.exists():
-            _write_csv(master, sectors, MASTER_FIELDS)
-            audit["sector_master"]["persisted"] = True
-        else:
-            audit["sector_master"]["persisted"] = False
+        # Shared same-day taxonomy and membership are common inputs to
+        # 0926/1440/1530. Only the index bars remain version-specific.
+        master = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
+        audit["sector_master"] = {"path": str(master), "shared_daily_snapshot": True}
 
+        member_path = self.data_dir / "members" / f"current_{snapshot_date}.csv"
+        member_rows = []
+        cached_member_keys = set()
+        if member_path.is_file():
+            cached_frame = pd.read_csv(member_path, dtype=str, keep_default_na=False)
+            if {"sector_type", "sector_code", "stock_code"}.issubset(cached_frame.columns):
+                member_rows = cached_frame.to_dict("records")
+                cached_member_keys = {
+                    (row["sector_type"], row["sector_code"]) for row in member_rows
+                }
         klines_by_date: dict[str, list[dict]] = {}
         missing_kline = []
-        member_rows, member_errors = [], []
+        member_errors = []
+        fetched_member_keys = set()
+        reused_member_keys = set(cached_member_keys)
         for index, sector in enumerate(sectors, 1):
             try:
                 frame = self._retry(lambda: self._index_frame(sector, start_date, end_date))
@@ -337,21 +366,25 @@ class MarketContextCollector:
             except Exception as exc:
                 missing_kline.append({"code": sector["sector_code"], "error": repr(exc)})
 
-            try:
-                rows = self._retry(lambda: self._members(sector))
-                for row in rows:
-                    row.update({
-                        "snapshot_date": snapshot_date, "collected_at": collected_at,
-                        "snapshot_version": snapshot_version or "",
-                    })
-                    member_rows.append(row)
-                if not rows:
-                    member_errors.append({
-                        "sector_code": sector["sector_code"],
-                        "error": "THS current constituent table returned no rows",
-                    })
-            except Exception as exc:
-                member_errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
+            sector_key = (sector["sector_type"], sector["sector_code"])
+            if sector_key not in cached_member_keys:
+                try:
+                    rows = self._retry(lambda: self._members(sector))
+                    for row in rows:
+                        row.update({
+                            "snapshot_date": snapshot_date, "collected_at": collected_at,
+                            "snapshot_version": "",
+                        })
+                        member_rows.append(row)
+                    if rows:
+                        fetched_member_keys.add(sector_key)
+                    else:
+                        member_errors.append({
+                            "sector_code": sector["sector_code"],
+                            "error": "THS current constituent table returned no rows",
+                        })
+                except Exception as exc:
+                    member_errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
 
             if index % 25 == 0:
                 print(f"THS sectors progress {index}/{len(sectors)}", flush=True)
@@ -368,9 +401,22 @@ class MarketContextCollector:
                 )
                 saved_kline += 1
 
-        member_path = self.data_dir / "members" / f"current_{snapshot_date}{suffix}.csv"
-        if snapshot_version or (member_rows and not member_path.exists()):
-            _write_csv(member_path, member_rows, MEMBER_FIELDS)
+        # Persist a single dated constituent snapshot shared by all intraday
+        # versions. Existing rows are retained; only newly fetched sectors append.
+        if fetched_member_keys:
+            unique_members = {}
+            for row in member_rows:
+                key = (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", ""))
+                unique_members[key] = row
+            _write_csv(member_path, list(unique_members.values()), MEMBER_FIELDS)
+        expected_member_keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
+        present_member_keys = {
+            (row.get("sector_type", ""), row.get("sector_code", "")) for row in member_rows
+        }
+        missing_member_keys = expected_member_keys - present_member_keys
+        for sector_type, sector_code in sorted(missing_member_keys):
+            if not any(item.get("sector_code") == sector_code for item in member_errors):
+                member_errors.append({"sector_code": sector_code, "error": "No cached or newly fetched members"})
         audit["sector_daily"] = {
             "sectors_total": len(sectors),
             "rows_total": sum(map(len, klines_by_date.values())),
@@ -382,6 +428,11 @@ class MarketContextCollector:
         audit["sector_membership"] = {
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path),
+            "shared_daily_snapshot": True,
+            "cache_hit": bool(reused_member_keys),
+            "sectors_reused": len(reused_member_keys),
+            "sectors_fetched": len(fetched_member_keys),
+            "sectors_missing": len(missing_member_keys),
             "current_snapshot_errors": member_errors,
             "historical_membership_backfill": "NOT_AVAILABLE_FROM_CURRENT_THS_CONSTITUENT_ENDPOINT",
             "warning": "Current membership snapshot is not historical membership and must not be backfilled into prior dates.",

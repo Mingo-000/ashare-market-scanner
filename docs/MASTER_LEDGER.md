@@ -1018,3 +1018,14 @@
 - `LIVE_TEST_PENDING`：当前可用GitHub连接器支持读取/提交仓库及读取Actions，但不提供workflow_dispatch写操作；不能通过重跑旧run验证新SHA。需通过新SHA的1+4 workflow_dispatch在腾讯云Runner执行，才算真实THS验收。不得将旧run或离线测试冒充实测。
 - `CI_BLOCKED`：本次清理提交触发PR #18的GitHub Actions validate（Run 47599257903），在全仓compile阶段失败，错误为既有`replay_hybrid_55day.py:100`缩进错误；storage contract tests因此跳过。该文件未被本次提交修改，属于既有阻塞，不能据此判定THS collector本身失败。
 - 最新清理提交完成后核对：生产采集/分析/历史回补入口应仅引用THS；剩余`eastmoney`字符串只允许出现在历史决策/故障说明或保留的旧数据资产说明中。
+
+
+## 8.78 市场环境采集去重与日内快照复用优化（2026-12-06，北京时间）
+
+- `CONFIRMED_REQUIREMENT`：市场环境采集保留行业/概念完整分类、指数日线及当前成分股关系；分类主表和当前成分股快照改为每日一次，供0926/1440/1530三个时点共用；板块指数日线仍按时点分别采集。
+- `IMPLEMENTED`：THS collector先读取当日共享行业/概念主表，已存在且结构有效时不重复请求分类列表；否则获取并保存当日共享主表。
+- `IMPLEMENTED`：成分股快照统一写入`members/current_YYYY-MM-DD.csv`。首次时点抓取各板块成分；后续时点复用已存在板块，只对尚未覆盖的板块补采。快照仍标记`historical_membership=false`，不用于伪造历史成员。
+- `IMPLEMENTED`：指数日线仍分别写入`daily/YYYY-MM-DD_0926.csv`、`_1440.csv`、`_1530.csv`，不合并时点数据；分析层改为读取每日共享主表和成分快照，以及指定版本的日线文件。
+- `IMPLEMENTED`：审计报告增加分类缓存命中、成分股复用数、当次抓取数和缺失数，便于区分真正采集与复用。
+- `TEST_ADDED`：增加离线测试，验证0926首次抓取、1440复用同日成分/分类，且两份时点日线仍分别保存；更新分析层和数据字典路径。
+- 本次仅修改开发分支代码、测试和文档；不触发真实行情采集，不改四板块个股任务、正式schedule、云端数据、main或data分支。待CI通过后再进行真实采集耗时比较。

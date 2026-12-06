@@ -80,9 +80,9 @@ def analyze_market_context(
         data_root() / "market_context" / "ths_sectors"
     )
     files = {
-        "sector_master": base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv",
+        "sector_master": base / f"sector_master_snapshot_{trade_date}.csv",
         "sector_daily": base / "daily" / f"{trade_date}_{snapshot_version}.csv",
-        "members": base / "members" / f"current_{trade_date}_{snapshot_version}.csv",
+        "members": base / "members" / f"current_{trade_date}.csv",
     }
     missing = [str(path) for path in files.values() if not path.is_file()]
     if missing:
