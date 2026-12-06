@@ -2,14 +2,27 @@
 from __future__ import annotations
 
 import pandas as pd
+from ashare.analysis.contracts import Intraday1440Input
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
 
 BOARDS = {"main_sh": "沪市主板", "main_sz": "深市主板", "chinext": "创业板", "star": "科创板"}
 
 
-def extract_intraday_features(stock, bars, hist, trade_date, target_time="14:40"):
-    """Return the 14:40 data feature snapshot, strictly excluding future bars."""
+def extract_intraday_features(request, bars=None, hist=None, trade_date=None, target_time="14:40"):
+    """Return the 14:40 data feature snapshot, strictly excluding future bars.
+
+    Production callers pass Intraday1440Input; positional arguments remain
+    available for isolated legacy unit fixtures during this staged migration.
+    """
+    if isinstance(request, Intraday1440Input):
+        stock = request.stock
+        bars = request.intraday_bars
+        hist = pd.DataFrame(request.prior_daily_bars)
+        trade_date = request.version.trade_date
+        target_time = request.version.decision_time
+    else:
+        stock = request
     day = [
         bar for bar in bars
         if bar["dt"].strftime("%Y-%m-%d") == trade_date

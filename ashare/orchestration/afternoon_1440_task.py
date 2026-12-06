@@ -12,6 +12,7 @@ from ashare.config import load_strategy_params
 from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board
 from ashare.analysis.afternoon_1440 import extract_intraday_features
+from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.reporting.charts import draw_candlesticks_and_volume
@@ -90,7 +91,17 @@ def scan_board(board,trade_date):
     reasons=defaultdict(int)
     for s,bars,_ in results:
         completed_codes.add(s["code"])
-        features,data_status=extract_intraday_features(s,bars,daily.get(s["sec_code"]),trade_date,TARGET_TIME)
+        prior_history=daily.get(s["sec_code"])
+        request=Intraday1440Input(
+            version=DataVersion(
+                trade_date=trade_date, decision_time=TARGET_TIME,
+                snapshot_version="1440", source="Tencent 5-minute bars + persisted daily bars",
+                completeness_status="AVAILABLE",
+            ),
+            board=board, stock=s, intraday_bars=bars,
+            prior_daily_bars=prior_history.to_dict("records") if prior_history is not None else (),
+        )
+        features,data_status=extract_intraday_features(request)
         rec,reason=evaluate_intraday_strategy(features,P) if features is not None else (None,data_status)
         reasons[reason]+=1
         if rec:

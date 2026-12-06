@@ -1,12 +1,24 @@
 """Pure 15:30 daily-bar feature extraction; no strategy eligibility or scoring."""
 import pandas as pd
+from ashare.analysis.contracts import DailyCloseInput
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink
 from ashare.features.volume import volume_ratio as calc_volume_ratio
 
 
-def analyze_daily_close(board, stock, hist, trade_date, board_names):
-    """Build a time-bounded daily feature record for a single stock."""
+def analyze_daily_close(request, stock=None, hist=None, trade_date=None, board_names=None):
+    """Build a time-bounded daily feature record for a single stock.
+
+    Production callers pass DailyCloseInput with an explicit decision timestamp.
+    """
+    if isinstance(request, DailyCloseInput):
+        board = request.board
+        stock = request.stock
+        hist = pd.DataFrame(request.daily_bars_through_decision)
+        trade_date = request.version.trade_date
+        board_names = board_names or {request.board: request.board}
+    else:
+        board = request
     if hist is None:
         return None, "missing_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") <= pd.Timestamp(trade_date)]

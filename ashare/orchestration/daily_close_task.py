@@ -14,6 +14,7 @@ from ashare.reporting.daily_close import (
     save_csv as write_close_csv,
 )
 from ashare.analysis.daily_close import analyze_daily_close
+from ashare.analysis.contracts import DataVersion, DailyCloseInput
 from ashare.strategies.daily_close import evaluate_daily_close
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 
@@ -63,7 +64,18 @@ def main():
             if board in MAIN:
                 for _,s in universe.iterrows():
                     code=str(s["code"])
-                    features,data_status=analyze_daily_close(board,s.to_dict(),histories.get(code),date,BOARDS)
+                    stock=s.to_dict()
+                    history=histories.get(code)
+                    request=DailyCloseInput(
+                        version=DataVersion(
+                            trade_date=date, decision_time="15:30",
+                            snapshot_version="1530", source="persisted four-board daily bars",
+                            completeness_status="AVAILABLE" if history is not None else "MISSING",
+                        ),
+                        board=board, stock=stock,
+                        daily_bars_through_decision=history.to_dict("records") if history is not None else (),
+                    )
+                    features,data_status=analyze_daily_close(request,board_names=BOARDS)
                     rec,reason=evaluate_daily_close(features,P) if features is not None else (None,data_status)
                     row={"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],"name":s["name"],"screening_result":reason}
                     if rec:
