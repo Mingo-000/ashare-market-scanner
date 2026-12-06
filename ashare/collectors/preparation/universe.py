@@ -148,7 +148,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
 def main() -> int:
     result = refresh()
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-    return 0 if result["status"] in {"SUCCESS", "SKIPPED"} else 1
+    return 0 if result["status"] == "SUCCESS" else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
 
 
 if __name__ == "__main__":
