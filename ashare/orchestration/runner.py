@@ -9,7 +9,8 @@ import os
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
     parser.add_argument("--task", required=True, choices=(
-        "afternoon-1440", "daily-close", "market-context-1530",
+        "afternoon-1440", "daily-close", "market-context-0926",
+        "market-context-1440", "market-context-1530",
         "market-context-members-weekly", "market-constituents-baseline",
         "market-constituents-weekly", "daily-board", "auction",
         "historical-backfill",
@@ -30,7 +31,8 @@ def main(argv: list[str] | None = None) -> int:
         from ashare.orchestration.daily_close_task import main as task_main
         return task_main()
     if args.task in (
-        "market-context-1530", "market-context-members-weekly",
+        "market-context-0926", "market-context-1440", "market-context-1530",
+        "market-context-members-weekly",
         "market-constituents-baseline", "market-constituents-weekly", "daily-board",
     ):
         from ashare.orchestration.collection_task import main as task_main

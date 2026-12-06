@@ -152,6 +152,15 @@ def _write_csv(path, rows, fields):
         writer.writerows(rows)
 
 
+def is_trading_day(trade_date, calendar_provider=None):
+    """Return True only when the exchange calendar marks the date as a session."""
+    if calendar_provider is None:
+        from ashare.providers.baostock import get_trade_dates
+        calendar_provider = get_trade_dates
+    sessions = calendar_provider(trade_date, trade_date)
+    return trade_date in set(sessions or [])
+
+
 def _read_csv(path):
     with Path(path).open("r", newline="", encoding="utf-8-sig") as handle:
         return list(csv.DictReader(handle))
@@ -689,7 +698,10 @@ class MarketIndexCollector:
         audit["report_path"] = str(path)
         return audit
 
-    def collect_snapshot(self, snapshot_version, trade_date=None, now=None):
+    def collect_snapshot(
+        self, snapshot_version, trade_date=None, now=None,
+        trading_day=None, calendar_provider=None,
+    ):
         if snapshot_version not in VERSIONS:
             raise ValueError(f"snapshot_version must be one of {VERSIONS}")
         now = now or datetime.now(BJ)
@@ -699,6 +711,21 @@ class MarketIndexCollector:
             "created_at": now.isoformat(), "trade_date": trade_date,
             "snapshot_version": snapshot_version, "source": "sina", "status": "IN_PROGRESS",
         }
+        if trading_day is None:
+            try:
+                trading_day = is_trading_day(trade_date, calendar_provider=calendar_provider)
+            except Exception as exc:
+                audit.update({
+                    "status": "CALENDAR_CHECK_FAILED",
+                    "sector_daily": {"status": "CALENDAR_CHECK_FAILED", "error": repr(exc)},
+                })
+                return self._save_audit(audit)
+        if not trading_day:
+            audit.update({
+                "status": "SKIPPED_NOT_TRADING_DAY",
+                "sector_daily": {"status": "SKIPPED_NOT_TRADING_DAY"},
+            })
+            return self._save_audit(audit)
         if output.is_file():
             audit.update({
                 "status": "SKIPPED_ALREADY_COLLECTED",

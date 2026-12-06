@@ -39,12 +39,15 @@ def main(task: str | None = None) -> int:
             "PASS", "SKIPPED_ALREADY_COLLECTED", "SKIPPED_NOT_LAST_TRADING_DAY",
         ) else 2
 
-    if task == "market-context-1530":
+    if task in ("market-context-0926", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
-        result = MarketIndexCollector().collect_snapshot("1530", trade_date=trade_date)
+        version = task.rsplit("-", 1)[1]
+        result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         status = result.get("sector_daily", {}).get("status")
-        return 0 if status in ("PASS", "ALREADY_COLLECTED") else 2
+        return 0 if status in (
+            "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY",
+        ) else 2
 
     if task == "daily-board":
         if args.board not in BOARDS:

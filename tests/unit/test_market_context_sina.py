@@ -178,7 +178,7 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertEqual(len(master), 3)
             self.assertEqual(sum(row["index_available"] == "True" for row in master), 2)
             index = MarketIndexCollector(base, base / "reports", client)
-            result = index.collect_snapshot("1530", "2026-12-07", self.now)
+            result = index.collect_snapshot("1530", "2026-12-07", self.now, trading_day=True)
             self.assertEqual(result["sector_daily"]["status"], "PASS")
             self.assertEqual(result["sector_daily"]["expected_sectors"], 2)
 
@@ -199,10 +199,21 @@ class MarketContextSinaTests(unittest.TestCase):
                 result = index.collect_snapshot(
                     version, "2026-12-07",
                     datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc),
+                    trading_day=True,
                 )
                 self.assertEqual(result["sector_daily"]["status"], "PASS")
             for version in ("0926", "1440", "1530"):
                 self.assertTrue((base / "daily" / f"2026-12-07_{version}.csv").is_file())
+
+    def test_index_snapshot_skips_non_trading_day_without_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            index = MarketIndexCollector(base, base / "reports", FakeSina(self.sectors))
+            result = index.collect_snapshot(
+                "0926", "2026-12-06", self.now, trading_day=False,
+            )
+            self.assertEqual(result["status"], "SKIPPED_NOT_TRADING_DAY")
+            self.assertFalse((base / "daily" / "2026-12-06_0926.csv").exists())
 
     def test_index_snapshot_fails_closed_on_missing_board(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,7 +222,7 @@ class MarketContextSinaTests(unittest.TestCase):
                 "2026-12-04", self.now, mode="baseline",
             )
             result = MarketIndexCollector(base, base / "reports", FakeSina(self.sectors[:1])).collect_snapshot(
-                "1530", "2026-12-07", self.now,
+                "1530", "2026-12-07", self.now, trading_day=True,
             )
             self.assertEqual(result["sector_daily"]["status"], "PARTIAL")
             self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
