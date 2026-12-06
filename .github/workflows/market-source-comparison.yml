@@ -1,0 +1,62 @@
+name: Market Source Comparison (Sina Tencent TDX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      code_ref:
+        description: Code branch containing the isolated diagnostic script
+        required: true
+        default: refactor/ashare-business-system
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-source-comparison
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ inputs.code_ref }}
+
+  compare:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 360
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+    steps:
+      - name: Verify isolated diagnostic target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ASHARE_DATA_ROOT"
+          mkdir -p "$ASHARE_DIAGNOSTICS_ROOT/market-source-comparison"
+          test -w "$ASHARE_DIAGNOSTICS_ROOT/market-source-comparison"
+          echo "Cloud diagnostics path is writable."
+          echo "Production data paths will not be modified."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ensure requests is available
+        shell: bash
+        run: |
+          python -c "import requests" 2>/dev/null || python -m pip install requests
+
+      - name: Run three-source comparison
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/diagnostics/market_source_comparison.py
+          python -m ashare.diagnostics.market_source_comparison
