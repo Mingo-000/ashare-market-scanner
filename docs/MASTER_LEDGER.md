@@ -989,3 +989,14 @@
 - 将创业板历史日线缺口修复完整实现迁入`ashare/collectors/daily_repair.py`，把存储依赖改为`ashare.storage.paths`；根目录`repair_chinext_history_gaps.py`收敛为薄兼容CLI。
 - 两个股票池workflow改为直接调用`python -m ashare.collectors.universe`；创业板缺口修复workflow改为直接调用`python -m ashare.collectors.daily_repair`。保持原schedule、手动触发、runner、环境参数、板块和业务规则。
 - 新增缺口修复数据校验的离线单元测试；当前仅代码提交，CI待确认。未运行真实采集、股票池刷新、历史修复或任何正式workflow。
+
+
+## 8.75 市场环境采集源切换至同花顺（2026-12-06，北京时间）
+
+- `CONFIRMED_REQUIREMENT`：用户确认东方财富连续两次连接失败后，行业/概念市场环境采集改用同花顺；四板块日线采集与1+4编排不变；不采集板块资金流。
+- `VERIFIED_EXECUTION`：1+4 Run [47592267378](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47592267378) attempt 2 已完成：market-context 失败，沪主板、深主板、创业板、科创板四个独立日线任务全部成功，analyze-and-report 因依赖失败跳过。日志确认代理连接 `push2.eastmoney.com` 被远端断开。
+- `IMPLEMENTED`：开发分支新增 `ashare/collectors/market_context_ths.py`，使用 AKShare 的 THS 行业/概念列表及指数日线接口；当前成分快照从 THS 板块详情页读取。兼容入口 `ashare/collectors/market_context.py` 转为 THS facade。
+- `IMPLEMENTED`：市场环境数据目录切换为云端 `market_context/ths_sectors/`；原 `eastmoney_sectors/` 数据不删除、不移动、不覆盖。分析层默认读取THS目录；保留既有字段契约，THS未提供的换手率和来源时间戳写为null；涨跌幅/振幅基于连续收盘值计算。
+- `IMPLEMENTED`：增加 `akshare>=1.18.0` 依赖；更新市场环境数据字典及离线测试；市场环境任务只有在板块日线和当前成员快照均完整时才返回成功。当前成员快照明确标记非历史成员，不得回填历史。
+- `TODO_OR_BLOCKED`：本次只完成代码迁移，尚未在腾讯云Runner实际调用同花顺接口。必须以迁移后首次真实1+4运行结果确认THS反爬Cookie、行业/概念列表、历史日线、当前成员快照、字段覆盖率和耗时；在此之前不得标记数据源迁移验收完成。
+- 代码分支：`refactor/ashare-business-system`。本轮不合并PR、不修改main/data分支、不触发真实采集、不更改四个日线任务、不触碰云端或GitHub历史数据。

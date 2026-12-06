@@ -54,7 +54,7 @@ jobs:
           python-version: "3.11"
       - name: Install market collector dependencies only when unavailable
         run: |
-          python -c "import requests" 2>/dev/null || python -m pip install requests
+          python -c "import akshare, bs4, py_mini_racer, lxml" 2>/dev/null || python -m pip install -r requirements.txt
       - name: Collect all-market industry and concept context
         run: |
           if [[ -n "$TRADE_DATE" ]]; then

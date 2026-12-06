@@ -1,81 +1,57 @@
 # 15:30 Market Context Data Dictionary
 
-## Scope
+## Scope and source
 
-The market-context collector is one global job, not four board-specific jobs. It collects Eastmoney industry and concept sectors across the market. It does not collect stock daily bars or index quotes.
+One global market-context job collects Tonghuashun (10jqka) industry and concept board taxonomy, daily board-index bars, and current constituent snapshots. It does not collect stock daily bars, broad-market index quotes, or sector capital-flow estimates.
 
-Snapshot versions are `0926`, `1440`, and `1530`. Each version is persisted separately. This document describes the 15:30 snapshot; the same schema is used for the other named snapshots.
+Snapshot versions are `0926`, `1440`, and `1530`; each version is persisted separately.
 
 ## 1. Sector daily bars
 
-Path: `market_context/eastmoney_sectors/daily/YYYY-MM-DD_1530.csv`
+Path: `market_context/ths_sectors/daily/YYYY-MM-DD_1530.csv`
 
 | Column | Meaning |
 |---|---|
 | trade_date | Trading date |
-| source | Source identifier (`eastmoney`) |
+| source | `ths` |
 | sector_type | `industry` or `concept` |
-| sector_code | Eastmoney sector code |
-| sector_name | Sector display name |
-| open | Sector open level |
-| close | Sector close level |
-| high | Sector high level |
-| low | Sector low level |
-| volume | Sector trading volume as returned by source |
-| amount | Sector trading amount as returned by source |
-| amplitude_pct | Amplitude percentage |
-| change_pct | Change percentage |
-| change_amount | Change amount |
-| turnover_rate | Turnover rate |
-| source_timestamp | Source timestamp; currently null/not populated by this endpoint |
+| sector_code | THS board code |
+| sector_name | THS board name |
+| open / close / high / low | THS board-index OHLC |
+| volume | THS board-index trading volume |
+| amount | THS board-index trading amount |
+| amplitude_pct | Calculated as (high-low)/previous close × 100 |
+| change_pct | Calculated from consecutive THS closes |
+| change_amount | Calculated as close minus previous close |
+| turnover_rate | Null; not supplied by the THS index endpoint used |
+| source_timestamp | Null; endpoint does not expose a source timestamp |
 | collected_at | Collector timestamp (Beijing timezone) |
 | snapshot_version | Snapshot label, e.g. `1530` |
 
-## 3. Current sector constituents
+The first available bar in a requested range has no previous-close comparison; its derived change fields remain null rather than being fabricated.
 
-Path: `market_context/eastmoney_sectors/members/current_YYYY-MM-DD_1530.csv`
+## 2. Current sector constituents
 
-| Column | Meaning |
-|---|---|
-| snapshot_date | Date of the current constituent snapshot |
-| source | `eastmoney_current_snapshot` |
-| sector_type | `industry` or `concept` |
-| sector_code | Eastmoney sector code |
-| sector_name | Sector display name |
-| stock_code | Constituent stock code |
-| market | Market identifier returned by source |
-| stock_name | Stock name |
-| historical_membership | Always false for this current-snapshot endpoint |
-| collected_at | Collector timestamp |
-| snapshot_version | Snapshot label |
+Path: `market_context/ths_sectors/members/current_YYYY-MM-DD_1530.csv`
 
-**Caveat:** this is current membership only. It must not be treated as historical membership or backfilled into earlier dates.
+Columns: `snapshot_date,source,sector_type,sector_code,sector_name,stock_code,market,stock_name,historical_membership,collected_at,snapshot_version`.
 
-## 4. Sector master snapshot
+`source` is `ths_current_snapshot`; `historical_membership` is always false. This is a current membership snapshot only and must never be backfilled into earlier dates.
 
-Path: `market_context/eastmoney_sectors/sector_master_snapshot_YYYY-MM-DD_1530.csv`
+## 3. Sector master snapshot
 
-| Column | Meaning |
-|---|---|
-| source | Source identifier |
-| sector_type | `industry` or `concept` |
-| sector_code | Eastmoney sector code |
-| sector_name | Sector display name |
-| first_seen_at | First date the collector observed the sector |
-| last_seen_at | Most recent date observed |
-| snapshot_date | Snapshot date |
-| snapshot_version | Snapshot label |
+Path: `market_context/ths_sectors/sector_master_snapshot_YYYY-MM-DD_1530.csv`
 
-## 5. Derived analysis fields (not raw CSV columns)
+Columns: `source,sector_type,sector_code,sector_name,first_seen_at,last_seen_at,snapshot_date,snapshot_version`.
 
-The analysis layer derives sector counts, average change, positive-change ratio, average volume change, volume-increase ratio, top five gainers, and per-stock linked industry/concept context.
+## 4. Explicitly not collected
 
-These derived fields are outputs of analysis and must not be written back into the raw collection CSVs.
-
-## 6. Explicitly not collected by this module
-
+- Sector capital-flow estimates
 - Broad-market index OHLCV
 - Tick-by-tick trades or order-book depth
-- Sector capital-flow estimates (not collected or used)
-- Historical constituent membership snapshots before the collector began storing them
+- Historical constituent membership before snapshots are retained
 - Stock daily bars (handled by the four independent board daily-bar jobs)
+
+## 5. Data limitations
+
+THS board codes and taxonomy are source-specific and must not be assumed equivalent to Eastmoney BK codes. The THS index endpoint provides OHLCV but not a reliable turnover-rate or source publication timestamp; those fields remain null. Current constituent snapshots are not historical membership records.

@@ -22,9 +22,13 @@ def main(task: str | None = None) -> int:
         from ashare.collectors.market_context import MarketContextCollector
         result = MarketContextCollector().collect_snapshot("1530", trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        return 0 if (
-            result.get("sector_daily", {}).get("status") == "PASS"
-        ) else 2
+        daily_ok = result.get("sector_daily", {}).get("status") == "PASS"
+        membership = result.get("sector_membership", {})
+        members_ok = (
+            bool(membership.get("current_snapshot_rows"))
+            and not membership.get("current_snapshot_errors")
+        )
+        return 0 if daily_ok and members_ok else 2
 
     if task == "daily-board":
         if args.board not in BOARDS:

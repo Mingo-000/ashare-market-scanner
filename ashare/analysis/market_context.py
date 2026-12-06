@@ -77,7 +77,7 @@ def analyze_market_context(
     if snapshot_version not in VERSIONS:
         raise ValueError(f"snapshot_version must be one of {VERSIONS}")
     base = Path(context_root) if context_root is not None else (
-        data_root() / "market_context" / "eastmoney_sectors"
+        data_root() / "market_context" / "ths_sectors"
     )
     files = {
         "sector_master": base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv",
@@ -108,8 +108,8 @@ def analyze_market_context(
         sectors = sectors.merge(daily[daily_columns].drop_duplicates(SECTOR_KEY, keep="last"),
                                 on=SECTOR_KEY, how="left")
     previous_files = sorted(
-        path for path in (base / "daily").glob("*.csv")
-        if len(path.stem) == 10 and path.stem < trade_date
+        path for path in (base / "daily").glob(f"*_{snapshot_version}.csv")
+        if len(path.stem) >= 13 and path.stem[:10] < trade_date
     )
     if previous_files and "volume" in daily.columns:
         previous = _read(previous_files[-1])
