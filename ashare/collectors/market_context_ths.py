@@ -292,7 +292,7 @@ class MarketContextCollector:
         """Refresh current THS constituents at most once per ISO week."""
         now = now or datetime.now(BJ)
         trade_date = trade_date or now.date().isoformat()
-        iso_year, iso_week, _ = now.date().isocalendar()
+        iso_year, iso_week, _ = datetime.fromisoformat(trade_date).date().isocalendar()
         weekly_path = self.data_dir / "members" / f"weekly_{iso_year}-W{iso_week:02d}.csv"
         audit = {
             "created_at": now.isoformat(),
@@ -351,7 +351,9 @@ class MarketContextCollector:
             unique = {}
             for row in rows:
                 unique[(row["sector_type"], row["sector_code"], row["stock_code"])] = row
-            _write_csv(weekly_path, list(unique.values()), MEMBER_FIELDS)
+            temporary_path = weekly_path.with_suffix(".csv.tmp")
+            _write_csv(temporary_path, list(unique.values()), MEMBER_FIELDS)
+            temporary_path.replace(weekly_path)
             audit.update({
                 "status": "PASS",
                 "current_snapshot_file": str(weekly_path),
@@ -399,8 +401,9 @@ class MarketContextCollector:
         for sector in sectors:
             sector["snapshot_version"] = snapshot_version or ""
 
-        # Shared same-day taxonomy and membership are common inputs to
-        # 0926/1440/1530. Only the index bars remain version-specific.
+        # Taxonomy is cached by collection date. All intraday versions read
+        # the latest completed weekly membership snapshot; only index bars
+        # remain version-specific.
         master = self.data_dir / f"sector_master_snapshot_{snapshot_date}.csv"
         audit["sector_master"] = {"path": str(master), "shared_daily_snapshot": True}
 
@@ -539,7 +542,7 @@ class MarketContextCollector:
         audit["sector_membership"] = {
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path),
-            "shared_daily_snapshot": True,
+            "shared_weekly_snapshot": True,
             "cache_hit": bool(reused_member_keys),
             "sectors_reused": len(reused_member_keys),
             "sectors_fetched": len(fetched_member_keys),
