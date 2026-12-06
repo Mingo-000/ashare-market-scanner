@@ -1,1 +1,0 @@
-One-time trigger to resume serial half-year collection at Shenzhen Main Board after validated Shanghai Main Board completion. Retry 2.
