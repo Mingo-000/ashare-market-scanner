@@ -60,6 +60,7 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
             "positive_change_ratio": None, "top_gainers": [],
         }
     change = pd.to_numeric(frame.get("change_pct"), errors="coerce")
+    valid_change = change.dropna()
 
     def top_rows(column):
         if column not in frame.columns:
@@ -76,9 +77,9 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
         ]
 
     return {
-        "sector_count": int(len(frame)),
-        "average_change_pct": _number(change.mean()) if change.notna().any() else None,
-        "positive_change_ratio": _number((change > 0).mean()) if change.notna().any() else None,
+        "sector_count": int(valid_change.count()),
+        "average_change_pct": _number(valid_change.mean()) if not valid_change.empty else None,
+        "positive_change_ratio": _number((valid_change > 0).mean()) if not valid_change.empty else None,
         "average_volume_change_pct": _number(pd.to_numeric(frame.get("volume_change_pct"), errors="coerce").mean())
         if "volume_change_pct" in frame.columns and pd.to_numeric(frame["volume_change_pct"], errors="coerce").notna().any() else None,
         "volume_increase_ratio": _number((pd.to_numeric(frame["volume_change_pct"], errors="coerce") > 0).mean())
@@ -167,8 +168,15 @@ def analyze_market_context(
             sectors[column] = pd.to_numeric(sectors[column], errors="coerce")
     industry = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("industry")]
     concept = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("concept")]
+    if "index_available" in master.columns:
+        index_mask = master["index_available"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
+        expected_index_sectors = int(index_mask.sum())
+        if expected_index_sectors == 0:
+            expected_index_sectors = len(master)
+    else:
+        expected_index_sectors = len(master)
     expected_sectors = max(len(master), 1)
-    daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / expected_sectors
+    daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / max(expected_index_sectors, 1)
     if "membership_status" in master.columns:
         covered = master["membership_status"].isin(["COMPLETE", "EMPTY_VALID"]).sum()
         membership_coverage = covered / expected_sectors
@@ -184,6 +192,8 @@ def analyze_market_context(
     summary = {
         "status": context_status, "snapshot_version": snapshot_version,
         "sector_count": int(len(sectors)),
+        "index_available_sector_count": int(expected_index_sectors),
+        "membership_only_sector_count": int(max(len(master) - expected_index_sectors, 0)),
         "sector_daily_coverage": _number(daily_coverage),
         "membership_sector_coverage": _number(membership_coverage),
         "membership_snapshot_id": membership_manifest.get("snapshot_id"),

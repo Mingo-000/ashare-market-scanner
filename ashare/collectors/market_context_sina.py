@@ -29,6 +29,10 @@ MEMBER_DATA_URL = (
     "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
     "Market_Center.getHQNodeData"
 )
+BOARD_TREE_URL = (
+    "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+    "Market_Center.getHQNodes"
+)
 VERSIONS = ("0926", "1440", "1530")
 MEMBER_FIELDS = [
     "snapshot_date", "source", "sector_type", "sector_code", "sector_name",
@@ -36,13 +40,14 @@ MEMBER_FIELDS = [
     "collected_at", "snapshot_version",
 ]
 MASTER_FIELDS = [
-    "source", "sector_type", "sector_code", "sector_name", "first_seen_at",
-    "last_seen_at", "member_count_expected", "member_count_actual",
-    "membership_status", "snapshot_date", "snapshot_version",
+    "source", "sector_type", "sector_code", "sector_name", "taxonomy_path",
+    "index_available", "index_source", "first_seen_at", "last_seen_at",
+    "member_count_expected", "member_count_actual", "membership_status",
+    "snapshot_date", "snapshot_version",
 ]
 INDEX_FIELDS = [
     "trade_date", "source", "sector_type", "sector_code", "sector_name",
-    "company_count", "average_price", "change_amount", "change_pct",
+    "index_source", "company_count", "average_price", "change_amount", "change_pct",
     "volume", "amount", "turnover_rate", "open", "close", "high", "low",
     "top_stock_code", "top_stock_name", "top_stock_change_pct",
     "top_stock_price", "top_stock_change_amount", "source_timestamp",
@@ -116,6 +121,28 @@ def _stock_identity(item):
     if len(code) != 6:
         raise ValueError(f"Invalid Sina constituent code: {raw!r}")
     return code, _market(code, symbol)
+
+
+def _walk_sina_nodes(obj, path=()):
+    """Extract leaf board nodes from Sina's nested getHQNodes taxonomy tree."""
+    found = []
+    if isinstance(obj, list):
+        if len(obj) >= 3 and isinstance(obj[0], str) and isinstance(obj[2], str) and obj[2]:
+            joined = "/".join(path)
+            if "行业" in joined or "概念" in joined:
+                sector_type = "concept" if joined.rfind("概念") > joined.rfind("行业") else "industry"
+                found.append({
+                    "sector_type": sector_type,
+                    "sector_code": str(obj[2]).strip(),
+                    "sector_name": str(obj[0]).strip(),
+                    "taxonomy_path": joined,
+                    "index_available": False,
+                    "index_source": "",
+                })
+        next_path = path + ((obj[0],) if obj and isinstance(obj[0], str) else ())
+        for item in obj:
+            found.extend(_walk_sina_nodes(item, next_path))
+    return found
 
 
 def _write_csv(path, rows, fields):
@@ -210,32 +237,55 @@ class SinaClient:
     def status_counts(self):
         return dict(Counter(str(row.get("http_status")) for row in self.http_log))
 
+    def get_board_tree(self):
+        """Return the broad industry/concept membership taxonomy from Sina."""
+        response = self.request(BOARD_TREE_URL)
+        payload = _json_payload(response.text)
+        nodes = _walk_sina_nodes(payload)
+        unique = {}
+        for row in nodes:
+            key = (row["sector_type"], row["sector_code"])
+            unique.setdefault(key, row)
+        if not unique:
+            raise ValueError("Sina getHQNodes returned no industry/concept leaf boards")
+        return list(unique.values())
+
     def get_sector_spot(self):
-        """Return Sina industry and concept board aggregates and their board keys."""
-        rows = []
-        for sector_type, url, params in (
-            ("industry", INDUSTRY_URL, {}),
-            ("concept", CONCEPT_URL, {"param": "class"}),
-        ):
+        """Return the union of Sina's published industry and concept spot lists.
+
+        Sina exposes multiple industry taxonomies. We retain both, and record
+        the endpoint that supplied each board; the broader getHQNodes tree is
+        maintained separately as the membership universe.
+        """
+        endpoints = (
+            ("industry", "newSinaHy", INDUSTRY_URL, {}),
+            ("industry", "newFLJK_industry", CONCEPT_URL, {"param": "industry"}),
+            ("concept", "newFLJK_concept", CONCEPT_URL, {"param": "class"}),
+        )
+        spot_map = {}
+        self.sector_endpoint_counts = {}
+        for sector_type, source_name, url, params in endpoints:
             response = self.request(url, params=params)
             if not getattr(response, "encoding", None) or response.encoding.lower() in {"iso-8859-1", "ascii"}:
                 response.encoding = getattr(response, "apparent_encoding", None) or "gb2312"
             payload = _json_payload(response.text)
             if not isinstance(payload, dict) or not payload:
-                raise ValueError(f"Sina {sector_type} endpoint returned no board rows")
+                raise ValueError(f"Sina {source_name} endpoint returned no board rows")
+            self.sector_endpoint_counts[source_name] = len(payload)
             seen = set()
             for key, value in payload.items():
                 parts = str(value).split(",")
                 if len(parts) < 13:
                     raise ValueError(
-                        f"Sina {sector_type} row {key!r} has {len(parts)} fields; expected 13"
+                        f"Sina {source_name} row {key!r} has {len(parts)} fields; expected 13"
                     )
                 code, name = str(key or parts[0]).strip(), str(parts[1]).strip()
                 if not code or not name or code in seen:
-                    raise ValueError(f"Sina {sector_type} has invalid/duplicate board {code!r}")
+                    raise ValueError(f"Sina {source_name} has invalid/duplicate board {code!r}")
                 seen.add(code)
-                rows.append({
+                spot_map[(sector_type, code)] = {
                     "sector_type": sector_type, "sector_code": code, "sector_name": name,
+                    "taxonomy_path": "", "index_available": True, "index_source": source_name,
                     "company_count": _number(parts[2]), "average_price": _number(parts[3]),
                     "change_amount": _number(parts[4]), "change_pct": _number(parts[5]),
                     "volume": _number(parts[6]), "amount": _number(parts[7]),
@@ -244,11 +294,8 @@ class SinaClient:
                     "top_stock_price": _number(parts[10]),
                     "top_stock_change_amount": _number(parts[11]),
                     "top_stock_name": str(parts[12]).strip(),
-                })
-        keys = [(row["sector_type"], row["sector_code"]) for row in rows]
-        if len(keys) != len(set(keys)):
-            raise ValueError("Sina industry/concept universe contains duplicate keys")
-        return rows
+                }
+        return list(spot_map.values())
 
     def get_member_count(self, sector_code):
         response = self.request(MEMBER_COUNT_URL, params={"node": sector_code})
@@ -398,7 +445,38 @@ class MarketConstituentsCollector:
             (row["sector_type"], row["sector_code"]): row for row in previous_master
         }
         try:
-            sectors = self.client.get_sector_spot()
+            spot_rows = self.client.get_sector_spot()
+            tree_rows = (
+                self.client.get_board_tree()
+                if hasattr(self.client, "get_board_tree") else list(spot_rows)
+            )
+            sector_map = {}
+            for node in tree_rows:
+                key = (node["sector_type"], node["sector_code"])
+                sector_map.setdefault(key, {
+                    "sector_type": node["sector_type"],
+                    "sector_code": node["sector_code"],
+                    "sector_name": node["sector_name"],
+                    "taxonomy_path": node.get("taxonomy_path", ""),
+                    "index_available": False,
+                    "index_source": "",
+                })
+            for spot in spot_rows:
+                key = (spot["sector_type"], spot["sector_code"])
+                sector_map.setdefault(key, {
+                    "sector_type": spot["sector_type"],
+                    "sector_code": spot["sector_code"],
+                    "sector_name": spot["sector_name"],
+                    "taxonomy_path": "",
+                    "index_available": True,
+                    "index_source": spot.get("index_source", ""),
+                })
+                sector_map[key].update({
+                    "sector_name": spot["sector_name"],
+                    "index_available": True,
+                    "index_source": spot.get("index_source", ""),
+                })
+            sectors = list(sector_map.values())
         except Exception as exc:
             audit.update({
                 "status": "FAILED", "fatal_error": repr(exc),
@@ -407,6 +485,10 @@ class MarketConstituentsCollector:
             })
             return self._save_audit(audit)
 
+        audit["sector_tree_total"] = len(tree_rows)
+        audit["index_available_sectors"] = sum(
+            bool(row.get("index_available")) for row in sectors
+        )
         audit["sectors_total"] = len(sectors)
         rows, master_rows, errors = [], [], []
         for index, sector in enumerate(sectors, 1):
@@ -436,6 +518,9 @@ class MarketConstituentsCollector:
                 master_rows.append({
                     "source": "sina", "sector_type": sector["sector_type"],
                     "sector_code": sector["sector_code"], "sector_name": sector["sector_name"],
+                    "taxonomy_path": sector.get("taxonomy_path", ""),
+                    "index_available": bool(sector.get("index_available")),
+                    "index_source": sector.get("index_source", ""),
                     "first_seen_at": previous.get("first_seen_at") or trade_date,
                     "last_seen_at": trade_date, "member_count_expected": expected,
                     "member_count_actual": len(normalized),
@@ -544,6 +629,8 @@ class MarketConstituentsCollector:
                 "snapshot_id": f"{trade_date}_{mode}", "snapshot_date": trade_date,
                 "mode": mode, "source": "sina", "status": "PASS",
                 "sectors_total": len(master_rows), "members_total": len(rows),
+                "index_available_sectors": sum(bool(row["index_available"]) for row in master_rows),
+                "membership_only_sectors": sum(not bool(row["index_available"]) for row in master_rows),
                 "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
                 "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
                 "changes_added": sum(row["action"] == "add" for row in member_delta),
@@ -622,7 +709,15 @@ class MarketIndexCollector:
             })
             return self._save_audit(audit)
         master = _read_csv(snapshot_dir / "sector_master.csv")
-        expected = {(row["sector_type"], row["sector_code"]): row for row in master}
+        if master and "index_available" in master[0]:
+            expected = {
+                (row["sector_type"], row["sector_code"]): row
+                for row in master
+                if str(row.get("index_available", "")).strip().lower() in {"true", "1", "yes"}
+            }
+        else:
+            # Backward compatibility for old test/replay snapshots.
+            expected = {(row["sector_type"], row["sector_code"]): row for row in master}
         audit["membership_snapshot_id"] = snapshot_dir.name
         audit["expected_sectors"] = len(expected)
         try:
@@ -657,6 +752,7 @@ class MarketIndexCollector:
                 "trade_date": trade_date, "source": "sina",
                 "sector_type": key[0], "sector_code": key[1],
                 "sector_name": master_row.get("sector_name") or spot["sector_name"],
+                "index_source": spot.get("index_source", ""),
                 "company_count": spot["company_count"], "average_price": spot["average_price"],
                 "change_amount": spot["change_amount"], "change_pct": spot["change_pct"],
                 "volume": spot["volume"], "amount": spot["amount"],

@@ -6,7 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ashare.collectors.market_context_sina import CONCEPT_URL, SinaClient, _json_payload
+from ashare.collectors.market_context_sina import SinaClient
 from ashare.storage.paths import diagnostics_root
 
 BJ = timezone(timedelta(hours=8))
@@ -21,22 +21,23 @@ def main() -> int:
         "status": "IN_PROGRESS", "sector_counts": {}, "sample_members": {},
     }
     try:
+        tree_rows = client.get_board_tree()
         sectors = client.get_sector_spot()
-        # Compare the alternate Sina industry taxonomy endpoint. The 49-row
-        # newSinaHy list and this param=industry list are not assumed equivalent.
-        try:
-            alternate = client.request(CONCEPT_URL, params={"param": "industry"})
-            alternate_payload = _json_payload(alternate.text)
-            report["industry_taxonomy_comparison"] = {
-                "newSinaHy_count": sum(row["sector_type"] == "industry" for row in sectors),
-                "newFLJK_param_industry_count": len(alternate_payload) if isinstance(alternate_payload, dict) else None,
-                "newFLJK_param_industry_sample_codes": list(alternate_payload.keys())[:8]
-                if isinstance(alternate_payload, dict) else [],
-            }
-        except Exception as exc:
-            report["industry_taxonomy_comparison"] = {
-                "status": "FAILED", "error": repr(exc),
-            }
+        report["board_tree_counts"] = {
+            "total": len(tree_rows),
+            "industry": sum(row["sector_type"] == "industry" for row in tree_rows),
+            "concept": sum(row["sector_type"] == "concept" for row in tree_rows),
+        }
+        report["spot_endpoint_counts"] = dict(client.sector_endpoint_counts)
+        tree_keys = {(row["sector_type"], row["sector_code"]) for row in tree_rows}
+        spot_keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
+        report["universe_comparison"] = {
+            "tree_total": len(tree_keys),
+            "spot_total": len(spot_keys),
+            "tree_and_spot_overlap": len(tree_keys & spot_keys),
+            "tree_only_membership_boards": len(tree_keys - spot_keys),
+            "spot_only_boards": len(spot_keys - tree_keys),
+        }
         for kind in ("industry", "concept"):
             group = [row for row in sectors if row["sector_type"] == kind]
             if not group:

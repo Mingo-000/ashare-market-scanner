@@ -9,15 +9,19 @@ import requests
 
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector, MarketIndexCollector, SinaClient,
-    SinaCircuitBreakerOpen, _json_payload, is_last_trading_day_of_week,
+    SinaCircuitBreakerOpen, _json_payload, _walk_sina_nodes, is_last_trading_day_of_week,
 )
 
 
 class FakeSina:
-    def __init__(self, sectors, members=None, fail_sector=None):
+    def __init__(self, sectors, members=None, fail_sector=None, tree_rows=None):
         self.sectors = sectors
         self.members = members or {}
         self.fail_sector = fail_sector
+        self.tree_rows = tree_rows
+
+    def get_board_tree(self):
+        return list(self.tree_rows if self.tree_rows is not None else self.sectors)
         self.http_log = [{"http_status": 200}]
         self.breaker_open = False
 
@@ -141,6 +145,42 @@ class MarketContextSinaTests(unittest.TestCase):
                 "2026-12-10", self.now, mode="weekly", is_last_trading_day=False,
             )
             self.assertEqual(skipped["status"], "SKIPPED_NOT_LAST_TRADING_DAY")
+
+    def test_board_tree_parser_separates_industry_and_concept_leaves(self):
+        nodes = _walk_sina_nodes([
+            "行业", ["行业A", "", "new_a"],
+            "概念", ["概念A", "", "gn_a"],
+        ])
+        self.assertEqual(
+            {(row["sector_type"], row["sector_code"]) for row in nodes},
+            {("industry", "new_a"), ("concept", "gn_a")},
+        )
+
+    def test_membership_universe_keeps_tree_only_boards_but_index_task_uses_spot_subset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            extra = {
+                "sector_type": "concept", "sector_code": "gn_extra",
+                "sector_name": "仅有成分股的概念", "taxonomy_path": "概念/其他",
+            }
+            client = FakeSina(
+                self.sectors,
+                {"new_a": [], "gn_a": [], "gn_extra": []},
+                tree_rows=self.sectors + [extra],
+            )
+            baseline = self._members(base, client).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            self.assertEqual(baseline["status"], "PASS")
+            master = list(csv.DictReader(
+                (Path(baseline["snapshot_dir"]) / "sector_master.csv").open(encoding="utf-8-sig")
+            ))
+            self.assertEqual(len(master), 3)
+            self.assertEqual(sum(row["index_available"] == "True" for row in master), 2)
+            index = MarketIndexCollector(base, base / "reports", client)
+            result = index.collect_snapshot("1530", "2026-12-07", self.now)
+            self.assertEqual(result["sector_daily"]["status"], "PASS")
+            self.assertEqual(result["sector_daily"]["expected_sectors"], 2)
 
     def test_calendar_detects_thursday_as_final_session_when_friday_is_holiday(self):
         self.assertTrue(is_last_trading_day_of_week(
