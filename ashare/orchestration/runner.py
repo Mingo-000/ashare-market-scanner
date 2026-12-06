@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         return task_main()
 
     if args.task == "daily-close-analysis":
+        if not os.environ.get("TRADE_DATE"):
+            os.environ["TRADE_DATE"] = datetime.now(BJ).strftime("%Y-%m-%d")
         from ashare.orchestration.daily_close_task import main as task_main
         task_main()
         return 0
