@@ -359,8 +359,8 @@ class SinaClient:
         return [item for item in payload if isinstance(item, dict)]
 
     def get_members(self, sector_code, expected_count=None):
-        # Page until Sina returns a short page. The count endpoint is stale for
-        # some non-empty boards and returns [] for valid empty boards.
+        # Read every page through the first short page. Production baseline
+        # callers supply the independent source count and require an exact match.
         rows = []
         for page in range(1, 101):
             page_rows = self.get_members_page(sector_code, page)
@@ -406,7 +406,7 @@ def is_last_trading_day_of_week(trade_date, calendar_provider=None):
 
 
 class MarketConstituentsCollector:
-    """One-time baseline, then immutable weekly full snapshots plus add/remove deltas."""
+    """Publish one immutable full baseline; weekly native-delta refresh is gated."""
 
     def __init__(self, data_dir=None, report_dir=None, client=None):
         self.data_dir = Path(data_dir) if data_dir is not None else (
