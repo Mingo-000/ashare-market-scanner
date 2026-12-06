@@ -55,6 +55,31 @@ class AuctionInputContractTests(unittest.TestCase):
         self.assertEqual(result[0]["ordinary_limit_up_strategy_status"], "PENDING_RULES")
         self.assertEqual(result[0]["buy_decision"], "NOT_EVALUATED_RULES_UNCONFIRMED")
 
+    def test_future_dated_prior_history_is_rejected(self):
+        request = self.make_request()
+        future = [{"date": "2026-12-04", "open": 10, "high": 11, "low": 9, "close": 10, "volume": 100}]
+        bad = AuctionInput(
+            version=request.version,
+            auction_records=request.auction_records,
+            prior_limit_up_pool=request.prior_limit_up_pool,
+            prior_ab_candidates=request.prior_ab_candidates,
+            prior_daily_history_by_code={"sh.600001": future},
+        )
+        result = analyze_auction_input(bad)
+        self.assertIn("sh.600001", result["rejected_prior_history"])
+
+    def test_future_signal_pool_is_rejected_by_strategy_adapter(self):
+        request = self.make_request()
+        future_pool = [{**request.prior_limit_up_pool[0], "signal_date": "2026-12-04"}]
+        bad = AuctionInput(
+            version=request.version,
+            auction_records=request.auction_records,
+            prior_limit_up_pool=future_pool,
+            prior_ab_candidates=request.prior_ab_candidates,
+        )
+        with self.assertRaises(ValueError):
+            evaluate_auction_input(bad)
+
 
 if __name__ == "__main__":
     unittest.main()
