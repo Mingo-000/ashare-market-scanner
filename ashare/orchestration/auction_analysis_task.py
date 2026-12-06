@@ -66,11 +66,16 @@ def _latest_prior_ab_candidates(signal_date: str) -> tuple[list[dict], str | Non
     rows = _read_csv(path)
     normalized = []
     for row in rows:
+        code = _code(row.get("code") or row.get("full_code"))
+        board = str(row.get("board", "")).strip()
+        # Reporting writes a message-only marker when the prior A/B pool is empty.
+        if not board or code == "000000":
+            continue
         normalized.append({
             **row,
             "signal_date": signal_date,
-            "code": _code(row.get("code") or row.get("full_code")),
-            "board": str(row.get("board", "")),
+            "code": code,
+            "board": board,
             "pattern_A": row.get("pattern_A", row.get("pattern_a", False)),
             "pattern_B": row.get("pattern_B", row.get("pattern_b", False)),
         })
