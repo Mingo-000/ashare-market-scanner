@@ -130,7 +130,7 @@ def _walk_sina_nodes(obj, path=()):
         if len(obj) >= 3 and isinstance(obj[0], str) and isinstance(obj[2], str) and obj[2]:
             joined = "/".join(path)
             if "行业" in joined or "概念" in joined:
-                sector_type = "concept" if joined.rfind("概念") > joined.rfind("行业") else "industry"
+                sector_type = "industry" if "行业" in joined else "concept"
                 found.append({
                     "sector_type": sector_type,
                     "sector_code": str(obj[2]).strip(),
@@ -240,11 +240,13 @@ class SinaClient:
     def get_board_tree(self):
         """Return the broad industry/concept membership taxonomy from Sina."""
         response = self.request(BOARD_TREE_URL)
+        if not getattr(response, "encoding", None) or response.encoding.lower() in {"iso-8859-1", "ascii"}:
+            response.encoding = getattr(response, "apparent_encoding", None) or "gb2312"
         payload = _json_payload(response.text)
         nodes = _walk_sina_nodes(payload)
         unique = {}
         for row in nodes:
-            key = (row["sector_type"], row["sector_code"])
+            key = row["sector_code"]
             unique.setdefault(key, row)
         if not unique:
             raise ValueError("Sina getHQNodes returned no industry/concept leaf boards")
@@ -336,6 +338,8 @@ class SinaClient:
                 "asc": "1", "node": sector_code, "symbol": "", "_s_r_a": "page",
             },
         )
+        if not getattr(response, "encoding", None) or response.encoding.lower() in {"iso-8859-1", "ascii"}:
+            response.encoding = getattr(response, "apparent_encoding", None) or "gb2312"
         payload = _json_payload(response.text)
         if isinstance(payload, dict):
             payload = payload.get("data", payload.get("items", []))
