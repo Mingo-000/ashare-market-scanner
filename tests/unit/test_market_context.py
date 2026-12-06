@@ -152,6 +152,7 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertEqual(result["sectors_unattempted"], 1)
             self.assertEqual(result["circuit_breaker"]["reason"], "access_denied")
             self.assertEqual(result["circuit_breaker"]["http_status"], 403)
+            self.assertEqual(result["errors"][0]["failure_classification"], "access_denied_or_anti_bot")
             self.assertTrue(previous.is_file())
             self.assertFalse((members_dir / "weekly_2026-W51.csv").exists())
 
@@ -188,6 +189,10 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertEqual(result["sector_daily"]["sectors_completed"], 0)
             self.assertEqual(result["sector_daily"]["sectors_unattempted"], 1)
             self.assertEqual(result["sector_daily"]["circuit_breaker"]["http_status"], 403)
+            self.assertEqual(
+                result["sector_daily"]["sectors_without_history"][0]["failure_classification"],
+                "access_denied_or_anti_bot",
+            )
             self.assertFalse((root / "data" / "daily" / "2026-12-14_1530.csv").exists())
 
 
