@@ -2,7 +2,7 @@ name: Market Constituents - Sina Weekly Full Snapshot
 
 on:
   schedule:
-    # Check each weekday at 16:10 Beijing time; the collector runs only on
+    # Check each weekday at 16:00 Beijing time; the collector runs only on
     # the final exchange trading session of the week.
     - cron: "0 8 * * 1-5"
   workflow_dispatch:
