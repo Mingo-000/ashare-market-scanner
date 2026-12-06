@@ -69,8 +69,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check analysis dependencies
-        run: python -c "import pandas"
+      - name: Check analysis dependencies and compile exact task interfaces
+        run: |
+          set -euo pipefail
+          python -c "import pandas"
+          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_analysis_task.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/strategies/auction.py
       - name: Analyze persisted auction inputs and save independent results
         run: |
           set -euo pipefail
