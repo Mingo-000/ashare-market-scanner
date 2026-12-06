@@ -31,40 +31,8 @@ jobs:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
 
 
-  market-members-weekly:
-    needs: bootstrap
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 90
-    env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
-      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
-      ASHARE_RUN_ID: ${{ github.run_id }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install market collector dependencies only when unavailable
-        run: |
-          python -c "import akshare, bs4, py_mini_racer, lxml" 2>/dev/null || python -m pip install -r requirements.txt
-      - name: Refresh THS constituents only when this ISO week has no complete snapshot
-        run: |
-          if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task market-context-members-weekly --trade-date "$TRADE_DATE"
-          else
-            python -m ashare.orchestration.runner --task market-context-members-weekly
-          fi
-
   market-context:
-    needs: [bootstrap, market-members-weekly]
+    needs: [bootstrap]
     if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
