@@ -19,11 +19,11 @@ class FakeSina:
         self.members = members or {}
         self.fail_sector = fail_sector
         self.tree_rows = tree_rows
+        self.http_log = [{"http_status": 200}]
+        self.breaker_open = False
 
     def get_board_tree(self):
         return list(self.tree_rows if self.tree_rows is not None else self.sectors)
-        self.http_log = [{"http_status": 200}]
-        self.breaker_open = False
 
     def get_sector_spot(self):
         return list(self.sectors)
