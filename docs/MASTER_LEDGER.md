@@ -1238,3 +1238,12 @@
 - 云端数据与历史资产没有被清理、覆盖或迁移。
 - 代码源固定规则已落到 bootstrap 配置，但尚需一次真实 Runner 日志验收：日志必须同时显示 `CODE_REF=refactor/ashare-business-system`、解析出的 `TARGET_SHA` 与最终 `git rev-parse HEAD` 一致。
 - 后续重构任务：将历史回补/缺口修复、回放、优化及图表验证等尚未迁入 ashare 的能力逐项迁移；每项保留原有数据契约并先离线测试，再接入统一 runner。未迁移完成前，对应 main 旧 workflow 保持暂停。
+
+
+## 8.93 股票池任务纳入统一编排入口（2026-12-06，北京时间）
+
+- `ashare.orchestration.runner`新增 `universe-refresh` 任务路由；CLI任务白名单与collection任务分发列表均包含该任务。
+- `ashare.orchestration.collection_task`负责调用 `ashare.collectors.universe.refresh()`，统一输出结构化结果，并将SUCCESS/SKIPPED视为成功、其他状态返回非零退出码。
+- 新增 `tests/unit/test_collection_task_dispatch.py`，覆盖runner路由、collector调用和失败状态退出码。
+- main上的 `universe-refresh-daily.yml` 与 `universe-initialize-cloud.yml` 改为调用 `python -m ashare.orchestration.runner --task universe-refresh`，不再绕过统一编排层直接调用collector。
+- 以上仅完成代码与工作流接线；尚未在Runner执行测试或真实股票池更新。必须在PR验证通过后，再做云端只读/模拟验证；未经单独授权不触发真实股票池覆盖更新。
