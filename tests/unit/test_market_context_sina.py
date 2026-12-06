@@ -34,7 +34,9 @@ class FakeSina:
             raise RuntimeError("mock member-count failure")
         return len(self.members.get(code, []))
 
-    def get_members(self, code, expected_count):
+    def get_members(self, code, expected_count=None):
+        if code == self.fail_sector:
+            raise RuntimeError("mock member-page failure")
         return list(self.members.get(code, []))
 
     def status_counts(self):
