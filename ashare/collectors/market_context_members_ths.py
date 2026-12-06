@@ -155,12 +155,15 @@ class THSMembersMixin:
         sectors = self.get_sector_universe(trade_date, universe_audit)
         audit["sectors_total"] = len(sectors)
         rows, errors = [], []
+        consecutive_failures = 0
+        attempted = 0
+        circuit_breaker = None
         for index, sector in enumerate(sectors, 1):
+            attempted += 1
             try:
                 members = self._retry(lambda sector=sector: self._members(sector))
                 if not members:
-                    errors.append({"sector_code": sector["sector_code"], "error": "THS returned no constituents"})
-                    continue
+                    raise ValueError("THS returned no constituents or no recognizable table")
                 for row in members:
                     row.update({
                         "snapshot_date": trade_date,
@@ -170,11 +173,55 @@ class THSMembersMixin:
                     })
                 rows.extend(members)
                 audit["sectors_fetched"] += 1
+                consecutive_failures = 0
             except Exception as exc:
-                errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
+                response = getattr(exc, "response", None)
+                status_code = getattr(response, "status_code", None)
+                failed_url = getattr(getattr(exc, "request", None), "url", None)
+                if not failed_url and response is not None:
+                    failed_url = getattr(response, "url", None)
+                errors.append({
+                    "sector_type": sector.get("sector_type"),
+                    "sector_code": sector.get("sector_code"),
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:500],
+                    "http_status": status_code,
+                    "url": failed_url,
+                })
+                consecutive_failures += 1
+                if status_code in (401, 403, 429):
+                    circuit_breaker = {
+                        "triggered": True,
+                        "reason": "access_denied" if status_code in (401, 403) else "rate_limited",
+                        "http_status": status_code,
+                        "failed_sector": sector.get("sector_code"),
+                        "failed_url": failed_url,
+                        "sectors_attempted": attempted,
+                        "sectors_completed": audit["sectors_fetched"],
+                        "sectors_unattempted": len(sectors) - attempted,
+                        "action": "stopped immediately; previous complete snapshot preserved",
+                    }
+                    break
+                if consecutive_failures >= 3:
+                    circuit_breaker = {
+                        "triggered": True,
+                        "reason": "three_consecutive_collection_failures",
+                        "failed_sector": sector.get("sector_code"),
+                        "sectors_attempted": attempted,
+                        "sectors_completed": audit["sectors_fetched"],
+                        "sectors_unattempted": len(sectors) - attempted,
+                        "action": "stopped after three consecutive failures; previous complete snapshot preserved",
+                    }
+                    break
             if index % 25 == 0:
                 print(f"THS weekly members progress {index}/{len(sectors)}", flush=True)
             self.sleep(0.12)
+        audit["sectors_attempted"] = attempted
+        audit["sectors_completed"] = audit["sectors_fetched"]
+        audit["sectors_unattempted"] = len(sectors) - attempted
+        if circuit_breaker:
+            audit["circuit_breaker"] = circuit_breaker
+
 
         expected = {(x["sector_type"], x["sector_code"]) for x in sectors}
         present = {(x["sector_type"], x["sector_code"]) for x in rows}
