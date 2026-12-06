@@ -11,6 +11,8 @@ permissions:
 jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
 
   refresh:
     needs: bootstrap
