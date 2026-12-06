@@ -1,0 +1,233 @@
+"""09:26 auction analysis orchestration over persisted collector outputs.
+
+This task is intentionally separate from the 09:26 collector. It only reads
+already persisted inputs, invokes analysis then strategy qualification, and
+writes versioned result artifacts. It never collects, sends mail, or backtests.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from ashare.analysis.contracts import AuctionInput, DataVersion
+from ashare.analysis.auction import analyze_auction_input
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars
+from ashare.reporting.files import write_csv_rows, write_json_report
+from ashare.storage.paths import data_root, results_root
+from ashare.strategies.auction import evaluate_auction_input
+
+BJ = timezone(timedelta(hours=8))
+BOARDS = ("main_sh", "main_sz")
+
+
+def _code(value: Any) -> str:
+    raw = str(value or "").strip()
+    if "." in raw:
+        raw = raw.split(".")[-1] if raw.upper().endswith((".SH", ".SZ")) else raw.split(".")[-1]
+    return raw.zfill(6)
+
+
+def _read_csv(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    return pd.read_csv(path, dtype={"code": str}, encoding="utf-8-sig").fillna("").to_dict("records")
+
+
+def _latest_prior_ab_candidates(signal_date: str) -> tuple[list[dict], str | None]:
+    """Find the 15:30 close task output for the exact prior signal date."""
+    close_root = results_root("four-board-daily-close").parent
+    matches = []
+    if close_root.is_dir():
+        for folder in close_root.iterdir():
+            candidate = folder / "close_candidates.csv"
+            report = folder / "four_board_daily_close_report.json"
+            if not folder.is_dir() or not candidate.is_file() or not report.is_file():
+                continue
+            try:
+                metadata = json.loads(report.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if str(metadata.get("trade_date", "")) == signal_date:
+                matches.append((candidate.stat().st_mtime, candidate))
+    if not matches:
+        return [], None
+    path = max(matches, key=lambda item: item[0])[1]
+    rows = _read_csv(path)
+    normalized = []
+    for row in rows:
+        normalized.append({
+            **row,
+            "signal_date": signal_date,
+            "code": _code(row.get("code") or row.get("full_code")),
+            "board": str(row.get("board", "")),
+            "pattern_A": row.get("pattern_A", row.get("pattern_a", False)),
+            "pattern_B": row.get("pattern_B", row.get("pattern_b", False)),
+        })
+    return normalized, str(path)
+
+
+def _load_prior_history(signal_date: str, codes: set[str]) -> tuple[dict[str, list[dict]], dict[str, str]]:
+    histories: dict[str, list[dict]] = {}
+    board_dates: dict[str, str] = {}
+    for board in BOARDS:
+        frame = load_board_daily_bars(board, end_date=signal_date)
+        if frame.empty:
+            raise FileNotFoundError(f"No persisted prior daily bars for {board} through {signal_date}")
+        frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+        latest = frame["date"].max()
+        board_dates[board] = latest.strftime("%Y-%m-%d")
+        frame = frame[frame["date"] <= pd.Timestamp(signal_date)]
+        for code, group in frame.groupby("code", sort=False):
+            normalized = _code(code)
+            if normalized in codes:
+                histories[normalized] = group.sort_values("date").assign(
+                    date=lambda x: x["date"].dt.strftime("%Y-%m-%d")
+                ).to_dict("records")
+    if len(set(board_dates.values())) != 1 or next(iter(set(board_dates.values()))) != signal_date:
+        raise RuntimeError(f"Prior daily bars do not align to signal date {signal_date}: {board_dates}")
+    return histories, board_dates
+
+
+def run_auction_analysis(trade_date: str | None = None) -> dict:
+    trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
+    auction_dir = data_root() / "auction_daily"
+    final_path = auction_dir / f"{trade_date}_final.csv"
+    final_records = _read_csv(final_path)
+
+    signal_dates = {str(row.get("signal_date", ""))[:10] for row in final_records if row.get("signal_date")}
+    if len(signal_dates) > 1:
+        raise RuntimeError(f"Auction final file contains multiple signal dates: {sorted(signal_dates)}")
+    if signal_dates:
+        signal_date = next(iter(signal_dates))
+    else:
+        # Resolve the prior session from persisted main-board daily bars only.
+        latest_dates = []
+        for board in BOARDS:
+            frame = load_board_daily_bars(board, end_date=trade_date)
+            frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+            prior = frame.loc[frame["date"] < pd.Timestamp(trade_date), "date"]
+            if prior.empty:
+                raise FileNotFoundError(f"No prior daily bars for {board} before {trade_date}")
+            latest_dates.append(prior.max().strftime("%Y-%m-%d"))
+        if len(set(latest_dates)) != 1:
+            raise RuntimeError(f"Main-board prior daily dates differ: {latest_dates}")
+        signal_date = latest_dates[0]
+
+    pool_path = auction_dir / f"{signal_date}_pool.csv"
+    prior_pool = _read_csv(pool_path)
+    ab_candidates, ab_path = _latest_prior_ab_candidates(signal_date)
+    codes = {_code(row.get("code")) for row in prior_pool}
+    codes.update(_code(row.get("code")) for row in final_records)
+    histories, board_dates = _load_prior_history(signal_date, codes) if codes else ({}, {})
+
+    missing_sources = []
+    if not final_path.is_file():
+        missing_sources.append("auction_final_0926")
+    if not pool_path.is_file():
+        missing_sources.append("prior_limit_up_pool")
+    if ab_path is None:
+        missing_sources.append("prior_ab_candidates")
+    if codes and not histories:
+        missing_sources.append("prior_daily_history")
+
+    source_complete = (
+        final_path.is_file() and pool_path.is_file() and ab_path is not None
+        and (not codes or bool(histories))
+    )
+    version = DataVersion(
+        trade_date=trade_date,
+        decision_time="09:26",
+        snapshot_version="0926",
+        source="persisted AKShare 09:26 final records + frozen prior-session pool + saved daily bars",
+        completeness_status="AVAILABLE" if source_complete else ("MISSING" if not final_path.is_file() or not pool_path.is_file() else "PARTIAL"),
+        missing_sources=tuple(missing_sources),
+        manifest_id=f"auction-analysis:{trade_date}:{signal_date}",
+    )
+    request = AuctionInput(
+        version=version,
+        auction_records=final_records,
+        prior_limit_up_pool=prior_pool,
+        prior_ab_candidates=ab_candidates,
+        prior_daily_history_by_code=histories,
+    )
+
+    analysis = analyze_auction_input(request)
+    strategy_rows = evaluate_auction_input(request)
+    strategy_by_key = {(str(row.get("board", "")), _code(row.get("code"))): row for row in strategy_rows}
+    combined = []
+    for row in analysis.get("stock_analysis", []):
+        key = (str(row.get("board", "")), _code(row.get("code")))
+        combined.append({**row, **strategy_by_key.get(key, {})})
+
+    market_status = str(analysis.get("market_context_status", "MISSING"))
+    complete = version.completeness_status == "AVAILABLE" and market_status == "AVAILABLE"
+    overall_status = "AVAILABLE" if complete else ("MISSING" if version.completeness_status == "MISSING" else "PARTIAL")
+    out = results_root("auction-analysis")
+    out.mkdir(parents=True, exist_ok=True)
+    json_path = out / "auction_analysis.json"
+    csv_path = out / "auction_analysis.csv"
+    manifest_path = out / "manifest.json"
+    report = {
+        "trade_date": trade_date,
+        "signal_date": signal_date,
+        "decision_time": "09:26",
+        "business_signal_time": "09:25",
+        "status": overall_status,
+        "input_completeness_status": version.completeness_status,
+        "missing_sources": list(version.missing_sources),
+        "market_context_status": market_status,
+        "market_context_summary": analysis.get("market_context_summary", {}),
+        "source_files": {
+            "auction_final": str(final_path),
+            "prior_limit_up_pool": str(pool_path),
+            "prior_ab_candidates": ab_path,
+        },
+        "prior_daily_dates_by_board": board_dates,
+        "counts": {
+            "auction_records": len(final_records),
+            "prior_limit_up_pool": len(prior_pool),
+            "prior_ab_candidates": len(ab_candidates),
+            "prior_history_codes": len(histories),
+            "analyzed_stocks": len(combined),
+            "strategy_input_ready": sum(row.get("strategy_input_status") == "READY_FOR_CONTEXTUAL_EVALUATION" for row in combined),
+        },
+        "analysis": analysis,
+        "strategy_input": strategy_rows,
+        "notification": "NOT_SENT",
+        "backtest": "NOT_RUN_BY_DESIGN",
+    }
+    write_json_report(json_path, report)
+    write_csv_rows(csv_path, combined, exclude_nested=True)
+    manifest = {
+        "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
+        "json_file": str(json_path), "csv_file": str(csv_path),
+        "source_files": report["source_files"], "missing_sources": list(version.missing_sources),
+    }
+    write_json_report(manifest_path, manifest)
+    result = {
+        "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
+        "record_count": len(final_records), "analyzed_count": len(combined),
+        "market_context_status": market_status, "missing_sources": list(version.missing_sources),
+        "json_file": str(json_path), "csv_file": str(csv_path), "manifest_file": str(manifest_path),
+        "notification": "NOT_SENT", "backtest": "NOT_RUN_BY_DESIGN",
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="Analyze persisted 09:26 auction data; no collection or notification.")
+    parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
+    args = parser.parse_args(argv)
+    result = run_auction_analysis(args.trade_date)
+    return 0 if result["status"] in ("AVAILABLE", "PARTIAL") else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
