@@ -30,7 +30,7 @@ def run_auction_task(trade_date: str | None = None) -> dict:
         "auction_pool_count": auction.get("pool_count", 0),
         "auction_signal_date": auction.get("signal_date"),
         "analysis": "NOT_RUN",
-        "report": "NOT_GENERATED",
+        "strategy_report": "NOT_GENERATED",
         "notification": "NOT_SENT",
     }
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
