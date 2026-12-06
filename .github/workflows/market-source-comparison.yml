@@ -1,4 +1,4 @@
-name: Market Source Comparison (Sina Tencent TDX)
+name: Market Source Comparison (Sina Tencent TDX AKShare)
 
 on:
   workflow_dispatch:
@@ -48,12 +48,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Ensure requests is available
+      - name: Install diagnostic dependencies
         shell: bash
         run: |
-          python -c "import requests" 2>/dev/null || python -m pip install requests
+          python -m pip install --disable-pip-version-check requests akshare
 
-      - name: Run three-source comparison
+      - name: Run four-source comparison
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
         shell: bash
         run: |
