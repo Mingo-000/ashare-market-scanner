@@ -156,5 +156,40 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertFalse((members_dir / "weekly_2026-W51.csv").exists())
 
 
+    def test_index_403_stops_remaining_sectors_and_does_not_publish_partial_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                data_dir=root / "data",
+                report_dir=root / "reports",
+                sleep=lambda _: None,
+                ak_module=FakeAK,
+            )
+            calls = []
+
+            def forbidden(sector, start_date, end_date):
+                calls.append(sector["sector_code"])
+                response = requests.Response()
+                response.status_code = 403
+                response.url = "https://q.10jqka.com.cn/ths/index/881001"
+                response.request = requests.Request("GET", response.url).prepare()
+                raise requests.HTTPError("403 Forbidden", response=response)
+
+            collector._index_frame = forbidden
+            result = collector.collect_snapshot(
+                "1530",
+                trade_date="2026-12-14",
+                now=pd.Timestamp("2026-12-14 15:30:00", tz="Asia/Shanghai").to_pydatetime(),
+            )
+
+            self.assertEqual(calls, ["881001"])
+            self.assertEqual(result["sector_daily"]["status"], "FAILED_CIRCUIT_BREAKER")
+            self.assertEqual(result["sector_daily"]["sectors_attempted"], 1)
+            self.assertEqual(result["sector_daily"]["sectors_completed"], 0)
+            self.assertEqual(result["sector_daily"]["sectors_unattempted"], 1)
+            self.assertEqual(result["sector_daily"]["circuit_breaker"]["http_status"], 403)
+            self.assertFalse((root / "data" / "daily" / "2026-12-14_1530.csv").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
