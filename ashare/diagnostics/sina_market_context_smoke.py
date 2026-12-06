@@ -6,7 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ashare.collectors.market_context_sina import SinaClient
+from ashare.collectors.market_context_sina import CONCEPT_URL, SinaClient, _json_payload
 from ashare.storage.paths import diagnostics_root
 
 BJ = timezone(timedelta(hours=8))
@@ -22,6 +22,21 @@ def main() -> int:
     }
     try:
         sectors = client.get_sector_spot()
+        # Compare the alternate Sina industry taxonomy endpoint. The 49-row
+        # newSinaHy list and this param=industry list are not assumed equivalent.
+        try:
+            alternate = client.request(CONCEPT_URL, params={"param": "industry"})
+            alternate_payload = _json_payload(alternate.text)
+            report["industry_taxonomy_comparison"] = {
+                "newSinaHy_count": sum(row["sector_type"] == "industry" for row in sectors),
+                "newFLJK_param_industry_count": len(alternate_payload) if isinstance(alternate_payload, dict) else None,
+                "newFLJK_param_industry_sample_codes": list(alternate_payload.keys())[:8]
+                if isinstance(alternate_payload, dict) else [],
+            }
+        except Exception as exc:
+            report["industry_taxonomy_comparison"] = {
+                "status": "FAILED", "error": repr(exc),
+            }
         for kind in ("industry", "concept"):
             group = [row for row in sectors if row["sector_type"] == kind]
             if not group:
