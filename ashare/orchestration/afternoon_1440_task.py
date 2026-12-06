@@ -10,8 +10,9 @@ from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
 from ashare.config import load_strategy_params
-from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
-from ashare.analysis.afternoon_1440 import evaluate
+from ashare.collectors.afternoon_1440 import collect_board
+from ashare.analysis.afternoon_1440 import extract_intraday_features
+from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.reporting.charts import draw_candlesticks_and_volume
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
@@ -34,8 +35,25 @@ def load_history(board):
     return load_daily_history_by_code(board)
 
 
-def save_candidate_chart(stock, rec, trade_date):
-    d=fetch_daily_chart_history(stock,trade_date)
+def save_candidate_chart(stock, rec, trade_date, history):
+    if history is None or history.empty:
+        raise RuntimeError("No persisted daily history available for candidate chart")
+    d=history.copy()
+    d["date"]=pd.to_datetime(d["date"],errors="coerce")
+    d=d[d["date"] < pd.Timestamp(trade_date)].copy()
+    cutoff=pd.Timestamp(trade_date)-pd.DateOffset(months=3)
+    d=d[d["date"] >= cutoff].copy()
+    current=pd.DataFrame([{
+        "date":pd.Timestamp(trade_date),"open":rec["session_open"],
+        "high":rec["session_high"],"low":rec["session_low"],
+        "close":rec["session_close"],"volume":rec["today_cum_volume_to_1440"],
+    }])
+    d=pd.concat([d[["date","open","high","low","close","volume"]],current],ignore_index=True)
+    d=d.sort_values("date").drop_duplicates("date",keep="last").reset_index(drop=True)
+    if len(d)<30:
+        raise RuntimeError(f"Only {len(d)} persisted daily bars in three-month chart window")
+    for window in (5,10,20,60):
+        d[f"ma{window}"]=d["close"].rolling(window,min_periods=window).mean()
     folder=OUT/"charts"; folder.mkdir(parents=True,exist_ok=True)
     filename=f'{stock["board"]}_{stock["code"]}_daily_3m.png'; path=folder/filename
     fig,(ax,volax)=plt.subplots(2,1,figsize=(13,8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
@@ -72,7 +90,8 @@ def scan_board(board,trade_date):
     reasons=defaultdict(int)
     for s,bars,_ in results:
         completed_codes.add(s["code"])
-        rec,reason=evaluate(s,bars,daily.get(s["sec_code"]),trade_date,P,TARGET_TIME)
+        features,data_status=extract_intraday_features(s,bars,daily.get(s["sec_code"]),trade_date,TARGET_TIME)
+        rec,reason=evaluate_intraday_strategy(features,P) if features is not None else (None,data_status)
         reasons[reason]+=1
         if rec:
             all_stock_rows.append({**rec,"screening_result":reason})
@@ -98,7 +117,7 @@ def scan_board(board,trade_date):
                 else: alive=False
             if rec["final_candidate"]:
                 try:
-                    rec["chart_file"]=save_candidate_chart(s,rec,trade_date)
+                    rec["chart_file"]=save_candidate_chart(s,rec,trade_date,daily.get(s["sec_code"]))
                 except Exception as chart_error:
                     rec["chart_error"]=repr(chart_error)
                     rec["chart_file"]=""

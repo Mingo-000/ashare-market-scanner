@@ -4,7 +4,8 @@ from datetime import datetime
 
 import pandas as pd
 
-from ashare.analysis.afternoon_1440 import evaluate
+from ashare.analysis.afternoon_1440 import extract_intraday_features
+from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
 
 PARAMS = {
     'today_vs_prevday_min': 1.1, 'today_vs_prevday_max': 3.5,
@@ -45,7 +46,9 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         ]
 
     def test_uses_authoritative_1440_bar_and_shared_ab_rules(self):
-        record, reason = evaluate(self.stock, self.bars, self.history, "2026-12-04", PARAMS)
+        features, status = extract_intraday_features(self.stock, self.bars, self.history, "2026-12-04")
+        self.assertEqual(status, "features_ready")
+        record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertEqual(reason, "candidate")
         self.assertTrue(record["base_pass"])
         self.assertTrue(record["pattern_A_pass"])
@@ -65,7 +68,8 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         history = self.history.copy()
         history.loc[1, "volume"] = 0.0
         prior3_average = history["volume"].iloc[:-1].tail(3).mean()
-        record, reason = evaluate(self.stock, self.bars, history, "2026-12-04", PARAMS)
+        features, _ = extract_intraday_features(self.stock, self.bars, history, "2026-12-04")
+        record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertAlmostEqual(
             record["yesterday_vs_previous_3day_avg_multiple"],
@@ -78,7 +82,8 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         history.loc[1, "close"] = float("inf")
         bars = [dict(row) for row in self.bars]
         bars[1]["high"] = float("inf")
-        record, _ = evaluate(self.stock, bars, history, "2026-12-04", PARAMS)
+        features, _ = extract_intraday_features(self.stock, bars, history, "2026-12-04")
+        record, _ = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
         self.assertTrue(math.isinf(record["ma5"]))
@@ -90,9 +95,8 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         excessive_volume_bars = [dict(row) for row in self.bars]
         excessive_volume_bars[0]["volume"] = 360.0
         excessive_volume_bars[1]["volume"] = 40.0
-        record, reason = evaluate(
-            self.stock, excessive_volume_bars, self.history, "2026-12-04", PARAMS
-        )
+        features, _ = extract_intraday_features(self.stock, excessive_volume_bars, self.history, "2026-12-04")
+        record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
         self.assertFalse(record["pattern_A_pass"])
