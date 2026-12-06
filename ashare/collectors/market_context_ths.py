@@ -139,7 +139,13 @@ class MarketContextCollector:
             if required.issubset(cached.columns) and not cached.empty:
                 sectors = cached.to_dict("records")
                 keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
-                if len(keys) == len(sectors) and all(row["sector_type"] in {"industry", "concept"} for row in sectors):
+                sector_types = {row["sector_type"] for row in sectors}
+                complete_rows = all(
+                    row["sector_type"] in {"industry", "concept"}
+                    and bool(row["sector_code"]) and bool(row["sector_name"])
+                    for row in sectors
+                )
+                if len(keys) == len(sectors) and sector_types == {"industry", "concept"} and complete_rows:
                     audit["sector_universe"]["cache_hit"] = True
                     audit["sector_universe"]["total_sectors"] = len(sectors)
                     audit["sector_universe"]["industry"] = sum(row["sector_type"] == "industry" for row in sectors)
