@@ -230,10 +230,11 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertTrue(Path(baseline["snapshot_dir"]).is_dir())
             self.assertFalse((base / "members" / "snapshots" / "2026-12-11_weekly").exists())
 
-    def test_weekly_refresh_runs_only_on_last_trading_day(self):
+    def test_weekly_refresh_runs_only_on_last_trading_day_after_baseline(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"
             collector = self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []}))
+            collector.collect_members_snapshot("2026-12-04", self.now, mode="baseline")
             skipped = collector.collect_members_snapshot(
                 "2026-12-10", self.now, mode="weekly", is_last_trading_day=False,
             )
@@ -243,6 +244,16 @@ class MarketContextSinaTests(unittest.TestCase):
             )
             self.assertEqual(completed["status"], "PASS")
             self.assertEqual(completed["manifest"]["collection_method"], "weekly_full_snapshot")
+
+    def test_weekly_refresh_requires_complete_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            collector = self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []}))
+            result = collector.collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(result["status"], "BLOCKED_BASELINE_NOT_INITIALIZED")
+            self.assertFalse((base / "members" / "snapshots").exists())
 
     def test_board_tree_parser_separates_industry_and_concept_leaves(self):
         nodes = _walk_sina_nodes([
@@ -353,7 +364,9 @@ class MarketContextSinaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"
             client = FakeSina(self.sectors, {"new_a": [], "gn_a": []})
-            result = self._members(base, client).collect_members_snapshot(
+            collector = self._members(base, client)
+            collector.collect_members_snapshot("2026-12-04", self.now, mode="baseline")
+            result = collector.collect_members_snapshot(
                 "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
             )
             self.assertEqual(result["status"], "PASS")
