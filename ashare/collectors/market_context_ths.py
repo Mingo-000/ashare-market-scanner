@@ -136,7 +136,7 @@ class MarketContextCollector:
             ("industry", ak.stock_board_industry_name_ths),
             ("concept", ak.stock_board_concept_name_ths),
         ):
-            frame = function()
+            frame = self._retry(function)
             if frame is None or frame.empty or not {"name", "code"}.issubset(frame.columns):
                 raise RuntimeError(f"THS {sector_type} list returned an empty/invalid schema")
             seen = set()
@@ -216,12 +216,15 @@ class MarketContextCollector:
             except ValueError:
                 continue
             for table in tables:
-                code_col = next((c for c in ("代码", "股票代码") if c in table.columns), None)
-                name_col = next((c for c in ("名称", "股票简称", "股票名称") if c in table.columns), None)
+                code_col = next((c for c in ("代码", "股票代码", "证券代码") if c in table.columns), None)
+                name_col = next((c for c in ("名称", "股票简称", "股票名称", "证券简称") if c in table.columns), None)
                 if code_col is None or name_col is None:
                     continue
                 for item in table[[code_col, name_col]].to_dict("records"):
-                    stock_code = re.sub(r"\D", "", _as_text(item[code_col])).zfill(6)
+                    raw_code = _as_text(item[code_col])
+                    if raw_code.endswith(".0"):
+                        raw_code = raw_code[:-2]
+                    stock_code = re.sub(r"\D", "", raw_code).zfill(6)
                     stock_name = _as_text(item[name_col])
                     if len(stock_code) == 6 and stock_code.isdigit() and stock_name:
                         rows.append({
