@@ -34,8 +34,8 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
     if hist is None or hist.empty:
         return None, "insufficient_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") < pd.Timestamp(trade_date)].copy()
-    if len(history) < 5:
-        return None, "insufficient_daily_history"
+    if len(history) < 25:
+        return None, "insufficient_daily_history_for_ma25"
     history = history.sort_values("date").reset_index(drop=True)
     previous = history.iloc[-1]
     signal_bar = target[-1]
@@ -63,14 +63,20 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         except ValueError:
             previous_shrink = previous_volume / previous3_average
     try:
-        ma5 = moving_average_with_signal(history["close"].tail(4).tolist(), session_close, window=5)
+        prior_closes = history["close"].tolist()
+        ma5 = moving_average_with_signal(prior_closes, session_close, window=5)
+        ma10 = moving_average_with_signal(prior_closes, session_close, window=10)
+        ma25 = moving_average_with_signal(prior_closes, session_close, window=25)
         deviation = deviation_pct(session_close, ma5) if ma5 > 0 else 999
         candle = candle_metrics(session_open, session_high, session_low, session_close)
         close_position = candle["close_position"]
         lower_shadow = candle["lower_shadow_ratio"]
         upper_shadow = candle["upper_shadow_ratio"]
     except ValueError:
+        prior_closes = history["close"].tolist()
         ma5 = (float(history["close"].tail(4).sum()) + session_close) / 5
+        ma10 = (float(history["close"].tail(9).sum()) + session_close) / 10
+        ma25 = (float(history["close"].tail(24).sum()) + session_close) / 25
         deviation = (session_close / ma5 - 1) * 100 if ma5 > 0 else 999
         candle_range = session_high - session_low
         close_position = (session_close - session_low) / candle_range
@@ -98,10 +104,12 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         "yesterday_close": float(previous["close"]),
         "previous_3day_avg_volume": previous3_average,
         "yesterday_vs_previous_3day_avg_multiple": previous_shrink,
-        "ma5": ma5, "ma5_deviation_pct": deviation,
+        "ma5": ma5, "ma10": ma10, "ma25": ma25,
+        "ma5_deviation_pct": deviation,
         "lower_shadow_ratio": lower_shadow,
         "upper_shadow_ratio": upper_shadow,
         "close_position": close_position,
         "prior_five_daily_rows": history.tail(5).to_dict("records"),
+        "prior_twentyfive_daily_rows": history.tail(25).to_dict("records"),
         "data_status": "OK",
     }, "features_ready")

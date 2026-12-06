@@ -14,6 +14,7 @@ from ashare.analysis.contracts import AuctionInput
 
 AB_STRATEGY = "前一日A/B形态次日竞价策略"
 LIMIT_UP_STRATEGY = "普通涨停股次日竞价策略"
+DEFAULT_MAX_AUCTION_CHANGE_PCT = 3.0
 FINAL_RESULT_TYPE = "auction_final_result_source_0926"
 
 
@@ -69,7 +70,7 @@ def evaluate_auction_record(
     record: Mapping[str, Any],
     *,
     prior_signal: Mapping[str, Any] | None,
-    max_auction_change_pct: float = 3.0,
+    max_auction_change_pct: float = DEFAULT_MAX_AUCTION_CHANGE_PCT,
 ) -> dict[str, Any]:
     """Apply the source contract, prior-limit-up membership and shared 3% gate."""
     maximum = _number(max_auction_change_pct)
@@ -171,7 +172,7 @@ def evaluate_auction_batch(
     *,
     prior_limit_up_pool: Iterable[Mapping[str, Any]],
     ab_pattern_candidates: Iterable[Mapping[str, Any]],
-    max_auction_change_pct: float = 3.0,
+    max_auction_change_pct: float = DEFAULT_MAX_AUCTION_CHANGE_PCT,
 ) -> list[dict[str, Any]]:
     """Join 09:26 records to the prior limit-up pool and the separate A/B subset.
 
@@ -218,7 +219,7 @@ def evaluate_auction_batch(
     return results
 
 
-def evaluate_auction_input(request: AuctionInput, *, max_auction_change_pct: float = 3.0) -> list[dict[str, Any]]:
+def evaluate_auction_input(request: AuctionInput, *, max_auction_change_pct: float = DEFAULT_MAX_AUCTION_CHANGE_PCT) -> list[dict[str, Any]]:
     """Apply auction strategies to the strategy-specific 09:26 input contract."""
     if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
         raise ValueError("auction strategy requires the 09:26 source snapshot contract")
