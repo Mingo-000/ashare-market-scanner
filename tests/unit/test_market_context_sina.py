@@ -281,6 +281,8 @@ class MarketContextSinaTests(unittest.TestCase):
                     trading_day=True,
                 )
                 self.assertEqual(result["sector_daily"]["status"], "PASS")
+                self.assertEqual(result["source_spot_board_counts"], {"industry": 1, "concept": 1})
+                self.assertEqual(result["spot_endpoint_counts"], {"fixture": 2})
             for version in ("0926", "1440", "1530"):
                 self.assertTrue((base / "daily" / f"2026-12-07_{version}.csv").is_file())
 
