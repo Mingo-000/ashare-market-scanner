@@ -386,11 +386,10 @@ class SinaClient:
                     f"Sina member page is empty but count endpoint reports {count} for {sector_code}"
                 )
             return rows
-        if expected_count is not None and len(rows) < expected_count:
-            raise ValueError(
-                f"Sina pagination under-returned members for {sector_code}: "
-                f"expected_at_least={expected_count}, received={len(rows)}"
-            )
+        # The independent count endpoint is not authoritative: live Sina
+        # boards can return a different count from the fully paginated member
+        # pages. Pagination completion (first short page) is the collection
+        # boundary; the caller records count discrepancies for audit.
         return rows
 
 
@@ -573,8 +572,19 @@ class MarketConstituentsCollector:
                 )
                 normalized, seen = [], {}
                 duplicate_codes = []
+                invalid_placeholder_rows = 0
                 for item in source_members:
-                    code, market = _stock_identity(item)
+                    try:
+                        code, market = _stock_identity(item)
+                    except ValueError:
+                        # Some zero-member legacy taxonomy nodes return one
+                        # non-stock placeholder row. Ignore it only when the
+                        # independent endpoint also reports zero; otherwise
+                        # fail closed rather than discarding a possible member.
+                        if expected == 0:
+                            invalid_placeholder_rows += 1
+                            continue
+                        raise
                     stock_name = str(item.get("name") or "").strip()
                     if code in seen:
                         previous = seen[code]
@@ -596,11 +606,21 @@ class MarketConstituentsCollector:
                     }
                     seen[code] = row
                     normalized.append(row)
-                if len(normalized) != expected:
+                if expected > 0 and not normalized:
                     raise ValueError(
-                        f"Sina unique-member count mismatch for {sector['sector_code']}: "
-                        f"count_endpoint={expected}, unique_members={len(normalized)}"
+                        f"Sina member pages returned no valid constituents while "
+                        f"count endpoint reports {expected} for {sector['sector_code']}"
                     )
+                if len(normalized) != expected or invalid_placeholder_rows:
+                    audit.setdefault("count_endpoint_discrepancies", []).append({
+                        "sector_type": sector["sector_type"],
+                        "sector_code": sector["sector_code"],
+                        "sector_name": sector["sector_name"],
+                        "count_endpoint": expected,
+                        "unique_members_from_pages": len(normalized),
+                        "invalid_placeholder_rows_ignored": invalid_placeholder_rows,
+                        "resolution": "use_fully_paginated_valid_unique_members",
+                    })
                 if duplicate_codes:
                     audit.setdefault("warnings", []).append({
                         "sector_type": sector["sector_type"],
@@ -618,7 +638,11 @@ class MarketConstituentsCollector:
                     "first_seen_at": trade_date,
                     "last_seen_at": trade_date, "member_count_expected": expected,
                     "member_count_actual": len(normalized),
-                    "membership_status": "EMPTY_VALID" if len(normalized) == 0 else "COMPLETE",
+                    "membership_status": (
+                        "EMPTY_VALID" if len(normalized) == 0
+                        else "COMPLETE" if len(normalized) == expected
+                        else "COMPLETE_COUNT_DISCREPANCY"
+                    ),
                     "snapshot_date": trade_date, "snapshot_version": mode.upper(),
                 })
                 rows.extend(normalized)
