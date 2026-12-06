@@ -32,7 +32,10 @@ class FakeSina:
     def get_member_count(self, code):
         if code == self.fail_sector:
             raise RuntimeError("mock member-count failure")
-        return len(self.members.get(code, []))
+        return len({
+            (str(row.get("symbol") or ""), str(row.get("code") or ""))
+            for row in self.members.get(code, [])
+        })
 
     def get_members(self, code, expected_count=None):
         if code == self.fail_sector:
