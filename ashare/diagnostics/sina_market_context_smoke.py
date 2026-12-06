@@ -12,6 +12,19 @@ from ashare.storage.paths import diagnostics_root
 BJ = timezone(timedelta(hours=8))
 
 
+def count_mismatch_labels(report: dict) -> list[str]:
+    """Return sample boards whose independent count disagrees with fetched rows."""
+    mismatches = [
+        f"sample_members.{kind}"
+        for kind, sample in report.get("sample_members", {}).items()
+        if sample.get("count_match") is False
+    ]
+    duplicate_probe = report.get("duplicate_probe", {})
+    if duplicate_probe and duplicate_probe.get("source_count_matches_unique") is False:
+        mismatches.append("duplicate_probe")
+    return mismatches
+
+
 def main() -> int:
     now = datetime.now(BJ)
     client = SinaClient()
@@ -73,7 +86,16 @@ def main() -> int:
             "source_count_matches_unique": len(duplicate_counts) == duplicate_probe_expected,
             "duplicate_codes": sorted(code for code, count in duplicate_counts.items() if count > 1),
         }
-        report["status"] = "PASS"
+        count_mismatches = count_mismatch_labels(report)
+        if count_mismatches:
+            report["status"] = "PARTIAL"
+            report["warnings"] = [{
+                "code": "SOURCE_MEMBER_COUNT_MISMATCH",
+                "message": "HTTP requests succeeded, but source member counts disagree with fetched unique stock codes.",
+                "affected_probes": count_mismatches,
+            }]
+        else:
+            report["status"] = "PASS"
     except Exception as exc:
         report["status"] = "FAILED"
         report["fatal_error"] = repr(exc)
