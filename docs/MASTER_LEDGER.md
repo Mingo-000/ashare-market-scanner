@@ -1016,4 +1016,5 @@
 - `IMPLEMENTED`：从当前开发分支删除废弃的东方财富只读数据源审计workflow、审计模块、根目录审计入口、旧STAR东方财富端点对照脚本及其专属单元测试。
 - `PRESERVED`：不删除Git历史中的旧代码记录，不删除`eastmoney_sectors/`历史数据、不修改data分支，不删除历史诊断输出/报告文件；保留台账中的东方财富连接失败证据。
 - `LIVE_TEST_PENDING`：当前可用GitHub连接器支持读取/提交仓库及读取Actions，但不提供workflow_dispatch写操作；不能通过重跑旧run验证新SHA。需通过新SHA的1+4 workflow_dispatch在腾讯云Runner执行，才算真实THS验收。不得将旧run或离线测试冒充实测。
+- `CI_BLOCKED`：本次清理提交触发PR #18的GitHub Actions validate（Run 47599257903），在全仓compile阶段失败，错误为既有`replay_hybrid_55day.py:100`缩进错误；storage contract tests因此跳过。该文件未被本次提交修改，属于既有阻塞，不能据此判定THS collector本身失败。
 - 最新清理提交完成后核对：生产采集/分析/历史回补入口应仅引用THS；剩余`eastmoney`字符串只允许出现在历史决策/故障说明或保留的旧数据资产说明中。

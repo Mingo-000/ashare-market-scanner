@@ -33,3 +33,5 @@ On 2026-12-06, the development branch removed the obsolete Eastmoney source-audi
 ## Live THS test status
 
 A real 1+4 execution against THS has not yet been dispatched from the latest source commit. The available GitHub integration can read workflow runs and commit repository changes but does not expose the Actions workflow-dispatch write operation. Re-running the prior failed run would execute its old commit SHA and is not a valid test of the THS implementation. Do not mark migration accepted until a new-SHA run executes on the Tencent Cloud Runner.
+
+The PR validation run triggered by cleanup commit `72a18220d939feda97a2a0bff79b90ab1bba6253` (run `47599257903`) failed during repository-wide compilation at the pre-existing indentation error in `replay_hybrid_55day.py:100`; storage contract tests were skipped. The failing file was not modified by the source cleanup. This is a repository validation blocker, not evidence that the THS endpoint failed.
