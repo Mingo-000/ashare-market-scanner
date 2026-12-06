@@ -477,6 +477,26 @@ class MarketConstituentsCollector:
                 })
                 return self._save_audit(audit)
         previous_dir = self.latest_snapshot_dir(self.data_dir)
+        if mode == "weekly":
+            snapshot_root = self.data_dir / "members" / "snapshots"
+            baseline_dirs = []
+            if snapshot_root.is_dir():
+                for candidate in snapshot_root.iterdir():
+                    manifest_path = candidate / "manifest.json"
+                    if candidate.is_dir() and manifest_path.is_file():
+                        try:
+                            manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+                        except Exception:
+                            continue
+                        if manifest_data.get("mode") == "baseline" and manifest_data.get("status") == "PASS":
+                            baseline_dirs.append(candidate)
+            if not baseline_dirs:
+                audit.update({
+                    "status": "BLOCKED_BASELINE_NOT_INITIALIZED",
+                    "message": "The first complete Sina industry/concept constituent baseline must be published before weekly refresh",
+                    "collection_method": "not_started",
+                })
+                return self._save_audit(audit)
         final_dir = self.data_dir / "members" / "snapshots" / f"{trade_date}_{mode}"
         if final_dir.is_dir():
             manifest = json.loads((final_dir / "manifest.json").read_text(encoding="utf-8"))
