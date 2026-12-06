@@ -1,17 +1,21 @@
-"""Compatibility facade for active Sina market-context collection.
+"""Sina market-context compatibility entry point.
 
-The daily membership and intraday index jobs are independent. Historical
-sector backfills remain explicitly delegated to the legacy THS implementation.
+Membership baselines and timepoint index snapshots are separate collectors.
+No THS or Eastmoney collection path is retained here.
 """
-from ashare.collectors.market_context_sina import MarketContextCollector, main
+from ashare.collectors.market_context_sina import (
+    MarketConstituentsCollector,
+    MarketContextCollector,
+    MarketIndexCollector,
+    main,
+)
 
-
-def collect_market_context(start_date: str, end_date: str, trade_dates: list[str]) -> dict:
-    from ashare.collectors.market_context_ths import collect_market_context as legacy_collect
-    return legacy_collect(start_date, end_date, trade_dates)
-
-
-__all__ = ["MarketContextCollector", "collect_market_context", "main"]
+__all__ = [
+    "MarketConstituentsCollector",
+    "MarketContextCollector",
+    "MarketIndexCollector",
+    "main",
+]
 
 if __name__ == "__main__":
     raise SystemExit(main())
