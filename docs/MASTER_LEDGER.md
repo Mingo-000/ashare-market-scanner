@@ -1622,7 +1622,7 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 15:30任务入口：`ashare/orchestration/daily_close_task.py::main()`。
 - daily_v3评价入口：`ashare/research/evaluation/daily_v3.py::evaluate_labeled_events()`。
 - 竞价测试：`tests/unit/test_auction_analysis_orchestration.py` 已改为导入实际编排入口；使用6个有效历史日期的隔离夹具。
-- 14:40工作流引用的collector、analysis、strategy、runner、reporting和测试文件均在仓库当前目录实际存在；已移除不存在的market_context collector路径、旧测试路径和竞价测试步骤。
+- 14:40工作流引用的collector、analysis、strategy、runner和reporting文件均在仓库当前目录实际存在；已移除不存在的market_context collector路径、旧测试路径和竞价测试步骤。生产扫描工作流仅保留实际运行接口的py_compile，不在每日生产扫描前重复执行单元测试；竞价编排测试文件保留供后续按需定向执行。
 - 15:30采集工作流的 `auction-pool` job 在四板日线矩阵完成后执行；15:30分析工作流与竞价分析工作流均引用真实runner任务名。
 - 竞价涨幅仍仅为连续特征，无3%门槛、固定最高值或超限剔除规则。
 
@@ -1632,3 +1632,5 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 当前仓库默认分支仍为 `main`；本轮所有代码、文档和工作流定义仅提交在 `refactor/ashare-business-system`，没有修改main或合并。GitHub定时工作流从默认分支触发，因此这些新工作流在重构分支内已具备定义，但在合并/迁移到默认分支前不会自动按schedule执行。此限制不通过擅自修改main来绕过。
 - 9.102记录的0926/1440/1530市场快照缺失仍然有效；没有真实数据就绪证据，不宣称竞价市场上下文完整。
 - 当前分支代码提交（本节追加前）：`8e25e21661785d3cd90177064e575fcbeff15c34`。本节提交后SHA以GitHub分支最新HEAD为准。
+
+- 后续简化：应用户“不需要很多测试验证”的要求，14:40生产工作流的离线单元测试步骤已移除，仅保留真实运行模块的定向编译检查；竞价工作流也只做接口编译检查，不读取真实竞价数据作验证。
