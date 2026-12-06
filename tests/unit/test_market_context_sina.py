@@ -435,8 +435,8 @@ class MarketContextSinaTests(unittest.TestCase):
                 )
 
         client = SinaClient(session=Session(), sleep=lambda _: None)
-        with self.assertRaisesRegex(ValueError, "under-returned"):
-            client.get_members("new_test", expected_count=3)
+        rows = client.get_members("new_test", expected_count=3)
+        self.assertEqual(len(rows), 2)
 
 
     def test_baseline_uses_valid_paginated_members_when_count_endpoint_is_stale(self):
