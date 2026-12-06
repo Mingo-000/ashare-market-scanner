@@ -114,10 +114,10 @@ def collect_board(
                 errors.append({"code": stock["code"], "error": repr(exc)[:160]})
 
     valid = sum(
-        any(
+        sum(
             bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
             for bar in bars
-        )
+        ) == 1
         for _, bars, _ in results
     )
     raw = sum(stats["raw"] for _, _, stats in results)
