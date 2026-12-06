@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from ashare.storage.paths import data_root
+from ashare.collectors.preparation.auction_pool import latest_prior_main_board_daily_dates
 
 BJ = timezone(timedelta(hours=8))
 DATA_ROOT = data_root()
