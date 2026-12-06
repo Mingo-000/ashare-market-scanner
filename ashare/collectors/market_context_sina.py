@@ -450,23 +450,32 @@ class MarketConstituentsCollector:
         audit = {
             "created_at": now.isoformat(), "snapshot_date": trade_date,
             "mode": mode, "source": "sina", "status": "IN_PROGRESS",
-            "collection_method": "one_time_full_baseline" if mode == "baseline" else "BLOCKED",
+            "collection_method": "one_time_full_baseline" if mode == "baseline" else "weekly_full_snapshot",
             "source_native_incremental": False,
             "sectors_total": 0, "sectors_fetched": 0, "members_total": 0,
             "errors": [], "warnings": [],
         }
         if mode == "weekly":
-            audit.update({
-                "status": "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE",
-                "message": (
-                    "Weekly full-board rescans are disabled. The configured public Sina "
-                    "endpoints expose current constituent pages, but no verified native "
-                    "constituent-change feed is configured. Do not label local snapshot "
-                    "diffs as source-native incremental collection."
-                ),
-                "collection_method": "not_started",
-            })
-            return self._save_audit(audit)
+            try:
+                if is_last_trading_day is None:
+                    is_last_trading_day = is_last_trading_day_of_week(
+                        trade_date, calendar_provider=calendar_provider
+                    )
+            except Exception as exc:
+                audit.update({
+                    "status": "CALENDAR_CHECK_FAILED",
+                    "message": "Unable to determine the final trading session of the week",
+                    "calendar_error": repr(exc),
+                    "collection_method": "not_started",
+                })
+                return self._save_audit(audit)
+            if not is_last_trading_day:
+                audit.update({
+                    "status": "SKIPPED_NOT_LAST_TRADING_DAY",
+                    "message": "Weekly full snapshot runs only on the final trading session of each week",
+                    "collection_method": "not_started",
+                })
+                return self._save_audit(audit)
         previous_dir = self.latest_snapshot_dir(self.data_dir)
         final_dir = self.data_dir / "members" / "snapshots" / f"{trade_date}_{mode}"
         if final_dir.is_dir():
@@ -693,8 +702,9 @@ class MarketConstituentsCollector:
             manifest = {
                 "snapshot_id": f"{trade_date}_{mode}", "snapshot_date": trade_date,
                 "mode": mode, "source": "sina", "status": "PASS",
-                "collection_method": "one_time_full_baseline",
+                "collection_method": "one_time_full_baseline" if mode == "baseline" else "weekly_full_snapshot",
                 "source_native_incremental": False,
+                "previous_snapshot_dir": str(previous_dir) if mode == "weekly" and previous_dir else None,
                 "sectors_total": len(master_rows), "members_total": len(rows),
                 "index_available_sectors": sum(bool(row["index_available"]) for row in master_rows),
                 "membership_only_sectors": sum(not bool(row["index_available"]) for row in master_rows),
