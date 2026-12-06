@@ -527,6 +527,17 @@ class MarketConstituentsCollector:
             return self._save_audit(audit)
 
         audit["sector_tree_total"] = len(tree_rows)
+        audit["tree_type_counts"] = {
+            kind: sum(row["sector_type"] == kind for row in tree_rows)
+            for kind in ("industry", "concept")
+        }
+        audit["spot_endpoint_counts"] = getattr(
+            self.client, "sector_endpoint_counts", {}
+        )
+        audit["sector_type_counts"] = {
+            kind: sum(row["sector_type"] == kind for row in sectors)
+            for kind in ("industry", "concept")
+        }
         audit["index_available_sectors"] = sum(
             bool(row.get("index_available")) for row in sectors
         )
@@ -697,6 +708,11 @@ class MarketConstituentsCollector:
                 "sectors_total": len(master_rows), "members_total": len(rows),
                 "index_available_sectors": sum(bool(row["index_available"]) for row in master_rows),
                 "membership_only_sectors": sum(not bool(row["index_available"]) for row in master_rows),
+                "sector_type_counts": {
+                    kind: sum(row["sector_type"] == kind for row in master_rows)
+                    for kind in ("industry", "concept")
+                },
+                "spot_endpoint_counts": audit.get("spot_endpoint_counts", {}),
                 "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
                 "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
                 "changes_added": sum(row["action"] == "add" for row in member_delta),
@@ -806,6 +822,13 @@ class MarketIndexCollector:
         audit["expected_sectors"] = len(expected)
         try:
             spot_rows = self.client.get_sector_spot()
+            audit["spot_endpoint_counts"] = getattr(
+                self.client, "sector_endpoint_counts", {}
+            )
+            audit["source_spot_board_counts"] = {
+                kind: sum(row["sector_type"] == kind for row in spot_rows)
+                for kind in ("industry", "concept")
+            }
         except Exception as exc:
             audit.update({
                 "status": "FAILED", "fatal_error": repr(exc),
