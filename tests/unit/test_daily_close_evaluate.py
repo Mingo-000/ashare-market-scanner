@@ -2,13 +2,15 @@ import unittest
 
 import pandas as pd
 
-from ashare.analysis.daily_close import evaluate_daily_close
+from ashare.analysis.daily_close import analyze_daily_close
+from ashare.strategies.daily_close import evaluate_daily_close
 from ashare.config import load_strategy_params
 
 PARAMS = load_strategy_params()
 
 def evaluate(board, stock, hist, trade_date):
-    return evaluate_daily_close(board, stock, hist, trade_date, PARAMS, {"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"})
+    features, status = analyze_daily_close(board, stock, hist, trade_date, {"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"})
+    return evaluate_daily_close(features, PARAMS) if features is not None else (None, status)
 
 
 class DailyCloseEvaluateTests(unittest.TestCase):

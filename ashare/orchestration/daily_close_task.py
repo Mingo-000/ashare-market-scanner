@@ -13,7 +13,8 @@ from ashare.reporting.daily_close import (
     make_chart as build_close_chart,
     save_csv as write_close_csv,
 )
-from ashare.analysis.daily_close import evaluate_daily_close
+from ashare.analysis.daily_close import analyze_daily_close
+from ashare.strategies.daily_close import evaluate_daily_close
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 
 OUT=results_root("four-board-daily-close")
@@ -61,7 +62,9 @@ def main():
             board_data[board]={"universe":len(universe),"history":histories,"status":"OK"}
             if board in MAIN:
                 for _,s in universe.iterrows():
-                    code=str(s["code"]); rec,reason=evaluate_daily_close(board,s.to_dict(),histories.get(code),date,P,BOARDS)
+                    code=str(s["code"])
+                    features,data_status=analyze_daily_close(board,s.to_dict(),histories.get(code),date,BOARDS)
+                    rec,reason=evaluate_daily_close(features,P) if features is not None else (None,data_status)
                     row={"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],"name":s["name"],"screening_result":reason}
                     if rec:
                         row.update(rec); rec["full_code"]=code
