@@ -43,15 +43,15 @@ def main() -> int:
             if not group:
                 raise RuntimeError(f"Sina returned no {kind} sectors")
             sample = group[0]
-            count = client.get_member_count(sample["sector_code"])
-            page = client.get_members_page(sample["sector_code"], 1) if count else []
+            members = client.get_members(sample["sector_code"])
+            count = len(members)
             report["sector_counts"][kind] = len(group)
             report["sample_members"][kind] = {
                 "sector_code": sample["sector_code"], "sector_name": sample["sector_name"],
-                "expected_count": count, "first_page_rows": len(page),
+                "member_count": count, "first_page_rows": min(count, client.page_size),
             }
-            if count and not page:
-                raise RuntimeError(f"Sina member endpoint returned an empty {kind} sample page")
+            if count == 0:
+                raise RuntimeError(f"Sina member endpoint returned an empty {kind} sample board")
         report["status"] = "PASS"
     except Exception as exc:
         report["status"] = "FAILED"
