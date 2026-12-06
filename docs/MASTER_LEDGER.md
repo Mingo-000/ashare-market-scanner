@@ -1339,3 +1339,17 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 用户要求的“测试时间”必须是实际测试运行的北京时间，不得使用提交时间或计划时间冒充。
 - 现有云端历史数据与原始数据永久保留；测试默认只读，禁止清理、覆盖、迁移或删除。
 - 不因分析层工作需要而修改采集层；任何采集层改动均须先二次确认。
+
+
+## 9.98 分析层重构第一阶段：研究脚本归位与只读日线访问层（2026-12-06，北京时间）
+
+- `IMPLEMENTED`：将纯日线历史回放 `replay_daily_v2.py` 移入 `ashare/research/replay/daily_v2.py`；将动态参数优化 `optimize_daily_v3.py` 移入 `ashare/research/optimization/daily_v3.py`。原根目录文件已删除，不保留兼容入口。
+- `IMPLEMENTED`：两项研究任务改用 `ashare.storage.paths.data_root()` 读取已存在的四板块日线数据，输出改用 `research_root()` 独立研究结果目录；不再把仓库根目录 `data/` 或 `output/` 写死为数据/结果路径。
+- `IMPLEMENTED`：新增 `ashare/analysis/data_access/daily_bars.py`，提供只读的四板块日线分片读取、字段校验、数值标准化、日期过滤、重复股票/日期去重、按代码分组，以及股票池快照读取。该模块不请求网络、不写入数据目录。
+- `IMPLEMENTED`：14:40和15:30分析编排中的重复日线/股票池读取逻辑改为调用共享只读数据访问模块；没有修改 `ashare/collectors/` 内任何文件、采集数据路径、数据格式、数据源或采集工作流。
+- `TEST_ADDED`：新增 `tests/unit/test_analysis_daily_data_access.py`，覆盖日期过滤、重复记录取最后值、按股票分组、股票池板块过滤和非法板块拒绝。
+- `IMPLEMENTED`：更新研究脚本的单元测试导入路径，分别从新的research package导入。
+- `BLOCKED_VALIDATION`：本轮未实际运行编译或单元测试。PR #18当前head为 `928ccd3873620c07d38d3253de4659cfef6a6450`，该SHA尚无GitHub check run；现有验证workflow使用self-hosted云Runner，按用户“测试不占用云空间/不在云端留下测试文件”的要求，本轮没有触发它。未在云端写入测试文件或数据。
+- `NOT_YET_MIGRATED`：`replay_hybrid_55day.py` 和 `replay_four_boards_historical.py` 暂不移动。前者直接调用collector进行腾讯5分钟K线网络抓取，后者直接复用14:40生产编排（其中包含采集调用）；在改造成严格只读的历史数据回放前直接搬家会保留跨层依赖并可能触发网络采集，故先列为待拆分项。此处没有改动collector。
+- `NEXT`：继续盘点并拆分14:40、竞价、15:30分析计算与策略判断；定义各策略独立输入契约；将市场环境读取纳入统一数据访问/快照版本选择；随后再迁移其余历史回放并建立历史收益评价层。
+- 当前分支提交：`928ccd3873620c07d38d3253de4659cfef6a6450`。本条记录的提交时间不等于测试时间；目前没有可记录的测试运行时间，因为测试尚未运行。
