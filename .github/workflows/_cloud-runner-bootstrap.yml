@@ -9,7 +9,7 @@ on:
         type: string
     outputs:
       code_root:
-        description: Verified cloud code directory for the requested GitHub SHA
+        description: Verified cloud code directory for the latest refactor business-code SHA
         value: ${{ jobs.update.outputs.code_root }}
 
 permissions:
