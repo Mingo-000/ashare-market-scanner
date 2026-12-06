@@ -59,3 +59,7 @@ No analysis or replay may silently substitute a different snapshot time or use i
 - `analysis.patterns` is the canonical pure A/B feature-identification implementation. `strategies.patterns` remains a compatibility re-export for existing strategy callers.
 - `research.backtest.daily_v3.attach_forward_labels` adds future 1/2/3/5-session return labels and limit-up next-open execution proxies.
 - `research.optimization.daily_v3` only orchestrates parameter pools, profile scoring, ranking and train/OOS search over the analysis features after backtest labels are attached.
+
+
+### Auction percentage interpretation (supersedes any fixed 3% gate)
+Auction percentage change is a continuous feature, not a hard strategy gate. There is no fixed maximum. Research bands are: below previous close (low open), flat open, 2%–5%, 5%–7%, 7%–9%, and 9%+. These are observation buckets only, not eligibility or buy thresholds. Interpret them with auction volume/value, 09:15–09:20 and 09:20–09:25 price path, prior-day turnover/volume context, market breadth, industry/concept 1D/5D strength and volume/value changes, leading stocks, stock relative strength, prior-day reversal evidence, and the stock's stage/leader position. Keep pre-09:26 facts separate from intraday facts and prevent look-ahead leakage.

@@ -1,4 +1,4 @@
-name: Analysis Layer Unit Tests
+name: Analysis Layer Unit Tests and Cloud Data Validation
 on:
   push:
     branches:
@@ -23,20 +23,103 @@ on:
 permissions:
   contents: read
 jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
   analysis-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 45
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      PYTHONPYCACHEPREFIX: /var/lib/ashare-cloud-assets/runtime/diagnostics/analysis-layer-validation/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: /var/lib/ashare-cloud-assets/runtime/diagnostics/analysis-layer-validation/${{ github.run_id }}/pip-cache
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - name: Checkout current commit
-        uses: actions/checkout@v4
-      - name: Set up Python
+      - name: Create one isolated cloud validation output directory
+        run: |
+          set -euo pipefail
+          OUT="$ASHARE_DIAGNOSTICS_ROOT/analysis-layer-validation/$ASHARE_RUN_ID"
+          mkdir -p "$OUT"
+          echo "ANALYSIS_VALIDATION_OUTPUT=$OUT" >> "$GITHUB_ENV"
+          echo "All generated validation files will be stored only in: $OUT"
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install minimal test dependency
-        run: python -m pip install "pandas>=2.1,<3"
-      - name: Compile analysis, strategy and research packages
-        run: python -m compileall -q ashare/analysis ashare/features ashare/strategies ashare/research ashare/orchestration
-      - name: Run offline analysis and strategy regression tests
+      - name: Install minimal dependency when unavailable
         run: |
-          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration tests.unit.test_daily_replay_contract -v
+          set -euo pipefail
+          python -c "import pandas" 2>/dev/null || python -m pip install "pandas>=2.1,<3"
+      - name: Compile analysis, feature, strategy, backtest and optimization packages
+        run: |
+          set -euo pipefail
+          python -m compileall -q ashare/analysis ashare/features ashare/strategies ashare/research ashare/orchestration 2>&1 | tee "$ANALYSIS_VALIDATION_OUTPUT/compile.log"
+          echo "COMPILE_STATUS=PASS" | tee "$ANALYSIS_VALIDATION_OUTPUT/compile.status"
+      - name: Run analysis and strategy unit/regression tests
+        run: |
+          set -euo pipefail
+          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration tests.unit.test_daily_replay_contract -v 2>&1 | tee "$ANALYSIS_VALIDATION_OUTPUT/unit-tests.log"
+      - name: Read and validate cloud daily bars, universes and market snapshots
+        run: |
+          set -euo pipefail
+          python - <<'PY' 2>&1 | tee "$ANALYSIS_VALIDATION_OUTPUT/data-validation.log"
+          import json, os
+          from pathlib import Path
+          import pandas as pd
+          from ashare.analysis.data_access.daily_bars import BOARD_IDS, load_board_daily_bars, load_board_universe
+          from ashare.analysis.market_context import analyze_market_context
+          root=Path(os.environ["ASHARE_DATA_ROOT"])
+          report={"data_root":str(root),"boards":{},"market_context":{},"warnings":[]}
+          for board in BOARD_IDS:
+              bars=load_board_daily_bars(board,root=root)
+              universe=load_board_universe(board,root=root)
+              duplicates=int(bars.duplicated(["code","date"]).sum())
+              invalid=int(((bars["high"]<bars["low"]) | (bars["close"]<=0) | (bars["volume"]<0)).sum())
+              report["boards"][board]={"rows":len(bars),"stocks":int(bars["code"].nunique()),
+                  "universe_rows":len(universe),"start":str(bars["date"].min().date()),
+                  "end":str(bars["date"].max().date()),"duplicate_keys":duplicates,"invalid_rows":invalid}
+              if bars.empty or universe.empty or duplicates or invalid:
+                  raise SystemExit(f"DATA_VALIDATION_FAILED: {board}: {report['boards'][board]}")
+          daily_root=root/"market_context"/"sina_sectors"/"daily"
+          for version in ("0926","1440","1530"):
+              candidates=sorted(daily_root.glob(f"*_{version}.csv"))
+              if not candidates:
+                  report["market_context"][version]={"status":"NO_SNAPSHOT_FOUND"}
+                  report["warnings"].append(f"No persisted {version} market snapshot available")
+                  continue
+              latest=candidates[-1].stem[:10]
+              result=analyze_market_context(latest,version)
+              report["market_context"][version]={"trade_date":latest,"status":result.get("status"),
+                  "summary":result.get("summary",{}),"missing_files":result.get("missing_files",[])}
+              if result.get("status")=="MISSING":
+                  raise SystemExit(f"MARKET_CONTEXT_READ_FAILED: {version} {latest}: {result.get('missing_files')}")
+              if result.get("status")=="PARTIAL":
+                  report["warnings"].append(f"{version} {latest} market context coverage is PARTIAL")
+          report["status"]="PASS_WITH_WARNINGS" if report["warnings"] else "PASS"
+          out=Path(os.environ["ASHARE_DIAGNOSTICS_ROOT"])/"analysis-layer-validation"/os.environ["ASHARE_RUN_ID"]/"data-validation.json"
+          out.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - name: Write unified validation summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "run_id=$ASHARE_RUN_ID"
+            echo "commit=$GITHUB_SHA"
+            echo "branch=$GITHUB_REF_NAME"
+            echo "output_dir=$ANALYSIS_VALIDATION_OUTPUT"
+            echo "data_root=$ASHARE_DATA_ROOT"
+            echo "generated_files:"
+            find "$ANALYSIS_VALIDATION_OUTPUT" -maxdepth 2 -type f -printf '%P %s bytes\n' | sort
+          } | tee "$ANALYSIS_VALIDATION_OUTPUT/summary.txt"
