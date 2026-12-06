@@ -13,7 +13,7 @@ BJ = timezone(timedelta(hours=8))
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
     parser.add_argument("--task", required=True, choices=(
-        "daily-board", "market-context-0926", "market-context-1440",
+        "universe-refresh", "daily-board", "market-context-0926", "market-context-1440",
         "market-context-1530", "market-constituents-baseline",
         "market-constituents-weekly", "auction-pool", "auction",
         "market-kline-1440", "historical-backfill",
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["BOARD"] = args.board
 
     if args.task == "auction-pool":
-        from ashare.collectors.auction import build_prior_limit_up_pool_snapshot
+        from ashare.collectors.preparation.auction_pool import build_prior_limit_up_pool_snapshot
         trade_date = args.trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
         result = build_prior_limit_up_pool_snapshot(trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
@@ -46,6 +46,10 @@ def main(argv: list[str] | None = None) -> int:
                 "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY"
             )
         ) else 2
+
+    if args.task == "universe-refresh":
+        from ashare.collectors.preparation.universe import main as refresh_main
+        return refresh_main()
 
     if args.task in (
         "market-context-0926", "market-context-1440", "market-context-1530",
