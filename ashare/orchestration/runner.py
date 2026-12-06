@@ -13,7 +13,7 @@ def main(argv: list[str] | None = None) -> int:
         "market-context-1440", "market-context-1530",
         "market-constituents-baseline",
         "market-constituents-weekly", "daily-board", "universe-refresh", "auction",
-        "historical-backfill", "universe-refresh",
+        "historical-backfill",
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         return task_main()
     if args.task in (
         "market-context-0926", "market-context-1440", "market-context-1530",
-        "market-constituents-baseline", "market-constituents-weekly", "daily-board",
+        "market-constituents-baseline", "market-constituents-weekly", "daily-board", "universe-refresh",
     ):
         from ashare.orchestration.collection_task import main as task_main
         return task_main(args.task)
