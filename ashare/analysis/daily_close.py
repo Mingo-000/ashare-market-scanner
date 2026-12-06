@@ -19,7 +19,7 @@ def analyze_daily_close(request, stock=None, hist=None, trade_date=None, board_n
         board_names = board_names or {request.board: request.board}
     else:
         board = request
-    if hist is None:
+    if hist is None or hist.empty:
         return None, "missing_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") <= pd.Timestamp(trade_date)]
     history = history.sort_values("date").reset_index(drop=True)

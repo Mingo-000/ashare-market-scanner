@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from typing import Any
+from ashare.analysis.contracts import AuctionInput
 
 
 AB_STRATEGY = "前一日A/B形态次日竞价策略"
@@ -215,3 +216,15 @@ def evaluate_auction_batch(
             **result,
         })
     return results
+
+
+def evaluate_auction_input(request: AuctionInput, *, max_auction_change_pct: float = 3.0) -> list[dict[str, Any]]:
+    """Apply auction strategies to the strategy-specific 09:26 input contract."""
+    if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
+        raise ValueError("auction strategy requires the 09:26 source snapshot contract")
+    return evaluate_auction_batch(
+        request.auction_records,
+        prior_limit_up_pool=request.prior_limit_up_pool,
+        ab_pattern_candidates=request.prior_ab_candidates,
+        max_auction_change_pct=max_auction_change_pct,
+    )

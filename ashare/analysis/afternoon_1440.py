@@ -31,7 +31,7 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
     target = [bar for bar in day if bar["dt"].strftime("%H:%M") == target_time]
     if not target:
         return None, "missing_target_bar"
-    if hist is None:
+    if hist is None or hist.empty:
         return None, "insufficient_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") < pd.Timestamp(trade_date)].copy()
     if len(history) < 5:

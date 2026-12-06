@@ -10,6 +10,7 @@ import math
 from collections.abc import Mapping, Sequence
 
 from ashare.features.daily_price import candle_metrics, moving_average_with_signal, deviation_pct
+from ashare.analysis.contracts import AuctionInput
 
 
 def _number(row: Mapping, key: str) -> float:
@@ -58,4 +59,29 @@ def build_prior_day_metrics(daily_rows: Sequence[Mapping]) -> dict:
         "prior_volumes": volumes[:-1],
         "prior_highs": highs[:-1],
         "prior_lows": lows[:-1],
+    }
+
+
+def analyze_auction_input(request: AuctionInput) -> dict:
+    """Build prior-session daily features for each stock in a 09:26 auction request."""
+    if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
+        raise ValueError("auction analysis requires the 09:26 source snapshot contract")
+    metrics = {}
+    rejected = {}
+    for code, rows in request.prior_daily_history_by_code.items():
+        try:
+            metrics[str(code)] = build_prior_day_metrics(rows)
+        except (KeyError, TypeError, ValueError) as exc:
+            rejected[str(code)] = str(exc)
+    return {
+        "trade_date": request.version.trade_date,
+        "decision_time": request.version.decision_time,
+        "snapshot_version": request.version.snapshot_version,
+        "source": request.version.source,
+        "completeness_status": request.version.completeness_status,
+        "prior_day_metrics": metrics,
+        "rejected_prior_history": rejected,
+        "auction_record_count": len(request.auction_records),
+        "prior_limit_up_pool_count": len(request.prior_limit_up_pool),
+        "prior_ab_candidate_count": len(request.prior_ab_candidates),
     }

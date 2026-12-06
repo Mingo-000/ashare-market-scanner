@@ -105,12 +105,8 @@ def analyze_market_context(
             daily[daily_columns].drop_duplicates(SECTOR_KEY, keep="last"),
             on=SECTOR_KEY, how="left",
         )
-    previous_files = sorted(
-        path for path in (base / "daily").glob(f"*_{snapshot_version}.csv")
-        if len(path.stem) >= 13 and path.stem[:10] < trade_date
-    )
-    if previous_files and "volume" in daily.columns:
-        previous = read_market_context_csv(resolved['previous_sector_daily']) if resolved['previous_sector_daily'] else pd.DataFrame()
+    if resolved["previous_sector_daily"] is not None and "volume" in daily.columns:
+        previous = read_market_context_csv(resolved["previous_sector_daily"])
         if "volume" in previous.columns:
             previous = previous[SECTOR_KEY + ["volume"]].drop_duplicates(SECTOR_KEY, keep="last")
             previous = previous.rename(columns={"volume": "previous_volume"})
