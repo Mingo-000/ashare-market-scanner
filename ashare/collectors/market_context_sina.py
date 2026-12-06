@@ -255,7 +255,7 @@ class SinaClient:
         nodes = _walk_sina_nodes(payload)
         unique = {}
         for row in nodes:
-            key = row["sector_code"]
+            key = (row["sector_type"], row["sector_code"])
             unique.setdefault(key, row)
         if not unique:
             raise ValueError("Sina getHQNodes returned no industry/concept leaf boards")
@@ -377,18 +377,19 @@ class SinaClient:
             raise ValueError(f"Sina member pagination exceeded 100 pages for {sector_code}")
 
         if not rows:
-            # An empty member page is accepted only when the independent count
-            # endpoint also confirms zero (its empty-array response means zero).
-            count = self.get_member_count(sector_code)
+            # An empty member page is valid only when the independent count
+            # endpoint confirms zero. Reuse a caller-supplied count to avoid
+            # issuing the same count request twice.
+            count = expected_count if expected_count is not None else self.get_member_count(sector_code)
             if count != 0:
                 raise ValueError(
                     f"Sina member page is empty but count endpoint reports {count} for {sector_code}"
                 )
             return rows
-        if expected_count is not None and len(rows) < expected_count:
+        if expected_count is not None and len(rows) != expected_count:
             raise ValueError(
-                f"Sina pagination under-returned members for {sector_code}: "
-                f"expected_at_least={expected_count}, received={len(rows)}"
+                f"Sina pagination count mismatch for {sector_code}: "
+                f"expected={expected_count}, received={len(rows)}"
             )
         return rows
 
@@ -449,9 +450,23 @@ class MarketConstituentsCollector:
         audit = {
             "created_at": now.isoformat(), "snapshot_date": trade_date,
             "mode": mode, "source": "sina", "status": "IN_PROGRESS",
+            "collection_method": "one_time_full_baseline" if mode == "baseline" else "BLOCKED",
+            "source_native_incremental": False,
             "sectors_total": 0, "sectors_fetched": 0, "members_total": 0,
             "errors": [], "warnings": [],
         }
+        if mode == "weekly":
+            audit.update({
+                "status": "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE",
+                "message": (
+                    "Weekly full-board rescans are disabled. The configured public Sina "
+                    "endpoints expose current constituent pages, but no verified native "
+                    "constituent-change feed is configured. Do not label local snapshot "
+                    "diffs as source-native incremental collection."
+                ),
+                "collection_method": "not_started",
+            })
+            return self._save_audit(audit)
         previous_dir = self.latest_snapshot_dir(self.data_dir)
         final_dir = self.data_dir / "members" / "snapshots" / f"{trade_date}_{mode}"
         if final_dir.is_dir():
@@ -538,8 +553,10 @@ class MarketConstituentsCollector:
         for index, sector in enumerate(sectors, 1):
             key = (sector["sector_type"], sector["sector_code"])
             try:
-                source_members = self.client.get_members(sector["sector_code"], expected_count=None)
-                expected = len(source_members)
+                expected = self.client.get_member_count(sector["sector_code"])
+                source_members = self.client.get_members(
+                    sector["sector_code"], expected_count=expected
+                )
                 normalized, seen = [], {}
                 duplicate_codes = []
                 for item in source_members:
@@ -565,6 +582,11 @@ class MarketConstituentsCollector:
                     }
                     seen[code] = row
                     normalized.append(row)
+                if len(normalized) != expected:
+                    raise ValueError(
+                        f"Sina unique-member count mismatch for {sector['sector_code']}: "
+                        f"count_endpoint={expected}, unique_members={len(normalized)}"
+                    )
                 if duplicate_codes:
                     audit.setdefault("warnings", []).append({
                         "sector_type": sector["sector_type"],
@@ -688,6 +710,8 @@ class MarketConstituentsCollector:
             manifest = {
                 "snapshot_id": f"{trade_date}_{mode}", "snapshot_date": trade_date,
                 "mode": mode, "source": "sina", "status": "PASS",
+                "collection_method": "one_time_full_baseline",
+                "source_native_incremental": False,
                 "sectors_total": len(master_rows), "members_total": len(rows),
                 "index_available_sectors": sum(bool(row["index_available"]) for row in master_rows),
                 "membership_only_sectors": sum(not bool(row["index_available"]) for row in master_rows),
