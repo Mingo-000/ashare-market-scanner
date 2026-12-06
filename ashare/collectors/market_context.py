@@ -1,7 +1,7 @@
 """Sina market-context compatibility entry point.
 
 Membership baselines and timepoint index snapshots are separate collectors.
-No THS or Eastmoney collection path is retained here.
+This module contains no legacy-source adapter.
 """
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector,
