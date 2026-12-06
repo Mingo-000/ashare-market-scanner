@@ -440,7 +440,7 @@ class MarketConstituentsCollector:
         return audit
 
     def collect_members_snapshot(
-        self, trade_date=None, now=None, mode="weekly",
+        self, trade_date=None, now=None, mode="baseline",
         is_last_trading_day=None, calendar_provider=None,
     ):
         now = now or datetime.now(BJ)
