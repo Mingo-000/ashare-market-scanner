@@ -163,7 +163,14 @@ class MarketContextSinaTests(unittest.TestCase):
                 {"tree_total": 2, "spot_total": 2, "tree_and_spot_overlap": 2,
                  "tree_only_membership_boards": 0, "spot_only_boards": 0},
             )
-            self.assertTrue((Path(baseline["snapshot_dir"]) / "manifest.json").is_file())
+            snapshot_dir = Path(baseline["snapshot_dir"])
+            self.assertTrue((snapshot_dir / "manifest.json").is_file())
+            manifest = json.loads((snapshot_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertFalse(manifest["source_native_incremental"])
+            self.assertNotIn("changes_added", manifest)
+            self.assertNotIn("changes_removed", manifest)
+            self.assertFalse((snapshot_dir / "members_delta.csv").exists())
+            self.assertFalse((snapshot_dir / "sector_delta.csv").exists())
             second = FakeSina(self.sectors, {
                 "new_a": [{"code": "600002", "symbol": "sh600002", "name": "新股"}],
                 "gn_a": [{"code": "000001", "symbol": "sz000001", "name": "保留股"}],
