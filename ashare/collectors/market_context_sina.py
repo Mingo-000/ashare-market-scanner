@@ -100,8 +100,8 @@ def _json_payload(text):
 
 def _market(code, symbol=""):
     prefix = str(symbol or "").lower()[:2]
-    if prefix in {"sh", "sz", "bj"}:
-        return prefix.upper()
+    if prefix:
+        return {"sh": "SH", "sz": "SZ", "bj": "BJ"}.get(prefix, "")
     if str(code).startswith(("60", "68", "90")):
         return "SH"
     if str(code).startswith(("00", "30", "20")):
