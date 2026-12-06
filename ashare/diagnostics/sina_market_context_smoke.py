@@ -60,9 +60,7 @@ def main() -> int:
         # Regression probe for the board that previously returned one repeated
         # constituent across pages; report raw and unique counts separately.
         duplicate_probe_expected = client.get_member_count("new_swzz")
-        duplicate_probe_rows = client.get_members(
-            "new_swzz", expected_count=duplicate_probe_expected
-        )
+        duplicate_probe_rows = client.get_members("new_swzz")
         duplicate_counts = {}
         for item in duplicate_probe_rows:
             code, _market = _stock_identity(item)
@@ -72,6 +70,7 @@ def main() -> int:
             "source_member_count": duplicate_probe_expected,
             "raw_rows": len(duplicate_probe_rows),
             "unique_codes": len(duplicate_counts),
+            "source_count_matches_unique": len(duplicate_counts) == duplicate_probe_expected,
             "duplicate_codes": sorted(code for code, count in duplicate_counts.items() if count > 1),
         }
         report["status"] = "PASS"
