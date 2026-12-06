@@ -24,7 +24,7 @@ def _metrics(values: Sequence[float]) -> dict[str, Any]:
         return {
             "count": 0, "win_rate_pct": None, "mean_net_pct": None,
             "median_net_pct": None, "profit_factor": None,
-            "compound_return_pct": None, "max_drawdown_pct": None,
+            "event_sequence_compound_return_pct": None, "event_sequence_max_drawdown_pct": None,
         }
     wins = [value for value in values if value > 0]
     losses = [value for value in values if value < 0]
@@ -43,8 +43,8 @@ def _metrics(values: Sequence[float]) -> dict[str, Any]:
         "mean_net_pct": round(sum(values) / len(values), 6),
         "median_net_pct": round(median(values), 6),
         "profit_factor": round(gross_profit / gross_loss, 6) if gross_loss else (None if not gross_profit else None),
-        "compound_return_pct": round((nav - 1.0) * 100.0, 6),
-        "max_drawdown_pct": round(max_drawdown, 6),
+        "event_sequence_compound_return_pct": round((nav - 1.0) * 100.0, 6),
+        "event_sequence_max_drawdown_pct": round(max_drawdown, 6),
     }
 
 
@@ -62,7 +62,7 @@ def evaluate_labeled_events(
         "horizons": {},
         "group_by": list(group_by),
         "groups": {},
-        "scope": "descriptive_forward_label_evaluation",
+        "scope": "descriptive_forward_label_evaluation_no_portfolio_simulation",
     }
     for horizon in horizons:
         key = f"net_{int(horizon)}d_pct"
