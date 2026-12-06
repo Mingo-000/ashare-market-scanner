@@ -17,7 +17,6 @@ def main(argv: list[str] | None = None) -> int:
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
-    parser.add_argument("--mode", default="weekly", choices=("baseline", "weekly"))
     args = parser.parse_args(argv)
     if args.trade_date:
         os.environ["TRADE_DATE"] = args.trade_date
