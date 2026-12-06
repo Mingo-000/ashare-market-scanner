@@ -5,7 +5,6 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
-import matplotlib.pyplot as plt
 from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
@@ -14,11 +13,11 @@ from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
-from ashare.reporting.charts import draw_candlesticks_and_volume
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
+    save_candidate_chart as build_candidate_chart,
 )
 
 OUT=results_root("four-board-afternoon-scan")
@@ -34,45 +33,6 @@ DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_lo
 def load_history(board):
     return load_daily_history_by_code(board)
 
-
-def save_candidate_chart(stock, rec, trade_date, history):
-    if history is None or history.empty:
-        raise RuntimeError("No persisted daily history available for candidate chart")
-    d=history.copy()
-    d["date"]=pd.to_datetime(d["date"],errors="coerce")
-    d=d[d["date"] < pd.Timestamp(trade_date)].copy()
-    cutoff=pd.Timestamp(trade_date)-pd.DateOffset(months=3)
-    d=d[d["date"] >= cutoff].copy()
-    current=pd.DataFrame([{
-        "date":pd.Timestamp(trade_date),"open":rec["session_open"],
-        "high":rec["session_high"],"low":rec["session_low"],
-        "close":rec["session_close"],"volume":rec["today_cum_volume_to_1440"],
-    }])
-    d=pd.concat([d[["date","open","high","low","close","volume"]],current],ignore_index=True)
-    d=d.sort_values("date").drop_duplicates("date",keep="last").reset_index(drop=True)
-    if len(d)<30:
-        raise RuntimeError(f"Only {len(d)} persisted daily bars in three-month chart window")
-    for window in (5,10,20,60):
-        d[f"ma{window}"]=d["close"].rolling(window,min_periods=window).mean()
-    folder=OUT/"charts"; folder.mkdir(parents=True,exist_ok=True)
-    filename=f'{stock["board"]}_{stock["code"]}_daily_3m.png'; path=folder/filename
-    fig,(ax,volax)=plt.subplots(2,1,figsize=(13,8),sharex=True,gridspec_kw={"height_ratios":[3,1]})
-    xs=draw_candlesticks_and_volume(
-        ax,volax,d.itertuples(index=False),
-        up_color="#e60000",down_color="#00a32a",
-        candle_width=0.64,volume_width=0.64,
-        wick_linewidth=0.9,body_linewidth=0.9,volume_linewidth=0.9,
-    )
-    for n in (5,10,20,60):
-        ax.plot(xs,d[f"ma{n}"],linewidth=0.9,label=f"MA{n}")
-    ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="选股日")
-    ax.set_title(f'{rec["code"]} {rec["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
-    ax.set_ylabel("价格"); ax.grid(True,alpha=.18); ax.legend(loc="upper left",ncol=5,fontsize=8)
-    volax.set_ylabel("成交量"); step=max(1,len(d)//9)
-    volax.set_xticks(xs[::step]); volax.set_xticklabels([x.strftime("%m-%d") for x in d["date"].iloc[::step]],rotation=0)
-    volax.grid(True,axis="y",alpha=.18)
-    fig.tight_layout(); fig.savefig(path,dpi=145); plt.close(fig)
-    return f"charts/{filename}"
 
 def scan_board(board,trade_date):
     start=time.monotonic()
@@ -128,7 +88,7 @@ def scan_board(board,trade_date):
                 else: alive=False
             if rec["final_candidate"]:
                 try:
-                    rec["chart_file"]=save_candidate_chart(s,rec,trade_date,daily.get(s["sec_code"]))
+                    rec["chart_file"]=build_candidate_chart(s,rec,trade_date,daily.get(s["sec_code"]),OUT)
                 except Exception as chart_error:
                     rec["chart_error"]=repr(chart_error)
                     rec["chart_file"]=""
