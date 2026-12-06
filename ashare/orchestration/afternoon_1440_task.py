@@ -25,11 +25,6 @@ P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 BOARDS_ORDER=("main_sh","main_sz","chinext","star")
 TARGET_TIME=os.getenv("TARGET_TIME","14:40")
-DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
- "session_open","session_high","session_low","session_close","today_cum_volume_to_1440","today_cum_volume_raw","intraday_volume_factor",
- "previous_day_full_volume","today_vs_previous_day_volume_multiple","previous_3day_avg_volume","yesterday_vs_previous_3day_avg_multiple","ma5","ma5_deviation_pct",
- "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
-
 def load_history(board):
     return load_daily_history_by_code(board)
 
