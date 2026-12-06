@@ -1271,10 +1271,12 @@
 ## 9.96 新浪市场环境采集与主执行入口（2026-12-06，北京时间）
 
 - CONFIRMED_REQUIREMENT：新浪行业/概念及成分股必须先完成一次全量基准采集；仅当全部板块采集成功、完整性覆盖达到100%时发布基准。未完成前，三个时点的市场快照不得视为已具备完整基准。
-- IMPLEMENTED：main新增唯一的三时点市场快照调度入口 .github/workflows/market-indices-sina-snapshots.yml。北京时间09:26、14:40、15:30（GitHub UTC cron分别为01:26、06:40、07:30，周一至周五触发）；任务代码固定从 refactor/ashare-business-system 分支的 ashare/ 目录获取，并记录实际SHA。三时点分别保存0926、1440、1530版本。
+- IMPLEMENTED：main现有的三时点市场快照调度入口 .github/workflows/market-indices-sina.yml。北京时间09:26、14:40、15:30（GitHub UTC cron分别为01:26、06:40、07:30，周一至周五触发）；任务代码固定从 refactor/ashare-business-system 分支的 ashare/ 目录获取，并记录实际SHA。三时点分别保存0926、1440、1530版本。
 - CONFIRMED_REQUIREMENT：竞价采集属于定时任务1（09:26任务链），不是独立的09:27辅助任务。任务1的采集/分析/报告调用链保留；正式触发链等待交易日再确认。本次不创建、不启用竞价schedule，也不运行竞价采集。
 - 新浪公开资料及当前已配置接口审查未找到可验证的行业/概念成分变更日志接口。现行新浪接口提供板块目录、当前成分股分页及数量查询，不能证明存在原生变更日志。
 - IMPLEMENTED：采用每周全量成分快照，不再等待未验证的原生增量接口。main新增 .github/workflows/market-constituents-sina-weekly.yml，北京时间工作日16:10触发；collector用交易日历识别每周最后一个交易日，仅在该日执行完整板块/成分股抓取。非最后交易日跳过。每周快照按日期独立保存，只有100%板块采集成功才发布；不覆盖旧快照，并明确标注 weekly_full_snapshot、source_native_incremental=false，不得称为源端增量。
 - 全量基准工作流仅保留在main作为手动执行入口 .github/workflows/market-constituents-sina-baseline.yml；实际业务代码来自固定重构分支。
 - main只保留触发/调度/云Runner启动工作流；对应三个采集工作流不再放在重构分支，避免PR合并后产生重复调度。
-- 当前状态：新浪全量基准尚未取得本轮实际采集Run及云端产物证据，不能标记为完成；三个时点及每周任务已提交调度配置，尚未到计划运行时点/尚未验证实际执行；任务1触发链保持待交易日确认。
+- 当前状态：新浪全量基准尚未取得本轮实际采集Run及云端产物证据，不能标记为完成；三个时点及每周任务已提交调度配置，已存在调度配置，尚未验证实际执行；任务1触发链保持待交易日确认。
+
+- 每周更新必须以已发布的PASS全量基准为前置；无基准时返回BLOCKED_BASELINE_NOT_INITIALIZED，不允许直接执行weekly快照。
