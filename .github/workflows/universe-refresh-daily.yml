@@ -29,5 +29,4 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
         run: |
           set -euo pipefail
-          python -m compileall -q ashare
           python -m ashare.collectors.preparation.universe

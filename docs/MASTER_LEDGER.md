@@ -71,12 +71,12 @@
 ## 6. 当前工作状态（2026-12-06，北京时间）
 
 ### 2026-12-06 重构实施
-- 股票池实现迁入 `ashare/collectors/preparation/universe.py`，旧路径保留兼容入口。
+- 股票池实现迁入 `ashare/collectors/preparation/universe.py`，旧路径兼容入口已移除。
 - 竞价池快照生成迁入 `ashare/collectors/preparation/auction_pool.py`。
 - `fetch_daily_chart_history()`迁入 `ashare/analysis/afternoon_1440.py`。
 - 15:30工作流先刷新四板块股票池，成功后才启动四路日线采集；移除分析、报告和邮件步骤。
 - 10:00独立定时刷新已取消，保留手动入口。
-- 本轮不执行测试或真实采集；代码提交不代表运行验收。
+- 不在云端生成测试文件或测试数据；快速测试仅使用GitHub托管Runner的临时工作目录，执行后由Runner自动回收。
 
 ## 6.1 历史状态（2026-12-04，北京时间）
 

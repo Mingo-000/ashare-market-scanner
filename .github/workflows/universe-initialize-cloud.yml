@@ -30,4 +30,4 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q ashare
-          python -m ashare.collectors.universe
+          python -m ashare.collectors.preparation.universe

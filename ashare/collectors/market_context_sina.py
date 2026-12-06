@@ -440,8 +440,10 @@ class MarketConstituentsCollector:
 
     def collect_members_snapshot(
         self, trade_date=None, now=None, mode="baseline",
-        is_last_trading_day=None, calendar_provider=None,
+        is_last_trading_day=None, calendar_provider=None, sector_type=None,
     ):
+        if sector_type not in (None, "industry", "concept"):
+            raise ValueError("sector_type must be industry, concept, or None")
         now = now or datetime.now(BJ)
         trade_date = trade_date or now.date().isoformat()
         mode = str(mode).lower()
@@ -449,7 +451,7 @@ class MarketConstituentsCollector:
             raise ValueError("mode must be baseline or weekly")
         audit = {
             "created_at": now.isoformat(), "snapshot_date": trade_date,
-            "mode": mode, "source": "sina", "status": "IN_PROGRESS",
+            "mode": mode, "sector_type": sector_type, "source": "sina", "status": "IN_PROGRESS",
             "collection_method": "one_time_full_baseline" if mode == "baseline" else "weekly_full_snapshot",
             "source_native_incremental": False,
             "sectors_total": 0, "sectors_fetched": 0, "members_total": 0,
@@ -559,6 +561,10 @@ class MarketConstituentsCollector:
                     "index_source": spot.get("index_source", ""),
                 })
             sectors = list(sector_map.values())
+            if sector_type is not None:
+                sectors = [row for row in sectors if row["sector_type"] == sector_type]
+                if not sectors:
+                    raise RuntimeError(f"Sina returned no {sector_type} board rows")
         except Exception as exc:
             audit.update({
                 "status": "FAILED", "fatal_error": repr(exc),
