@@ -1597,3 +1597,38 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 未运行大规模测试。仅完成代码、路径、函数名、runner任务名和工作流引用的静态核对；本轮新代码尚未在云端执行编译或运行测试，不能宣称运行验证通过。
 - 市场快照缺失问题仍按9.102记录处理；本轮未补造数据或宣称市场上下文完整。
 - 采集器实现和原始数据结构未修改；只在15:30工作流中增加对既有冻结池生成函数的调用。
+
+
+## 9.104 分析层接口收口与工作流静态核对补充（2026-12-07，北京时间）
+
+### 追加修正
+- 竞价完整性不再只检查文件是否存在：增加冻结池与09:26结果逐股键覆盖、非COMPLETE记录数量、逐股前序日线缺失数量和历史读取错误；这些状态写入JSON及manifest。
+- 市场上下文只有 `PASS` 或 `AVAILABLE` 才计入完整；缺失/部分市场快照写入最终 `missing_sources`。
+- 允许竞价采集结果为 `PARTIAL` 时继续执行分析，以便输出完整性诊断；不再因市场上下文部分缺失而跳过竞价分析。
+- 空冻结池属于合法零股票日：没有非空09:26 final文件不视为错误；报告明确 `empty_pool_expected`。
+- 过滤15:30报告CSV中的message-only空结果标记，避免将其误当成股票记录传入策略接口。
+- 前序日线加载失败时保留竞价分析结果和错误状态，不因历史数据缺失而直接中断整份报告。
+- 修正15:30分析runner对空 `TRADE_DATE` 环境变量的处理，自动使用北京时间当前日期。
+- daily_v3评价指标将复合收益/回撤明确命名为event-sequence描述统计，不冒充组合回测收益。
+- 更新 `docs/analysis/INPUT_CONTRACTS.md`，记录09:26竞价链、14:40报告层图表边界、15:30收盘分析、结果文件位置和数据完整性定义。
+
+### 静态文件/接口复核
+以下引用均已对当前重构分支实际文件目录和文件内容复核：
+- 竞价分析入口：`ashare/orchestration/auction_analysis_task.py`，函数 `run_auction_analysis()` / `main()`。
+- 竞价分析函数：`ashare/analysis/auction.py::analyze_auction_input()`。
+- 竞价策略输入函数：`ashare/strategies/auction.py::evaluate_auction_input()`。
+- 统一runner任务名：`auction`、`auction-pool`、`auction-analysis`、`afternoon-1440`、`daily-close-analysis` 均已在 `ashare/orchestration/runner.py` choices 和分发分支中存在。
+- 14:40报告图表函数：`ashare/reporting/afternoon_1440.py::save_candidate_chart()`；编排层不再包含图表渲染实现。
+- 15:30任务入口：`ashare/orchestration/daily_close_task.py::main()`。
+- daily_v3评价入口：`ashare/research/evaluation/daily_v3.py::evaluate_labeled_events()`。
+- 竞价测试：`tests/unit/test_auction_analysis_orchestration.py` 已改为导入实际编排入口；使用6个有效历史日期的隔离夹具。
+- 14:40工作流引用的collector、analysis、strategy、runner、reporting和测试文件均在仓库当前目录实际存在；已移除不存在的market_context collector路径、旧测试路径和竞价测试步骤。
+- 15:30采集工作流的 `auction-pool` job 在四板日线矩阵完成后执行；15:30分析工作流与竞价分析工作流均引用真实runner任务名。
+- 竞价涨幅仍仅为连续特征，无3%门槛、固定最高值或超限剔除规则。
+
+### 执行状态与限制
+- 本轮没有触发任何工作流，没有执行竞价真实数据验证、云端数据验证、策略回测或参数优化；没有运行大规模测试。只进行了GitHub文件/目录/函数/工作流引用的静态核对。
+- 因此新编排代码和新工作流尚未取得运行时PASS，不能标记为已通过云端编译或端到端验证。
+- 当前仓库默认分支仍为 `main`；本轮所有代码、文档和工作流定义仅提交在 `refactor/ashare-business-system`，没有修改main或合并。GitHub定时工作流从默认分支触发，因此这些新工作流在重构分支内已具备定义，但在合并/迁移到默认分支前不会自动按schedule执行。此限制不通过擅自修改main来绕过。
+- 9.102记录的0926/1440/1530市场快照缺失仍然有效；没有真实数据就绪证据，不宣称竞价市场上下文完整。
+- 当前分支代码提交（本节追加前）：`8e25e21661785d3cd90177064e575fcbeff15c34`。本节提交后SHA以GitHub分支最新HEAD为准。
