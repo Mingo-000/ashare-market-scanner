@@ -45,6 +45,10 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
                 }]
             collector._members = fake_members
 
+            weekly = collector.collect_members_snapshot(
+                trade_date="2026-12-05",
+                now=datetime(2026, 12, 5, 8, 30, tzinfo=timezone.utc),
+            )
             first = collector.collect_snapshot(
                 "0926", trade_date="2026-12-05",
                 now=datetime(2026, 12, 5, 9, 26, tzinfo=timezone.utc),
@@ -54,12 +58,14 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
                 now=datetime(2026, 12, 5, 14, 40, tzinfo=timezone.utc),
             )
 
+            self.assertEqual(weekly["status"], "PASS")
             self.assertEqual(len(member_calls), 2)
-            self.assertEqual(first["sector_membership"]["sectors_fetched"], 2)
+            self.assertEqual(first["sector_membership"]["sectors_fetched"], 0)
+            self.assertEqual(first["sector_membership"]["sectors_reused"], 2)
             self.assertEqual(second["sector_membership"]["sectors_fetched"], 0)
             self.assertEqual(second["sector_membership"]["sectors_reused"], 2)
             base = root / "ths_sectors"
-            self.assertTrue((base / "members" / "current_2026-12-05.csv").is_file())
+            self.assertTrue((base / "members" / "weekly_2026-W49.csv").is_file())
             self.assertTrue((base / "sector_master_snapshot_2026-12-05.csv").is_file())
             self.assertTrue((base / "daily" / "2026-12-05_0926.csv").is_file())
             self.assertTrue((base / "daily" / "2026-12-05_1440.csv").is_file())
@@ -79,9 +85,11 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
                 ak_module=FakeAK,
             )
             collector._index_frame = lambda sector, start, end: pd.DataFrame([
-                {"日期": "2026-12-04", "开盘价": 10, "最高价": 12, "最低价": 9,
+                {"日期": "2026-12-04", "trade_date": "2026-12-04",
+                 "开盘价": 10, "最高价": 12, "最低价": 9,
                  "收盘价": 11, "成交量": 100, "成交额": 200},
-                {"日期": "2026-12-05", "开盘价": 11, "最高价": 13, "最低价": 10,
+                {"日期": "2026-12-05", "trade_date": "2026-12-05",
+                 "开盘价": 11, "最高价": 13, "最低价": 10,
                  "收盘价": 12, "成交量": 120, "成交额": 250},
             ])
             collector._members = lambda sector: [{
