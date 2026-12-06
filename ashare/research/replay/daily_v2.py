@@ -4,9 +4,9 @@ import csv, json, math
 from collections import defaultdict
 from pathlib import Path
 
-from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
-from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.analysis.contracts import DataVersion, HistoricalReplayInput
+from ashare.analysis.daily_replay import analyze_daily_replay
+from ashare.strategies.daily_replay import evaluate_daily_replay
 from ashare.strategies.scoring import score_replay_daily
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
@@ -91,62 +91,18 @@ def load_data():
     return board_data,common[-60:],source_audit
 
 def classify_day(row,hist,board):
-    op,hi,lo,cl,vol=(num(row,k) for k in ("open","high","low","close","volume"))
-    if None in (op,hi,lo,cl,vol) or hi<=lo or vol<=0: return None
-    prev=hist[-1]; prev_close=num(prev,"close"); prev_vol=num(prev,"volume")
-    if prev_close is None or prev_vol is None or prev_vol<=0: return None
-    prior5=hist[-5:]
-    if len(prior5)<5: return None
-    vols=[num(x,"volume") for x in prior5]; closes=[num(x,"close") for x in prior5]
-    highs=[num(x,"high") for x in prior5]; lows=[num(x,"low") for x in prior5]
-    if any(x is None for x in vols+closes+highs+lows): return None
-    prev3_avg=sum(vols[-4:-1])/3
-    try:
-        vol_ratio=volume_ratio(vol,prev_vol)
-    except ValueError:
-        vol_ratio=vol/prev_vol
-    if prev3_avg>0:
-        try:
-            prev_shrink=previous_volume_vs_prior3_average(vols[-4:])
-        except ValueError:
-            prev_shrink=prev_vol/prev3_avg
-    else:
-        prev_shrink=999
-    try:
-        ma5=moving_average_with_signal(closes[-4:],cl,window=5)
-        dev=deviation_pct(cl,ma5) if ma5>0 else 999
-        candle=candle_metrics(op,hi,lo,cl)
-        close_pos=candle["close_position"]
-        upper=candle["upper_shadow_ratio"]
-        lower=candle["lower_shadow_ratio"]
-    except ValueError:
-        ma5=(sum(closes[-4:])+cl)/5; dev=(cl/ma5-1)*100 if ma5>0 else 999
-        close_pos=(cl-lo)/(hi-lo); upper=(hi-max(op,cl))/(hi-lo); lower=(min(op,cl)-lo)/(hi-lo)
-    # Daily full-session volume ratio is a proxy, not equivalent to the 14:45 intraday ratio.
-    checks=[cl>op,cl>prev_close,1.1<=vol_ratio<=3.5,prev_shrink<=0.85,0<=dev<=6,upper<=0.45,cl>lo]
-    if not all(checks): return None
-    ab=evaluate_ab_daily_rows(
-        prior5,
-        signal_close=cl,
-        close_position=close_pos,
-        a_close_position_min=0.60,
-        b_close_position_min=0.70,
-        b_range_max_pct=12.0,
+    decision_date=str(row.get("date",""))[:10]
+    request=HistoricalReplayInput(
+        version=DataVersion(
+            trade_date=decision_date, decision_time="15:00",
+            snapshot_version="daily", source="persisted daily replay bars",
+            completeness_status="AVAILABLE",
+        ),
+        board=board, decision_date=decision_date,
+        daily_history_visible_at_decision=list(hist)+[row],
     )
-    a_pass=ab["pattern_a"]
-    b_pass=ab["pattern_b"]
-    prior_range=ab["prior5_range_pct"]
-    if not (a_pass or b_pass): return None
-    vol_score=max(0,15-abs(vol_ratio-1.8)*5)
-    dev_score=max(0,15-abs(dev-2.5)*3)
-    contraction_score=max(0,min(15,(0.85-prev_shrink)*20))
-    body_score=max(0,min(10,(cl-op)/(hi-lo)*10))
-    score=close_pos*20+vol_score+dev_score+contraction_score+body_score+(5 if a_pass else 0)+(5 if b_pass else 0)
-    return {"ma5":ma5,"ma5_deviation_pct":dev,"volume_ratio_today_vs_prev":vol_ratio,
-            "yesterday_vs_prev3_avg_volume":prev_shrink,"close_position":close_pos,
-            "upper_shadow_ratio":upper,"lower_shadow_ratio":lower,"prior5_range_pct":prior_range,
-            "A":a_pass,"B":b_pass,"score":round(score,3),"prev_close":prev_close,
-            "limit_up":is_limit_up(row,prev_close,board)}
+    features,status=analyze_daily_replay(request)
+    return evaluate_daily_replay(features) if features is not None else None
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
