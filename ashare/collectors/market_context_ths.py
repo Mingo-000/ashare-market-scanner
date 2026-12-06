@@ -269,6 +269,100 @@ class MarketContextCollector:
             unique[row["stock_code"]] = row
         return list(unique.values())
 
+    def _latest_members_snapshot(self) -> tuple[Path | None, list[dict]]:
+        """Load the newest complete weekly snapshot; fall back to legacy daily snapshots."""
+        members_dir = self.data_dir / "members"
+        weekly = sorted(members_dir.glob("weekly_*.csv"), reverse=True)
+        legacy = sorted(members_dir.glob("current_*.csv"), reverse=True)
+        for path in weekly + legacy:
+            try:
+                frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+            except Exception:
+                continue
+            required = {"sector_type", "sector_code", "stock_code"}
+            if required.issubset(frame.columns) and not frame.empty:
+                return path, frame.to_dict("records")
+        return None, []
+
+    def collect_members_snapshot(
+        self,
+        trade_date: str | None = None,
+        now: datetime | None = None,
+    ) -> dict:
+        """Refresh current THS constituents at most once per ISO week."""
+        now = now or datetime.now(BJ)
+        trade_date = trade_date or now.date().isoformat()
+        iso_year, iso_week, _ = now.date().isocalendar()
+        weekly_path = self.data_dir / "members" / f"weekly_{iso_year}-W{iso_week:02d}.csv"
+        audit = {
+            "created_at": now.isoformat(),
+            "snapshot_version": "WEEKLY_MEMBERS",
+            "snapshot_date": trade_date,
+            "source_policy": "Tonghuashun current constituent tables; not historical membership.",
+            "status": "IN_PROGRESS",
+            "sectors_total": 0,
+            "sectors_fetched": 0,
+            "sectors_missing": [],
+        }
+        if weekly_path.is_file():
+            frame = pd.read_csv(weekly_path, dtype=str, keep_default_na=False)
+            if not frame.empty and {"sector_type", "sector_code", "stock_code"}.issubset(frame.columns):
+                audit.update({
+                    "status": "SKIPPED_ALREADY_COLLECTED_THIS_WEEK",
+                    "current_snapshot_file": str(weekly_path),
+                    "current_snapshot_rows": len(frame),
+                })
+                return audit
+
+        universe_audit = {"sector_universe": {}}
+        sectors = self.get_sector_universe(trade_date, universe_audit)
+        audit["sectors_total"] = len(sectors)
+        rows, errors = [], []
+        for index, sector in enumerate(sectors, 1):
+            try:
+                members = self._retry(lambda sector=sector: self._members(sector))
+                if not members:
+                    errors.append({"sector_code": sector["sector_code"], "error": "THS returned no constituents"})
+                    continue
+                for row in members:
+                    row.update({
+                        "snapshot_date": trade_date,
+                        "collected_at": now.isoformat(),
+                        "snapshot_version": "WEEKLY",
+                        "historical_membership": False,
+                    })
+                rows.extend(members)
+                audit["sectors_fetched"] += 1
+            except Exception as exc:
+                errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
+            if index % 25 == 0:
+                print(f"THS weekly members progress {index}/{len(sectors)}", flush=True)
+            self.sleep(0.12)
+
+        expected = {(x["sector_type"], x["sector_code"]) for x in sectors}
+        present = {(x["sector_type"], x["sector_code"]) for x in rows}
+        missing = expected - present
+        if errors or missing:
+            audit["status"] = "PARTIAL"
+            audit["sectors_missing"] = sorted(f"{kind}:{code}" for kind, code in missing)
+            audit["errors"] = errors
+            # Do not publish an incomplete weekly snapshot as the latest usable one.
+        else:
+            unique = {}
+            for row in rows:
+                unique[(row["sector_type"], row["sector_code"], row["stock_code"])] = row
+            _write_csv(weekly_path, list(unique.values()), MEMBER_FIELDS)
+            audit.update({
+                "status": "PASS",
+                "current_snapshot_file": str(weekly_path),
+                "current_snapshot_rows": len(unique),
+            })
+        self.report_dir.mkdir(parents=True, exist_ok=True)
+        report_path = self.report_dir / f"{trade_date}_weekly_members.json"
+        report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        audit["report_path"] = str(report_path)
+        return audit
+
     def collect(
         self,
         start_date: str,
@@ -276,6 +370,7 @@ class MarketContextCollector:
         trade_dates: list[str],
         now: datetime | None = None,
         snapshot_version: str | None = None,
+        collect_members: bool = True,
     ) -> dict:
         if snapshot_version is not None and snapshot_version not in {"0926", "1440", "1530"}:
             raise ValueError(f"Unsupported market-context snapshot version: {snapshot_version}")
@@ -312,13 +407,23 @@ class MarketContextCollector:
         member_path = self.data_dir / "members" / f"current_{snapshot_date}.csv"
         member_rows = []
         cached_member_keys = set()
-        if member_path.is_file():
-            cached_frame = pd.read_csv(member_path, dtype=str, keep_default_na=False)
-            if {"sector_type", "sector_code", "stock_code"}.issubset(cached_frame.columns):
-                member_rows = cached_frame.to_dict("records")
-                cached_member_keys = {
-                    (row["sector_type"], row["sector_code"]) for row in member_rows
-                }
+        if collect_members:
+            if member_path.is_file():
+                cached_frame = pd.read_csv(member_path, dtype=str, keep_default_na=False)
+                if {"sector_type", "sector_code", "stock_code"}.issubset(cached_frame.columns):
+                    member_rows = cached_frame.to_dict("records")
+            else:
+                cached_path, cached_rows = self._latest_members_snapshot()
+                if cached_path is not None:
+                    member_path, member_rows = cached_path, cached_rows
+        else:
+            cached_path, cached_rows = self._latest_members_snapshot()
+            if cached_path is not None:
+                member_path, member_rows = cached_path, cached_rows
+        cached_member_keys = {
+            (row["sector_type"], row["sector_code"]) for row in member_rows
+            if row.get("sector_type") and row.get("sector_code")
+        }
         klines_by_date: dict[str, list[dict]] = {}
         missing_kline = []
         member_errors = []
@@ -373,7 +478,7 @@ class MarketContextCollector:
                 missing_kline.append({"code": sector["sector_code"], "error": repr(exc)})
 
             sector_key = (sector["sector_type"], sector["sector_code"])
-            if sector_key not in cached_member_keys:
+            if collect_members and sector_key not in cached_member_keys:
                 try:
                     rows = self._retry(lambda: self._members(sector))
                     for row in rows:
@@ -409,7 +514,7 @@ class MarketContextCollector:
 
         # Persist a single dated constituent snapshot shared by all intraday
         # versions. Existing rows are retained; only newly fetched sectors append.
-        if fetched_member_keys:
+        if collect_members and fetched_member_keys:
             unique_members = {}
             for row in member_rows:
                 key = (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", ""))
@@ -461,7 +566,7 @@ class MarketContextCollector:
         trade_date = trade_date or now.date().isoformat()
         return self.collect(
             trade_date, trade_date, [trade_date], now=now,
-            snapshot_version=snapshot_version,
+            snapshot_version=snapshot_version, collect_members=False,
         )
 
 
