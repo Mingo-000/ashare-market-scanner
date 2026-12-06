@@ -6,7 +6,7 @@ on:
       mode:
         description: "One-time baseline; weekly refresh is blocked until a native Sina change feed is verified"
         required: true
-        default: weekly
+        default: baseline
         type: choice
         options:
           - baseline
@@ -55,7 +55,7 @@ jobs:
         run: |
           python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py
           python -m unittest tests.unit.test_market_context_sina -v
-      - name: Run one-time baseline or weekly incremental update
+      - name: Run the baseline; weekly mode remains blocked pending a native change feed
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task "market-constituents-$MODE" --trade-date "$TRADE_DATE"
