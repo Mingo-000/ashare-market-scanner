@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 
 import pandas as pd
+import requests
 
 from ashare.collectors.market_context_ths import MarketContextCollector, _market
 
@@ -102,6 +103,57 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertEqual(failed_refresh["status"], "PARTIAL_USING_PREVIOUS_SNAPSHOT")
             self.assertEqual(failed_refresh["fallback_snapshot_file"], str(weekly_file))
             self.assertFalse((root / "data" / "members" / "weekly_2026-W51.csv").exists())
+
+
+    def test_403_stops_weekly_members_scan_immediately_and_preserves_previous_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            members_dir = root / "data" / "members"
+            members_dir.mkdir(parents=True)
+            previous = members_dir / "weekly_2026-W50.csv"
+            pd.DataFrame([{
+                "snapshot_date": "2026-12-11",
+                "source": "ths_current_snapshot",
+                "sector_type": "industry",
+                "sector_code": "881001",
+                "sector_name": "行业A",
+                "stock_code": "600001",
+                "market": "SH",
+                "stock_name": "测试股",
+                "historical_membership": False,
+                "collected_at": "2026-12-11T16:00:00+08:00",
+                "snapshot_version": "WEEKLY",
+            }]).to_csv(previous, index=False, encoding="utf-8-sig")
+
+            collector = MarketContextCollector(
+                data_dir=root / "data",
+                report_dir=root / "reports",
+                sleep=lambda _: None,
+                ak_module=FakeAK,
+            )
+            calls = []
+
+            def forbidden(sector):
+                calls.append(sector["sector_code"])
+                response = requests.Response()
+                response.status_code = 403
+                response.url = "https://q.10jqka.com.cn/gn/detail/code/301001/"
+                response.request = requests.Request("GET", response.url).prepare()
+                raise requests.HTTPError("403 Forbidden", response=response)
+
+            collector._members = forbidden
+            now = pd.Timestamp("2026-12-14 16:00:00", tz="Asia/Shanghai").to_pydatetime()
+            result = collector.collect_members_snapshot(trade_date="2026-12-14", now=now)
+
+            self.assertEqual(calls, ["881001"])
+            self.assertEqual(result["status"], "PARTIAL_USING_PREVIOUS_SNAPSHOT")
+            self.assertEqual(result["sectors_attempted"], 1)
+            self.assertEqual(result["sectors_completed"], 0)
+            self.assertEqual(result["sectors_unattempted"], 1)
+            self.assertEqual(result["circuit_breaker"]["reason"], "access_denied")
+            self.assertEqual(result["circuit_breaker"]["http_status"], 403)
+            self.assertTrue(previous.is_file())
+            self.assertFalse((members_dir / "weekly_2026-W51.csv").exists())
 
 
 if __name__ == "__main__":
