@@ -45,7 +45,8 @@ jobs:
           mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
           # Resolve and download the exact branch snapshot through the GitHub REST API.
           # This avoids the runner's unstable Git-over-HTTPS/TLS path.
-          python - <<'PY'
+          command -v python3 >/dev/null || { echo '::error::python3 is required on cloud runner'; exit 1; }
+          python3 - <<'PY'
           import base64, concurrent.futures, json, os, pathlib, shutil, sys, urllib.error, urllib.parse, urllib.request
           repo = os.environ["GITHUB_REPOSITORY"]
           token = os.environ["GH_TOKEN"]
