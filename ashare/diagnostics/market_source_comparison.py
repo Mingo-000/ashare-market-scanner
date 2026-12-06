@@ -231,6 +231,7 @@ def run_akshare():
     def monitored_request(session, method, url, **kwargs):
         b.check()
         started = time.monotonic()
+        response = None
         try:
             response = original_request(session, method, url, **kwargs)
             elapsed = round((time.monotonic() - started) * 1000, 1)
@@ -244,8 +245,7 @@ def run_akshare():
             b.ok()
             return response
         except Exception as e:
-            last = HTTP_LOG[-1] if HTTP_LOG and HTTP_LOG[-1]["source"] == name else {}
-            if not last or last.get("url") != url:
+            if response is None:
                 HTTP_LOG.append({"source": name, "url": url, "http_status": None,
                                  "elapsed_ms": round((time.monotonic()-started)*1000, 1),
                                  "bytes": 0, "error": repr(e)})
