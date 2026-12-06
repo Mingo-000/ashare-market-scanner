@@ -1,77 +1,62 @@
-"""Daily-close market-data analysis and strategy signal evaluation.
-
-This module evaluates one stock against the unchanged 15:30 close-scan rules.
-It performs no network requests, filesystem reads, report generation or email.
-"""
+"""Pure 15:30 daily-bar feature extraction; no strategy eligibility or scoring."""
 import pandas as pd
-
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
-from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink, volume_ratio as calc_volume_ratio
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.features.volume import previous_volume_vs_prior3_average as calc_prior3_shrink
+from ashare.features.volume import volume_ratio as calc_volume_ratio
 
 
-def evaluate_daily_close(board, stock, hist, trade_date, params, board_names):
-    code=str(stock["code"]); name=str(stock["name"])
-    if "ST" in name.upper() or "退" in name: return None,"excluded_st_delisting"
-    if hist is None: return None,"missing_daily_history"
-    hist=hist[hist.date<=pd.Timestamp(trade_date)].sort_values("date").reset_index(drop=True)
-    if len(hist)<7 or hist.iloc[-1].date.strftime("%Y-%m-%d")!=trade_date: return None,"missing_target_daily_bar"
-    today=hist.iloc[-1]; prior=hist.iloc[:-1]
-    if len(prior)<5: return None,"insufficient_history"
-    prev=prior.iloc[-1]
-    if min(float(today.low),float(today.high),float(today.open),float(today.close))<=0 or today.high<=today.low or prev.volume<=0:
-        return None,"invalid_daily_bar"
+def analyze_daily_close(board, stock, hist, trade_date, board_names):
+    """Build a time-bounded daily feature record for a single stock."""
+    if hist is None:
+        return None, "missing_daily_history"
+    history = hist[pd.to_datetime(hist["date"], errors="coerce") <= pd.Timestamp(trade_date)]
+    history = history.sort_values("date").reset_index(drop=True)
+    if len(history) < 7 or pd.Timestamp(history.iloc[-1]["date"]).strftime("%Y-%m-%d") != trade_date:
+        return None, "missing_target_daily_bar"
+    today = history.iloc[-1]
+    prior = history.iloc[:-1]
+    if len(prior) < 5:
+        return None, "insufficient_history"
+    previous = prior.iloc[-1]
+    values = [float(today[key]) for key in ("low", "high", "open", "close")]
+    if min(values) <= 0 or float(today.high) <= float(today.low) or float(previous.volume) <= 0:
+        return None, "invalid_daily_bar"
     try:
-        vol_ratio=calc_volume_ratio(float(today.volume),float(prev.volume))
+        volume_multiple = calc_volume_ratio(float(today.volume), float(previous.volume))
     except ValueError:
-        vol_ratio=float(today.volume)/float(prev.volume)
-    prev3=float(prior.volume.iloc[-4:-1].mean())
-    if prev3>0:
+        volume_multiple = float(today.volume) / float(previous.volume)
+    previous3_average = float(prior.volume.iloc[-4:-1].mean())
+    if previous3_average > 0:
         try:
-            shrink=calc_prior3_shrink(prior.volume.tail(4).tolist())
+            shrink = calc_prior3_shrink(prior.volume.tail(4).tolist())
         except ValueError:
-            shrink=float(prev.volume)/prev3
+            shrink = float(previous.volume) / previous3_average
     else:
-        shrink=None
+        shrink = None
     try:
-        ma5=moving_average_with_signal(prior.close.tail(4).tolist(),float(today.close),window=5)
-        dev=deviation_pct(float(today.close),ma5) if ma5>0 else 999
-        candle=candle_metrics(float(today.open),float(today.high),float(today.low),float(today.close))
-        close_pos=candle["close_position"]
-        upper=candle["upper_shadow_ratio"]
+        ma5 = moving_average_with_signal(prior.close.tail(4).tolist(), float(today.close), window=5)
+        deviation = deviation_pct(float(today.close), ma5) if ma5 > 0 else 999
+        candle = candle_metrics(float(today.open), float(today.high), float(today.low), float(today.close))
+        close_position = candle["close_position"]
+        upper_shadow = candle["upper_shadow_ratio"]
+        lower_shadow = candle["lower_shadow_ratio"]
     except ValueError:
-        ma5=(float(prior.close.tail(4).sum())+float(today.close))/5
-        dev=(float(today.close)/ma5-1)*100 if ma5>0 else 999
-        close_pos=(float(today.close)-float(today.low))/(float(today.high)-float(today.low))
-        upper=(float(today.high)-max(float(today.open),float(today.close)))/(float(today.high)-float(today.low))
-    # Build the next-day auction pool from every main-board closing limit-up,
-    # while separately tagging whether the stock also passed A or B.
-    limit_price=round(float(prev.close)*1.10+1e-9,2)
-    limit_up=abs(float(today.close)-limit_price)<=0.011
-    if not limit_up: return None,"not_close_limit_up"
-    base=(today.close>today.open and today.close>prev.close and
-          params["today_vs_prevday_min"]<=vol_ratio<=params["today_vs_prevday_max"] and
-          shrink is not None and shrink<=params["yesterday_volume_ratio_max"] and
-          params["ma5_deviation_min"]<=dev<=params["ma5_deviation_max"] and
-          upper<=params["upper_shadow_ratio_max"] and today.close>today.low)
-    ab=evaluate_ab_daily_rows(
-        prior.tail(5).to_dict(orient="records"),
-        signal_close=float(today.close),
-        close_position=close_pos,
-        a_close_position_min=params["close_position_a_min"],
-        b_close_position_min=params["close_position_b_min"],
-        b_range_max_pct=params["b_range_max_pct"],
-    )
-    a_pass=bool(base and ab["pattern_a"])
-    b_pass=bool(base and ab["pattern_b"])
-    types=(["A"] if a_pass else [])+(["B"] if b_pass else [])+["涨停"]
-    return ({"signal_date":trade_date,"board":board,"board_name":board_names[board],"code":code.split(".")[-1],
-      "name":name,"types":types,"pattern_A":a_pass,"pattern_B":b_pass,"limit_up_close":True,
-      "open":float(today.open),"high":float(today.high),"low":float(today.low),"close":float(today.close),
-      "volume":float(today.volume),"previous_close":float(prev.close),"limit_price":limit_price,
-      "volume_ratio":vol_ratio,"yesterday_volume_ratio":shrink,"ma5":ma5,"ma5_deviation_pct":dev,
-      "close_position":close_pos,"upper_shadow_ratio":upper,
-      "pattern":"；".join((["A：近期走弱缩量后探底回升"] if a_pass else [])+
-                         (["B：区间缩量整理后转强"] if b_pass else [])+["收盘涨停"])},
-      ("candidate" if (a_pass or b_pass) else "limit_up_only"))
-
+        ma5 = (float(prior.close.tail(4).sum()) + float(today.close)) / 5
+        deviation = (float(today.close) / ma5 - 1) * 100 if ma5 > 0 else 999
+        candle_range = float(today.high) - float(today.low)
+        close_position = (float(today.close) - float(today.low)) / candle_range
+        upper_shadow = (float(today.high) - max(float(today.open), float(today.close))) / candle_range
+        lower_shadow = (min(float(today.open), float(today.close)) - float(today.low)) / candle_range
+    return ({
+        "trade_date": trade_date, "board": board, "board_name": board_names[board],
+        "code": str(stock["code"]).split(".")[-1], "name": str(stock["name"]),
+        "open": float(today.open), "high": float(today.high), "low": float(today.low),
+        "close": float(today.close), "volume": float(today.volume),
+        "previous_close": float(previous.close), "volume_ratio": volume_multiple,
+        "yesterday_volume_ratio": shrink, "previous_3day_average_volume": previous3_average,
+        "ma5": ma5, "ma5_deviation_pct": deviation,
+        "close_position": close_position, "upper_shadow_ratio": upper_shadow,
+        "lower_shadow_ratio": lower_shadow,
+        "prior_five_daily_rows": prior.tail(5).to_dict(orient="records"),
+        "data_status": "OK",
+    }, "features_ready")
