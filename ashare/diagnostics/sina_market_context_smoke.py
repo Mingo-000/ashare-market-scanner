@@ -17,7 +17,7 @@ def main() -> int:
     client = SinaClient()
     report = {
         "created_at": now.isoformat(), "source": "sina",
-        "test_scope": "read-only: two sector lists and one sample constituent page per type",
+        "test_scope": "read-only: Sina taxonomy, three spot-list endpoints, sample member pages and independent counts",
         "status": "IN_PROGRESS", "sector_counts": {}, "sample_members": {},
     }
     try:
@@ -43,24 +43,33 @@ def main() -> int:
             if not group:
                 raise RuntimeError(f"Sina returned no {kind} sectors")
             sample = group[0]
-            members = client.get_members(sample["sector_code"])
+            expected_count = client.get_member_count(sample["sector_code"])
+            members = client.get_members(
+                sample["sector_code"], expected_count=expected_count
+            )
             count = len(members)
             report["sector_counts"][kind] = len(group)
             report["sample_members"][kind] = {
                 "sector_code": sample["sector_code"], "sector_name": sample["sector_name"],
-                "member_count": count, "first_page_rows": min(count, client.page_size),
+                "source_member_count": expected_count, "member_count": count,
+                "count_match": count == expected_count,
+                "first_page_rows": min(count, client.page_size),
             }
             if count == 0:
                 raise RuntimeError(f"Sina member endpoint returned an empty {kind} sample board")
         # Regression probe for the board that previously returned one repeated
         # constituent across pages; report raw and unique counts separately.
-        duplicate_probe_rows = client.get_members("new_swzz")
+        duplicate_probe_expected = client.get_member_count("new_swzz")
+        duplicate_probe_rows = client.get_members(
+            "new_swzz", expected_count=duplicate_probe_expected
+        )
         duplicate_counts = {}
         for item in duplicate_probe_rows:
             code, _market = _stock_identity(item)
             duplicate_counts[code] = duplicate_counts.get(code, 0) + 1
         report["duplicate_probe"] = {
             "sector_code": "new_swzz",
+            "source_member_count": duplicate_probe_expected,
             "raw_rows": len(duplicate_probe_rows),
             "unique_codes": len(duplicate_counts),
             "duplicate_codes": sorted(code for code, count in duplicate_counts.items() if count > 1),
