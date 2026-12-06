@@ -115,6 +115,9 @@ jobs:
           fi
 
           echo "code_root=$CODE_ROOT" >> "$GITHUB_OUTPUT"
+          echo "CODE_REF=$CODE_REF"
+          echo "TARGET_SHA=$TARGET_SHA"
+          echo "CHECKED_OUT_SHA=$(git -C "$CODE_ROOT" rev-parse HEAD)"
           echo "Verified cloud code root: $CODE_ROOT"
           echo "GitHub data branch was not checked out or modified."
 
