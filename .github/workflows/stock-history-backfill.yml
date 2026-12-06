@@ -1,0 +1,48 @@
+name: Historical Stock Daily Backfill
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: historical-stock-daily-backfill
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+
+  backfill:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 360
+    env:
+      START_DATE: "2026-06-01"
+      END_DATE: "2026-12-02"
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backfill dependencies only when unavailable
+        run: |
+          python -c "import baostock, pandas, requests" 2>/dev/null || python -m pip install baostock pandas requests
+      - name: Compile stock backfill modules
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/daily_backfill.py ashare/orchestration/historical_backfill.py
+      - name: Run on-demand stock daily backfill and persist outputs in cloud
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.historical_backfill
