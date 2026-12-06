@@ -37,12 +37,6 @@ def main(task: str | None = None) -> int:
             "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY",
         ) else 2
 
-    if task == "universe-refresh":
-        from ashare.collectors.universe import refresh
-        result = refresh()
-        print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        return 0 if result.get("status") in ("SUCCESS", "SKIPPED") else 2
-
     if task == "daily-board":
         if args.board not in BOARDS:
             raise SystemExit("--board must be one of: " + ", ".join(BOARDS))
