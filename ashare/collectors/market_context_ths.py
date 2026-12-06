@@ -270,7 +270,13 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
             "current_snapshot_rows": len(member_rows),
             "current_snapshot_file": str(member_path) if member_path else "",
             "shared_weekly_snapshot": True,
-            "cache_hit": bool(member_rows) and member_refresh is None,
+            "cache_hit": bool(member_rows) and (
+                member_refresh is None
+                or (member_refresh or {}).get("status") in (
+                    "SKIPPED_ALREADY_COLLECTED_THIS_WEEK",
+                    "PARTIAL_USING_PREVIOUS_SNAPSHOT",
+                )
+            ),
             "sectors_reused": len(present_member_keys),
             "sectors_fetched": (member_refresh or {}).get("sectors_fetched", 0),
             "sectors_missing": len(missing_member_keys),
