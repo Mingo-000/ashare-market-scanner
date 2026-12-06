@@ -312,5 +312,66 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
 
 
+    def test_weekly_refresh_is_blocked_without_native_change_feed(self):
+        class NoDeltaFeed(FakeSina):
+            def get_sector_spot(self):
+                raise AssertionError("weekly full-board scan must not start")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            client = NoDeltaFeed(self.sectors)
+            result = self._members(base, client).collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(result["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
+            self.assertFalse(result["source_native_incremental"])
+            self.assertEqual(result["collection_method"], "not_started")
+            self.assertFalse((base / "members" / "snapshots").exists())
+
+    def test_baseline_rejects_member_count_mismatch_without_publishing(self):
+        class WrongCount(FakeSina):
+            def get_member_count(self, code):
+                return super().get_member_count(code) + 1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            client = WrongCount(self.sectors, {
+                "new_a": [{"symbol": "sh600001", "name": "样本股"}],
+                "gn_a": [{"symbol": "sz000001", "name": "另一只"}],
+            })
+            result = self._members(base, client).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["coverage"], 0.0)
+            self.assertFalse((base / "members" / "snapshots" / "2026-12-04_baseline").exists())
+
+    def test_member_pagination_rejects_count_mismatch(self):
+        class Response:
+            status_code = 200
+            encoding = "utf-8"
+            apparent_encoding = "utf-8"
+            def __init__(self, text, url):
+                self.text, self.url = text, url
+            def raise_for_status(self):
+                return None
+
+        class Session:
+            def __init__(self):
+                self.headers = {}
+            def get(self, url, params=None, timeout=None):
+                return Response(
+                    json.dumps([
+                        {"symbol": "sh600001", "name": "A"},
+                        {"symbol": "sh600002", "name": "B"},
+                    ]),
+                    url,
+                )
+
+        client = SinaClient(session=Session(), sleep=lambda _: None)
+        with self.assertRaisesRegex(ValueError, "count mismatch"):
+            client.get_members("new_test", expected_count=1)
+
+
 if __name__ == "__main__":
     unittest.main()
