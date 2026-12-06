@@ -246,16 +246,31 @@ class SinaClient:
 
     def get_member_count(self, sector_code):
         response = self.request(MEMBER_COUNT_URL, params={"node": sector_code})
-        payload = _json_payload(response.text)
-        if isinstance(payload, (int, float)):
-            count = int(payload)
-        elif isinstance(payload, str) and payload.strip().isdigit():
-            count = int(payload.strip())
+        raw = str(response.text or "").strip()
+        # This endpoint commonly returns a bare numeric string, sometimes
+        # quoted or formatted with a trailing decimal suffix.
+        bare_number = re.fullmatch(r"""["']?(\d+)(?:\.0+)?["']?;?""", raw)
+        if bare_number:
+            count = int(bare_number.group(1))
         else:
-            match = re.search(r"\d+", str(payload))
-            if not match:
-                raise ValueError(f"Invalid Sina member count for {sector_code}: {payload!r}")
-            count = int(match.group(0))
+            try:
+                payload = _json_payload(raw)
+            except Exception as exc:
+                raise ValueError(
+                    f"Invalid Sina member count for {sector_code}; "
+                    f"HTTP {response.status_code}; body={raw[:240]!r}"
+                ) from exc
+            if isinstance(payload, (int, float)):
+                count = int(payload)
+            elif isinstance(payload, str) and payload.strip().isdigit():
+                count = int(payload.strip())
+            else:
+                match = re.search(r"\d+", str(payload))
+                if not match:
+                    raise ValueError(
+                        f"Invalid Sina member count for {sector_code}; body={raw[:240]!r}"
+                    )
+                count = int(match.group(0))
         if count < 0:
             raise ValueError(f"Negative Sina member count for {sector_code}")
         return count
