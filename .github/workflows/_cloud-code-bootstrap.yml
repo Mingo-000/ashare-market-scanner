@@ -70,7 +70,7 @@ jobs:
                   print(f"CODE_SHA={target_sha}")
                   print(f"CODE_ROOT={target}")
                   with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                      f.write(f"code_root={target}\\n")
+                      f.write(f"code_root={target}\n")
                   sys.exit(0)
               if (target / ".git").is_dir():
                   import subprocess
@@ -80,7 +80,7 @@ jobs:
                       print(f"CODE_SHA={target_sha}")
                       print(f"CODE_ROOT={target}")
                       with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                          f.write(f"code_root={target}\\n")
+                          f.write(f"code_root={target}\n")
                       sys.exit(0)
               raise RuntimeError(f"Code cache exists but cannot be verified: {target}")
           stage = base / f".stage-{os.environ.get('GITHUB_RUN_ID','manual')}-{os.getpid()}"
@@ -100,7 +100,7 @@ jobs:
           try:
               with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
                   list(pool.map(fetch_blob, blobs))
-              (stage / ".source_sha").write_text(target_sha + "\\n")
+              (stage / ".source_sha").write_text(target_sha + "\n")
               if not (stage / "ashare" / "orchestration" / "runner.py").is_file():
                   raise RuntimeError("Downloaded source is missing ashare/orchestration/runner.py")
               stage.rename(target)
@@ -112,6 +112,6 @@ jobs:
           print(f"CHECKED_OUT_SHA={target_sha}")
           print(f"CODE_ROOT={target}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"code_root={target}\\n")
+              f.write(f"code_root={target}\n")
           PY
           echo "DATA_ROOT=$ASHARE_DATA_ROOT"
