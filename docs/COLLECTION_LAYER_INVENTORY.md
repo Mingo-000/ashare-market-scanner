@@ -222,8 +222,10 @@ workflow只负责触发、运行环境、参数、调用顺序；不复制采集
 本节优先于本文较早的“每周增量阻塞”及“每日市场环境入口未完成”描述。
 
 1. **首次全量基准**：使用新浪行业/概念板块目录、板块树、独立成分数量接口及完整分页成员接口，生成sector_master.csv、members.csv和manifest.json。只有全部板块抓取成功、板块覆盖率100%时才原子发布；部分失败只写诊断报告，保留上一份完整快照。首次基准由main手动工作流触发，代码从refactor/ashare-business-system的ashare/获取。当前仍待真实全量采集Run和云端文件验收。
-2. **三个时点快照**：main工作流 market-indices-sina-snapshots.yml 在北京时间09:26、14:40、15:30（周一至周五）调度，分别调用market-context-0926、market-context-1440、market-context-1530。GitHub UTC cron依次为01:26、06:40、07:30。各版本文件独立保存，不互相覆盖；交易日判断由collector执行。
+2. **三个时点快照**：main工作流 market-indices-sina.yml 在北京时间09:26、14:40、15:30（周一至周五）调度，分别调用market-context-0926、market-context-1440、market-context-1530。GitHub UTC cron依次为01:26、06:40、07:30。各版本文件独立保存，不互相覆盖；交易日判断由collector执行。
 3. **新浪变更日志调查结论**：公开资料和当前已配置的新浪接口中未找到可验证的板块/成分股变更日志或原生delta接口。当前可用的是完整当前板块目录、成员分页和成员数量查询。该结论是“未发现可验证接口”，不是声称新浪内部绝对不存在未公开接口。
 4. **每周更新方案**：不再阻塞等待原生delta；采用每周全量成分快照。main工作流 market-constituents-sina-weekly.yml 每个工作日北京时间16:10触发一次轻量交易日历判断，仅每周最后一个交易日实际抓取全部行业/概念板块及成员页。非最后交易日返回SKIPPED_NOT_LAST_TRADING_DAY。完整快照以日期+weekly命名独立保存，100%板块采集成功后才发布；manifest明确标注weekly_full_snapshot及source_native_incremental=false。失败时不替换之前的完整快照。
 5. **任务1竞价采集**：竞价采集归属定时任务1（09:26），不属于独立09:27任务。采集实现和现有编排链保留；正式schedule/触发链等待交易日再确认，本轮不启用、不运行。
 6. **执行架构**：以上调度工作流只保留在main；业务采集逻辑只来自refactor/ashare-business-system的ashare/。重构分支中重复的market-constituents-sina-baseline.yml、market-constituents-weekly.yml、market-indices-early-snapshots.yml已移除，防止PR合并后重复调度。
+
+补充保护：weekly全量刷新必须先检测到至少一份status=PASS且mode=baseline的完整基准快照；不存在时返回BLOCKED_BASELINE_NOT_INITIALIZED，不发起全量weekly抓取。
