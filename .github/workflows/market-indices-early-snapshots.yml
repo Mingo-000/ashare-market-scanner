@@ -1,9 +1,10 @@
-name: Market Indices - Sina 09:26 and 14:40
+name: Market Indices - Sina 09:26, 14:40 and 15:30
 
 on:
   schedule:
     - cron: "26 1 * * 1-5"
     - cron: "40 6 * * 1-5"
+    - cron: "30 7 * * 1-5"
   workflow_dispatch:
     inputs:
       snapshot_version:
@@ -14,6 +15,7 @@ on:
         options:
           - "0926"
           - "1440"
+          - "1530"
       trade_date:
         description: "Trading date in Beijing time; blank means today"
         required: false
@@ -23,30 +25,32 @@ permissions:
   contents: read
 
 concurrency:
-  group: market-indices-early-snapshots
+  group: market-indices-sina-${{ inputs.snapshot_version || github.event.schedule || 'scheduled' }}
   cancel-in-progress: false
 
 jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
 
   collect:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
-      SCHEDULE_CRON: \${{ github.event.schedule || '' }}
-      INPUT_VERSION: \${{ inputs.snapshot_version || '' }}
-      TRADE_DATE: \${{ inputs.trade_date || '' }}
+      SCHEDULE_CRON: ${{ github.event.schedule || '' }}
+      INPUT_VERSION: ${{ inputs.snapshot_version || '' }}
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
       ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
       ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
-      ASHARE_RUN_ID: \${{ github.run_id }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
     defaults:
       run:
         shell: bash
-        working-directory: \${{ needs.bootstrap.outputs.code_root }}
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -54,17 +58,20 @@ jobs:
       - name: Install Sina and trading-calendar dependencies
         run: |
           python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
-      - name: Compile independent market-index task
+      - name: Compile and test the exact refactor-branch code
         run: |
           python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
-      - name: Collect the scheduled snapshot only
+          python -m unittest tests.unit.test_market_context_sina -v
+      - name: Collect exactly one market-index snapshot
         run: |
           if [[ -n "$INPUT_VERSION" ]]; then
             VERSION="$INPUT_VERSION"
           elif [[ "$SCHEDULE_CRON" == "26 1 * * 1-5" ]]; then
             VERSION="0926"
-          else
+          elif [[ "$SCHEDULE_CRON" == "40 6 * * 1-5" ]]; then
             VERSION="1440"
+          else
+            VERSION="1530"
           fi
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task "market-context-$VERSION" --trade-date "$TRADE_DATE"
