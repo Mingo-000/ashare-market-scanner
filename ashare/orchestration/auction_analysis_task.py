@@ -146,7 +146,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     missing_history_codes = sorted(codes - set(histories))
 
     missing_sources = []
-    if not final_path.is_file():
+    if not final_path.is_file() and prior_pool:
         missing_sources.append("auction_final_0926")
     if not pool_path.is_file():
         missing_sources.append("prior_limit_up_pool")
@@ -157,7 +157,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     if missing_history_codes:
         missing_sources.append("prior_daily_history_incomplete")
 
-    critical_file_missing = not final_path.is_file() or not pool_path.is_file()
+    critical_file_missing = not pool_path.is_file() or (bool(prior_pool) and not final_path.is_file())
     source_complete = (
         not critical_file_missing and ab_path is not None
         and not missing_final_keys and not incomplete_final_rows
@@ -220,6 +220,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         },
         "prior_daily_dates_by_board": board_dates,
         "input_quality": {
+            "empty_pool_expected": len(prior_pool) == 0,
             "pool_keys": len(pool_keys),
             "final_record_keys": len(final_keys),
             "missing_final_pool_rows": len(missing_final_keys),
