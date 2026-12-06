@@ -28,17 +28,6 @@ def main(task: str | None = None) -> int:
             "SKIPPED_NOT_LAST_TRADING_DAY",
         ) else 2
 
-    if task == "market-context-members-weekly":
-        # Backward-compatible task alias; the active source is now Sina.
-        from ashare.collectors.market_context_sina import MarketConstituentsCollector
-        result = MarketConstituentsCollector().collect_members_snapshot(
-            trade_date, mode=args.mode
-        )
-        print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        return 0 if result.get("status") in (
-            "PASS", "SKIPPED_ALREADY_COLLECTED", "SKIPPED_NOT_LAST_TRADING_DAY",
-        ) else 2
-
     if task in ("market-context-0926", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
         version = task.rsplit("-", 1)[1]
