@@ -1,0 +1,57 @@
+name: Market Constituents - Sina First Baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Trading date in Beijing time; blank means today"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-constituents-sina
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
+
+  collect:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install only required collection dependencies
+        run: |
+          python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
+      - name: Compile and test Sina membership collector
+        run: |
+          python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py
+          python -m unittest tests.unit.test_market_context_sina -v
+      - name: Run one-time full baseline collection
+        run: |
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task "market-constituents-baseline" --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task "market-constituents-baseline"
+          fi
