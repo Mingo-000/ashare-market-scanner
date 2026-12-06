@@ -1475,3 +1475,40 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 首轮数据校验将项目明确约定的上市前整行 `-1` 标记误判为负价格/负成交量。四板被误计数分别为沪主板258、深主板274、创业板945、科创板694，样本均为OHLCV整行-1的上市前占位记录。
 - 校验器已调整：只有open/high/low/close/volume五个字段同时为-1时才识别为上市前占位；该类单独计数，不当作有效成交，也不当作异常。部分字段为-1、非正价格、负成交量仍计为异常。
 - 当前市场快照目录下未找到0926、1440、1530三种快照，需在最终数据验证中保留为缺失警告，不得宣称市场上下文数据验证通过。
+
+
+## 9.102 分析层云端Runner验证完成与数据检查结果（2026-12-07，北京时间）
+
+### 执行版本与结果
+- 分支：`refactor/ashare-business-system`
+- 验证提交：`d08fc4abf0d732eb5b4004d63debc928a37ff8f5`
+- 腾讯云Runner工作流：`Analysis Layer Unit Tests and Cloud Data Validation`
+- Run ID：`47679986896`
+- 编译：PASS（compileall覆盖analysis/features/strategies/research/orchestration）
+- 单元/回归测试：88项全部通过。
+- 数据读取验证：四板日线及四板universe全部成功读取；四板重复(code,date)键均为0；识别的非上市前占位OHLCV异常均为0。
+- 市场快照：0926、1440、1530均未在当前数据根目录找到，结果为`PASS_WITH_WARNINGS`，不能视为市场上下文数据已验证。
+
+### 四板数据读取统计
+| 板块 | 日线行数 | 股票数 | 当前股票池 | 上市前-1占位行 | 其他异常行 | 重复键 |
+|---|---:|---:|---:|---:|---:|---:|
+| main_sh | 209,150 | 1,634 | 1,633 | 258 | 0 | 0 |
+| main_sz | 181,760 | 1,421 | 1,420 | 274 | 0 | 0 |
+| chinext | 175,360 | 1,370 | 1,370 | 945 | 0 | 0 |
+| star | 77,822 | 608 | 607 | 694 | 0 | 0 |
+| 合计 | 644,092 | — | — | 2,171 | 0 | 0 |
+
+- 四板日线共同覆盖区间：2026-06-01至2026-12-04。
+- 历史股票数比当前股票池多1只的板块为main_sh、main_sz、star；该差异单独报告，不判为错误，历史数据可能含已退市/不在当前池的证券。
+- 有效交易行的零成交量分别为220、197、162、73条，保留为单独数据现象，不与上市前-1占位混淆。
+
+### 验证产物唯一存放位置
+`/var/lib/ashare-cloud-assets/runtime/diagnostics/analysis-layer-validation/47679986896/`
+- `compile.log` / `compile.status`
+- `unit-tests.log`
+- `data-validation.log`
+- `data-validation.json`
+- `summary.txt`
+- `pycache/`、`pip-cache/`
+
+所有验证生成文件和缓存均限制在同一父目录 `analysis-layer-validation/` 下的run-id子目录。没有回传GitHub，没有写入原始数据目录；暂不删除，等待后续统一清理。
