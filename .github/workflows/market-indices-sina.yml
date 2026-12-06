@@ -64,7 +64,7 @@ jobs:
           python -m unittest tests.unit.test_market_context_sina -v
           python -m unittest tests.unit.test_auction_pool -v
           python -m unittest tests.unit.test_auction_final_result -v
-      - name: Collect exactly one market-index snapshot
+      - name: Collect market snapshot and 09:26 auction data
         run: |
           if [[ -n "$INPUT_VERSION" ]]; then
             VERSION="$INPUT_VERSION"
