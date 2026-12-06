@@ -1,2 +1,0 @@
-﻿signal_date,board,code,name,selected,reason,signal_close,signal_limit_up,next_day_open,next_day_open_gap_pct,daily_proxy_score
-2026-11-26,main_sz,sz.002261,拓维信息,True,passes_daily_proxy,20.96,True,21.99,4.9141,57.219
