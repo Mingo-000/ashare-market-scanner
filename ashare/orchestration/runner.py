@@ -12,7 +12,7 @@ def main(argv: list[str] | None = None) -> int:
         "afternoon-1440", "daily-close", "market-context-0926",
         "market-context-1440", "market-context-1530",
         "market-constituents-baseline",
-        "market-constituents-weekly", "daily-board", "auction",
+        "market-constituents-weekly", "daily-board", "universe-refresh", "auction",
         "historical-backfill", "universe-refresh",
     ))
     parser.add_argument("--trade-date", default=None)
