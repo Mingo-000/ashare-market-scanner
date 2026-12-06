@@ -47,8 +47,6 @@
 文件：
 - `sector_master.csv`
 - `members.csv`
-- `members_delta.csv`
-- `sector_delta.csv`
 - `manifest.json`
 
 主表以 `(sector_type, sector_code)` 为键，保留完整分类树及板块是否有新浪聚合行情的标记。成员关系以 `(sector_type, sector_code, stock_code)` 为键。成分股计数必须与新浪独立count接口一致；空板块只有count接口明确返回0才可接受。重复成员去重后若与源端计数不符，基准不发布。
