@@ -2,6 +2,7 @@
 """14:40 task orchestration: collect, analyze, enrich, report and notify."""
 import json, os, time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
@@ -22,6 +23,7 @@ OUT=results_root("four-board-afternoon-scan")
 BJ=timezone(timedelta(hours=8))
 P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
+BOARDS_ORDER=("main_sh","main_sz","chinext","star")
 TARGET_TIME=os.getenv("TARGET_TIME","14:40")
 DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_low","bar_close","bar_volume",
  "session_open","session_high","session_low","session_close","today_cum_volume_to_1440","today_cum_volume_raw","intraday_volume_factor",
@@ -34,7 +36,7 @@ def load_history(board):
 
 def scan_board(board,trade_date):
     start=time.monotonic()
-    collection=collect_board(board,trade_date,target_time=TARGET_TIME,max_workers=12)
+    collection=collect_board(board,trade_date,target_time=TARGET_TIME,max_workers=3)
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
@@ -85,11 +87,9 @@ def scan_board(board,trade_date):
                 if alive and ok: counts[name]+=1
                 else: alive=False
             if rec["final_candidate"]:
-                try:
-                    rec["chart_file"]=build_candidate_chart(s,rec,trade_date,daily.get(s["sec_code"]),OUT)
-                except Exception as chart_error:
-                    rec["chart_error"]=repr(chart_error)
-                    rec["chart_file"]=""
+                # Rendering is deferred to the main thread; matplotlib is not
+                # invoked concurrently with the four board scans.
+                rec["_chart_history_key"]=s["sec_code"]
                 candidates.append(rec)
     # Keep API failures in the full-universe CSV; do not disguise them as strategy failures.
     for err in errors:
@@ -116,7 +116,8 @@ def scan_board(board,trade_date):
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
-      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows}
+      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
+      "_daily_history":daily}
 
 def save_screening_csvs(report):
     return build_screening_csvs(report, OUT)
@@ -143,17 +144,37 @@ def main():
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"boards":[]}
-    for board in BOARDS:
-        print(f"START {board}",flush=True)
-        try: result=scan_board(board,trade_date)
-        except Exception as e:
-            result={"board":board,"board_name":BOARDS[board],"status":"FAILED","error":repr(e),
-              "universe_count":0,"valid_target_bars":0,"coverage":0.0,"raw_5m_rows":0,"parsed_5m_rows":0,
-              "timestamp_parse_errors":0,"request_errors":0,"candidate_count":0,"reason_counts":{},
-              "filter_stages":[],"elapsed_seconds":0,"candidates":[],"validation_rows":[]}
-        report["boards"].append(result)
-        print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}",flush=True)
+    # Run the four independent board scans concurrently while keeping the
+    # total collector request concurrency at the former 12-worker ceiling.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {pool.submit(scan_board, board, trade_date): board for board in BOARDS}
+        for future in as_completed(futures):
+            board = futures[future]
+            print(f"STARTED {board}", flush=True)
+            try:
+                result = future.result()
+            except Exception as e:
+                result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
+                    "universe_count": 0, "valid_target_bars": 0, "coverage": 0.0, "raw_5m_rows": 0,
+                    "parsed_5m_rows": 0, "timestamp_parse_errors": 0, "request_errors": 0,
+                    "candidate_count": 0, "reason_counts": {}, "filter_stages": [], "elapsed_seconds": 0,
+                    "candidates": [], "validation_rows": [], "all_stock_rows": []}
+            report["boards"].append(result)
+            print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}", flush=True)
+    report["boards"].sort(key=lambda item: BOARDS_ORDER.index(item["board"]) if item.get("board") in BOARDS_ORDER else 99)
     for board_result in report["boards"]:
+        board = board_result.get("board", "")
+        daily_history = board_result.pop("_daily_history", {})
+        for candidate in board_result.get("candidates", []):
+            history_key = candidate.pop("_chart_history_key", candidate.get("code", ""))
+            try:
+                candidate["chart_file"] = build_candidate_chart(
+                    {"board": board, "code": candidate.get("code", ""), "name": candidate.get("name", "")},
+                    candidate, trade_date, daily_history.get(history_key), OUT,
+                )
+            except Exception as chart_error:
+                candidate["chart_error"] = repr(chart_error)
+                candidate["chart_file"] = ""
         for row in board_result.get("all_stock_rows", []):
             attach_stock_context(row, market_context)
         for row in board_result.get("candidates", []):
