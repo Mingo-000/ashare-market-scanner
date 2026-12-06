@@ -116,10 +116,11 @@ def _stock_identity(item):
     raw = str(item.get("code") or (symbol[-6:] if symbol else "")).strip()
     if raw.endswith(".0"):
         raw = raw[:-2]
-    code = "".join(ch for ch in raw if ch.isdigit()).zfill(6)
-    if len(code) != 6:
-        raise ValueError(f"Invalid Sina constituent code: {raw!r}")
-    return code, _market(code, symbol)
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    market = _market(digits, symbol)
+    if len(digits) != 6 or digits == "000000" or not market:
+        raise ValueError(f"Invalid Sina constituent identity: code={raw!r}, symbol={symbol!r}")
+    return digits, market
 
 
 def _walk_sina_nodes(obj, path=()):
