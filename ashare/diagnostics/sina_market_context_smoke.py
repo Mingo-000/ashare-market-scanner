@@ -6,7 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ashare.collectors.market_context_sina import SinaClient
+from ashare.collectors.market_context_sina import SinaClient, _stock_identity
 from ashare.storage.paths import diagnostics_root
 
 BJ = timezone(timedelta(hours=8))
