@@ -1,10 +1,6 @@
 name: Market Constituents - Sina First Baseline
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/market-constituents-sina-baseline.yml"
   workflow_dispatch:
     inputs:
       trade_date:
