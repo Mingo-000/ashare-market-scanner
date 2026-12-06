@@ -42,7 +42,7 @@ jobs:
           AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
           CODE_REF="${CODE_REF_INPUT:-${GITHUB_REF_NAME:-main}}"
           if [ -n "$CODE_REF_INPUT" ]; then
-            TARGET_SHA="$(git -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
+            TARGET_SHA="$(git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
             test -n "$TARGET_SHA" || { echo "::error::Unable to resolve code branch $CODE_REF"; exit 1; }
           else
             TARGET_SHA="$GITHUB_SHA"
@@ -58,10 +58,20 @@ jobs:
           else
             STAGE="$(mktemp -d "$CODE_BASE/.stage-$GITHUB_RUN_ID-XXXXXX")"
             trap 'rm -rf "$STAGE"' EXIT
-            git -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
+            CLONE_OK=false
+            for ATTEMPT in 1 2 3; do
+              rm -rf "$STAGE/repo"
+              if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"; then
+                CLONE_OK=true
+                break
+              fi
+              echo "::warning::Git clone attempt $ATTEMPT/3 failed; retrying"
+              sleep "$((ATTEMPT * 5))"
+            done
+            test "$CLONE_OK" = true || { echo "::error::Unable to clone code after 3 attempts"; exit 1; }
             CLONED_SHA="$(git -C "$STAGE/repo" rev-parse HEAD)"
             if [ "$CLONED_SHA" != "$TARGET_SHA" ]; then
-              git -c http.extraheader="$AUTH_HEADER" -C "$STAGE/repo" fetch --depth 1 origin "$TARGET_SHA"
+              git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" -C "$STAGE/repo" fetch --depth 1 origin "$TARGET_SHA"
               git -C "$STAGE/repo" checkout --detach "$TARGET_SHA"
             fi
             test "$(git -C "$STAGE/repo" rev-parse HEAD)" = "$TARGET_SHA"
