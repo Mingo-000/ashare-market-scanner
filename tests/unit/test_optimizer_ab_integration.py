@@ -1,6 +1,6 @@
 import unittest
 
-from optimize_daily_v3 import BOARDS, build_events
+from ashare.research.optimization.daily_v3 import BOARDS, build_events
 
 
 class OptimizerABIntegrationTests(unittest.TestCase):

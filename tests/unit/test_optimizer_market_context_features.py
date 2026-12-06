@@ -1,6 +1,6 @@
 import unittest
 
-from optimize_daily_v3 import BOARDS, build_context
+from ashare.research.optimization.daily_v3 import BOARDS, build_context
 
 
 class OptimizerMarketContextFeatureTests(unittest.TestCase):

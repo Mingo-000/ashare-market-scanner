@@ -10,6 +10,7 @@ from ashare.strategies.adapters import evaluate_ab_daily_rows
 from ashare.strategies.scoring import score_replay_daily
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
+from ashare.storage.paths import data_root, research_root
 
 BOARDS=("main_sh","main_sz","star","chinext")
 HORIZONS=(1,2,3,5)
@@ -17,8 +18,7 @@ SLIPPAGE_BPS=(0,5,10,20)
 COMMISSION_RATE=0.0003
 STAMP_DUTY_RATE=0.0005
 TRANSFER_RATE=0.00001
-ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"/"hybrid_55day_v2"
+OUT=research_root("hybrid-55day-v2")
 
 def num(row,key,default=None):
     try:
@@ -68,7 +68,7 @@ def load_data():
     """Load the already-collected daily CSVs directly; quality-report files are not prerequisites."""
     board_data={}; date_sets=[]; source_audit={}
     for board in BOARDS:
-        folder=ROOT/"data"/"boards"/board/"daily"
+        folder=data_root()/"boards"/board/"daily"
         if not folder.exists():
             raise RuntimeError("Missing daily data folder: "+str(folder))
         files=sorted(folder.glob("*.csv"))

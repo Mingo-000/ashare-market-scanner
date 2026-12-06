@@ -1,6 +1,6 @@
 import unittest
 
-from replay_daily_v2 import classify_day
+from ashare.research.replay.daily_v2 import classify_day
 
 
 class ReplayDailyABIntegrationTests(unittest.TestCase):

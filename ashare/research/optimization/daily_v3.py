@@ -15,6 +15,7 @@ from ashare.strategies.adapters import evaluate_ab_daily_rows
 from ashare.strategies.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
+from ashare.storage.paths import data_root, research_root
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
@@ -23,8 +24,7 @@ SLIP_BPS=10
 COMMISSION=0.0003
 STAMP=0.0005
 TRANSFER=0.00001
-ROOT=Path(__file__).resolve().parent
-OUT=ROOT/"output"/"hybrid_55day_v3"
+OUT=research_root("hybrid-55day-v3")
 WORKER_EVENTS=None
 WORKER_DATES=None
 WORKER_SPLIT=None
@@ -72,7 +72,7 @@ def net_return(entry,exit_price):
 def load():
     board_data={}; date_sets=[]
     for board in BOARDS:
-        folder=ROOT/"data"/"boards"/board/"daily"
+        folder=data_root()/"boards"/board/"daily"
         files=sorted(folder.glob("*.csv"))
         if not files: raise RuntimeError("No daily files for "+board)
         date_map={p.stem:p for p in files}; date_sets.append(set(date_map))
