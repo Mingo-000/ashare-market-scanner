@@ -53,14 +53,6 @@ INDEX_FIELDS = [
     "top_stock_price", "top_stock_change_amount", "source_timestamp",
     "collected_at", "snapshot_version",
 ]
-MEMBER_DELTA_FIELDS = [
-    "action", "sector_type", "sector_code", "sector_name", "stock_code",
-    "stock_name", "previous_stock_name", "snapshot_date", "source",
-]
-SECTOR_DELTA_FIELDS = [
-    "action", "sector_type", "sector_code", "sector_name",
-    "previous_sector_name", "snapshot_date", "source",
-]
 
 
 class SinaCircuitBreakerOpen(RuntimeError):
@@ -481,11 +473,6 @@ class MarketConstituentsCollector:
         if mode == "baseline" and previous_dir is not None:
             audit.update({"status": "ALREADY_INITIALIZED", "existing_snapshot_dir": str(previous_dir)})
             return self._save_audit(audit)
-        previous_master = _read_csv(previous_dir / "sector_master.csv") if previous_dir else []
-        previous_members = _read_csv(previous_dir / "members.csv") if previous_dir else []
-        previous_master_map = {
-            (row["sector_type"], row["sector_code"]): row for row in previous_master
-        }
         try:
             spot_rows = self.client.get_sector_spot()
             tree_rows = (
@@ -606,14 +593,13 @@ class MarketConstituentsCollector:
                         "duplicate_count": len(duplicate_codes),
                         "duplicate_stock_codes": sorted(set(duplicate_codes)),
                     })
-                previous = previous_master_map.get(key, {})
                 master_rows.append({
                     "source": "sina", "sector_type": sector["sector_type"],
                     "sector_code": sector["sector_code"], "sector_name": sector["sector_name"],
                     "taxonomy_path": sector.get("taxonomy_path", ""),
                     "index_available": bool(sector.get("index_available")),
                     "index_source": sector.get("index_source", ""),
-                    "first_seen_at": previous.get("first_seen_at") or trade_date,
+                    "first_seen_at": trade_date,
                     "last_seen_at": trade_date, "member_count_expected": expected,
                     "member_count_actual": len(normalized),
                     "membership_status": "EMPTY_VALID" if len(normalized) == 0 else "COMPLETE",
@@ -657,67 +643,12 @@ class MarketConstituentsCollector:
             })
             return self._save_audit(audit)
 
-        current_member_map = {
-            (row["sector_type"], row["sector_code"], row["stock_code"]): row for row in rows
-        }
-        previous_member_map = {
-            (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", "")): row
-            for row in previous_members
-        }
-        current_keys, previous_keys = set(current_member_map), set(previous_member_map)
-        member_delta = []
-        for key in sorted(current_keys - previous_keys):
-            row = current_member_map[key]
-            member_delta.append({
-                "action": "add", "sector_type": key[0], "sector_code": key[1],
-                "sector_name": row["sector_name"], "stock_code": key[2],
-                "stock_name": row["stock_name"], "previous_stock_name": "",
-                "snapshot_date": trade_date, "source": "sina",
-            })
-        for key in sorted(previous_keys - current_keys):
-            row = previous_member_map[key]
-            member_delta.append({
-                "action": "remove", "sector_type": key[0], "sector_code": key[1],
-                "sector_name": row.get("sector_name", ""), "stock_code": key[2],
-                "stock_name": "", "previous_stock_name": row.get("stock_name", ""),
-                "snapshot_date": trade_date, "source": "sina",
-            })
-
-        current_master = {(row["sector_type"], row["sector_code"]): row for row in master_rows}
-        previous_sector_keys = set(previous_master_map)
-        current_sector_keys = set(current_master)
-        sector_delta = []
-        for key in sorted(current_sector_keys - previous_sector_keys):
-            row = current_master[key]
-            sector_delta.append({
-                "action": "board_add", "sector_type": key[0], "sector_code": key[1],
-                "sector_name": row["sector_name"], "previous_sector_name": "",
-                "snapshot_date": trade_date, "source": "sina",
-            })
-        for key in sorted(previous_sector_keys - current_sector_keys):
-            row = previous_master_map[key]
-            sector_delta.append({
-                "action": "board_remove", "sector_type": key[0], "sector_code": key[1],
-                "sector_name": "", "previous_sector_name": row.get("sector_name", ""),
-                "snapshot_date": trade_date, "source": "sina",
-            })
-        for key in sorted(current_sector_keys & previous_sector_keys):
-            new_name, old_name = current_master[key]["sector_name"], previous_master_map[key].get("sector_name", "")
-            if new_name != old_name:
-                sector_delta.append({
-                    "action": "board_rename", "sector_type": key[0], "sector_code": key[1],
-                    "sector_name": new_name, "previous_sector_name": old_name,
-                    "snapshot_date": trade_date, "source": "sina",
-                })
-
         root = self.data_dir / "members" / "snapshots"
         root.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(prefix=".sina-staging-", dir=root))
         try:
             _write_csv(stage / "sector_master.csv", master_rows, MASTER_FIELDS)
             _write_csv(stage / "members.csv", rows, MEMBER_FIELDS)
-            _write_csv(stage / "members_delta.csv", member_delta, MEMBER_DELTA_FIELDS)
-            _write_csv(stage / "sector_delta.csv", sector_delta, SECTOR_DELTA_FIELDS)
             manifest = {
                 "snapshot_id": f"{trade_date}_{mode}", "snapshot_date": trade_date,
                 "mode": mode, "source": "sina", "status": "PASS",
@@ -737,16 +668,10 @@ class MarketConstituentsCollector:
                 "universe_comparison": audit.get("universe_comparison", {}),
                 "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
                 "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
-                "changes_added": sum(row["action"] == "add" for row in member_delta),
-                "changes_removed": sum(row["action"] == "remove" for row in member_delta),
-                "sector_changes": len(sector_delta),
-                "previous_snapshot_id": previous_dir.name if previous_dir else None,
                 "http_request_count": len(self.client.http_log),
                 "http_status_counts": self.client.status_counts(),
                 "files_sha256": {
-                    name: _sha256(stage / name) for name in (
-                        "sector_master.csv", "members.csv", "members_delta.csv", "sector_delta.csv"
-                    )
+                    name: _sha256(stage / name) for name in ("sector_master.csv", "members.csv")
                 },
             }
             (stage / "manifest.json").write_text(
@@ -760,10 +685,6 @@ class MarketConstituentsCollector:
             raise
         audit.update({
             "status": "PASS", "coverage": 1.0, "snapshot_dir": str(final_dir),
-            "changes_added": manifest["changes_added"],
-            "changes_removed": manifest["changes_removed"],
-            "sector_changes": manifest["sector_changes"],
-            "previous_snapshot_id": manifest["previous_snapshot_id"],
             "manifest": manifest,
         })
         return self._save_audit(audit)
