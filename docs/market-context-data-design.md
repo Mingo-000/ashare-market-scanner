@@ -48,7 +48,7 @@ data/market_context/
 ### 4.4 板块成分快照
 主键：snapshot_date + sector_code + stock_code + source。当前阶段按周采集一次完整快照，文件名记录ISO年份和周次；09:26、14:40、15:30均复用最近一次成功完成的周快照，不在日内任务中抓取成分股。
 字段：snapshot_date,source,sector_type,sector_code,sector_name,stock_code,stock_name,membership_status,source_timestamp,collected_at。
-每日保存全量快照或可验证的增量变更。不能用今天的成分股名单回填历史日期。若无法获得历史成员档案，成员相关特征只能从开始留存快照之日之后启用。
+每周保存一次全量快照，文件按ISO年份/周次分区；仅在本周尚无完整快照时刷新。若本周刷新失败，继续读取最近一次完整快照，不发布部分数据。不能用今天的成分股名单回填历史日期。若无法获得历史成员档案，成员相关特征只能从开始留存快照之日之后启用。
 
 ### 4.5 标准行业映射
 主键：taxonomy + taxonomy_version + stock_code + valid_from。
