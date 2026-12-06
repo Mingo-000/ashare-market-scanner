@@ -1168,7 +1168,7 @@
 ## 8.85 新浪市场采集重构与THS旧代码清理（2026-12-06，北京时间）
 
 - `refactor/ashare-business-system` 当前市场采集代码统一以新浪为唯一当前实现，严格拆成两项职责：成分股/板块分类基准任务、板块行情时点快照任务。09:26、14:40、15:30行情文件独立保存。
-- 已清理THS采集实现：删除 `market_context_ths.py`、`market_context_index_ths.py`、`market_context_members_ths.py`；删除THS专属workflow、旧THS单元测试及THS迁移说明；删除THS专用依赖 `beautifulsoup4`、`lxml`、`py-mini-racer`。AKShare依赖保留，因为其他竞价采集业务仍使用。
+- 已清理THS采集实现：删除 `market_context_ths.py`、`market_context_index_ths.py`、`market_context_members_ths.py`；删除THS专属workflow、旧THS单元测试及THS迁移说明；删除THS专用依赖 `beautifulsoup4`、`lxml`、`py-mini-racer`；移除市场源诊断中的AKShare/东方财富板块探测代码。AKShare包依赖仅因独立竞价采集仍使用而保留。
 - `ashare/collectors/market_context.py`不再转发THS历史采集；市场分析层不再回退读取THS旧快照。历史THS/东方财富数据目录、历史诊断报告、Git历史均未删除或更改。
 - 历史回补编排已从“股票日线+THS市场上下文”拆为股票日线单一职责；workflow更名为 `stock-history-backfill.yml`。市场成分股与行情快照不再进入历史股票日线回补。
 - 新浪基准采集加固：成员分页数与独立count接口核对；去重后唯一成员数也必须与count一致；分类树去重键改为板块类型+板块代码。
