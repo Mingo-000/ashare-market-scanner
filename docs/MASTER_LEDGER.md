@@ -1413,7 +1413,7 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 ### 本次代码调整
 - `ashare/analysis/afternoon_1440.py`：MA5/MA10/MA25均以14:40临时信号价作为当日值，分别使用前4/9/24个已完成日线收盘价；历史不足25个完整交易日时明确返回数据不足。仅返回结构化字段，不处理图表。
 - `ashare/analysis/auction.py`：增加竞价记录逐股量价特征、竞价价相对前收/均线位置、前日MA5/10/20/25/60、5/10/20日收益、20/60日区间位置和阶段位置事实；连接精确0926市场快照，附加市场摘要、行业/概念关联及其涨幅/量能变化。保留原始数据状态，不把数据缺失转成策略失败；不作策略筛选。
-- `ashare/strategies/auction.py`：将已确认的3%公共竞价涨幅门槛显式命名为策略默认参数；未配置的两种策略买入、风险和评分规则继续保持未配置。
+- [已由9.101纠正并废止] 9.100当时误将3%记录为竞价涨幅默认门槛；当前规则以9.101为准：不设固定涨幅上限或3%排除线，竞价涨幅仅作为连续特征。
 - `ashare/analysis/daily_v3.py`：承接市场/板块上下文、信号日个股价格量能特征和A/B标签，不计算未来收益。
 - `ashare/research/backtest/daily_v3.py`：承接未来1/2/3/5日收益标签及涨停次日开盘成交代理。
 - `ashare/research/optimization/daily_v3.py`：保留参数搜索、profile评分、训练/样本外切分及优化结果；事件生成改为调用分析层特征和回测层标签。
@@ -1512,3 +1512,88 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - `pycache/`、`pip-cache/`
 
 所有验证生成文件和缓存均限制在同一父目录 `analysis-layer-validation/` 下的run-id子目录。没有回传GitHub，没有写入原始数据目录；暂不删除，等待后续统一清理。
+
+
+## 9.103 分析层剩余任务闭环与文件/工作流接口核对（2026-12-07，北京时间）
+
+### 用户本轮授权及明确限制
+- 完成竞价分析编排入口、持久化输入读取、分析结果传递策略层、独立结果保存和数据完整性状态、竞价工作流、过期测试修正。
+- 完成14:40工作流优化及明显错误修复，核对数据接口、文件接口、文件分布和职责归属。
+- 补齐15:30分析执行工作流及daily_v3研究评价实现。
+- 可以清理已确认的旧代码；不做大规模测试，不做竞价真实数据验证。
+- 不执行竞价策略回测、参数优化或任何未经确认的买入规则；不把3%当作竞价涨幅门槛。
+- 不改main，不清理原始数据，不回传云端运行结果。
+
+### 本轮实际代码变更
+1. **竞价分析编排**
+   - 新增 `ashare/orchestration/auction_analysis_task.py`。
+   - 从 `data/auction_daily/<trade_date>_final.csv` 读取已落盘09:26标准化竞价结果。
+   - 从 `data/auction_daily/<signal_date>_pool.csv` 读取前一交易日冻结主板涨停池。
+   - 从15:30收盘分析结果目录读取精确signal_date对应的 `close_candidates.csv`，作为前序A/B交集池；按报告日期匹配，不取其他交易日文件。
+   - 通过 `ashare/analysis/data_access/daily_bars.py` 读取前序四板日线数据，仅使用主板竞价池涉及股票的历史记录；校验两主板前序交易日期一致。
+   - 构造 `AuctionInput`，调用 `analyze_auction_input()`，再调用 `evaluate_auction_input()`，按board/code合并分析事实与策略输入状态。
+   - 输出独立JSON、CSV及manifest，保存于云端 `runtime/results/auction-analysis/<run_id>/`；记录输入完整性、缺失来源、市场上下文状态、来源文件、分析数量、策略输入准备数量。无通知、无回测。
+   - 代码规范化兼容 `SH.600001`、`600001.SH` 和六位代码。
+2. **竞价工作流及上游冻结池**
+   - 新增 `.github/workflows/auction-analysis.yml`，09:30北京时间启动；先调用现有纯采集入口 `--task auction`，再在依赖任务中调用 `--task auction-analysis`。分析任务本身只读已持久化数据，不调用采集器。
+   - 更新 `.github/workflows/four-board-daily-close.yml`：四板日线矩阵采集完成后新增 `auction-pool` job，调用现有 `--task auction-pool`，冻结前一交易日主板涨停池，供下一交易日竞价采集使用。
+   - 保留 `ashare/orchestration/auction_task.py` 作为09:26纯采集入口；分析入口独立于采集入口。
+3. **14:40工作流与分层修复**
+   - 修正 `.github/workflows/four-board-afternoon-scan.yml` 对不存在的 `ashare/collectors/market_context.py` 的引用，改为实际存在的 `market_context_sina.py`。
+   - 修正不存在的 `test_market_context_persistence.py` 测试路径，改为仓库真实存在的 `test_market_context_sina.py`；保留真实存在的 `test_market_context_analysis.py`。
+   - 移除与竞价验证无关的竞价测试/编译步骤，避免14:40工作流顺带执行竞价验证。
+   - 将14:40调度时间从北京时间14:42调整至14:46，等待14:40–14:45目标5分钟K线结束。
+   - 修正14:40 runner入口：`ashare/orchestration/runner.py` 新增 `afternoon-1440`、`daily-close-analysis`、`auction-analysis` 任务分发。
+   - 将三个月K线图及MA连线生成函数从 `ashare/orchestration/afternoon_1440_task.py` 移至 `ashare/reporting/afternoon_1440.py`；编排层只调用报告层图表接口。
+   - 四板扫描改为4个板块并行任务，每板块采集并发3，保持总采集并发上限12；matplotlib图表统一在主线程顺序生成，避免多线程绘图冲突。候选图表在报告层生成，图表输出仍位于14:40任务结果目录。
+   - 删除14:40编排层未使用的旧诊断字段常量和绘图依赖。
+   - 14:40工作流编译清单增加真实运行入口、报告模块和图表模块；修正后的工作流入口与runner choices一致。
+4. **15:30收盘分析**
+   - 新增 `.github/workflows/four-board-daily-close-analysis.yml`，北京时间17:10运行，独立于15:30采集工作流；支持手动指定交易日。
+   - 调用 `ashare/orchestration/runner.py --task daily-close-analysis`，实际执行 `ashare/orchestration/daily_close_task.py`，消费已持久化市场快照和四板日线，生成收盘分析、CSV/JSON报告和邮件。
+   - 原 `four-board-daily-close.yml` 保持采集职责，并新增冻结竞价池job，不将收盘分析混入采集层。
+5. **研究评价层**
+   - 新增 `ashare/research/evaluation/daily_v3.py`，消费回测层未来收益标签，提供1/2/3/5日胜率、均值/中位数、盈亏因子、复合收益、最大回撤，以及按调用者指定事实字段分组的描述性统计。
+   - 评价模块不做选股、不定义策略阈值、不搜索参数、不改变未来收益标签；本轮没有启动回测或优化。
+6. **测试文件修正**
+   - 重写 `tests/unit/test_auction_analysis_orchestration.py`，导入真实的 `auction_analysis_task.run_auction_analysis`，使用隔离临时目录和模拟输入覆盖持久化输入读取、分析/策略调用、结果文件保存和完整性状态。
+   - 修正测试历史数据日期为6个有效交易日期；不再引用不存在的函数或错误的收盘分析策略接口。
+
+### 已核实的实际文件/目录归属
+- 竞价分析：`ashare/analysis/auction.py`
+- 竞价策略：`ashare/strategies/auction.py`
+- 竞价输入契约：`ashare/analysis/contracts.py`
+- 竞价数据访问：`ashare/analysis/data_access/daily_bars.py`、`ashare/analysis/data_access/market_snapshots.py`
+- 竞价采集编排：`ashare/orchestration/auction_task.py`
+- 竞价分析编排：`ashare/orchestration/auction_analysis_task.py`
+- 竞价分析测试：`tests/unit/test_auction_analysis_orchestration.py`
+- 竞价分析工作流：`.github/workflows/auction-analysis.yml`
+- 竞价前序涨停池生成：`ashare/collectors/preparation/auction_pool.py`，由15:30采集工作流的新增job调用
+- 14:40分析：`ashare/analysis/afternoon_1440.py`
+- 14:40策略：`ashare/strategies/afternoon_1440.py`
+- 14:40编排：`ashare/orchestration/afternoon_1440_task.py`
+- 14:40图表/报告：`ashare/reporting/afternoon_1440.py`、`ashare/reporting/charts.py`
+- 14:40工作流：`.github/workflows/four-board-afternoon-scan.yml`
+- 15:30分析：`ashare/analysis/daily_close.py`
+- 15:30策略：`ashare/strategies/daily_close.py`
+- 15:30编排：`ashare/orchestration/daily_close_task.py`
+- 15:30分析工作流：`.github/workflows/four-board-daily-close-analysis.yml`
+- 15:30采集及竞价池冻结工作流：`.github/workflows/four-board-daily-close.yml`
+- daily_v3评价：`ashare/research/evaluation/daily_v3.py`
+- 统一入口：`ashare/orchestration/runner.py`
+
+### 文件输出接口
+- 竞价冻结池：原始数据资产目录 `data/auction_daily/<signal_date>_pool.csv`。
+- 竞价采集原始/标准化文件：原始数据资产目录 `data/auction_daily/<trade_date>.csv`、`<trade_date>_final.csv`；本轮未修改其格式和采集实现。
+- 竞价分析结果：云端 `runtime/results/auction-analysis/<run_id>/auction_analysis.json`、`auction_analysis.csv`、`manifest.json`。
+- 15:30收盘分析结果：云端 `runtime/results/four-board-daily-close/<run_id>/`，其中 `close_candidates.csv` 是次日竞价分析读取的前序A/B交集池。
+- 14:40报告和图表：云端 `runtime/results/four-board-afternoon-scan/<run_id>/`，图表在其 `charts/` 子目录。
+- 本轮没有把运行数据、报告或测试产物写入GitHub，也没有清理原始数据。
+
+### 清理及未执行事项
+- 已删除/移出14:40编排层的旧图表实现；删除未使用的诊断字段常量；修复旧竞价测试的过期入口。
+- 9.99已删除的根目录旧研究脚本 `replay_hybrid_55day.py`、`replay_four_boards_historical.py` 继续保持删除状态；本轮没有发现其他可以在不影响调用链的前提下安全删除的生产模块。
+- 未运行任何竞价真实数据验证、竞价策略回测或参数优化。
+- 未运行大规模测试。仅完成代码、路径、函数名、runner任务名和工作流引用的静态核对；本轮新代码尚未在云端执行编译或运行测试，不能宣称运行验证通过。
+- 市场快照缺失问题仍按9.102记录处理；本轮未补造数据或宣称市场上下文完整。
+- 采集器实现和原始数据结构未修改；只在15:30工作流中增加对既有冻结池生成函数的调用。
