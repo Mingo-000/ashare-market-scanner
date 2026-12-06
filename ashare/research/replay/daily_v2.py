@@ -10,7 +10,8 @@ from ashare.strategies.adapters import evaluate_ab_daily_rows
 from ashare.strategies.scoring import score_replay_daily
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
-from ashare.storage.paths import data_root, research_root
+from ashare.storage.paths import research_root
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 
 BOARDS=("main_sh","main_sz","star","chinext")
 HORIZONS=(1,2,3,5)
@@ -68,33 +69,21 @@ def load_data():
     """Load the already-collected daily CSVs directly; quality-report files are not prerequisites."""
     board_data={}; date_sets=[]; source_audit={}
     for board in BOARDS:
-        folder=data_root()/"boards"/board/"daily"
-        if not folder.exists():
-            raise RuntimeError("Missing daily data folder: "+str(folder))
-        files=sorted(folder.glob("*.csv"))
-        if not files:
-            raise RuntimeError("No daily CSV files found for "+board+": "+str(folder))
-        date_files={p.stem:p for p in files}
+        date_files=list_board_daily_files(board)
         date_sets.append(set(date_files))
+        frame=load_board_daily_bars(board)
+        if frame.empty:
+            raise RuntimeError("No daily rows loaded for "+board)
         stocks=defaultdict(dict)
-        row_count=0
-        for path in files:
-            rows=read_csv(path)
-            if not rows:
-                raise RuntimeError("Empty daily CSV file: "+str(path))
-            required={"date","code","open","high","low","close","volume"}
-            missing=required-set(rows[0].keys())
-            if missing:
-                raise RuntimeError("Missing required columns in %s: %s"%(path,sorted(missing)))
-            for row in rows:
-                code=row.get("code","").strip(); day=row.get("date","").strip()
-                if not code or not day:
-                    raise RuntimeError("Blank code/date in daily CSV: "+str(path))
-                stocks[code][day]=row
-                row_count+=1
+        for row in frame.to_dict("records"):
+            code=str(row.get("code","")).strip()
+            day=pd.Timestamp(row.get("date")).strftime("%Y-%m-%d")
+            if not code or not day:
+                raise RuntimeError("Blank code/date in normalized daily data for "+board)
+            stocks[code][day]=row
         board_data[board]={"dates":date_files,"stocks":stocks}
-        source_audit[board]={"daily_csv_files":len(files),"stock_codes":len(stocks),
-                             "rows_loaded":row_count,"first_file_date":min(date_files),
+        source_audit[board]={"daily_csv_files":len(date_files),"stock_codes":len(stocks),
+                             "rows_loaded":len(frame),"first_file_date":min(date_files),
                              "last_file_date":max(date_files)}
     common=sorted(set.intersection(*date_sets))
     if len(common)<60:

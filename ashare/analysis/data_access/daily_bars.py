@@ -67,3 +67,16 @@ def load_four_board_daily_bars(*, root=None, start_date=None, end_date=None):
         )
         for board in BOARD_IDS
     }
+
+
+def list_board_daily_files(board, *, root=None) -> dict[str, Path]:
+    """Return the existing per-session daily CSV files without reading or writing them."""
+    if board not in BOARD_IDS:
+        raise ValueError(f"Unsupported board: {board!r}")
+    folder = _root(root) / "boards" / board / "daily"
+    if not folder.is_dir():
+        raise FileNotFoundError(f"Missing daily data folder for {board}: {folder}")
+    files = sorted(folder.glob("*.csv"))
+    if not files:
+        raise FileNotFoundError(f"No daily CSV files for {board}: {folder}")
+    return {path.stem: path for path in files}

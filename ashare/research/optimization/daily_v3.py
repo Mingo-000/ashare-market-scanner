@@ -15,7 +15,8 @@ from ashare.strategies.adapters import evaluate_ab_daily_rows
 from ashare.strategies.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
-from ashare.storage.paths import data_root, research_root
+from ashare.storage.paths import research_root
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
@@ -72,21 +73,21 @@ def net_return(entry,exit_price):
 def load():
     board_data={}; date_sets=[]
     for board in BOARDS:
-        folder=data_root()/"boards"/board/"daily"
-        files=sorted(folder.glob("*.csv"))
-        if not files: raise RuntimeError("No daily files for "+board)
-        date_map={p.stem:p for p in files}; date_sets.append(set(date_map))
+        date_map=list_board_daily_files(board)
+        date_sets.append(set(date_map))
+        frame=load_board_daily_bars(board)
+        if frame.empty: raise RuntimeError("No daily rows for "+board)
+        if "amount" not in frame.columns:
+            raise RuntimeError("Missing required amount column for "+board)
+        frame["amount"]=pd.to_numeric(frame["amount"],errors="coerce")
+        if frame["amount"].isna().any():
+            raise RuntimeError("Invalid amount values in "+board+" daily data")
         stocks=defaultdict(dict)
-        for p in files:
-            rows=read_csv(p)
-            if not rows: raise RuntimeError("Empty daily file: "+str(p))
-            required={"date","code","open","high","low","close","volume","amount"}
-            missing=required-set(rows[0])
-            if missing: raise RuntimeError("Missing columns in %s: %s"%(p,sorted(missing)))
-            for r in rows:
-                code=r.get("code","").strip(); day=r.get("date","").strip()
-                if not code or not day: raise RuntimeError("Blank code/date in "+str(p))
-                stocks[code][day]=r
+        for r in frame.to_dict("records"):
+            code=str(r.get("code","")).strip()
+            day=pd.Timestamp(r.get("date")).strftime("%Y-%m-%d")
+            if not code or not day: raise RuntimeError("Blank code/date in normalized data for "+board)
+            stocks[code][day]=r
         board_data[board]=stocks
     common=sorted(set.intersection(*date_sets))
     if len(common)<60: raise RuntimeError("Need 60 common dates, found %d"%len(common))
