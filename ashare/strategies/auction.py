@@ -1,4 +1,4 @@
-"""Pure analysis entry points for the two next-day auction strategies.
+"""Pure qualification entry points for the two next-day auction strategies.
 
 This layer applies only user-confirmed shared rules. Strategy-specific buy/risk
 rules and scoring remain explicitly unconfigured until recovered from a
