@@ -83,12 +83,14 @@ jobs:
           for board in BOARD_IDS:
               bars=load_board_daily_bars(board,root=root)
               universe=load_board_universe(board,root=root)
-              high_low=bars["high"]<bars["low"]
-              close_bad=bars["close"]<=0
-              open_bad=bars["open"]<=0
-              low_bad=bars["low"]<=0
-              volume_negative=bars["volume"]<0
-              zero_volume=bars["volume"]==0
+              sentinel=(bars["open"].eq(-1)&bars["high"].eq(-1)&bars["low"].eq(-1)&bars["close"].eq(-1)&bars["volume"].eq(-1))
+              active=~sentinel
+              high_low=active&(bars["high"]<bars["low"])
+              close_bad=active&(bars["close"]<=0)
+              open_bad=active&(bars["open"]<=0)
+              low_bad=active&(bars["low"]<=0)
+              volume_negative=active&(bars["volume"]<0)
+              zero_volume=active&(bars["volume"]==0)
               invalid=high_low|close_bad|open_bad|low_bad|volume_negative
               universe_codes=set(universe["code"].astype(str).str.strip())
               bar_codes=set(bars["code"].astype(str).str.strip())
@@ -101,6 +103,7 @@ jobs:
                   "start":str(bars["date"].min().date()) if not bars.empty else None,
                   "end":str(bars["date"].max().date()) if not bars.empty else None,
                   "duplicate_keys":int(bars.duplicated(["code","date"]).sum()),
+                  "pre_listing_sentinel_rows":int(sentinel.sum()),
                   "invalid_rows":int(invalid.sum()),"high_below_low":int(high_low.sum()),
                   "nonpositive_open":int(open_bad.sum()),"nonpositive_low":int(low_bad.sum()),
                   "nonpositive_close":int(close_bad.sum()),"negative_volume":int(volume_negative.sum()),
