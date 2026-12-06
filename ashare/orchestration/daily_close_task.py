@@ -4,7 +4,8 @@ import json, os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
-from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.storage.paths import results_root
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
 from ashare.notifications.daily_close import send_email as send_close_email
@@ -22,17 +23,9 @@ BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板",
 MAIN=("main_sh","main_sz")
 
 def load_board(board):
-    base=data_root()/"boards"/board
-    u=pd.read_csv(universe_path(board),dtype=str,encoding="utf-8-sig").fillna("")
-    u=u[u.board.eq(board)].drop_duplicates("code")
-    files=sorted((base/"daily").glob("*.csv"))
-    if not files: raise RuntimeError(f"{board}: no daily data")
-    d=pd.concat([pd.read_csv(x,dtype={"code":str},encoding="utf-8-sig") for x in files],ignore_index=True)
-    d["date"]=pd.to_datetime(d["date"],errors="coerce")
-    for c in ("open","high","low","close","volume"): d[c]=pd.to_numeric(d[c],errors="coerce")
-    d=d.dropna(subset=["date","open","high","low","close","volume"])
-    d=d.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
-    return u,{str(k):g.reset_index(drop=True) for k,g in d.groupby("code")}
+    universe=load_board_universe(board)
+    daily=load_board_daily_bars(board)
+    return universe,{str(k):g.reset_index(drop=True) for k,g in daily.groupby('code')}
 
 def make_chart(rec, history):
     return build_close_chart(rec, history, OUT)

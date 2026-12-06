@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
-from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.storage.paths import results_root
+from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
 from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board, fetch_daily_chart_history
@@ -30,14 +31,7 @@ DIAG_FIELDS=["board_name","code","name","bar_time","bar_open","bar_high","bar_lo
  "lower_shadow_ratio","upper_shadow_ratio","close_position","base_pass","pattern_A_pass","pattern_B_pass","final_candidate","first_failed_filter"]
 
 def load_history(board):
-    files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
-    if not files: raise RuntimeError(f"{board}: no daily history CSV files")
-    d=pd.concat([pd.read_csv(f,dtype={"code":str},encoding="utf-8-sig") for f in files],ignore_index=True)
-    d["date"]=pd.to_datetime(d["date"],errors="coerce")
-    for c in ("open","high","low","close","volume"): d[c]=pd.to_numeric(d[c],errors="coerce")
-    d=d.dropna(subset=["date","open","high","low","close","volume"])
-    d=d.sort_values(["code","date"]).drop_duplicates(["code","date"],keep="last")
-    return {str(k):g.reset_index(drop=True) for k,g in d.groupby("code")}
+    return load_daily_history_by_code(board)
 
 
 def save_candidate_chart(stock, rec, trade_date):
