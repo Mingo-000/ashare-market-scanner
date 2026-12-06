@@ -66,11 +66,12 @@ def request(source, breaker, url, params=None):
         breaker.ok()
         return r
     except Exception as e:
-        if not any(x.get("url") == (getattr(locals().get("r", None), "url", url)) for x in HTTP_LOG[-1:]):
+        last = HTTP_LOG[-1] if HTTP_LOG and HTTP_LOG[-1].get("source") == source else {}
+        logged_response = bool(last.get("url") == getattr(locals().get("r", None), "url", None))
+        if not logged_response:
             HTTP_LOG.append({"source": source, "url": url, "http_status": None,
                              "elapsed_ms": round((time.monotonic()-started)*1000,1),
                              "bytes": 0, "error": repr(e)})
-        if not isinstance(e, requests.HTTPError):
             breaker.fail()
         raise
 
