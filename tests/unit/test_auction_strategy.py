@@ -9,7 +9,7 @@ def complete(change):
     return {"trade_date":"2026-12-03","signal_date":"2026-12-02","board":"main_sh","code":"600001","name":"测试股票",
             "row_status":"COMPLETE","record_type":"auction_final_result_source_0926",
             "source_timestamp":"2026-12-03 09:26:00","business_signal_time":"09:25",
-            "auction_price":10*(1+change/100),"previous_close":10,
+            "auction_price":(10*(1+change/100)) if isinstance(change,(int,float)) else None,"previous_close":10,
             "auction_change_pct":change,"auction_volume_to_prevday_pct":12.5}
 
 class AuctionStrategyQualificationTests(unittest.TestCase):

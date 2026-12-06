@@ -34,8 +34,6 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
     if hist is None or hist.empty:
         return None, "insufficient_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") < pd.Timestamp(trade_date)].copy()
-    if len(history) < 25:
-        return None, "insufficient_daily_history_for_ma25"
     history = history.sort_values("date").reset_index(drop=True)
     previous = history.iloc[-1]
     signal_bar = target[-1]
@@ -62,22 +60,32 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
             previous_shrink = previous_volume_vs_prior3_average(history["volume"].tail(4).tolist())
         except ValueError:
             previous_shrink = previous_volume / previous3_average
+    prior_closes = history["close"].tolist()
+
+    def temporary_ma(window):
+        if len(prior_closes) < window - 1:
+            return None
+        try:
+            return moving_average_with_signal(prior_closes, session_close, window=window)
+        except ValueError:
+            return (float(history["close"].tail(window - 1).sum()) + session_close) / window
+
+    ma5 = temporary_ma(5)
+    ma10 = temporary_ma(10)
+    ma25 = temporary_ma(25)
+    if ma5 is None:
+        deviation = None
+    else:
+        try:
+            deviation = deviation_pct(session_close, ma5) if ma5 > 0 else 999
+        except ValueError:
+            deviation = (session_close / ma5 - 1) * 100 if ma5 > 0 else 999
     try:
-        prior_closes = history["close"].tolist()
-        ma5 = moving_average_with_signal(prior_closes, session_close, window=5)
-        ma10 = moving_average_with_signal(prior_closes, session_close, window=10)
-        ma25 = moving_average_with_signal(prior_closes, session_close, window=25)
-        deviation = deviation_pct(session_close, ma5) if ma5 > 0 else 999
         candle = candle_metrics(session_open, session_high, session_low, session_close)
         close_position = candle["close_position"]
         lower_shadow = candle["lower_shadow_ratio"]
         upper_shadow = candle["upper_shadow_ratio"]
     except ValueError:
-        prior_closes = history["close"].tolist()
-        ma5 = (float(history["close"].tail(4).sum()) + session_close) / 5
-        ma10 = (float(history["close"].tail(9).sum()) + session_close) / 10
-        ma25 = (float(history["close"].tail(24).sum()) + session_close) / 25
-        deviation = (session_close / ma5 - 1) * 100 if ma5 > 0 else 999
         candle_range = session_high - session_low
         close_position = (session_close - session_low) / candle_range
         lower_shadow = (min(session_open, session_close) - session_low) / candle_range
