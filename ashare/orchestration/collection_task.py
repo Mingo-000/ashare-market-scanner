@@ -18,14 +18,16 @@ def main(task: str | None = None) -> int:
     trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
 
     if task in ("market-constituents-baseline", "market-constituents-weekly"):
-        from ashare.collectors.market_context_sina import MarketConstituentsCollector
+        from ashare.collectors.preparation.board_pool import BoardPoolCollector
+        from ashare.collectors.preparation.concept_pool import ConceptPoolCollector
         mode = "baseline" if task == "market-constituents-baseline" else "weekly"
-        result = MarketConstituentsCollector().collect_members_snapshot(trade_date, mode=mode)
-        print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        return 0 if result.get("status") in (
-            "PASS", "SKIPPED_ALREADY_COLLECTED", "ALREADY_INITIALIZED",
-            "SKIPPED_NOT_LAST_TRADING_DAY",
-        ) else 2
+        results = {
+            "industry": BoardPoolCollector().collect(trade_date, mode=mode),
+            "concept": ConceptPoolCollector().collect(trade_date, mode=mode),
+        }
+        print(json.dumps(results, ensure_ascii=False, indent=2), flush=True)
+        accepted = {"PASS", "SKIPPED_ALREADY_COLLECTED", "ALREADY_INITIALIZED", "SKIPPED_NOT_LAST_TRADING_DAY"}
+        return 0 if all(item.get("status") in accepted for item in results.values()) else 2
 
     if task in ("market-context-0926", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
