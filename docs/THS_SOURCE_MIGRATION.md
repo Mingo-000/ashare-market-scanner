@@ -6,6 +6,8 @@ Date: 2026-12-06 (Beijing time)
 
 The user explicitly approved switching the global industry/concept market-context collector to Tonghuashun after two consecutive Eastmoney connection failures. The second 1+4 run (Run 47592267378, attempt 2) completed with market-context failed and all four independent daily-board jobs successful. The market-context log shows the runner proxy connection to `push2.eastmoney.com` was closed before the first industry list response.
 
+Implementation commits on `refactor/ashare-business-system`: `482d388dca8ded0f24262273d9a472519f1b1551` and follow-up `46f37bc67c1d4d790b6a93361a1043f8c781b180`.
+
 ## Implemented design
 
 - THS taxonomy lists: AKShare `stock_board_industry_name_ths` and `stock_board_concept_name_ths`.

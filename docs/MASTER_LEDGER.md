@@ -999,4 +999,4 @@
 - `IMPLEMENTED`：市场环境数据目录切换为云端 `market_context/ths_sectors/`；原 `eastmoney_sectors/` 数据不删除、不移动、不覆盖。分析层默认读取THS目录；保留既有字段契约，THS未提供的换手率和来源时间戳写为null；涨跌幅/振幅基于连续收盘值计算。
 - `IMPLEMENTED`：增加 `akshare>=1.18.0` 依赖；更新市场环境数据字典及离线测试；市场环境任务只有在板块日线和当前成员快照均完整时才返回成功。当前成员快照明确标记非历史成员，不得回填历史。
 - `TODO_OR_BLOCKED`：本次只完成代码迁移，尚未在腾讯云Runner实际调用同花顺接口。必须以迁移后首次真实1+4运行结果确认THS反爬Cookie、行业/概念列表、历史日线、当前成员快照、字段覆盖率和耗时；在此之前不得标记数据源迁移验收完成。
-- 代码分支：`refactor/ashare-business-system`。本轮不合并PR、不修改main/data分支、不触发真实采集、不更改四个日线任务、不触碰云端或GitHub历史数据。
+- 代码分支：`refactor/ashare-business-system`；主实现提交 `482d388dca8ded0f24262273d9a472519f1b1551`，解析与重试加固提交 `46f37bc67c1d4d790b6a93361a1043f8c781b180`。本轮不合并PR、不修改main/data分支、不触发真实采集、不更改四个日线任务、不触碰云端或GitHub历史数据。
