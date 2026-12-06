@@ -1189,3 +1189,15 @@
 - `DIAGNOSTIC`：前一轮Run [47620296601](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47620296601)的全量测试发现上述3个测试问题，已在本轮修复；此前通过的编译和新浪只读冒烟没有回归。
 - `PRESERVED`：仅修改开发分支测试文件和本台账；未触发市场基准/指数/四板块真实采集、回测或报告任务；未修改`main`、`data`分支及云端历史数据；PR #18仍不合并。
 - `TODO_OR_BLOCKED`：新浪周度原生增量feed仍未找到并验证，因此weekly成员更新继续保持安全阻断；不得用全量抓取加本地diff冒充原生增量。全量基准首次正式采集仍需单独授权和100%完整性验收。
+
+
+## 8.90 清除无效本地diff并强化新浪计数异常报告（2026-12-06，北京时间）
+
+- `IMPLEMENTED`：从新浪首次基准采集器删除不可达/误导性的本地成员diff和板块diff计算；基准不再生成`members_delta.csv`、`sector_delta.csv`，manifest不再输出虚假的`changes_added/changes_removed/sector_changes`。原生周度增量仍保持阻断，不以首次全量成员冒充变更事件。
+- `TEST_ADDED`：增加回归断言，确认基准manifest明确`source_native_incremental=false`，不包含本地变化计数，也不生成两类delta文件。
+- `IMPLEMENTED`：同步清理市场数据字典中的废弃delta文件说明；工作流清单补充当前开发分支新浪任务状态，明确前部旧表格为历史审计快照。
+- `LIVE_SMOKE_EVIDENCE`：Run [47620807236](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47620807236)（run 650）完成：新浪专项测试、只读接口冒烟、包编译、全量单测均通过；全量单测161项通过。
+- `DATA_SOURCE_WARNING`：该次只读冒烟11次HTTP请求全部200；新浪分类树1118项（200行业、918概念），三组行情列表共305项。行业/概念样本成员分别19/19、97/97匹配；但额外抽查板块`new_swzz`的数量接口返回153，分页返回155条、155个唯一代码，存在2条计数差异且无重复代码。故HTTP可达不代表成员数据一致，正式基准严格计数门禁必须保留，不得放宽或发布不完整快照。
+- `IMPLEMENTED`：只读冒烟报告现在会把独立数量不一致标记为`PARTIAL`并列出警告，不再因HTTP均200而直接报告整体PASS；新增状态分类单测。
+- `VALIDATION_PENDING`：Run [47620979875](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47620979875)（run 653）验证上述冒烟状态修复和新增测试；截至本记录，Runner仍在启动阶段，尚无测试结论。
+- `PRESERVED`：没有执行正式全量基准、周度成员采集、09:26/14:40/15:30行情采集、四板块日线、回测或邮件；没有修改main/data分支或云端历史资产；PR #18不合并。
