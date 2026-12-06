@@ -230,7 +230,40 @@ def main():
         a=s["sina"]; w.writerow(["sina",a.get("status"),a.get("board_counts",{}).get("industry"),a.get("board_counts",{}).get("concept"),a.get("member_counts",{}).get("total_rows"),a.get("member_counts",{}).get("coverage"),"See summary.json"])
         t=s["tencent"]; w.writerow(["tencent",t.get("status"),t.get("board_counts",{}).get("hy2"),t.get("board_counts",{}).get("gn"),"", "",t.get("member_capability")])
         x=s["tdx"]; w.writerow(["tdx",x.get("status"),"","","","","HTTP N/A; "+x.get("note","")])
-    print(json.dumps({"run_id":RUN,"output":str(OUT),"sources":{k:v.get("status") for k,v in SUMMARY["sources"].items()}},ensure_ascii=False))
+    # Emit a compact, readable report to Actions logs while keeping full evidence on cloud.
+    print("=== MARKET SOURCE DIAGNOSTIC SUMMARY ===")
+    print(json.dumps({
+        "run_id": RUN,
+        "output": str(OUT),
+        "finished_at": SUMMARY["finished_at"],
+        "sources": {
+            name: {
+                key: value.get(key) for key in (
+                    "status", "board_counts", "member_counts", "quote_fields",
+                    "probes", "member_capability", "sdk_candidates",
+                    "http_status", "circuit_breaker_open", "errors", "fatal_error", "note"
+                ) if key in value
+            } for name, value in SUMMARY["sources"].items()
+        },
+        "http_request_count": SUMMARY["http_request_count"],
+        "http_status_counts": SUMMARY["http_status_counts"],
+    }, ensure_ascii=False, separators=(",", ":")))
+    print("=== HTTP REQUEST SUMMARY BY SOURCE ===")
+    for source in ("sina", "tencent", "tdx"):
+        rows = [row for row in HTTP_LOG if row["source"] == source]
+        counts = {}
+        for row in rows:
+            key = str(row["http_status"])
+            counts[key] = counts.get(key, 0) + 1
+        print(json.dumps({"source": source, "requests": len(rows), "status_counts": counts}, ensure_ascii=False))
+    failures = [row for row in HTTP_LOG if row.get("error")]
+    print("=== HTTP FAILURES ===")
+    if failures:
+        for row in failures:
+            print(json.dumps(row, ensure_ascii=False))
+    else:
+        print("None")
+    print("=== END MARKET SOURCE DIAGNOSTIC SUMMARY ===")
     # Diagnostics should finish and preserve partial evidence; source failures are reflected in summary.
     return 0
 
