@@ -136,6 +136,31 @@ def load_prior_limit_up_pool(trade_date):
 
 
 
+
+def latest_prior_main_board_daily_dates(trade_date: str) -> dict[str, str]:
+    """Read only date columns to identify the prior session; never rebuild its pool."""
+    board_dates = {}
+    for board in BOARDS:
+        daily_dir = DATA_ROOT / "boards" / board / "daily"
+        files = sorted(daily_dir.glob("*.csv"))
+        if not files:
+            raise RuntimeError(f"No daily history files for {board}")
+        frames = []
+        for path in files:
+            frame = pd.read_csv(path, usecols=["date"])
+            frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+            frames.append(frame)
+        history = pd.concat(frames, ignore_index=True).dropna(subset=["date"])
+        history = history[history["date"] < pd.Timestamp(trade_date)]
+        if history.empty:
+            raise RuntimeError(f"No prior-session daily date for {board} before {trade_date}")
+        board_dates[board] = history["date"].max().strftime("%Y-%m-%d")
+    if len(set(board_dates.values())) != 1:
+        raise RuntimeError(f"Main-board latest daily dates differ: {board_dates}")
+    return board_dates
+
+
+
 def build_prior_limit_up_pool_snapshot(signal_date: str):
     """Freeze the main-board closing-limit-up pool after the 15:30 daily collection."""
     signal_day = datetime.strptime(signal_date, "%Y-%m-%d").date()
@@ -386,13 +411,10 @@ def main(trade_date: str | None = None):
     if current.hour * 60 + current.minute < 9 * 60 + 26:
         raise RuntimeError("Run after 09:26 Beijing time so the 09:25 snapshot has settled")
 
-    # The stock pool must be the immutable snapshot built after the previous
-    # trading day's 15:30 four-board daily-bar collection.
-    _, prior_dates = load_prior_limit_up_pool(trade_date)
-    signal_dates = set(prior_dates.values())
-    if len(signal_dates) != 1:
-        raise RuntimeError(f"Main-board previous-session dates differ: {prior_dates}")
-    signal_date = next(iter(signal_dates))
+    # Read only the previous session date, then load the immutable pool frozen
+    # after that session's 15:30 daily-bar collection. Never rebuild the pool here.
+    prior_dates = latest_prior_main_board_daily_dates(trade_date)
+    signal_date = next(iter(set(prior_dates.values())))
     pool_path = OUT_DIR / f"{signal_date}_pool.csv"
     if not pool_path.is_file():
         raise FileNotFoundError(
