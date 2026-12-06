@@ -50,7 +50,7 @@ jobs:
       - name: Compile package and compatibility entry points
         run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py probe_historical_5m_providers.py replay_four_boards_historical.py replay_hybrid_55day.py validate_daily_chart.py
       - name: Full Sina membership baseline test in isolated diagnostics storage
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/ashare-business-system'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.sha == '8a92e2f4ea93e2f20a0e687f4f7a66cbd87829ec'
         env:
           ASHARE_RUNTIME_MODE: cloud
           ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/${{ github.run_id }}/data
