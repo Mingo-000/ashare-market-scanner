@@ -267,9 +267,14 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
         member_errors = []
         fetched_member_keys = set()
         reused_member_keys = set(cached_member_keys)
+        index_attempted = 0
+        index_consecutive_failures = 0
+        index_circuit_breaker = None
         for index, sector in enumerate(sectors, 1):
+            index_attempted += 1
             try:
                 frame = self._retry(lambda: self._index_frame(sector, start_date, end_date))
+                index_consecutive_failures = 0
                 if frame.empty:
                     missing_kline.append(sector["sector_code"])
                 else:
@@ -313,7 +318,41 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
                         klines_by_date.setdefault(item["trade_date"], []).append(row)
                         previous_close = close
             except Exception as exc:
-                missing_kline.append({"code": sector["sector_code"], "error": repr(exc)})
+                response = getattr(exc, "response", None)
+                status_code = getattr(response, "status_code", None)
+                failed_url = getattr(getattr(exc, "request", None), "url", None)
+                if not failed_url and response is not None:
+                    failed_url = getattr(response, "url", None)
+                missing_kline.append({
+                    "code": sector["sector_code"],
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:500],
+                    "http_status": status_code,
+                    "url": failed_url,
+                })
+                index_consecutive_failures += 1
+                if status_code in (401, 403, 429):
+                    index_circuit_breaker = {
+                        "triggered": True,
+                        "reason": "access_denied" if status_code in (401, 403) else "rate_limited",
+                        "http_status": status_code,
+                        "failed_sector": sector.get("sector_code"),
+                        "failed_url": failed_url,
+                        "sectors_attempted": index_attempted,
+                        "sectors_completed": len(klines_by_date),
+                        "sectors_unattempted": len(sectors) - index_attempted,
+                    }
+                    break
+                if index_consecutive_failures >= 3:
+                    index_circuit_breaker = {
+                        "triggered": True,
+                        "reason": "three_consecutive_collection_failures",
+                        "failed_sector": sector.get("sector_code"),
+                        "sectors_attempted": index_attempted,
+                        "sectors_completed": index_attempted - index_consecutive_failures,
+                        "sectors_unattempted": len(sectors) - index_attempted,
+                    }
+                    break
 
             sector_key = (sector["sector_type"], sector["sector_code"])
             if collect_members and sector_key not in cached_member_keys:
@@ -342,6 +381,8 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
         saved_kline = 0
         for date in trade_dates:
             path = self.data_dir / "daily" / f"{date}{suffix}.csv"
+            if index_circuit_breaker and snapshot_version:
+                continue
             if snapshot_version or (not path.exists() and klines_by_date.get(date)):
                 _write_csv(
                     path,
@@ -372,7 +413,13 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
             "dates_with_data": len(klines_by_date),
             "files_saved": saved_kline,
             "sectors_without_history": missing_kline,
-            "status": "PASS" if not missing_kline else "PARTIAL",
+            "sectors_attempted": index_attempted,
+            "sectors_unattempted": len(sectors) - index_attempted,
+            "circuit_breaker": index_circuit_breaker,
+            "status": (
+                "FAILED_CIRCUIT_BREAKER" if index_circuit_breaker
+                else ("PASS" if not missing_kline else "PARTIAL")
+            ),
         }
         audit["sector_membership"] = {
             "current_snapshot_rows": len(member_rows),
