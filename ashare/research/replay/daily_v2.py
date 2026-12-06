@@ -7,7 +7,6 @@ from pathlib import Path
 from ashare.analysis.contracts import DataVersion, HistoricalReplayInput
 from ashare.analysis.daily_replay import analyze_daily_replay
 from ashare.strategies.daily_replay import evaluate_daily_replay
-from ashare.strategies.scoring import score_replay_daily
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
 from ashare.storage.paths import research_root

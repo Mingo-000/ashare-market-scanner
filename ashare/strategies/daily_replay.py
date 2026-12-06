@@ -43,7 +43,7 @@ def evaluate_daily_replay(features: dict | None) -> dict | None:
         + contraction_score + body_score + (5 if pattern_a else 0)
         + (5 if pattern_b else 0)
     )
-    cap = round(previous_close * (1 + _limit_pct({"name": ""}, features["board"])) + 1e-9, 2)
+    cap = round(previous_close * (1 + _limit_pct({"name": features.get("name", ""), "isST": features.get("isST", "")}, features["board"])) + 1e-9, 2)
     return {
         "ma5": features["ma5"], "ma5_deviation_pct": deviation,
         "volume_ratio_today_vs_prev": volume_multiple,

@@ -8,7 +8,12 @@ from ashare.features.volume import previous_volume_vs_prior3_average, volume_rat
 
 
 def analyze_daily_replay(request: HistoricalReplayInput) -> tuple[dict | None, str]:
-    rows = list(request.daily_history_visible_at_decision)
+    rows = [
+        row for row in request.daily_history_visible_at_decision
+        if str(row.get("date", ""))[:10] <= request.decision_date
+    ]
+    if not rows or str(rows[-1].get("date", ""))[:10] != request.decision_date:
+        return None, "missing_decision_date_bar"
     if len(rows) < 6:
         return None, "insufficient_history"
     prior, signal = rows[-6:-1], rows[-1]
@@ -56,6 +61,8 @@ def analyze_daily_replay(request: HistoricalReplayInput) -> tuple[dict | None, s
     return ({
         "board": request.board,
         "decision_date": request.decision_date,
+        "name": str(signal.get("name", "")),
+        "isST": str(signal.get("isST", "")),
         "open": op, "high": hi, "low": lo, "close": close, "volume": volume,
         "previous_close": previous_close, "volume_ratio": volume_multiple,
         "previous_volume_shrink": previous_shrink,
