@@ -131,6 +131,12 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     codes.update(_code(row.get("code")) for row in final_records)
     histories, board_dates = _load_prior_history(signal_date, codes) if codes else ({}, {})
 
+    pool_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in prior_pool}
+    final_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in final_records}
+    missing_final_keys = pool_keys - final_keys
+    incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
+    missing_history_codes = sorted(codes - set(histories))
+
     missing_sources = []
     if not final_path.is_file():
         missing_sources.append("auction_final_0926")
@@ -138,19 +144,27 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("prior_limit_up_pool")
     if ab_path is None:
         missing_sources.append("prior_ab_candidates")
-    if codes and not histories:
-        missing_sources.append("prior_daily_history")
+    if missing_final_keys or incomplete_final_rows:
+        missing_sources.append("auction_final_rows_incomplete")
+    if missing_history_codes:
+        missing_sources.append("prior_daily_history_incomplete")
 
+    critical_file_missing = not final_path.is_file() or not pool_path.is_file()
     source_complete = (
-        final_path.is_file() and pool_path.is_file() and ab_path is not None
-        and (not codes or bool(histories))
+        not critical_file_missing and ab_path is not None
+        and not missing_final_keys and not incomplete_final_rows
+        and not missing_history_codes
+    )
+    completeness_status = (
+        "MISSING" if critical_file_missing
+        else ("AVAILABLE" if source_complete else "PARTIAL")
     )
     version = DataVersion(
         trade_date=trade_date,
         decision_time="09:26",
         snapshot_version="0926",
         source="persisted AKShare 09:26 final records + frozen prior-session pool + saved daily bars",
-        completeness_status="AVAILABLE" if source_complete else ("MISSING" if not final_path.is_file() or not pool_path.is_file() else "PARTIAL"),
+        completeness_status=completeness_status,
         missing_sources=tuple(missing_sources),
         manifest_id=f"auction-analysis:{trade_date}:{signal_date}",
     )
@@ -171,6 +185,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         combined.append({**row, **strategy_by_key.get(key, {})})
 
     market_status = str(analysis.get("market_context_status", "MISSING"))
+    final_missing_sources = list(version.missing_sources)
+    if market_status not in ("AVAILABLE", "PASS"):
+        final_missing_sources.append("market_context_0926")
     complete = version.completeness_status == "AVAILABLE" and market_status in ("AVAILABLE", "PASS")
     overall_status = "AVAILABLE" if complete else ("MISSING" if version.completeness_status == "MISSING" else "PARTIAL")
     out = results_root("auction-analysis")
@@ -185,7 +202,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "business_signal_time": "09:25",
         "status": overall_status,
         "input_completeness_status": version.completeness_status,
-        "missing_sources": list(version.missing_sources),
+        "missing_sources": final_missing_sources,
         "market_context_status": market_status,
         "market_context_summary": analysis.get("market_context_summary", {}),
         "source_files": {
@@ -194,6 +211,13 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "prior_ab_candidates": ab_path,
         },
         "prior_daily_dates_by_board": board_dates,
+        "input_quality": {
+            "pool_keys": len(pool_keys),
+            "final_record_keys": len(final_keys),
+            "missing_final_pool_rows": len(missing_final_keys),
+            "incomplete_final_rows": len(incomplete_final_rows),
+            "missing_prior_history_codes": missing_history_codes,
+        },
         "counts": {
             "auction_records": len(final_records),
             "prior_limit_up_pool": len(prior_pool),
@@ -212,7 +236,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     manifest = {
         "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
         "json_file": str(json_path), "csv_file": str(csv_path),
-        "source_files": report["source_files"], "missing_sources": list(version.missing_sources),
+        "source_files": report["source_files"], "missing_sources": final_missing_sources,
     }
     write_json_report(manifest_path, manifest)
     result = {
