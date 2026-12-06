@@ -1,6 +1,6 @@
 # 主台账（唯一执行入口）
 
-最后更新：2026-12-05（北京时间）
+最后更新：2026-12-06（北京时间）
 适用范围：Mingo-000/ashare-market-scanner 项目及其 GitHub、腾讯云 Runner、数据资产、策略研究和自动化任务。
 
 > **执行要求：每次开始任何操作前，先读取本文件。** 本文件是当前有效规则的唯一总入口；专项文档只补充细节，历史文档只用于追溯。不得因为上下文切换、摘要压缩或文档分散而忽略本文件。
@@ -1179,3 +1179,13 @@
 
 - 验证工作流同步：`.github/workflows/universe-validation.yml`已移除THS安装、编译和测试步骤，改为新浪聚焦单测、只读接口冒烟（失败不阻断离线验证）、当前包编译及全量单测；移除旧SHA专用的全量基准采集步骤。
 - GitHub因PR更新自动排队验证：Run `47620159261`使用清理前SHA/旧workflow定义，Run `47620237700`使用Sina-only验证workflow（代码SHA `e21814f8607207b7eedae05e8d06fe07b5efa233`）。截至本记录，两者均为queued，尚无测试结论；没有手动dispatch任何采集workflow。
+
+
+## 8.89 新浪市场环境架构清理后的验证修复（2026-12-06，北京时间）
+
+- `IMPLEMENTED`：将遗留的THS市场环境分析单测迁移到新浪目录结构，测试使用不可变基准快照（`members/snapshots/<date>_baseline`）、`sector_master.csv`、`members.csv`及独立时点指数文件；不再构造旧THS平铺文件。
+- `IMPLEMENTED`：修复日报通知单测的mock边界。SMTP发送函数属于`ashare.notifications.daily_close`，测试不再错误地mock已不负责发送邮件的`ashare.reporting.daily_close`。
+- `VERIFIED`：Run [47620570600](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47620570600)（run 647，commit `266edc92b2106898fc05cfce9cc6797aa2d3aa0a`）中，新浪专项单测通过、只读Sina endpoint smoke通过、当前包编译通过、全量`unittest discover`通过。该结果只证明本次代码验证和只读接口冒烟通过，不代表全量基准采集100%完整。
+- `DIAGNOSTIC`：前一轮Run [47620296601](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47620296601)的全量测试发现上述3个测试问题，已在本轮修复；此前通过的编译和新浪只读冒烟没有回归。
+- `PRESERVED`：仅修改开发分支测试文件和本台账；未触发市场基准/指数/四板块真实采集、回测或报告任务；未修改`main`、`data`分支及云端历史数据；PR #18仍不合并。
+- `TODO_OR_BLOCKED`：新浪周度原生增量feed仍未找到并验证，因此weekly成员更新继续保持安全阻断；不得用全量抓取加本地diff冒充原生增量。全量基准首次正式采集仍需单独授权和100%完整性验收。
