@@ -1,44 +1,17 @@
-name: STAR Daily Chart Validation
+name: "STAR Daily Chart Validation (paused during ashare refactor)"
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "validate_daily_chart.py"
-      - "scan_star_afternoon.py"
-      - ".github/workflows/star-chart-validation.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: star-chart-validation
-  cancel-in-progress: true
-
 jobs:
-  chart-validation:
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 10
-    env:
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RUN_ID: ${{ github.run_id }}
+  paused:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install chart dependencies only when unavailable
+      - name: Explain why this legacy workflow is paused
         run: |
-          python -c "import pandas, matplotlib, requests" 2>/dev/null || python -m pip install pandas matplotlib requests
-      - name: Render production chart with synthetic fixture
-        run: python validate_daily_chart.py
-      - name: Upload chart for visual inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: star-daily-chart-validation
-          path: chart-validation/sample_daily_candles_and_volume.png
-          if-no-files-found: error
-          retention-days: 7
+          echo "::error::Legacy root-level chart validator awaits migration to ashare reporting tests."
+          echo "No business code was checked out or executed."
+          exit 1
