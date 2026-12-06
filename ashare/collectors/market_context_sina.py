@@ -491,6 +491,23 @@ class MarketConstituentsCollector:
                 self.client.get_board_tree()
                 if hasattr(self.client, "get_board_tree") else list(spot_rows)
             )
+            tree_keys = {
+                (row["sector_type"], row["sector_code"]) for row in tree_rows
+            }
+            spot_keys = {
+                (row["sector_type"], row["sector_code"]) for row in spot_rows
+            }
+            audit["source_spot_board_counts"] = {
+                kind: sum(row["sector_type"] == kind for row in spot_rows)
+                for kind in ("industry", "concept")
+            }
+            audit["universe_comparison"] = {
+                "tree_total": len(tree_keys),
+                "spot_total": len(spot_keys),
+                "tree_and_spot_overlap": len(tree_keys & spot_keys),
+                "tree_only_membership_boards": len(tree_keys - spot_keys),
+                "spot_only_boards": len(spot_keys - tree_keys),
+            }
             sector_map = {}
             for node in tree_rows:
                 key = (node["sector_type"], node["sector_code"])
@@ -715,6 +732,8 @@ class MarketConstituentsCollector:
                     for kind in ("industry", "concept")
                 },
                 "spot_endpoint_counts": audit.get("spot_endpoint_counts", {}),
+                "source_spot_board_counts": audit.get("source_spot_board_counts", {}),
+                "universe_comparison": audit.get("universe_comparison", {}),
                 "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
                 "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
                 "changes_added": sum(row["action"] == "add" for row in member_delta),
