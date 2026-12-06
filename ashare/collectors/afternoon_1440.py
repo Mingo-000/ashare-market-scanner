@@ -140,10 +140,28 @@ def collect_board(
         "request_errors": errors,
         "collected_at": datetime.now().astimezone().isoformat(),
         "elapsed_seconds": round(time.monotonic() - started, 2),
+        "target_interval": "14:35-14:40",
+        "target_bar_end_time": target_time,
         "stocks": [
             {
                 "stock": stock,
                 "bars": [{**bar, "dt": bar["dt"].isoformat()} for bar in bars],
+                "target_bar": next(
+                    (
+                        {**bar, "dt": bar["dt"].isoformat()}
+                        for bar in bars
+                        if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+                    ),
+                    None,
+                ),
+                "target_close": next(
+                    (
+                        bar["close"]
+                        for bar in bars
+                        if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+                    ),
+                    None,
+                ),
                 "parse_stats": stats,
             }
             for stock, bars, stats in results
