@@ -68,7 +68,7 @@ jobs:
       - name: Run analysis and strategy unit/regression tests
         run: |
           set -euo pipefail
-          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration tests.unit.test_daily_replay_contract -v 2>&1 | tee "$ANALYSIS_VALIDATION_OUTPUT/unit-tests.log"
+          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_ab_patterns tests.unit.test_daily_features tests.unit.test_market_breadth_features tests.unit.test_market_context_analysis tests.unit.test_market_context_sina_analysis tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_auction_final_result tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration tests.unit.test_daily_replay_contract tests.unit.test_optimizer_ab_integration tests.unit.test_optimizer_market_context_features -v 2>&1 | tee "$ANALYSIS_VALIDATION_OUTPUT/unit-tests.log"
       - name: Read and validate cloud daily bars, universes and market snapshots
         run: |
           set -euo pipefail
