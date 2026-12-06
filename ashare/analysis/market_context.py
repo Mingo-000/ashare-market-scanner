@@ -79,10 +79,18 @@ def analyze_market_context(
     base = Path(context_root) if context_root is not None else (
         data_root() / "market_context" / "ths_sectors"
     )
+    shared_master = base / f"sector_master_snapshot_{trade_date}.csv"
+    shared_members = base / "members" / f"current_{trade_date}.csv"
+    # Read legacy per-version files when analyzing dates collected before the
+    # daily-sharing change; never rewrite or migrate those historical assets.
     files = {
-        "sector_master": base / f"sector_master_snapshot_{trade_date}.csv",
+        "sector_master": shared_master if shared_master.is_file() else (
+            base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv"
+        ),
         "sector_daily": base / "daily" / f"{trade_date}_{snapshot_version}.csv",
-        "members": base / "members" / f"current_{trade_date}.csv",
+        "members": shared_members if shared_members.is_file() else (
+            base / "members" / f"current_{trade_date}_{snapshot_version}.csv"
+        ),
     }
     missing = [str(path) for path in files.values() if not path.is_file()]
     if missing:
