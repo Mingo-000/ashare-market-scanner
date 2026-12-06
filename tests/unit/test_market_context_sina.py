@@ -5,8 +5,11 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
+import requests
+
 from ashare.collectors.market_context_sina import (
-    MarketConstituentsCollector, MarketIndexCollector, is_last_trading_day_of_week,
+    MarketConstituentsCollector, MarketIndexCollector, SinaClient,
+    SinaCircuitBreakerOpen, _json_payload, is_last_trading_day_of_week,
 )
 
 
@@ -53,6 +56,31 @@ class MarketContextSinaTests(unittest.TestCase):
 
     def _members(self, base, client):
         return MarketConstituentsCollector(base, base / "reports", client)
+
+    def test_legacy_sina_javascript_payload_parser_handles_unquoted_keys(self):
+        payload = _json_payload('[{symbol:"sh600001", name:"样本股", value:undefined}]')
+        self.assertEqual(payload, [{"symbol": "sh600001", "name": "样本股", "value": None}])
+
+    def test_http_403_opens_circuit_breaker_immediately(self):
+        class ForbiddenResponse:
+            status_code = 403
+            url = "https://example.test/sina"
+            text = "forbidden"
+            def raise_for_status(self):
+                raise requests.HTTPError("403", response=self)
+
+        class FakeSession:
+            def __init__(self):
+                self.headers = {}
+            def get(self, *args, **kwargs):
+                return ForbiddenResponse()
+
+        client = SinaClient(session=FakeSession(), sleep=lambda _: None)
+        with self.assertRaises(requests.HTTPError):
+            client.request("https://example.test/sina")
+        self.assertTrue(client.breaker_open)
+        with self.assertRaises(SinaCircuitBreakerOpen):
+            client.request("https://example.test/second")
 
     def test_baseline_and_weekly_delta_are_immutable(self):
         with tempfile.TemporaryDirectory() as tmp:

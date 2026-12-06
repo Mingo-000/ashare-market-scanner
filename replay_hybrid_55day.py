@@ -94,9 +94,7 @@ def stats(items,key):
             "mean_pct":round(sum(vals)/len(vals),3),"median_pct":round(float(pd.Series(vals).median()),3),
             "profit_factor":round(pf,3) if isinstance(pf,(int,float)) else pf}
 
-def main():
-    t0=time.monotonic()
-    def load_history(board):
+def load_history(board):
     files=sorted((data_root()/"boards"/board/"daily").glob("*.csv"))
     if not files: raise RuntimeError(f"{board}: no daily history CSV files")
     d=pd.concat([pd.read_csv(f,dtype={"code":str},encoding="utf-8-sig") for f in files],ignore_index=True)
