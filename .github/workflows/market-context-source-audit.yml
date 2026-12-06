@@ -1,32 +1,17 @@
-name: Market Context Source Feasibility Audit
+name: "Market Context Source Feasibility Audit (paused during ashare refactor)"
+
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - audit_market_context_sources.py
-      - .github/workflows/market-context-source-audit.yml
+
 permissions:
   contents: read
-concurrency:
-  group: market-context-source-audit
-  cancel-in-progress: false
+
 jobs:
-  audit:
+  paused:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Run read-only Eastmoney endpoint audit
-        run: python audit_market_context_sources.py
-      - name: Upload audit report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: market-context-source-audit-${{ github.run_number }}
-          path: output/market_context_source_audit/
-          if-no-files-found: warn
-          retention-days: 30
+      - name: Explain why this legacy workflow is paused
+        run: |
+          echo "::error::Legacy root-level market-source audit is superseded by ashare diagnostics."
+          echo "No business code was checked out or executed."
+          exit 1
