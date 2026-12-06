@@ -178,9 +178,16 @@ class MarketContextSinaTests(unittest.TestCase):
             weekly = self._members(base, second).collect_members_snapshot(
                 "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
             )
-            self.assertEqual(weekly["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
+            self.assertEqual(weekly["status"], "PASS")
             self.assertTrue(Path(baseline["snapshot_dir"]).is_dir())
-            self.assertFalse((base / "members" / "snapshots" / "2026-12-11_weekly").exists())
+            weekly_dir = Path(weekly["snapshot_dir"])
+            self.assertTrue(weekly_dir.is_dir())
+            weekly_manifest = json.loads((weekly_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(weekly_manifest["collection_method"], "weekly_full_snapshot")
+            self.assertFalse(weekly_manifest["source_native_incremental"])
+            with (weekly_dir / "members.csv").open(encoding="utf-8-sig", newline="") as handle:
+                weekly_rows = list(csv.DictReader(handle))
+            self.assertEqual({row["stock_code"] for row in weekly_rows}, {"600002", "000001"})
 
     def test_duplicate_identical_members_are_deduplicated_with_warning(self):
         sector = {"sector_type": "industry", "sector_code": "new_a", "sector_name": "行业A"}
@@ -219,23 +226,23 @@ class MarketContextSinaTests(unittest.TestCase):
             result = self._members(base, failed_client).collect_members_snapshot(
                 "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
             )
-            self.assertEqual(result["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
+            self.assertEqual(result["status"], "PARTIAL")
             self.assertTrue(Path(baseline["snapshot_dir"]).is_dir())
             self.assertFalse((base / "members" / "snapshots" / "2026-12-11_weekly").exists())
 
-    def test_weekly_refresh_is_blocked_regardless_of_baseline_or_calendar_flag(self):
+    def test_weekly_refresh_runs_only_on_last_trading_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"
             collector = self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []}))
-            missing = collector.collect_members_snapshot(
-                "2026-12-10", self.now, mode="weekly", is_last_trading_day=True,
-            )
-            self.assertEqual(missing["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
-            collector.collect_members_snapshot("2026-12-04", self.now, mode="baseline")
-            blocked = collector.collect_members_snapshot(
+            skipped = collector.collect_members_snapshot(
                 "2026-12-10", self.now, mode="weekly", is_last_trading_day=False,
             )
-            self.assertEqual(blocked["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
+            self.assertEqual(skipped["status"], "SKIPPED_NOT_LAST_TRADING_DAY")
+            completed = collector.collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(completed["status"], "PASS")
+            self.assertEqual(completed["manifest"]["collection_method"], "weekly_full_snapshot")
 
     def test_board_tree_parser_separates_industry_and_concept_leaves(self):
         nodes = _walk_sina_nodes([
@@ -342,21 +349,17 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
 
 
-    def test_weekly_refresh_is_blocked_without_native_change_feed(self):
-        class NoDeltaFeed(FakeSina):
-            def get_sector_spot(self):
-                raise AssertionError("weekly full-board scan must not start")
-
+    def test_weekly_refresh_uses_full_current_sina_pages_not_native_delta(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"
-            client = NoDeltaFeed(self.sectors)
+            client = FakeSina(self.sectors, {"new_a": [], "gn_a": []})
             result = self._members(base, client).collect_members_snapshot(
                 "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
             )
-            self.assertEqual(result["status"], "BLOCKED_SOURCE_INCREMENTAL_UNAVAILABLE")
+            self.assertEqual(result["status"], "PASS")
             self.assertFalse(result["source_native_incremental"])
-            self.assertEqual(result["collection_method"], "not_started")
-            self.assertFalse((base / "members" / "snapshots").exists())
+            self.assertEqual(result["collection_method"], "weekly_full_snapshot")
+            self.assertTrue(Path(result["snapshot_dir"]).is_dir())
 
     def test_user_approved_new_swzz_count_uses_155_and_publishes_complete_baseline(self):
         class AcceptedMismatch(FakeSina):
