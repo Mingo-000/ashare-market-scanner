@@ -12,7 +12,7 @@ from ashare.features.market_breadth import (
     legacy_amount_change_pct, legacy_five_session_trend,
     market_return_summary, mean_volume_ratio,
 )
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.analysis.patterns import evaluate_ab_daily_rows
 
 BOARDS=("main_sh","main_sz","star","chinext")
 
