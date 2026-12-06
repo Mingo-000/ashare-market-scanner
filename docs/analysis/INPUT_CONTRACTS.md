@@ -19,9 +19,9 @@ No analysis or replay may silently substitute a different snapshot time or use i
 
 | Contract | Decision cutoff | Inputs | Analysis output | Strategy output |
 |---|---|---|---|---|
-| `Intraday1440Input` | 14:40, snapshot `1440` | One stock, intraday 5-minute bars no later than 14:40, completed daily bars strictly before trade date | Session OHLC/volume through 14:40, normalized volume, previous-day comparisons, MA5/deviation, candle geometry, prior five completed bars | Base filters, A/B tags, limit-up annotation, candidate flag, failure reason and ranking score |
+| `Intraday1440Input` | 14:40, snapshot `1440` | One stock, intraday 5-minute bars no later than 14:40, completed daily bars strictly before trade date | Session OHLC/volume through 14:40, normalized volume, previous-day comparisons, temporary MA5/MA10/MA25 and MA5 deviation, candle geometry, prior 25 completed bars; no chart or report artifacts | Base filters, A/B tags, limit-up annotation, candidate flag, failure reason and ranking score |
 | `DailyCloseInput` | 15:30, snapshot `1530` | One stock, daily bars through the target trading date | Target-day OHLCV, prior close, volume ratios, MA5/deviation, candle geometry, prior five completed bars | Main-board close-limit-up eligibility, A/B intersection, limit-up-only pool status |
-| `AuctionInput` | Source snapshot 09:26; business signal time remains 09:25 | Standardized auction final-result rows, frozen prior-session limit-up pool, prior-session A/B-and-limit-up subset, optional prior daily history by code | Prior-day six-bar features and explicit rejected-history reasons; source and pool counts | Independent ordinary-limit-up and prior-A/B auction strategy states; shared auction-change gate |
+| `AuctionInput` | Source snapshot 09:26; business signal time remains 09:25 | Standardized auction final-result rows, frozen prior-session limit-up pool, prior-session A/B-and-limit-up subset, optional prior daily history by code | Auction price/volume features, prior up to 60 sessions of OHLCV features, MA5/10/20/25/60, 5/10/20-session returns, 20/60-session range position, stock stage facts, exact 09:26 market summary, per-stock industry/concept membership and strength, explicit rejected-history reasons | Independent ordinary-limit-up and prior-A/B auction strategy states; shared auction-change gate |
 | `HistoricalReplayInput` | Each historical decision date | Only daily history observable on that date; evaluation horizons are separate | Date-bounded features and data completeness | Historical strategy classification; future bars are labels/evaluation only, never inputs |
 
 ### Strategy-specific boundaries
@@ -50,3 +50,12 @@ No analysis or replay may silently substitute a different snapshot time or use i
 - `ashare/research/backtest/daily_v3.py` owns limit-up next-open execution proxies and forward return labels (1/2/3/5 sessions). These labels are never imported into analysis features.
 - `ashare/research/optimization/daily_v3.py` owns parameter-space generation, profile scoring, candidate ranking, train/OOS selection and optimization reports. It consumes analysis features after backtest labels have been attached.
 - The optimizer's `build_context` and `build_events` remain thin compatibility adapters only. No forward price, trade path or future-return label is computed by the analysis module.
+
+
+### daily_v3 analysis / backtest / optimization split
+
+- `analysis.daily_v3.build_market_context` computes board/market cross-sectional context from signal-date-visible daily rows.
+- `analysis.daily_v3.build_daily_features` computes signal-date stock price/volume features and obtains the shared A/B tags from `analysis.patterns`. The analysis output contains no future price, entry path or forward-return label.
+- `analysis.patterns` is the canonical pure A/B feature-identification implementation. `strategies.patterns` remains a compatibility re-export for existing strategy callers.
+- `research.backtest.daily_v3.attach_forward_labels` adds future 1/2/3/5-session return labels and limit-up next-open execution proxies.
+- `research.optimization.daily_v3` only orchestrates parameter pools, profile scoring, ranking and train/OOS search over the analysis features after backtest labels are attached.
