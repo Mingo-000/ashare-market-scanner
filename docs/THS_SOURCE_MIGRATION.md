@@ -16,6 +16,7 @@ Implementation commits on `refactor/ashare-business-system`: `482d388dca8ded0f24
 - Data root: `market_context/ths_sectors/`; the former `eastmoney_sectors/` files are not deleted, renamed, or overwritten.
 - No sector capital-flow collection.
 - Existing analysis contract is retained: `trade_date,source,sector_type,sector_code,sector_name,OHLCV,amplitude_pct,change_pct,change_amount,turnover_rate,source_timestamp,collected_at,snapshot_version`. THS does not provide turnover rate or source timestamp through this index endpoint; both remain null. Change/amplitude fields are derived from consecutive THS close/index values and clearly labeled.
+- The historical-backfill orchestrator also uses the THS collector; the old root `collect_market_context_history.py` is now a compatibility wrapper and no longer contains an Eastmoney implementation.
 - Four daily-board jobs and 1+4 orchestration are unchanged.
 
 ## Known limitations / release gate

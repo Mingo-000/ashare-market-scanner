@@ -20,7 +20,11 @@ class FakeMarketCollector:
             "sector_master": {"persisted": True},
             "sector_daily": {"status": "PASS", "rows_total": 4},
             "sector_capital_flow": {"status": "PASS", "rows_total": 4},
-            "sector_membership": {"historical_membership_backfill": "NOT_AVAILABLE"},
+            "sector_membership": {
+                "current_snapshot_rows": 2,
+                "current_snapshot_errors": [],
+                "historical_membership_backfill": "NOT_AVAILABLE",
+            },
             "report_path": "/isolated/market-context.json",
         }
 

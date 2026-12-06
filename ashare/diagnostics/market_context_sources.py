@@ -1,4 +1,9 @@
-"""Read-only Eastmoney source feasibility audit, migrated from the legacy script."""
+"""Legacy read-only Eastmoney feasibility audit; not used by production collection.
+
+Production market-context collection now uses the THS adapter in
+ashare.collectors.market_context_ths. This module remains only for historical
+troubleshooting and must not be treated as the active source configuration.
+"""
 from __future__ import annotations
 
 import json

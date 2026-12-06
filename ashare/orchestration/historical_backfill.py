@@ -1,4 +1,4 @@
-"""Coordinate historical stock daily and Eastmoney sector-context backfills.
+"""Coordinate historical stock daily and THS sector-context backfills.
 
 This task preserves the legacy execution order but delegates each complete
 business pipeline to its own collector. It is not wired to a production workflow.
@@ -33,14 +33,13 @@ def run_historical_backfill(
     audit = {
         "created_at": now.isoformat(),
         "period": {"start": start_date, "end": end_date},
-        "source_policy": "Eastmoney is the primary trading-sector taxonomy; no index data is collected.",
-        "existing_data_policy": "Never overwrite an existing daily stock, sector, flow or membership file.",
+        "source_policy": "Tonghuashun (10jqka) is the industry/concept taxonomy and board-index source; sector capital flow is not collected.",
+        "existing_data_policy": "Never overwrite an existing daily stock, THS sector or membership file.",
         "warnings": [],
         "sector_universe": {},
         "stock_daily": {"status": "NOT_STARTED"},
         "sector_master": {},
         "sector_daily": {},
-        "sector_capital_flow": {},
         "sector_membership": {},
     }
     try:
@@ -58,7 +57,7 @@ def run_historical_backfill(
         context_audit = collector.collect(start_date, end_date, trade_dates, now=now)
         for key in (
             "warnings", "sector_universe", "sector_master", "sector_daily",
-            "sector_capital_flow", "sector_membership",
+            "sector_membership",
         ):
             value = context_audit.get(key)
             if key == "warnings":
@@ -70,7 +69,8 @@ def run_historical_backfill(
             "PASS"
             if audit["stock_daily"].get("status") in ("PASS", "NO_MISSING_DATES")
             and audit["sector_daily"].get("status") == "PASS"
-            and audit["sector_capital_flow"].get("status") == "PASS"
+            and bool(audit["sector_membership"].get("current_snapshot_rows"))
+            and not audit["sector_membership"].get("current_snapshot_errors")
             else "PARTIAL"
         )
     except Exception as exc:
@@ -95,7 +95,6 @@ def main() -> int:
         "stock_status": audit.get("stock_daily", {}).get("status"),
         "sectors": audit.get("sector_universe", {}).get("total_sectors"),
         "sector_rows": audit.get("sector_daily", {}).get("rows_total"),
-        "flow_rows": audit.get("sector_capital_flow", {}).get("rows_total"),
     }, ensure_ascii=False), flush=True)
     return 0 if audit["verdict"] == "PASS" else 2
 

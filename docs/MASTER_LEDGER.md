@@ -1000,3 +1000,11 @@
 - `IMPLEMENTED`：增加 `akshare>=1.18.0` 依赖；更新市场环境数据字典及离线测试；市场环境任务只有在板块日线和当前成员快照均完整时才返回成功。当前成员快照明确标记非历史成员，不得回填历史。
 - `TODO_OR_BLOCKED`：本次只完成代码迁移，尚未在腾讯云Runner实际调用同花顺接口。必须以迁移后首次真实1+4运行结果确认THS反爬Cookie、行业/概念列表、历史日线、当前成员快照、字段覆盖率和耗时；在此之前不得标记数据源迁移验收完成。
 - 代码分支：`refactor/ashare-business-system`；主实现提交 `482d388dca8ded0f24262273d9a472519f1b1551`，解析与重试加固提交 `46f37bc67c1d4d790b6a93361a1043f8c781b180`。本轮不合并PR、不修改main/data分支、不触发真实采集、不更改四个日线任务、不触碰云端或GitHub历史数据。
+
+
+## 8.76 历史市场环境回补入口同步切换THS（2026-12-06，北京时间）
+
+- `IMPLEMENTED`：历史回补编排器 `ashare/orchestration/historical_backfill.py` 已同步改用THS市场环境采集，不再要求板块资金流PASS；验收条件改为股票日线、THS板块日线及当前成分快照均完整。
+- `IMPLEMENTED`：根目录旧入口 `collect_market_context_history.py` 已收敛为兼容CLI，委托给ashare历史回补编排器，不再保留独立东方财富采集实现。
+- `IMPLEMENTED`：东方财富旧source-audit模块明确标记为历史诊断用途，不属于生产采集链；生产采集统一走THS collector。
+- 离线历史回补编排测试同步更新；不触发历史回补，不修改任何历史数据文件。
