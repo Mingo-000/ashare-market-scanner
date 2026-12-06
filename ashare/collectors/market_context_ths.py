@@ -196,10 +196,6 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
         audit["sector_universe"]["total_sectors"] = len(sectors)
         return sectors
 
-   report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        audit["report_path"] = str(report_path)
-        return audit
-
     def collect(
         self,
         start_date: str,
