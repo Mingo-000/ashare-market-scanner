@@ -4,12 +4,12 @@ on:
   workflow_call:
     inputs:
       code_ref:
-        description: Optional branch whose exact latest commit should be executed
+        description: Fixed business-code source is refactor/ashare-business-system; any supplied value must match
         required: false
         type: string
     outputs:
       code_root:
-        description: Verified cloud code directory for this workflow SHA
+        description: Verified cloud code directory for the latest refactor business-code SHA
         value: ${{ jobs.bootstrap.outputs.code_root }}
 
 permissions:
