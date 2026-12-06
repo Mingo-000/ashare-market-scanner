@@ -61,3 +61,32 @@ jobs:
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
+
+  build-auction-pool:
+    needs: [bootstrap, daily-boards]
+    if: ${{ needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 15
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install auction-pool dependencies only when unavailable
+        run: |
+          python -c "import pandas" 2>/dev/null || python -m pip install pandas
+      - name: Freeze next-session main-board limit-up pool from today's 15:30 bars
+        run: |
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task auction-pool
+          fi
