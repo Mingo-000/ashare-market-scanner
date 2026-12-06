@@ -1,6 +1,6 @@
 """Read-only comparison of Sina, Tencent and Tongdaxin market-data endpoints.
 
-The retired AKShare/Eastmoney market-board probe is intentionally excluded.
+The comparison covers only the three currently retained diagnostic sources.
 All outputs are isolated under ASHARE_DIAGNOSTICS_ROOT.
 """
 from __future__ import annotations
