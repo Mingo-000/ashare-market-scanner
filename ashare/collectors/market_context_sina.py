@@ -830,15 +830,11 @@ class MarketIndexCollector:
             })
             return self._save_audit(audit)
         master = _read_csv(snapshot_dir / "sector_master.csv")
-        if master and "index_available" in master[0]:
-            expected = {
-                (row["sector_type"], row["sector_code"]): row
-                for row in master
-                if str(row.get("index_available", "")).strip().lower() in {"true", "1", "yes"}
-            }
-        else:
-            # Backward compatibility for old test/replay snapshots.
-            expected = {(row["sector_type"], row["sector_code"]): row for row in master}
+        expected = {
+            (row["sector_type"], row["sector_code"]): row
+            for row in master
+            if str(row.get("index_available", "")).strip().lower() in {"true", "1", "yes"}
+        }
         audit["membership_snapshot_id"] = snapshot_dir.name
         audit["expected_sectors"] = len(expected)
         try:
