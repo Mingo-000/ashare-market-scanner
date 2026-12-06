@@ -1,74 +1,17 @@
-name: THS Board History Source Failover
+name: "THS Board History Source Failover (paused during ashare refactor)"
 
 on:
-  push:
-    branches:
-      - test/ths-source-failover
-    paths:
-      - collect_ths_board_source_failover.py
-      - .github/workflows/ths-board-source-failover.yml
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: ths-board-source-failover
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  collect:
+  paused:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
-    env:
-      START_DATE: "2026-06-01"
-      END_DATE: "2026-12-02"
-      PROVIDER_TIMEOUT_SECONDS: "1800"
     steps:
-      - name: Checkout isolated test branch
-        uses: actions/checkout@v4
-        with:
-          ref: test/ths-source-failover
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install alternative data clients
+      - name: Explain why this legacy workflow is paused
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "zzshare>=0.4.18" akshare baostock pandas
-
-      - name: Run provider 1 and conditional provider 2
-        run: python collect_ths_board_source_failover.py
-
-      - name: Persist isolated THS data and report
-        if: always()
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/market_context/ths_source_failover
-          if git diff --cached --quiet; then
-            echo "No provider data files to persist."
-            exit 0
-          fi
-          git commit -m "Persist THS alternative-source board history"
-          for attempt in 1 2 3; do
-            git pull --rebase origin test/ths-source-failover
-            if git push origin HEAD:test/ths-source-failover; then exit 0; fi
-            echo "Push attempt ${attempt} failed."
-            sleep 5
-          done
+          echo "::error::Legacy THS source-failover experiment is retired from the current market-data architecture."
+          echo "No business code was checked out or executed."
           exit 1
-
-      - name: Upload logs and coverage diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ths-board-source-failover-${{ github.run_number }}
-          path: output/ths_source_failover/
-          if-no-files-found: warn
-          retention-days: 90
