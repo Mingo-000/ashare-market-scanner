@@ -13,7 +13,7 @@ def main(argv: list[str] | None = None) -> int:
         "market-context-1440", "market-context-1530",
         "market-constituents-baseline",
         "market-constituents-weekly", "daily-board", "auction",
-        "historical-backfill",
+        "historical-backfill", "universe-refresh",
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
