@@ -91,10 +91,17 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
                 "market": "SH", "stock_name": "样本股", "historical_membership": False,
                 "collected_at": "", "snapshot_version": "",
             }]
+            now = datetime(2026, 12, 5, 15, 30, tzinfo=timezone.utc)
+            member_result = collector.collect_members_snapshot(
+                trade_date="2026-12-05",
+                now=now,
+            )
+            self.assertEqual(member_result["status"], "PASS")
             result = collector.collect(
                 "2026-12-04", "2026-12-05", ["2026-12-04", "2026-12-05"],
-                now=datetime(2026, 12, 5, 15, 30, tzinfo=timezone.utc),
+                now=now,
                 snapshot_version="1530",
+                collect_members=False,
             )
             base = root / "data" / "ths_sectors"
             self.assertEqual(result["sector_daily"]["status"], "PASS")
@@ -106,8 +113,8 @@ class MarketContextTHSPersistenceTests(unittest.TestCase):
             self.assertEqual({row["source"] for row in rows}, {"ths"})
             latest = next(row for row in rows if row["trade_date"] == "2026-12-05")
             self.assertAlmostEqual(float(latest["change_pct"]), 9.0909, places=3)
-            self.assertTrue((base / "members" / "current_2026-12-05_1530.csv").is_file())
-            self.assertTrue((base / "sector_master_snapshot_2026-12-05_1530.csv").is_file())
+            self.assertTrue((base / "members" / "weekly_2026-W49.csv").is_file())
+            self.assertTrue((base / "sector_master_snapshot_2026-12-05.csv").is_file())
             self.assertEqual(old.read_text(encoding="utf-8"), "permanent\n")
 
 
