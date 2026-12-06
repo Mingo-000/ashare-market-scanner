@@ -35,29 +35,14 @@ jobs:
           python --version
           python -c "import sys; print(sys.executable)"
           python -m pip --version
-      - name: Install retained legacy THS test dependency
-        run: python -m pip install beautifulsoup4
-      - name: Compile THS market-context modules independently
-        run: python -m py_compile ashare/collectors/market_context_ths.py ashare/collectors/market_context_index_ths.py ashare/collectors/market_context_members_ths.py
-      - name: Run focused THS market-context tests
-        run: python -m unittest tests.unit.test_market_context tests.unit.test_market_context_persistence tests.unit.test_market_context_analysis -v
       - name: Compile and test independent Sina market-data tasks
         run: |
           python -m py_compile ashare/collectors/market_context_sina.py ashare/analysis/market_context.py
           python -m unittest tests.unit.test_market_context_sina tests.unit.test_market_context_sina_analysis -v
       - name: Read-only live Sina endpoint smoke test
+        continue-on-error: true
         run: python -m ashare.diagnostics.sina_market_context_smoke
-      - name: Compile package and compatibility entry points
-        run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py probe_historical_5m_providers.py replay_four_boards_historical.py replay_hybrid_55day.py validate_daily_chart.py
-      - name: Full Sina membership baseline test in isolated diagnostics storage
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.sha == '8a92e2f4ea93e2f20a0e687f4f7a66cbd87829ec'
-        env:
-          ASHARE_RUNTIME_MODE: cloud
-          ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/${{ github.run_id }}/data
-          ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/${{ github.run_id }}/reports
-          ASHARE_RUN_ID: ${{ github.run_id }}-baseline-test
-        run: |
-          mkdir -p "$ASHARE_DATA_ROOT"
-          python -m ashare.orchestration.runner --task market-constituents-baseline
+      - name: Compile current package and active compatibility entry points
+        run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py fetch_board_history.py collect_market_context_history.py validate_daily_chart.py
       - name: Run storage contract tests
         run: python -m unittest discover -s tests -v
