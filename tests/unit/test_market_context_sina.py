@@ -315,6 +315,27 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
 
 
+    def test_index_snapshot_fails_closed_on_unexpected_source_board(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []})).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            extra = {
+                "sector_type": "concept", "sector_code": "gn_new",
+                "sector_name": "新增概念", "company_count": 1,
+                "average_price": 10.0, "change_amount": 0.1,
+                "change_pct": 1.0, "volume": 10, "amount": 100,
+            }
+            client = FakeSina(self.sectors + [extra])
+            result = MarketIndexCollector(base, base / "reports", client).collect_snapshot(
+                "1530", "2026-12-07", self.now, trading_day=True,
+            )
+            self.assertEqual(result["sector_daily"]["status"], "PARTIAL")
+            self.assertEqual(result["sector_daily"]["extra_source_sectors"], ["concept:gn_new"])
+            self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
+
+
     def test_weekly_refresh_is_blocked_without_native_change_feed(self):
         class NoDeltaFeed(FakeSina):
             def get_sector_spot(self):
