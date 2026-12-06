@@ -55,12 +55,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install Sina and trading-calendar dependencies
+      - name: Install Sina and auction collection dependencies
         run: |
-          python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
+          python -c "import requests, baostock, akshare" 2>/dev/null || python -m pip install requests baostock akshare
       - name: Compile and test the exact refactor-branch code
         run: |
-          python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
+          python -m py_compile ashare/collectors/market_context_sina.py ashare/collectors/auction.py ashare/orchestration/auction_task.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
           python -m unittest tests.unit.test_market_context_sina -v
       - name: Collect exactly one market-index snapshot
         run: |
@@ -73,7 +73,13 @@ jobs:
           else
             VERSION="1530"
           fi
-          if [[ -n "$TRADE_DATE" ]]; then
+          if [[ "$VERSION" == "0926" ]]; then
+            if [[ -n "$TRADE_DATE" ]]; then
+              python -m ashare.orchestration.runner --task auction --trade-date "$TRADE_DATE"
+            else
+              python -m ashare.orchestration.runner --task auction
+            fi
+          elif [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task "market-context-$VERSION" --trade-date "$TRADE_DATE"
           else
             python -m ashare.orchestration.runner --task "market-context-$VERSION"
