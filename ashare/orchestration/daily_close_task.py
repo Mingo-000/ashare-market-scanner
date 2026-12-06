@@ -70,10 +70,11 @@ def main():
                         version=DataVersion(
                             trade_date=date, decision_time="15:30",
                             snapshot_version="1530", source="persisted four-board daily bars",
-                            completeness_status="AVAILABLE" if history is not None else "MISSING",
+                            completeness_status="AVAILABLE" if history is not None and not history.empty else "MISSING",
+                            missing_sources=() if history is not None and not history.empty else ("daily_history",),
                         ),
                         board=board, stock=stock,
-                        daily_bars_through_decision=history.to_dict("records") if history is not None else (),
+                        daily_bars_through_decision=history.to_dict("records") if history is not None and not history.empty else (),
                     )
                     features,data_status=analyze_daily_close(request,board_names=BOARDS)
                     rec,reason=evaluate_daily_close(features,P) if features is not None else (None,data_status)

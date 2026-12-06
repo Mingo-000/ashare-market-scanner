@@ -95,10 +95,11 @@ def scan_board(board,trade_date):
             version=DataVersion(
                 trade_date=trade_date, decision_time=TARGET_TIME,
                 snapshot_version="1440", source="Tencent 5-minute bars + persisted daily bars",
-                completeness_status="AVAILABLE",
+                completeness_status="AVAILABLE" if prior_history is not None and not prior_history.empty else "MISSING",
+                missing_sources=() if prior_history is not None and not prior_history.empty else ("prior_daily_history",),
             ),
             board=board, stock=s, intraday_bars=bars,
-            prior_daily_bars=prior_history.to_dict("records") if prior_history is not None else (),
+            prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
         )
         features,data_status=extract_intraday_features(request)
         rec,reason=evaluate_intraday_strategy(features,P) if features is not None else (None,data_status)
