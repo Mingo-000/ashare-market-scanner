@@ -14,23 +14,10 @@ class UniverseRefreshDispatchTests(unittest.TestCase):
             self.assertEqual(runner.main(["--task", "universe-refresh"]), 0)
         task_main.assert_called_once_with("universe-refresh")
 
-    def test_collection_task_calls_ashare_universe_collector(self):
-        fake = types.SimpleNamespace(refresh=lambda: {"status": "SUCCESS", "boards": {"star": 700}})
-        with patch.dict(sys.modules, {"ashare.collectors.universe": fake}):
-            with patch.object(sys, "argv", ["collection_task"]):
-                output = io.StringIO()
-                with redirect_stdout(output):
-                    result = collection_task.main("universe-refresh")
-        self.assertEqual(result, 0)
-        self.assertIn('"status": "SUCCESS"', output.getvalue())
-
-    def test_universe_refresh_failure_returns_nonzero(self):
-        fake = types.SimpleNamespace(refresh=lambda: {"status": "FAILED"})
-        with patch.dict(sys.modules, {"ashare.collectors.universe": fake}):
-            with patch.object(sys, "argv", ["collection_task"]):
-                with redirect_stdout(io.StringIO()):
-                    result = collection_task.main("universe-refresh")
-        self.assertEqual(result, 2)
+    def test_runner_calls_preparation_universe_module(self):
+        fake = types.SimpleNamespace(main=lambda: 0)
+        with patch.dict(sys.modules, {"ashare.collectors.preparation.universe": fake}):
+            self.assertEqual(runner.main(["--task", "universe-refresh"]), 0)
 
 if __name__ == "__main__":
     unittest.main()

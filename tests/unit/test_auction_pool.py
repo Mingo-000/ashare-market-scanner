@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ashare.collectors.auction import (
+from ashare.collectors.preparation.auction_pool import (
     build_prior_limit_up_pool_snapshot,
     load_prior_limit_up_pool,
 )
