@@ -25,18 +25,19 @@ class MarketContextTHSTests(unittest.TestCase):
         self.assertEqual(_market("830001"), "")
 
     def test_sector_universe_uses_ths_taxonomy(self):
-        collector = MarketContextCollector(
-            data_dir=Path("/tmp/unused-data"),
-            report_dir=Path("/tmp/unused-report"),
-            sleep=lambda _: None,
-            ak_module=FakeAK,
-        )
-        audit = {"sector_universe": {}}
-        rows = collector.get_sector_universe("2026-12-06", audit)
-        self.assertEqual({row["source"] for row in rows}, {"ths"})
-        self.assertEqual({row["sector_type"] for row in rows}, {"industry", "concept"})
-        self.assertEqual(audit["sector_universe"]["industry"]["unique_valid"], 1)
-
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            collector = MarketContextCollector(
+                data_dir=root / "data",
+                report_dir=root / "reports",
+                sleep=lambda _: None,
+                ak_module=FakeAK,
+            )
+            audit = {"sector_universe": {}}
+            rows = collector.get_sector_universe("2026-12-06", audit)
+            self.assertEqual({row["source"] for row in rows}, {"ths"})
+            self.assertEqual({row["sector_type"] for row in rows}, {"industry", "concept"})
+            self.assertEqual(audit["sector_universe"]["industry"]["unique_valid"], 1)
 
     def test_weekly_members_snapshot_is_reused_and_not_refetched_by_intraday_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
