@@ -129,7 +129,15 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     ab_candidates, ab_path = _latest_prior_ab_candidates(signal_date)
     codes = {_code(row.get("code")) for row in prior_pool}
     codes.update(_code(row.get("code")) for row in final_records)
-    histories, board_dates = _load_prior_history(signal_date, codes) if codes else ({}, {})
+    history_load_error = ""
+    if codes:
+        try:
+            histories, board_dates = _load_prior_history(signal_date, codes)
+        except Exception as exc:
+            histories, board_dates = {}, {}
+            history_load_error = f"{type(exc).__name__}: {exc}"
+    else:
+        histories, board_dates = {}, {}
 
     pool_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in prior_pool}
     final_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in final_records}
@@ -217,6 +225,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "missing_final_pool_rows": len(missing_final_keys),
             "incomplete_final_rows": len(incomplete_final_rows),
             "missing_prior_history_codes": missing_history_codes,
+            "prior_history_load_error": history_load_error,
         },
         "counts": {
             "auction_records": len(final_records),
