@@ -480,24 +480,6 @@ class MarketConstituentsCollector:
         if mode == "baseline" and previous_dir is not None:
             audit.update({"status": "ALREADY_INITIALIZED", "existing_snapshot_dir": str(previous_dir)})
             return self._save_audit(audit)
-        if mode == "weekly":
-            if previous_dir is None:
-                audit.update({"status": "BASELINE_REQUIRED", "message": "Run the one-time baseline first."})
-                return self._save_audit(audit)
-            if is_last_trading_day is None:
-                try:
-                    is_last_trading_day = is_last_trading_day_of_week(
-                        trade_date, calendar_provider=calendar_provider
-                    )
-                except Exception as exc:
-                    audit.update({
-                        "status": "CALENDAR_CHECK_FAILED", "fatal_error": repr(exc),
-                    })
-                    return self._save_audit(audit)
-            if not is_last_trading_day:
-                audit["status"] = "SKIPPED_NOT_LAST_TRADING_DAY"
-                return self._save_audit(audit)
-
         previous_master = _read_csv(previous_dir / "sector_master.csv") if previous_dir else []
         previous_members = _read_csv(previous_dir / "members.csv") if previous_dir else []
         previous_master_map = {
@@ -868,7 +850,10 @@ class MarketIndexCollector:
                 "snapshot_version": snapshot_version,
             })
         coverage = len(rows) / max(len(expected), 1)
-        status = "PASS" if expected and coverage == 1.0 and not missing and not duplicates and not invalid else "PARTIAL"
+        status = (
+            "PASS" if expected and coverage == 1.0 and not missing
+            and not extra and not duplicates and not invalid else "PARTIAL"
+        )
         audit["sector_daily"] = {
             "status": status, "rows_total": len(rows), "expected_sectors": len(expected),
             "coverage": round(coverage, 6), "missing_sectors": missing,
