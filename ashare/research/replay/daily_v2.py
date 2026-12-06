@@ -77,7 +77,7 @@ def load_data():
         stocks=defaultdict(dict)
         for row in frame.to_dict("records"):
             code=str(row.get("code","")).strip()
-            day=pd.Timestamp(row.get("date")).strftime("%Y-%m-%d")
+            day=str(row.get("date",""))[:10]
             if not code or not day:
                 raise RuntimeError("Blank code/date in normalized daily data for "+board)
             stocks[code][day]=row

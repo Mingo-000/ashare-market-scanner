@@ -79,13 +79,17 @@ def load():
         if frame.empty: raise RuntimeError("No daily rows for "+board)
         if "amount" not in frame.columns:
             raise RuntimeError("Missing required amount column for "+board)
-        frame["amount"]=pd.to_numeric(frame["amount"],errors="coerce")
-        if frame["amount"].isna().any():
-            raise RuntimeError("Invalid amount values in "+board+" daily data")
         stocks=defaultdict(dict)
         for r in frame.to_dict("records"):
             code=str(r.get("code","")).strip()
-            day=pd.Timestamp(r.get("date")).strftime("%Y-%m-%d")
+            day=str(r.get("date",""))[:10]
+            try:
+                amount=float(r["amount"])
+            except (TypeError,ValueError,KeyError):
+                raise RuntimeError("Invalid amount value in "+board+" daily data")
+            if not math.isfinite(amount):
+                raise RuntimeError("Non-finite amount value in "+board+" daily data")
+            r["amount"]=amount
             if not code or not day: raise RuntimeError("Blank code/date in normalized data for "+board)
             stocks[code][day]=r
         board_data[board]=stocks
