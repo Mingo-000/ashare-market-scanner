@@ -22,7 +22,7 @@ def main(task: str | None = None) -> int:
         from ashare.collectors.market_context import MarketContextCollector
         result = MarketContextCollector().collect_members_snapshot(trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        return 0 if result.get("status") in ("PASS", "SKIPPED_ALREADY_COLLECTED_THIS_WEEK") else 2
+        return 0 if result.get("status") in ("PASS", "SKIPPED_ALREADY_COLLECTED_THIS_WEEK", "PARTIAL_USING_PREVIOUS_SNAPSHOT") else 2
 
     if task == "market-context-1530":
         from ashare.collectors.market_context import MarketContextCollector
