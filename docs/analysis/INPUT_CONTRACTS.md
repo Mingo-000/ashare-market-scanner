@@ -1,0 +1,44 @@
+# Analysis and strategy input contracts
+
+This document is the interface reference for the analysis-layer refactor. Collection remains frozen and owns all external acquisition and persistence. Analysis reads persisted data and computes features; strategy modules apply eligibility rules, A/B classification, scoring and buy/skip decisions.
+
+## Shared metadata
+
+Every task-specific input carries `DataVersion`:
+
+- `trade_date`: Beijing trading date to which the input belongs.
+- `decision_time`: the information cutoff, not the time the workflow happens to run.
+- `snapshot_version`: exact snapshot family (`0926`, `1440`, `1530`, or a named daily-history version).
+- `source`: human-readable provenance.
+- `completeness_status`: `AVAILABLE`, `PARTIAL`, or `MISSING`.
+- `missing_sources` / `manifest_id`: explicit missing-source and version evidence when available.
+
+No analysis or replay may silently substitute a different snapshot time or use information after its decision cutoff.
+
+## Task-specific contracts
+
+| Contract | Decision cutoff | Inputs | Analysis output | Strategy output |
+|---|---|---|---|---|
+| `Intraday1440Input` | 14:40, snapshot `1440` | One stock, intraday 5-minute bars no later than 14:40, completed daily bars strictly before trade date | Session OHLC/volume through 14:40, normalized volume, previous-day comparisons, MA5/deviation, candle geometry, prior five completed bars | Base filters, A/B tags, limit-up annotation, candidate flag, failure reason and ranking score |
+| `DailyCloseInput` | 15:30, snapshot `1530` | One stock, daily bars through the target trading date | Target-day OHLCV, prior close, volume ratios, MA5/deviation, candle geometry, prior five completed bars | Main-board close-limit-up eligibility, A/B intersection, limit-up-only pool status |
+| `AuctionInput` | Source snapshot 09:26; business signal time remains 09:25 | Standardized auction final-result rows, frozen prior-session limit-up pool, prior-session A/B-and-limit-up subset, optional prior daily history by code | Prior-day six-bar features and explicit rejected-history reasons; source and pool counts | Independent ordinary-limit-up and prior-A/B auction strategy states; shared auction-change gate |
+| `HistoricalReplayInput` | Each historical decision date | Only daily history observable on that date; evaluation horizons are separate | Date-bounded features and data completeness | Historical strategy classification; future bars are labels/evaluation only, never inputs |
+
+### Strategy-specific boundaries
+
+**14:40:** `analysis.afternoon_1440.extract_intraday_features` does not apply base filters or A/B rules. `strategies.afternoon_1440.evaluate_intraday_strategy` owns those rules and the 14:40 score. Chart generation uses the persisted daily history plus the current 14:40 partial-session candle; it does not make a second daily-chart network request.
+
+**15:30:** `analysis.daily_close.analyze_daily_close` only builds daily features. `strategies.daily_close.evaluate_daily_close` owns ST/delisting exclusion, main-board scope, closing-limit-up qualification, base filters and A/B intersection.
+
+**Auction:** `analysis.auction.build_prior_day_metrics` / `analyze_auction_input` calculate prior-session features. `strategies.auction.evaluate_auction_input` joins standardized 09:26 source rows to the frozen prior pool and the A/B subset. The current strategy implementation intentionally does not invent strategy-specific buy/risk rules or scores: those remain `PENDING_RULES` / `NOT_CONFIGURED` until confirmed from an authoritative implementation.
+
+**Market context:** `analysis.data_access.market_snapshots.resolve_market_context_files` resolves the exact requested date/time version. It does not fall back from 14:40 to 15:30 or from one date to another. Weekly membership uses the latest complete manifest-backed snapshot. Previous-volume comparison uses the latest earlier date from the same snapshot version only.
+
+**Research:** daily replay and optimization now load their source rows through `analysis.data_access.daily_bars`. Their outputs are written through `research_root()` to the cloud research area. The two obsolete replay programs `replay_hybrid_55day.py` and `replay_four_boards_historical.py` are retired and are not part of this interface.
+
+## Output rules
+
+- Analysis output describes measured data and feature status; it does not silently convert missing data into strategy failure.
+- Strategy output distinguishes data-not-evaluated, strategy-rejected, qualified candidate, and unconfigured rules.
+- Market-context fields are enrichment/context only unless a strategy explicitly declares them as an input.
+- Historical evaluation targets at horizons 1/2/3/5 (or other explicit horizons) must be kept separate from the features visible at the signal date.
