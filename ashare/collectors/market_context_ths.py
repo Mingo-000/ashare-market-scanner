@@ -321,12 +321,34 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
                 failed_url = getattr(getattr(exc, "request", None), "url", None)
                 if not failed_url and response is not None:
                     failed_url = getattr(response, "url", None)
+                safe_headers = {}
+                if response is not None:
+                    for header in ("server", "content-type", "retry-after", "x-cache", "via", "date", "location"):
+                        value = response.headers.get(header)
+                        if value:
+                            safe_headers[header] = value
+                body_excerpt = ""
+                if response is not None:
+                    try:
+                        body_excerpt = str(response.text or "")[:300]
+                    except Exception:
+                        body_excerpt = ""
+                classification = (
+                    "authentication_or_session_rejected" if status_code == 401
+                    else ("access_denied_or_anti_bot" if status_code == 403
+                    else ("rate_limited" if status_code == 429
+                    else ("upstream_server_error" if status_code and status_code >= 500
+                    else "network_or_parser_error")))
+                )
                 missing_kline.append({
                     "code": sector["sector_code"],
                     "error_type": type(exc).__name__,
                     "error": str(exc)[:500],
                     "http_status": status_code,
+                    "failure_classification": classification,
                     "url": failed_url,
+                    "response_headers": safe_headers,
+                    "response_body_excerpt": body_excerpt,
                 })
                 index_consecutive_failures += 1
                 if status_code in (401, 403, 429):
