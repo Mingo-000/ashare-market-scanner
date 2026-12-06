@@ -83,6 +83,11 @@ jobs:
       - name: Install auction-pool dependencies only when unavailable
         run: |
           python -c "import pandas" 2>/dev/null || python -m pip install pandas
+      - name: Compile and test 15:30 auction-pool collector
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/auction.py ashare/orchestration/runner.py
+          python -m unittest tests.unit.test_auction_pool -v
       - name: Freeze next-session main-board limit-up pool from today's 15:30 bars
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
