@@ -394,7 +394,7 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertEqual(master["new_swzz"]["member_count_expected"], "155")
             self.assertEqual(master["new_swzz"]["member_count_actual"], "155")
 
-    def test_baseline_rejects_member_count_mismatch_without_publishing(self):
+    def test_baseline_accepts_fully_paginated_members_when_count_endpoint_is_stale(self):
         class WrongCount(FakeSina):
             def get_member_count(self, code):
                 return super().get_member_count(code) + 1
@@ -408,9 +408,21 @@ class MarketContextSinaTests(unittest.TestCase):
             result = self._members(base, client).collect_members_snapshot(
                 "2026-12-04", self.now, mode="baseline",
             )
-            self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(result["coverage"], 0.0)
-            self.assertFalse((base / "members" / "snapshots" / "2026-12-04_baseline").exists())
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["coverage"], 1.0)
+            snapshot = base / "members" / "snapshots" / "2026-12-04_baseline"
+            self.assertTrue(snapshot.exists())
+            self.assertEqual(len(result["count_endpoint_discrepancies"]), len(self.sectors))
+            self.assertTrue(all(
+                item["resolution"] == "use_fully_paginated_valid_unique_members"
+                for item in result["count_endpoint_discrepancies"]
+            ))
+            with (snapshot / "sector_master.csv").open(encoding="utf-8-sig") as handle:
+                master = {row["sector_code"]: row for row in csv.DictReader(handle)}
+            self.assertTrue(all(
+                row["membership_status"] == "COMPLETE_COUNT_DISCREPANCY"
+                for row in master.values()
+            ))
 
     def test_member_pagination_rejects_count_mismatch(self):
         class Response:
