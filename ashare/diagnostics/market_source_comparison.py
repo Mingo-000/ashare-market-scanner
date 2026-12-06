@@ -349,7 +349,7 @@ def main():
             name: {
                 key: value.get(key) for key in (
                     "status", "board_counts", "member_counts", "quote_fields",
-                    "probes", "member_capability", "sdk_candidates", "boards",
+                    "probes", "member_capability", "sdk_candidates",
                     "http_status", "circuit_breaker_open", "errors", "fatal_error", "note"
                 ) if key in value
             } for name, value in SUMMARY["sources"].items()
