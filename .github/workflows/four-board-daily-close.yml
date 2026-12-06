@@ -1,4 +1,4 @@
-name: Four Board - 15:30 Independent Collection (4 Boards)
+name: Four Board - 15:30 Independent Daily Collection (4 Boards)
 
 on:
   workflow_dispatch:
@@ -61,34 +61,3 @@ jobs:
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
-
-  analyze-and-report:
-    needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 45
-    env:
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
-      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
-      ASHARE_RUN_ID: ${{ github.run_id }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAIL_TO: ${{ secrets.EMAIL_TO }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install analysis dependencies only when unavailable
-        run: |
-          python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install pandas matplotlib
-      - name: Run close analysis using persisted collection data
-        run: python -m ashare.orchestration.runner --task daily-close
