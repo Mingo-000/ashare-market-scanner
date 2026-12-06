@@ -148,8 +148,8 @@ class MarketContextSinaTests(unittest.TestCase):
 
     def test_board_tree_parser_separates_industry_and_concept_leaves(self):
         nodes = _walk_sina_nodes([
-            "行业", ["行业A", "", "new_a"],
-            "概念", ["概念A", "", "gn_a"],
+            ["行业", ["行业A", "", "new_a"]],
+            ["概念", ["概念A", "", "gn_a"]],
         ])
         self.assertEqual(
             {(row["sector_type"], row["sector_code"]) for row in nodes},
