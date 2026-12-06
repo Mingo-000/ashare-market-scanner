@@ -44,12 +44,8 @@ jobs:
           if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "$CODE_REF" ]; then
             echo "::error::Only refactor/ashare-business-system is an allowed business-code source"; exit 1
           fi
-          if [ -n "$CODE_REF_INPUT" ]; then
-            TARGET_SHA="$(git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
-            test -n "$TARGET_SHA" || { echo "::error::Unable to resolve code branch $CODE_REF"; exit 1; }
-          else
-            TARGET_SHA="$GITHUB_SHA"
-          fi
+          TARGET_SHA="$(git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
+          test -n "$TARGET_SHA" || { echo "::error::Unable to resolve fixed business-code branch $CODE_REF"; exit 1; }
           CODE_ROOT="$CODE_BASE/$TARGET_SHA"
           mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
           if [ -d "$CODE_ROOT/.git" ]; then
