@@ -197,5 +197,65 @@ class MarketContextTHSTests(unittest.TestCase):
             self.assertFalse((root / "data" / "daily" / "2026-12-14_1530.csv").exists())
 
 
+    def test_weekly_member_change_log_compares_complete_snapshots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            members_dir = root / "data" / "members"
+            members_dir.mkdir(parents=True)
+            previous_rows = [
+                {
+                    "snapshot_date": "2026-12-11", "source": "ths_current_snapshot",
+                    "sector_type": "industry", "sector_code": "881001", "sector_name": "行业A",
+                    "stock_code": "600001", "market": "SH", "stock_name": "旧股A",
+                    "historical_membership": False, "collected_at": "", "snapshot_version": "WEEKLY",
+                },
+                {
+                    "snapshot_date": "2026-12-11", "source": "ths_current_snapshot",
+                    "sector_type": "concept", "sector_code": "301001", "sector_name": "概念A",
+                    "stock_code": "600002", "market": "SH", "stock_name": "旧股B",
+                    "historical_membership": False, "collected_at": "", "snapshot_version": "WEEKLY",
+                },
+            ]
+            pd.DataFrame(previous_rows).to_csv(
+                members_dir / "weekly_2026-W50.csv",
+                index=False,
+                encoding="utf-8-sig",
+            )
+            collector = MarketContextCollector(
+                data_dir=root / "data",
+                report_dir=root / "reports",
+                sleep=lambda _: None,
+                ak_module=FakeAK,
+            )
+
+            def current_members(sector):
+                code = "600001" if sector["sector_type"] == "industry" else "600003"
+                name = "旧股A" if code == "600001" else "新股C"
+                return [{
+                    "snapshot_date": "",
+                    "source": "ths_current_snapshot",
+                    "sector_type": sector["sector_type"],
+                    "sector_code": sector["sector_code"],
+                    "sector_name": sector["sector_name"],
+                    "stock_code": code,
+                    "market": "SH",
+                    "stock_name": name,
+                    "historical_membership": False,
+                    "collected_at": "",
+                    "snapshot_version": "",
+                }]
+
+            collector._members = current_members
+            now = pd.Timestamp("2026-12-14 08:30:00", tz="Asia/Shanghai").to_pydatetime()
+            result = collector.collect_members_snapshot(trade_date="2026-12-14", now=now)
+
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["changes_added"], 1)
+            self.assertEqual(result["changes_removed"], 1)
+            changes = pd.read_csv(result["changes_file"], dtype=str)
+            self.assertEqual(set(changes["action"]), {"add", "remove"})
+            self.assertEqual(set(changes["stock_code"]), {"600002", "600003"})
+
+
 if __name__ == "__main__":
     unittest.main()
