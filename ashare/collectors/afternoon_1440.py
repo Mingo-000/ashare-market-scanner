@@ -126,7 +126,8 @@ def collect_board(
 
     artifact_dir = results_root("afternoon-1440-collection") / trade_date
     artifact_dir.mkdir(parents=True, exist_ok=True)
-    artifact = artifact_dir / f"{board}.json"
+    run_stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
+    artifact = artifact_dir / f"{board}_{run_stamp}.json"
     payload = {
         "trade_date": trade_date,
         "target_time": target_time,
