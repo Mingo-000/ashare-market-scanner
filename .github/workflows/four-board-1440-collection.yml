@@ -32,7 +32,6 @@ jobs:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
       ASHARE_RUN_ID: ${{ github.run_id }}
     defaults:
       run:
