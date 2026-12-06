@@ -155,15 +155,27 @@ def build_prior_limit_up_pool_snapshot(signal_date: str):
         "trade_date", "signal_date", "board", "code", "full_code", "name",
         "previous_close", "previous_volume_shares", "signal_close", "limit_price",
     ]
-    pd.DataFrame(pool, columns=columns).to_csv(
-        pool_path, index=False, encoding="utf-8-sig"
-    )
+    new_pool = pd.DataFrame(pool, columns=columns).sort_values(
+        ["board", "code"], kind="stable"
+    ).reset_index(drop=True)
+    if pool_path.exists():
+        existing_pool = pd.read_csv(
+            pool_path, dtype={"code": str}, encoding="utf-8-sig"
+        ).sort_values(["board", "code"], kind="stable").reset_index(drop=True)
+        if not existing_pool.equals(new_pool):
+            raise FileExistsError(
+                f"Immutable 15:30 auction pool already exists with different content: {pool_path}"
+            )
+        status = "ALREADY_EXISTS"
+    else:
+        new_pool.to_csv(pool_path, index=False, encoding="utf-8-sig")
+        status = "PASS"
     return {
         "signal_date": signal_date,
         "pool_count": len(pool),
         "main_board_daily_dates": board_dates,
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
-        "status": "PASS",
+        "status": status,
     }
 
 
