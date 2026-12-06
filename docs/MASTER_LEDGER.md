@@ -1077,3 +1077,11 @@
 - 成分股和指数两个独立采集模块的失败报告补充HTTP状态分类：401鉴权/会话拒绝、403访问拒绝或反爬、429频率限制、5xx上游服务错误，其余归为网络或解析错误。
 - 记录安全的响应头白名单（server/content-type/retry-after/x-cache/via/date/location）及最多300字符响应正文片段；不记录Cookie、Set-Cookie或鉴权令牌。用于下一次真实云Runner运行时区分反爬页面、权限拒绝、限流和接口异常。
 - 新增测试断言403被分类为access_denied_or_anti_bot；真实原因仍需新版本运行日志中的响应信息确认。
+
+
+## 8.84 指数采集流水线完整归位与独立编排（2026-12-06，北京时间）
+
+- `IMPLEMENTED`（开发分支）：将指数逐板块请求、标准化、涨跌幅/振幅计算、熔断诊断和按时点CSV落盘整体迁入`ashare/collectors/market_context_index_ths.py`的`collect_index_data`；不再只拆分底层单板块请求函数。
+- `IMPLEMENTED`（开发分支）：`market_context_ths.py::collect`收敛为协调入口：分类主表读取、按需调用周度成分股collector、读取最近完整成员快照、调用独立指数collector、汇总报告。日常时点采集显式传`collect_members=False`，不触发成员抓取。
+- `IMPLEMENTED`（开发分支）：历史市场上下文回补调用`collect`默认成员刷新时，也会委托独立周度成员collector，不再在指数逐板块循环中同步抓取成员。
+- `TEST_STATUS`：独立py_compile在中间提交上通过；首次聚焦单测暴露旧测试仍假设指数时点内抓取成员、固定/tmp缓存污染和fixture缺少标准化trade_date等问题。已修正测试契约和fixture；最新分支完整聚焦测试仍待Actions队列执行，不得标记通过。
