@@ -268,6 +268,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
         fetched_member_keys = set()
         reused_member_keys = set(cached_member_keys)
         index_attempted = 0
+        index_completed = 0
         index_consecutive_failures = 0
         index_circuit_breaker = None
         for index, sector in enumerate(sectors, 1):
@@ -278,6 +279,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
                 if frame.empty:
                     missing_kline.append(sector["sector_code"])
                 else:
+                    index_completed += 1
                     previous_close = None
                     for item in frame.to_dict("records"):
                         close = item.get("收盘价")
@@ -339,7 +341,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
                         "failed_sector": sector.get("sector_code"),
                         "failed_url": failed_url,
                         "sectors_attempted": index_attempted,
-                        "sectors_completed": len(klines_by_date),
+                        "sectors_completed": index_completed,
                         "sectors_unattempted": len(sectors) - index_attempted,
                     }
                     break
@@ -349,7 +351,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
                         "reason": "three_consecutive_collection_failures",
                         "failed_sector": sector.get("sector_code"),
                         "sectors_attempted": index_attempted,
-                        "sectors_completed": index_attempted - index_consecutive_failures,
+                        "sectors_completed": index_completed,
                         "sectors_unattempted": len(sectors) - index_attempted,
                     }
                     break
@@ -414,6 +416,7 @@ class MarketContextCollector(THSMembersMixin, THSIndexMixin):
             "files_saved": saved_kline,
             "sectors_without_history": missing_kline,
             "sectors_attempted": index_attempted,
+            "sectors_completed": index_completed,
             "sectors_unattempted": len(sectors) - index_attempted,
             "circuit_breaker": index_circuit_breaker,
             "status": (
