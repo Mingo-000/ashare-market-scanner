@@ -70,7 +70,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             self.assertEqual(result["record_count"], 1)
             self.assertEqual(result["analyzed_count"], 1)
             self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(result["missing_sources"], [])
+            self.assertEqual(result["missing_sources"], ["market_context_0926"])
             self.assertTrue(Path(result["json_file"]).is_file())
             self.assertTrue(Path(result["csv_file"]).is_file())
             self.assertTrue(Path(result["manifest_file"]).is_file())
