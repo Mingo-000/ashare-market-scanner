@@ -26,9 +26,15 @@ BOARDS = ("main_sh", "main_sz")
 
 
 def _code(value: Any) -> str:
-    raw = str(value or "").strip()
+    raw = str(value or "").strip().upper()
     if "." in raw:
-        raw = raw.split(".")[-1] if raw.upper().endswith((".SH", ".SZ")) else raw.split(".")[-1]
+        left, right = raw.split(".", 1)
+        if left in {"SH", "SZ"}:
+            raw = right
+        elif right in {"SH", "SZ"}:
+            raw = left
+        else:
+            raw = right
     return raw.zfill(6)
 
 
