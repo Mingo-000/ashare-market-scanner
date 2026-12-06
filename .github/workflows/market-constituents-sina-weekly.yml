@@ -4,7 +4,7 @@ on:
   schedule:
     # Check each weekday at 16:10 Beijing time; the collector runs only on
     # the final exchange trading session of the week.
-    - cron: "10 8 * * 1-5"
+    - cron: "0 8 * * 1-5"
   workflow_dispatch:
     inputs:
       trade_date:
