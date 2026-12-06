@@ -222,6 +222,12 @@ def evaluate_auction_input(request: AuctionInput, *, max_auction_change_pct: flo
     """Apply auction strategies to the strategy-specific 09:26 input contract."""
     if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
         raise ValueError("auction strategy requires the 09:26 source snapshot contract")
+    for label, rows in (
+        ("prior_limit_up_pool", request.prior_limit_up_pool),
+        ("prior_ab_candidates", request.prior_ab_candidates),
+    ):
+        if any(str(row.get("signal_date", "")) >= request.version.trade_date for row in rows):
+            raise ValueError(f"{label} contains a signal date on or after the auction trade date")
     return evaluate_auction_batch(
         request.auction_records,
         prior_limit_up_pool=request.prior_limit_up_pool,

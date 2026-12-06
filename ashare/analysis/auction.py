@@ -70,6 +70,8 @@ def analyze_auction_input(request: AuctionInput) -> dict:
     rejected = {}
     for code, rows in request.prior_daily_history_by_code.items():
         try:
+            if any(str(row.get("date", ""))[:10] >= request.version.trade_date for row in rows):
+                raise ValueError("prior daily history contains a row on or after the auction trade date")
             metrics[str(code)] = build_prior_day_metrics(rows)
         except (KeyError, TypeError, ValueError) as exc:
             rejected[str(code)] = str(exc)
