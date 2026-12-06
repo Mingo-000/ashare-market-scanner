@@ -87,10 +87,10 @@ def _json_payload(text):
     except json.JSONDecodeError:
         # Legacy Sina member endpoints may emit JavaScript literals with
         # unquoted keys and undefined/null/boolean values.
-        body = re.sub(r'([{,]\\s*)([A-Za-z_$][\\w$]*)(\\s*:)', r'\\1"\\2"\\3', body)
-        body = re.sub(r'\\bundefined\\b|\\bnull\\b|\\bNaN\\b|\\bInfinity\\b', 'None', body)
-        body = re.sub(r'\\btrue\\b', 'True', body)
-        body = re.sub(r'\\bfalse\\b', 'False', body)
+        body = re.sub(r'([{,]\s*)([A-Za-z_$][\w$]*)(\s*:)', r'\1"\2"\3', body)
+        body = re.sub(r'\bundefined\b|\bnull\b|\bNaN\b|\bInfinity\b', 'None', body)
+        body = re.sub(r'\btrue\b', 'True', body)
+        body = re.sub(r'\bfalse\b', 'False', body)
         return ast.literal_eval(body)
 
 
