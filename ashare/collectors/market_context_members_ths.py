@@ -245,12 +245,14 @@ class THSMembersMixin:
 
             # Derive a local weekly add/remove ledger by comparing two complete
             # snapshots. This is NOT an upstream THS change-log endpoint.
+            current_keys = set(unique)
             previous_keys = {
                 (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", ""))
                 for row in previous_rows
-            }
-            current_keys = set(unique)
+            } if previous_path is not None else set(current_keys)
             change_rows = []
+            # The first complete snapshot establishes a baseline; only later
+            # snapshots can produce meaningful locally-derived add/remove rows.
             for key in sorted(current_keys - previous_keys):
                 row = unique[key]
                 change_rows.append({
