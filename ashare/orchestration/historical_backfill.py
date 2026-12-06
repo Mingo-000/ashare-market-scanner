@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from ashare.collectors.daily_backfill import backfill_stock_history
-from ashare.collectors.market_context import MarketContextCollector
+from ashare.collectors.market_context_ths import MarketContextCollector  # legacy historical backfill only
 from ashare.providers.baostock import get_trade_dates
 from ashare.storage.paths import diagnostics_root
 

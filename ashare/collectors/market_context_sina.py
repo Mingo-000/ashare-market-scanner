@@ -1,0 +1,718 @@
+"""Two independent Sina market-data tasks: weekly constituents and intraday index snapshots."""
+from __future__ import annotations
+
+import ast
+import csv
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+from ashare.storage.paths import data_root, diagnostics_root
+
+BJ = timezone(timedelta(hours=8))
+INDUSTRY_URL = "https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php"
+CONCEPT_URL = "https://money.finance.sina.com.cn/q/view/newFLJK.php"
+MEMBER_COUNT_URL = (
+    "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+    "Market_Center.getHQNodeStockCount"
+)
+MEMBER_DATA_URL = (
+    "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+    "Market_Center.getHQNodeData"
+)
+VERSIONS = ("0926", "1440", "1530")
+MEMBER_FIELDS = [
+    "snapshot_date", "source", "sector_type", "sector_code", "sector_name",
+    "stock_code", "market", "stock_name", "historical_membership",
+    "collected_at", "snapshot_version",
+]
+MASTER_FIELDS = [
+    "source", "sector_type", "sector_code", "sector_name", "first_seen_at",
+    "last_seen_at", "member_count_expected", "member_count_actual",
+    "membership_status", "snapshot_date", "snapshot_version",
+]
+INDEX_FIELDS = [
+    "trade_date", "source", "sector_type", "sector_code", "sector_name",
+    "company_count", "average_price", "change_amount", "change_pct",
+    "volume", "amount", "turnover_rate", "open", "close", "high", "low",
+    "top_stock_code", "top_stock_name", "top_stock_change_pct",
+    "top_stock_price", "top_stock_change_amount", "source_timestamp",
+    "collected_at", "snapshot_version",
+]
+MEMBER_DELTA_FIELDS = [
+    "action", "sector_type", "sector_code", "sector_name", "stock_code",
+    "stock_name", "previous_stock_name", "snapshot_date", "source",
+]
+SECTOR_DELTA_FIELDS = [
+    "action", "sector_type", "sector_code", "sector_name",
+    "previous_sector_name", "snapshot_date", "source",
+]
+
+
+class SinaCircuitBreakerOpen(RuntimeError):
+    pass
+
+
+def _number(value):
+    try:
+        text = str(value).strip().replace(",", "")
+        if not text or text.lower() in {"nan", "none", "null", "--"}:
+            return None
+        result = float(text)
+        return result if result == result and abs(result) != float("inf") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _json_payload(text):
+    raw = str(text or "").strip()
+    if re.fullmatch(r"\d+", raw):
+        return int(raw)
+    start = min((p for p in (raw.find("{"), raw.find("[")) if p >= 0), default=-1)
+    end = max(raw.rfind("}"), raw.rfind("]"))
+    if start < 0 or end < start:
+        raise ValueError("Sina response contains no JSON object or array")
+    body = raw[start:end + 1]
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:
+        return ast.literal_eval(body)
+
+
+def _market(code, symbol=""):
+    prefix = str(symbol or "").lower()[:2]
+    if prefix in {"sh", "sz", "bj"}:
+        return prefix.upper()
+    if str(code).startswith(("60", "68", "90")):
+        return "SH"
+    if str(code).startswith(("00", "30", "20")):
+        return "SZ"
+    if str(code).startswith(("43", "83", "87", "92")):
+        return "BJ"
+    return ""
+
+
+def _stock_identity(item):
+    symbol = str(item.get("symbol") or "").strip()
+    raw = str(item.get("code") or (symbol[-6:] if symbol else "")).strip()
+    if raw.endswith(".0"):
+        raw = raw[:-2]
+    code = "".join(ch for ch in raw if ch.isdigit()).zfill(6)
+    if len(code) != 6:
+        raise ValueError(f"Invalid Sina constituent code: {raw!r}")
+    return code, _market(code, symbol)
+
+
+def _write_csv(path, rows, fields):
+    with Path(path).open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _read_csv(path):
+    with Path(path).open("r", newline="", encoding="utf-8-sig") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class SinaClient:
+    """Sina webpage endpoint client with bounded retries and a circuit breaker."""
+
+    def __init__(self, session=None, sleep=time.sleep, max_attempts=3, page_size=100):
+        self.session = session or requests.Session()
+        self.sleep = sleep
+        self.max_attempts = max(1, int(max_attempts))
+        self.page_size = max(1, min(100, int(page_size)))
+        self.consecutive_failures = 0
+        self.breaker_open = False
+        self.http_log = []
+        self.session.headers.update({
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "Chrome/131.0 Safari/537.36"
+            ),
+            "Referer": "https://vip.stock.finance.sina.com.cn/mkt/",
+            "Accept": "application/json,text/plain,*/*",
+        })
+
+    def request(self, url, params=None):
+        if self.breaker_open:
+            raise SinaCircuitBreakerOpen("Sina circuit breaker is open")
+        last_error = None
+        for attempt in range(1, self.max_attempts + 1):
+            started = time.monotonic()
+            status = None
+            try:
+                response = self.session.get(url, params=params, timeout=25)
+                status = response.status_code
+                self.http_log.append({
+                    "url": response.url, "http_status": status,
+                    "attempt": attempt,
+                    "elapsed_seconds": round(time.monotonic() - started, 3),
+                })
+                if status in (401, 403, 429):
+                    self.breaker_open = True
+                    raise requests.HTTPError(
+                        f"Sina HTTP {status}; circuit breaker opened", response=response
+                    )
+                response.raise_for_status()
+                self.consecutive_failures = 0
+                return response
+            except Exception as exc:
+                last_error = exc
+                if not self.http_log or self.http_log[-1].get("attempt") != attempt:
+                    response = getattr(exc, "response", None)
+                    self.http_log.append({
+                        "url": getattr(response, "url", url),
+                        "http_status": getattr(response, "status_code", status),
+                        "attempt": attempt,
+                        "elapsed_seconds": round(time.monotonic() - started, 3),
+                        "error": repr(exc)[:500],
+                    })
+                status = getattr(getattr(exc, "response", None), "status_code", status)
+                if status in (401, 403, 429):
+                    self.breaker_open = True
+                    raise
+                if status is not None and 400 <= status < 500:
+                    break
+                if attempt < self.max_attempts:
+                    self.sleep(float(attempt))
+        self.consecutive_failures += 1
+        if self.consecutive_failures >= 3:
+            self.breaker_open = True
+        raise RuntimeError(
+            f"Sina request failed after {self.max_attempts} attempt(s): {last_error!r}"
+        ) from last_error
+
+    def status_counts(self):
+        return dict(Counter(str(row.get("http_status")) for row in self.http_log))
+
+    def get_sector_spot(self):
+        """Return Sina industry and concept board aggregates and their board keys."""
+        rows = []
+        for sector_type, url, params in (
+            ("industry", INDUSTRY_URL, {}),
+            ("concept", CONCEPT_URL, {"param": "class"}),
+        ):
+            response = self.request(url, params=params)
+            if not getattr(response, "encoding", None) or response.encoding.lower() in {"iso-8859-1", "ascii"}:
+                response.encoding = getattr(response, "apparent_encoding", None) or "gb2312"
+            payload = _json_payload(response.text)
+            if not isinstance(payload, dict) or not payload:
+                raise ValueError(f"Sina {sector_type} endpoint returned no board rows")
+            seen = set()
+            for key, value in payload.items():
+                parts = str(value).split(",")
+                if len(parts) < 13:
+                    raise ValueError(
+                        f"Sina {sector_type} row {key!r} has {len(parts)} fields; expected 13"
+                    )
+                code, name = str(key or parts[0]).strip(), str(parts[1]).strip()
+                if not code or not name or code in seen:
+                    raise ValueError(f"Sina {sector_type} has invalid/duplicate board {code!r}")
+                seen.add(code)
+                rows.append({
+                    "sector_type": sector_type, "sector_code": code, "sector_name": name,
+                    "company_count": _number(parts[2]), "average_price": _number(parts[3]),
+                    "change_amount": _number(parts[4]), "change_pct": _number(parts[5]),
+                    "volume": _number(parts[6]), "amount": _number(parts[7]),
+                    "top_stock_code": str(parts[8]).strip(),
+                    "top_stock_change_pct": _number(parts[9]),
+                    "top_stock_price": _number(parts[10]),
+                    "top_stock_change_amount": _number(parts[11]),
+                    "top_stock_name": str(parts[12]).strip(),
+                })
+        keys = [(row["sector_type"], row["sector_code"]) for row in rows]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Sina industry/concept universe contains duplicate keys")
+        return rows
+
+    def get_member_count(self, sector_code):
+        response = self.request(MEMBER_COUNT_URL, params={"node": sector_code})
+        payload = _json_payload(response.text)
+        if isinstance(payload, (int, float)):
+            count = int(payload)
+        elif isinstance(payload, str) and payload.strip().isdigit():
+            count = int(payload.strip())
+        else:
+            match = re.search(r"\d+", str(payload))
+            if not match:
+                raise ValueError(f"Invalid Sina member count for {sector_code}: {payload!r}")
+            count = int(match.group(0))
+        if count < 0:
+            raise ValueError(f"Negative Sina member count for {sector_code}")
+        return count
+
+    def get_members_page(self, sector_code, page=1):
+        response = self.request(
+            MEMBER_DATA_URL,
+            params={
+                "page": str(page), "num": str(self.page_size), "sort": "symbol",
+                "asc": "1", "node": sector_code, "symbol": "", "_s_r_a": "page",
+            },
+        )
+        payload = _json_payload(response.text)
+        if isinstance(payload, dict):
+            payload = payload.get("data", payload.get("items", []))
+        if not isinstance(payload, list):
+            raise ValueError(f"Sina member page for {sector_code} is not a list")
+        return [item for item in payload if isinstance(item, dict)]
+
+    def get_members(self, sector_code, expected_count):
+        if expected_count <= 0:
+            return []
+        pages = (expected_count + self.page_size - 1) // self.page_size
+        rows = []
+        for page in range(1, pages + 1):
+            rows.extend(self.get_members_page(sector_code, page))
+            if self.breaker_open:
+                raise SinaCircuitBreakerOpen("Sina breaker opened during member pagination")
+        return rows
+
+
+def is_last_trading_day_of_week(trade_date, calendar_provider=None):
+    """Use the exchange calendar; do not assume Friday is always a trading day."""
+    current = date.fromisoformat(trade_date)
+    sunday = current + timedelta(days=6 - current.weekday())
+    if calendar_provider is None:
+        from ashare.providers.baostock import get_trade_dates
+        calendar_provider = get_trade_dates
+    sessions = calendar_provider(trade_date, sunday.isoformat())
+    return bool(sessions) and sessions[-1] == trade_date
+
+
+class MarketConstituentsCollector:
+    """One-time baseline, then immutable weekly full snapshots plus add/remove deltas."""
+
+    def __init__(self, data_dir=None, report_dir=None, client=None):
+        self.data_dir = Path(data_dir) if data_dir is not None else (
+            data_root() / "market_context" / "sina_sectors"
+        )
+        self.report_dir = Path(report_dir) if report_dir is not None else (
+            diagnostics_root() / "market-constituents-sina"
+        )
+        self.client = client or SinaClient()
+
+    @staticmethod
+    def latest_snapshot_dir(data_dir):
+        root = Path(data_dir) / "members" / "snapshots"
+        if not root.is_dir():
+            return None
+        candidates = [
+            path for path in root.iterdir()
+            if path.is_dir() and (path / "manifest.json").is_file()
+            and (path / "sector_master.csv").is_file()
+            and (path / "members.csv").is_file()
+        ]
+        return sorted(candidates, key=lambda path: path.name)[-1] if candidates else None
+
+    def _save_audit(self, audit):
+        self.report_dir.mkdir(parents=True, exist_ok=True)
+        run_id = os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local"
+        path = self.report_dir / f"{audit['snapshot_date']}_{audit['mode']}_{run_id}.json"
+        path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+        audit["report_path"] = str(path)
+        return audit
+
+    def collect_members_snapshot(
+        self, trade_date=None, now=None, mode="weekly",
+        is_last_trading_day=None, calendar_provider=None,
+    ):
+        now = now or datetime.now(BJ)
+        trade_date = trade_date or now.date().isoformat()
+        mode = str(mode).lower()
+        if mode not in {"baseline", "weekly"}:
+            raise ValueError("mode must be baseline or weekly")
+        audit = {
+            "created_at": now.isoformat(), "snapshot_date": trade_date,
+            "mode": mode, "source": "sina", "status": "IN_PROGRESS",
+            "sectors_total": 0, "sectors_fetched": 0, "members_total": 0,
+            "errors": [], "warnings": [],
+        }
+        previous_dir = self.latest_snapshot_dir(self.data_dir)
+        final_dir = self.data_dir / "members" / "snapshots" / f"{trade_date}_{mode}"
+        if final_dir.is_dir():
+            manifest = json.loads((final_dir / "manifest.json").read_text(encoding="utf-8"))
+            audit.update({
+                "status": "SKIPPED_ALREADY_COLLECTED", "snapshot_dir": str(final_dir),
+                "members_total": manifest.get("members_total", 0),
+                "sectors_total": manifest.get("sectors_total", 0),
+            })
+            return self._save_audit(audit)
+        if mode == "baseline" and previous_dir is not None:
+            audit.update({"status": "ALREADY_INITIALIZED", "existing_snapshot_dir": str(previous_dir)})
+            return self._save_audit(audit)
+        if mode == "weekly":
+            if previous_dir is None:
+                audit.update({"status": "BASELINE_REQUIRED", "message": "Run the one-time baseline first."})
+                return self._save_audit(audit)
+            if is_last_trading_day is None:
+                is_last_trading_day = is_last_trading_day_of_week(
+                    trade_date, calendar_provider=calendar_provider
+                )
+            if not is_last_trading_day:
+                audit["status"] = "SKIPPED_NOT_LAST_TRADING_DAY"
+                return self._save_audit(audit)
+
+        previous_master = _read_csv(previous_dir / "sector_master.csv") if previous_dir else []
+        previous_members = _read_csv(previous_dir / "members.csv") if previous_dir else []
+        previous_master_map = {
+            (row["sector_type"], row["sector_code"]): row for row in previous_master
+        }
+        try:
+            sectors = self.client.get_sector_spot()
+        except Exception as exc:
+            audit.update({
+                "status": "FAILED", "fatal_error": repr(exc),
+                "http_status_counts": self.client.status_counts(),
+                "circuit_breaker_open": self.client.breaker_open,
+            })
+            return self._save_audit(audit)
+
+        audit["sectors_total"] = len(sectors)
+        rows, master_rows, errors = [], [], []
+        for index, sector in enumerate(sectors, 1):
+            key = (sector["sector_type"], sector["sector_code"])
+            try:
+                expected = self.client.get_member_count(sector["sector_code"])
+                source_members = self.client.get_members(sector["sector_code"], expected)
+                normalized, seen = [], set()
+                for item in source_members:
+                    code, market = _stock_identity(item)
+                    if code in seen:
+                        raise ValueError(f"duplicate constituent {code}")
+                    seen.add(code)
+                    normalized.append({
+                        "snapshot_date": trade_date, "source": "sina",
+                        "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
+                        "sector_name": sector["sector_name"], "stock_code": code,
+                        "market": market, "stock_name": str(item.get("name") or "").strip(),
+                        "historical_membership": False, "collected_at": now.isoformat(),
+                        "snapshot_version": mode.upper(),
+                    })
+                if len(normalized) != expected:
+                    raise ValueError(
+                        f"member count mismatch: expected={expected}, received={len(normalized)}"
+                    )
+                previous = previous_master_map.get(key, {})
+                master_rows.append({
+                    "source": "sina", "sector_type": sector["sector_type"],
+                    "sector_code": sector["sector_code"], "sector_name": sector["sector_name"],
+                    "first_seen_at": previous.get("first_seen_at") or trade_date,
+                    "last_seen_at": trade_date, "member_count_expected": expected,
+                    "member_count_actual": len(normalized),
+                    "membership_status": "EMPTY_VALID" if expected == 0 else "COMPLETE",
+                    "snapshot_date": trade_date, "snapshot_version": mode.upper(),
+                })
+                rows.extend(normalized)
+                audit["sectors_fetched"] += 1
+            except Exception as exc:
+                errors.append({
+                    "sector_type": sector["sector_type"], "sector_code": sector["sector_code"],
+                    "sector_name": sector["sector_name"], "error": repr(exc),
+                    "circuit_breaker_open": self.client.breaker_open,
+                })
+                if self.client.breaker_open:
+                    break
+            if index % 25 == 0:
+                print(f"Sina constituents progress {index}/{len(sectors)}", flush=True)
+
+        audit["sectors_attempted"] = min(len(sectors), audit["sectors_fetched"] + len(errors))
+        audit["sectors_unattempted"] = len(sectors) - audit["sectors_attempted"]
+        audit["sectors_missing"] = [
+            f"{row['sector_type']}:{row['sector_code']}" for row in errors
+        ]
+        audit["errors"] = errors
+        audit["members_total"] = len(rows)
+        audit["http_request_count"] = len(self.client.http_log)
+        audit["http_status_counts"] = self.client.status_counts()
+        audit["failed_requests"] = [
+            row for row in self.client.http_log
+            if row.get("error") or row.get("http_status") not in (200, 201)
+        ][:100]
+        audit["circuit_breaker_open"] = self.client.breaker_open
+        expected_keys = {(row["sector_type"], row["sector_code"]) for row in sectors}
+        actual_keys = {(row["sector_type"], row["sector_code"]) for row in master_rows}
+        if errors or expected_keys != actual_keys or self.client.breaker_open:
+            audit.update({
+                "status": "PARTIAL",
+                "coverage": round(len(actual_keys) / max(len(expected_keys), 1), 6),
+                "previous_snapshot_preserved": str(previous_dir) if previous_dir else None,
+            })
+            return self._save_audit(audit)
+
+        current_member_map = {
+            (row["sector_type"], row["sector_code"], row["stock_code"]): row for row in rows
+        }
+        previous_member_map = {
+            (row.get("sector_type", ""), row.get("sector_code", ""), row.get("stock_code", "")): row
+            for row in previous_members
+        }
+        current_keys, previous_keys = set(current_member_map), set(previous_member_map)
+        member_delta = []
+        for key in sorted(current_keys - previous_keys):
+            row = current_member_map[key]
+            member_delta.append({
+                "action": "add", "sector_type": key[0], "sector_code": key[1],
+                "sector_name": row["sector_name"], "stock_code": key[2],
+                "stock_name": row["stock_name"], "previous_stock_name": "",
+                "snapshot_date": trade_date, "source": "sina",
+            })
+        for key in sorted(previous_keys - current_keys):
+            row = previous_member_map[key]
+            member_delta.append({
+                "action": "remove", "sector_type": key[0], "sector_code": key[1],
+                "sector_name": row.get("sector_name", ""), "stock_code": key[2],
+                "stock_name": "", "previous_stock_name": row.get("stock_name", ""),
+                "snapshot_date": trade_date, "source": "sina",
+            })
+
+        current_master = {(row["sector_type"], row["sector_code"]): row for row in master_rows}
+        previous_sector_keys = set(previous_master_map)
+        current_sector_keys = set(current_master)
+        sector_delta = []
+        for key in sorted(current_sector_keys - previous_sector_keys):
+            row = current_master[key]
+            sector_delta.append({
+                "action": "board_add", "sector_type": key[0], "sector_code": key[1],
+                "sector_name": row["sector_name"], "previous_sector_name": "",
+                "snapshot_date": trade_date, "source": "sina",
+            })
+        for key in sorted(previous_sector_keys - current_sector_keys):
+            row = previous_master_map[key]
+            sector_delta.append({
+                "action": "board_remove", "sector_type": key[0], "sector_code": key[1],
+                "sector_name": "", "previous_sector_name": row.get("sector_name", ""),
+                "snapshot_date": trade_date, "source": "sina",
+            })
+        for key in sorted(current_sector_keys & previous_sector_keys):
+            new_name, old_name = current_master[key]["sector_name"], previous_master_map[key].get("sector_name", "")
+            if new_name != old_name:
+                sector_delta.append({
+                    "action": "board_rename", "sector_type": key[0], "sector_code": key[1],
+                    "sector_name": new_name, "previous_sector_name": old_name,
+                    "snapshot_date": trade_date, "source": "sina",
+                })
+
+        root = self.data_dir / "members" / "snapshots"
+        root.mkdir(parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix=".sina-staging-", dir=root))
+        try:
+            _write_csv(stage / "sector_master.csv", master_rows, MASTER_FIELDS)
+            _write_csv(stage / "members.csv", rows, MEMBER_FIELDS)
+            _write_csv(stage / "members_delta.csv", member_delta, MEMBER_DELTA_FIELDS)
+            _write_csv(stage / "sector_delta.csv", sector_delta, SECTOR_DELTA_FIELDS)
+            manifest = {
+                "snapshot_id": f"{trade_date}_{mode}", "snapshot_date": trade_date,
+                "mode": mode, "source": "sina", "status": "PASS",
+                "sectors_total": len(master_rows), "members_total": len(rows),
+                "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
+                "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
+                "changes_added": sum(row["action"] == "add" for row in member_delta),
+                "changes_removed": sum(row["action"] == "remove" for row in member_delta),
+                "sector_changes": len(sector_delta),
+                "previous_snapshot_id": previous_dir.name if previous_dir else None,
+                "http_request_count": len(self.client.http_log),
+                "http_status_counts": self.client.status_counts(),
+                "files_sha256": {
+                    name: _sha256(stage / name) for name in (
+                        "sector_master.csv", "members.csv", "members_delta.csv", "sector_delta.csv"
+                    )
+                },
+            }
+            (stage / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            if final_dir.exists():
+                raise FileExistsError(f"Refusing to overwrite existing snapshot: {final_dir}")
+            stage.rename(final_dir)
+        except Exception:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+        audit.update({
+            "status": "PASS", "coverage": 1.0, "snapshot_dir": str(final_dir),
+            "changes_added": manifest["changes_added"],
+            "changes_removed": manifest["changes_removed"],
+            "sector_changes": manifest["sector_changes"],
+            "previous_snapshot_id": manifest["previous_snapshot_id"],
+            "manifest": manifest,
+        })
+        return self._save_audit(audit)
+
+
+class MarketIndexCollector:
+    """Fetch only the current Sina industry/concept aggregates for one timepoint."""
+
+    def __init__(self, data_dir=None, report_dir=None, client=None):
+        self.data_dir = Path(data_dir) if data_dir is not None else (
+            data_root() / "market_context" / "sina_sectors"
+        )
+        self.report_dir = Path(report_dir) if report_dir is not None else (
+            diagnostics_root() / "market-indices-sina"
+        )
+        self.client = client or SinaClient()
+
+    def _save_audit(self, audit):
+        self.report_dir.mkdir(parents=True, exist_ok=True)
+        run_id = os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local"
+        path = self.report_dir / f"{audit['trade_date']}_{audit['snapshot_version']}_{run_id}.json"
+        path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+        audit["report_path"] = str(path)
+        return audit
+
+    def collect_snapshot(self, snapshot_version, trade_date=None, now=None):
+        if snapshot_version not in VERSIONS:
+            raise ValueError(f"snapshot_version must be one of {VERSIONS}")
+        now = now or datetime.now(BJ)
+        trade_date = trade_date or now.date().isoformat()
+        output = self.data_dir / "daily" / f"{trade_date}_{snapshot_version}.csv"
+        audit = {
+            "created_at": now.isoformat(), "trade_date": trade_date,
+            "snapshot_version": snapshot_version, "source": "sina", "status": "IN_PROGRESS",
+        }
+        if output.is_file():
+            audit.update({
+                "status": "SKIPPED_ALREADY_COLLECTED",
+                "sector_daily": {"status": "ALREADY_COLLECTED", "file": str(output)},
+            })
+            return self._save_audit(audit)
+        snapshot_dir = MarketConstituentsCollector.latest_snapshot_dir(self.data_dir)
+        if snapshot_dir is None:
+            audit.update({
+                "status": "BASELINE_REQUIRED",
+                "sector_daily": {"status": "BASELINE_REQUIRED", "message": "Sina membership baseline is required."},
+            })
+            return self._save_audit(audit)
+        master = _read_csv(snapshot_dir / "sector_master.csv")
+        expected = {(row["sector_type"], row["sector_code"]): row for row in master}
+        audit["membership_snapshot_id"] = snapshot_dir.name
+        audit["expected_sectors"] = len(expected)
+        try:
+            spot_rows = self.client.get_sector_spot()
+        except Exception as exc:
+            audit.update({
+                "status": "FAILED", "fatal_error": repr(exc),
+                "http_status_counts": self.client.status_counts(),
+                "circuit_breaker_open": self.client.breaker_open,
+                "sector_daily": {"status": "FAILED", "error": repr(exc)},
+            })
+            return self._save_audit(audit)
+        spot_map, duplicates = {}, []
+        for row in spot_rows:
+            key = (row["sector_type"], row["sector_code"])
+            if key in spot_map:
+                duplicates.append(f"{key[0]}:{key[1]}")
+            spot_map[key] = row
+        missing = sorted(f"{kind}:{code}" for kind, code in set(expected) - set(spot_map))
+        extra = sorted(f"{kind}:{code}" for kind, code in set(spot_map) - set(expected))
+        rows, invalid = [], []
+        required = ("company_count", "average_price", "change_amount", "change_pct", "volume", "amount")
+        for key, master_row in expected.items():
+            spot = spot_map.get(key)
+            if spot is None:
+                continue
+            absent = [field for field in required if spot.get(field) is None]
+            if absent:
+                invalid.append({"sector_type": key[0], "sector_code": key[1], "missing_fields": absent})
+                continue
+            rows.append({
+                "trade_date": trade_date, "source": "sina",
+                "sector_type": key[0], "sector_code": key[1],
+                "sector_name": master_row.get("sector_name") or spot["sector_name"],
+                "company_count": spot["company_count"], "average_price": spot["average_price"],
+                "change_amount": spot["change_amount"], "change_pct": spot["change_pct"],
+                "volume": spot["volume"], "amount": spot["amount"],
+                "turnover_rate": None, "open": None, "close": None, "high": None, "low": None,
+                "top_stock_code": spot.get("top_stock_code", ""),
+                "top_stock_name": spot.get("top_stock_name", ""),
+                "top_stock_change_pct": spot.get("top_stock_change_pct"),
+                "top_stock_price": spot.get("top_stock_price"),
+                "top_stock_change_amount": spot.get("top_stock_change_amount"),
+                "source_timestamp": "", "collected_at": now.isoformat(),
+                "snapshot_version": snapshot_version,
+            })
+        coverage = len(rows) / max(len(expected), 1)
+        status = "PASS" if expected and coverage == 1.0 and not missing and not duplicates and not invalid else "PARTIAL"
+        audit["sector_daily"] = {
+            "status": status, "rows_total": len(rows), "expected_sectors": len(expected),
+            "coverage": round(coverage, 6), "missing_sectors": missing,
+            "extra_source_sectors": extra, "duplicate_sectors": duplicates, "invalid_rows": invalid,
+        }
+        audit.update({
+            "status": status, "http_request_count": len(self.client.http_log),
+            "http_status_counts": self.client.status_counts(),
+            "failed_requests": [
+                row for row in self.client.http_log
+                if row.get("error") or row.get("http_status") not in (200, 201)
+            ][:100],
+            "circuit_breaker_open": self.client.breaker_open,
+        })
+        if status != "PASS":
+            audit["previous_snapshot_preserved"] = True
+            return self._save_audit(audit)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(
+            prefix=f".{trade_date}_{snapshot_version}.", suffix=".tmp", dir=output.parent
+        )
+        os.close(fd)
+        temp_path = Path(temp_name)
+        try:
+            _write_csv(temp_path, rows, INDEX_FIELDS)
+            try:
+                os.link(temp_path, output)
+            except FileExistsError:
+                audit["status"] = "SKIPPED_ALREADY_COLLECTED"
+                audit["sector_daily"]["status"] = "ALREADY_COLLECTED"
+                audit["sector_daily"]["file"] = str(output)
+                return self._save_audit(audit)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        audit["sector_daily"]["file"] = str(output)
+        audit["sector_daily"]["source"] = "Sina Finance industry/concept spot endpoints"
+        return self._save_audit(audit)
+
+
+class MarketContextCollector:
+    """Compatibility facade; each public method still executes only one task."""
+
+    def __init__(self, data_dir=None, report_dir=None, client=None):
+        self.members = MarketConstituentsCollector(data_dir, report_dir, client)
+        self.indices = MarketIndexCollector(data_dir, report_dir, client)
+
+    def collect_members_snapshot(self, *args, **kwargs):
+        return self.members.collect_members_snapshot(*args, **kwargs)
+
+    def collect_snapshot(self, snapshot_version, *args, **kwargs):
+        return self.indices.collect_snapshot(snapshot_version, *args, **kwargs)
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Collect one Sina sector-index snapshot.")
+    parser.add_argument("--snapshot-version", required=True, choices=VERSIONS)
+    parser.add_argument("--trade-date", default=None)
+    args = parser.parse_args()
+    result = MarketIndexCollector().collect_snapshot(args.snapshot_version, args.trade_date)
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+    return 0 if result.get("sector_daily", {}).get("status") in {"PASS", "ALREADY_COLLECTED"} else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

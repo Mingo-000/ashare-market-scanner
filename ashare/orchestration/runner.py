@@ -8,9 +8,15 @@ import os
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
-    parser.add_argument("--task", required=True, choices=("afternoon-1440", "daily-close", "market-context-1530", "market-context-members-weekly", "daily-board", "auction", "historical-backfill"))
+    parser.add_argument("--task", required=True, choices=(
+        "afternoon-1440", "daily-close", "market-context-1530",
+        "market-context-members-weekly", "market-constituents-baseline",
+        "market-constituents-weekly", "daily-board", "auction",
+        "historical-backfill",
+    ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
+    parser.add_argument("--mode", default="weekly", choices=("baseline", "weekly"))
     args = parser.parse_args(argv)
     if args.trade_date:
         os.environ["TRADE_DATE"] = args.trade_date
@@ -23,7 +29,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.task == "daily-close":
         from ashare.orchestration.daily_close_task import main as task_main
         return task_main()
-    if args.task in ("market-context-1530", "market-context-members-weekly", "daily-board"):
+    if args.task in (
+        "market-context-1530", "market-context-members-weekly",
+        "market-constituents-baseline", "market-constituents-weekly", "daily-board",
+    ):
         from ashare.orchestration.collection_task import main as task_main
         return task_main(args.task)
     if args.task == "historical-backfill":

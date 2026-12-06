@@ -1,12 +1,12 @@
 """Market-wide industry/concept breadth and stock membership context.
 
-This module reads one explicitly named snapshot version and derives descriptive
-market context. It does not change candidate eligibility, strategy thresholds,
-or ranking weights.
+Reads the exact 09:26/14:40/15:30 Sina snapshot plus the latest completed
+weekly membership snapshot. It never changes strategy eligibility or weights.
 """
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import math
 
 import pandas as pd
@@ -36,6 +36,23 @@ def _read(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype={"sector_code": str, "stock_code": str}, encoding="utf-8-sig")
 
 
+def _latest_sina_membership(base: Path):
+    root = base / "members" / "snapshots"
+    if not root.is_dir():
+        return None, None, {}
+    candidates = [
+        path for path in root.iterdir()
+        if path.is_dir() and (path / "manifest.json").is_file()
+        and (path / "sector_master.csv").is_file()
+        and (path / "members.csv").is_file()
+    ]
+    if not candidates:
+        return None, None, {}
+    selected = sorted(candidates, key=lambda path: path.name)[-1]
+    manifest = json.loads((selected / "manifest.json").read_text(encoding="utf-8"))
+    return selected / "sector_master.csv", selected / "members.csv", manifest
+
+
 def _sector_summary(frame: pd.DataFrame) -> dict:
     if frame.empty:
         return {
@@ -43,6 +60,7 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
             "positive_change_ratio": None, "top_gainers": [],
         }
     change = pd.to_numeric(frame.get("change_pct"), errors="coerce")
+
     def top_rows(column):
         if column not in frame.columns:
             return []
@@ -56,6 +74,7 @@ def _sector_summary(frame: pd.DataFrame) -> dict:
             }
             for row in selected.to_dict("records")
         ]
+
     return {
         "sector_count": int(len(frame)),
         "average_change_pct": _number(change.mean()) if change.notna().any() else None,
@@ -73,26 +92,26 @@ def analyze_market_context(
     snapshot_version: str,
     context_root: Path | None = None,
 ) -> dict:
-    """Read and summarize the exact 0926/1440/1530 market-context snapshot."""
     if snapshot_version not in VERSIONS:
         raise ValueError(f"snapshot_version must be one of {VERSIONS}")
     base = Path(context_root) if context_root is not None else (
-        data_root() / "market_context" / "ths_sectors"
+        data_root() / "market_context" / "sina_sectors"
     )
-    shared_master = base / f"sector_master_snapshot_{trade_date}.csv"
-    shared_members = base / "members" / f"current_{trade_date}.csv"
-    # Read legacy per-version files when analyzing dates collected before the
-    # daily-sharing change; never rewrite or migrate those historical assets.
-    files = {
-        "sector_master": shared_master if shared_master.is_file() else (
+    master_path, members_path, membership_manifest = _latest_sina_membership(base)
+    # Legacy THS files are read-only fallback for old historical replay folders.
+    if master_path is None:
+        legacy_master = base / f"sector_master_snapshot_{trade_date}.csv"
+        legacy_members = base / "members" / f"current_{trade_date}.csv"
+        master_path = legacy_master if legacy_master.is_file() else (
             base / f"sector_master_snapshot_{trade_date}_{snapshot_version}.csv"
-        ),
-        "sector_daily": base / "daily" / f"{trade_date}_{snapshot_version}.csv",
-        "members": shared_members if shared_members.is_file() else (
+        )
+        members_path = legacy_members if legacy_members.is_file() else (
             base / "members" / f"current_{trade_date}_{snapshot_version}.csv"
-        ),
-    }
-    missing = [str(path) for path in files.values() if not path.is_file()]
+        )
+
+    daily_path = base / "daily" / f"{trade_date}_{snapshot_version}.csv"
+    files = {"sector_master": master_path, "sector_daily": daily_path, "members": members_path}
+    missing = [str(path) for path in files.values() if path is None or not path.is_file()]
     if missing:
         return {
             "trade_date": trade_date, "snapshot_version": snapshot_version,
@@ -101,20 +120,21 @@ def analyze_market_context(
             "stock_context": {},
         }
 
-    master = _read(files["sector_master"])
-    daily = _read(files["sector_daily"])
-    members = _read(files["members"])
+    master, daily, members = _read(master_path), _read(daily_path), _read(members_path)
     master = master.drop_duplicates(SECTOR_KEY, keep="last")
     daily_columns = [column for column in (
         "sector_type", "sector_code", "change_pct", "turnover_rate",
         "volume", "amount", "open", "close", "high", "low",
+        "average_price", "company_count",
     ) if column in daily.columns]
     sectors = master[[column for column in (
         "sector_type", "sector_code", "sector_name"
     ) if column in master.columns]].copy()
     if daily_columns:
-        sectors = sectors.merge(daily[daily_columns].drop_duplicates(SECTOR_KEY, keep="last"),
-                                on=SECTOR_KEY, how="left")
+        sectors = sectors.merge(
+            daily[daily_columns].drop_duplicates(SECTOR_KEY, keep="last"),
+            on=SECTOR_KEY, how="left",
+        )
     previous_files = sorted(
         path for path in (base / "daily").glob(f"*_{snapshot_version}.csv")
         if len(path.stem) >= 13 and path.stem[:10] < trade_date
@@ -130,7 +150,13 @@ def analyze_market_context(
             sectors["volume_change_pct"] = (
                 (current_volume / previous_volume - 1.0) * 100.0
             ).where(previous_volume > 0)
-    if not members.empty and all(column in members.columns for column in SECTOR_KEY):
+
+    if "member_count_actual" in master.columns:
+        counts = master[SECTOR_KEY + ["member_count_actual"]].rename(
+            columns={"member_count_actual": "member_count"}
+        )
+        sectors = sectors.merge(counts, on=SECTOR_KEY, how="left")
+    elif not members.empty and all(column in members.columns for column in SECTOR_KEY):
         counts = members.groupby(SECTOR_KEY)["stock_code"].count().rename("member_count").reset_index()
         sectors = sectors.merge(counts, on=SECTOR_KEY, how="left")
     else:
@@ -143,24 +169,25 @@ def analyze_market_context(
     concept = sectors[sectors.get("sector_type", pd.Series(dtype=str)).eq("concept")]
     expected_sectors = max(len(master), 1)
     daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / expected_sectors
-    membership_coverage = (
-        len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
-        if all(column in members.columns for column in SECTOR_KEY) else 0.0
-    )
+    if "membership_status" in master.columns:
+        covered = master["membership_status"].isin(["COMPLETE", "EMPTY_VALID"]).sum()
+        membership_coverage = covered / expected_sectors
+    else:
+        membership_coverage = (
+            len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
+            if all(column in members.columns for column in SECTOR_KEY) else 0.0
+        )
     context_status = (
-        "PASS"
-        if not master.empty and daily_coverage >= 1.0
-        and membership_coverage >= 1.0
-        else "PARTIAL"
+        "PASS" if not master.empty and daily_coverage >= 1.0
+        and membership_coverage >= 1.0 else "PARTIAL"
     )
     summary = {
-        "status": context_status,
-        "snapshot_version": snapshot_version,
+        "status": context_status, "snapshot_version": snapshot_version,
         "sector_count": int(len(sectors)),
         "sector_daily_coverage": _number(daily_coverage),
         "membership_sector_coverage": _number(membership_coverage),
-        "industry": _sector_summary(industry),
-        "concept": _sector_summary(concept),
+        "membership_snapshot_id": membership_manifest.get("snapshot_id"),
+        "industry": _sector_summary(industry), "concept": _sector_summary(concept),
         "member_snapshot_rows": int(len(members)),
         "unique_member_stocks": int(members["stock_code"].dropna().map(_stock_code).replace("", pd.NA).nunique())
         if "stock_code" in members.columns else 0,
@@ -176,7 +203,6 @@ def analyze_market_context(
             "volume_change_pct": _number(row.get("volume_change_pct")),
             "member_count": _number(row.get("member_count")),
         }
-
     stock_context = {}
     if not members.empty and all(column in members.columns for column in (
         "stock_code", "sector_type", "sector_code"
@@ -187,9 +213,8 @@ def analyze_market_context(
                 continue
             key = (str(row.get("sector_type", "")), str(row.get("sector_code", "")))
             sector = sector_index.get(key)
-            if sector is None:
-                continue
-            stock_context.setdefault(code, []).append(sector)
+            if sector is not None:
+                stock_context.setdefault(code, []).append(sector)
 
     for code, related in stock_context.items():
         item = {}
@@ -215,7 +240,6 @@ def analyze_market_context(
 
 
 def attach_stock_context(record: dict, analysis: dict) -> dict:
-    """Add descriptive sector/concept context without changing strategy decisions."""
     code = _stock_code(record.get("code") or record.get("full_code"))
     context = analysis.get("stock_context", {}).get(code, {})
     record.update({

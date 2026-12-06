@@ -39,6 +39,12 @@ jobs:
         run: python -m py_compile ashare/collectors/market_context_ths.py ashare/collectors/market_context_index_ths.py ashare/collectors/market_context_members_ths.py
       - name: Run focused THS market-context tests
         run: python -m unittest tests.unit.test_market_context tests.unit.test_market_context_persistence tests.unit.test_market_context_analysis -v
+      - name: Compile and test independent Sina market-data tasks
+        run: |
+          python -m py_compile ashare/collectors/market_context_sina.py ashare/analysis/market_context.py
+          python -m unittest tests.unit.test_market_context_sina tests.unit.test_market_context_sina_analysis -v
+      - name: Read-only live Sina endpoint smoke test
+        run: python -m ashare.diagnostics.sina_market_context_smoke
       - name: Compile package and compatibility entry points
         run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py probe_historical_5m_providers.py replay_four_boards_historical.py replay_hybrid_55day.py validate_daily_chart.py
       - name: Run storage contract tests

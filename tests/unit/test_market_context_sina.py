@@ -1,0 +1,153 @@
+import csv
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ashare.collectors.market_context_sina import (
+    MarketConstituentsCollector, MarketIndexCollector, is_last_trading_day_of_week,
+)
+
+
+class FakeSina:
+    def __init__(self, sectors, members=None, fail_sector=None):
+        self.sectors = sectors
+        self.members = members or {}
+        self.fail_sector = fail_sector
+        self.http_log = [{"http_status": 200}]
+        self.breaker_open = False
+
+    def get_sector_spot(self):
+        return list(self.sectors)
+
+    def get_member_count(self, code):
+        if code == self.fail_sector:
+            raise RuntimeError("mock member-count failure")
+        return len(self.members.get(code, []))
+
+    def get_members(self, code, expected_count):
+        return list(self.members.get(code, []))
+
+    def status_counts(self):
+        return {"200": len(self.http_log)}
+
+
+class MarketContextSinaTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 11, 15, 45, tzinfo=timezone.utc)
+        self.sectors = [
+            {"sector_type": "industry", "sector_code": "new_a", "sector_name": "行业A",
+             "company_count": 1, "average_price": 10.0, "change_amount": 0.2,
+             "change_pct": 2.0, "volume": 100, "amount": 10000,
+             "top_stock_code": "sh600001", "top_stock_name": "样本股",
+             "top_stock_change_pct": 3.0, "top_stock_price": 10.3,
+             "top_stock_change_amount": 0.3},
+            {"sector_type": "concept", "sector_code": "gn_a", "sector_name": "概念A",
+             "company_count": 1, "average_price": 20.0, "change_amount": -0.1,
+             "change_pct": -0.5, "volume": 200, "amount": 20000,
+             "top_stock_code": "sh600001", "top_stock_name": "样本股",
+             "top_stock_change_pct": -1.0, "top_stock_price": 19.8,
+             "top_stock_change_amount": -0.2},
+        ]
+
+    def _members(self, base, client):
+        return MarketConstituentsCollector(base, base / "reports", client)
+
+    def test_baseline_and_weekly_delta_are_immutable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            first = FakeSina(self.sectors, {
+                "new_a": [{"code": "600001", "symbol": "sh600001", "name": "旧股"}],
+                "gn_a": [{"code": "000001", "symbol": "sz000001", "name": "保留股"}],
+            })
+            baseline = self._members(base, first).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            self.assertEqual(baseline["status"], "PASS")
+            self.assertTrue((Path(baseline["snapshot_dir"]) / "manifest.json").is_file())
+            second = FakeSina(self.sectors, {
+                "new_a": [{"code": "600002", "symbol": "sh600002", "name": "新股"}],
+                "gn_a": [{"code": "000001", "symbol": "sz000001", "name": "保留股"}],
+            })
+            weekly = self._members(base, second).collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(weekly["status"], "PASS")
+            self.assertEqual(weekly["changes_added"], 1)
+            self.assertEqual(weekly["changes_removed"], 1)
+            delta = list(csv.DictReader(
+                (Path(weekly["snapshot_dir"]) / "members_delta.csv").open(encoding="utf-8-sig")
+            ))
+            self.assertEqual({row["action"] for row in delta}, {"add", "remove"})
+            repeated = self._members(base, second).collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(repeated["status"], "SKIPPED_ALREADY_COLLECTED")
+
+    def test_incomplete_weekly_snapshot_preserves_previous_complete_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            baseline_client = FakeSina(self.sectors, {"new_a": [], "gn_a": []})
+            baseline = self._members(base, baseline_client).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            failed_client = FakeSina(self.sectors, {"new_a": [], "gn_a": []}, fail_sector="gn_a")
+            result = self._members(base, failed_client).collect_members_snapshot(
+                "2026-12-11", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertTrue(Path(baseline["snapshot_dir"]).is_dir())
+            self.assertFalse((base / "members" / "snapshots" / "2026-12-11_weekly").exists())
+
+    def test_weekly_requires_baseline_and_skips_non_final_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            collector = self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []}))
+            missing = collector.collect_members_snapshot(
+                "2026-12-10", self.now, mode="weekly", is_last_trading_day=True,
+            )
+            self.assertEqual(missing["status"], "BASELINE_REQUIRED")
+            collector.collect_members_snapshot("2026-12-04", self.now, mode="baseline")
+            skipped = collector.collect_members_snapshot(
+                "2026-12-10", self.now, mode="weekly", is_last_trading_day=False,
+            )
+            self.assertEqual(skipped["status"], "SKIPPED_NOT_LAST_TRADING_DAY")
+
+    def test_calendar_detects_thursday_as_final_session_when_friday_is_holiday(self):
+        self.assertTrue(is_last_trading_day_of_week(
+            "2026-12-10", lambda start, end: ["2026-12-10"]
+        ))
+
+    def test_three_index_versions_are_saved_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            client = FakeSina(self.sectors, {"new_a": [], "gn_a": []})
+            self._members(base, client).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            index = MarketIndexCollector(base, base / "reports", client)
+            for version in ("0926", "1440", "1530"):
+                result = index.collect_snapshot(
+                    version, "2026-12-07",
+                    datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc),
+                )
+                self.assertEqual(result["sector_daily"]["status"], "PASS")
+            for version in ("0926", "1440", "1530"):
+                self.assertTrue((base / "daily" / f"2026-12-07_{version}.csv").is_file())
+
+    def test_index_snapshot_fails_closed_on_missing_board(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            self._members(base, FakeSina(self.sectors, {"new_a": [], "gn_a": []})).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            result = MarketIndexCollector(base, base / "reports", FakeSina(self.sectors[:1])).collect_snapshot(
+                "1530", "2026-12-07", self.now,
+            )
+            self.assertEqual(result["sector_daily"]["status"], "PARTIAL")
+            self.assertFalse((base / "daily" / "2026-12-07_1530.csv").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
