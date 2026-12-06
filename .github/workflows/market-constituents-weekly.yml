@@ -1,14 +1,10 @@
-name: Market Constituents - Sina Baseline and Weekly Incremental
+name: Market Constituents - Sina Baseline and Weekly Refresh Gate
 
 on:
-  # Check each weekday after close; BaoStock determines the actual final
-  # trading session of the week, including holiday-shortened weeks.
-  schedule:
-    - cron: "40 7 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
-        description: "One-time baseline or weekly incremental refresh"
+        description: "One-time baseline; weekly refresh is blocked until a native Sina change feed is verified"
         required: true
         default: weekly
         type: choice
