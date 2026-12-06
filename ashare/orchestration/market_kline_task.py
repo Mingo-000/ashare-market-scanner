@@ -17,29 +17,14 @@ def main(trade_date: str | None = None) -> int:
     results = []
     for board in BOARDS:
         result = collect_board(board, trade_date, target_time=TARGET_TIME, max_workers=12)
-        target_closes = []
-        for stock, bars, _stats in result["results"]:
-            matches = [
-                bar for bar in bars
-                if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {TARGET_TIME}"
-            ]
-            if len(matches) == 1:
-                target_closes.append({
-                    "board": board,
-                    "code": stock["code"],
-                    "name": stock["name"],
-                    "bar_start": "14:35",
-                    "bar_end": "14:40",
-                    "close": matches[0]["close"],
-                    "volume": matches[0]["volume"],
-                })
+        valid = result["valid_target_bars"]
+        universe = len(result["stocks"])
         results.append({
             "board": board,
-            "universe_count": len(result["stocks"]),
-            "valid_1435_1440_bars": len(target_closes),
-            "missing_1435_1440_bars": len(result["stocks"]) - len(target_closes),
+            "universe_count": universe,
+            "valid_1435_1440_bars": valid,
+            "missing_1435_1440_bars": universe - valid,
             "collection_file": result["collection_file"],
-            "target_close_records": target_closes,
         })
     summary = {
         "trade_date": trade_date,
