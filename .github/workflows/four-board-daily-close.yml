@@ -11,7 +11,6 @@ on:
         options:
           - all
           - daily
-          - market
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
@@ -32,38 +31,6 @@ jobs:
     with:
       code_ref: refactor/ashare-business-system
 
-
-  market-context:
-    needs: [bootstrap]
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 90
-    env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
-      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
-      ASHARE_RUN_ID: ${{ github.run_id }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install Sina market-context and calendar dependencies only when unavailable
-        run: |
-          python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
-      - name: Collect all-market industry and concept context
-        run: |
-          if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task market-context-1530 --trade-date "$TRADE_DATE"
-          else
-            python -m ashare.orchestration.runner --task market-context-1530
-          fi
 
   daily-boards:
     needs: bootstrap
@@ -105,8 +72,8 @@ jobs:
           fi
 
   analyze-and-report:
-    needs: [bootstrap, market-context, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs['market-context'].result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
+    needs: [bootstrap, daily-boards]
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 45
     env:
