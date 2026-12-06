@@ -1,7 +1,6 @@
-"""Compatibility CLI for the cloud-first historical backfill orchestrator.
+"""Legacy filename retained as a compatibility CLI for stock-only history backfill.
 
-The orchestrator owns stock daily and THS market-context backfills. This legacy
-entry point contains no data-source implementation.
+Market-context collection is independent and uses the dedicated Sina tasks.
 """
 from ashare.orchestration.historical_backfill import main
 
