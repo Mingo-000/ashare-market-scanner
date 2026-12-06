@@ -63,3 +63,38 @@ No analysis or replay may silently substitute a different snapshot time or use i
 
 ### Auction percentage interpretation (supersedes any fixed 3% gate)
 Auction percentage change is a continuous feature, not a hard strategy gate. There is no fixed maximum. Research bands are: below previous close (low open), flat open, 2%–5%, 5%–7%, 7%–9%, and 9%+. These are observation buckets only, not eligibility or buy thresholds. Interpret them with auction volume/value, 09:15–09:20 and 09:20–09:25 price path, prior-day turnover/volume context, market breadth, industry/concept 1D/5D strength and volume/value changes, leading stocks, stock relative strength, prior-day reversal evidence, and the stock's stage/leader position. Keep pre-09:26 facts separate from intraday facts and prevent look-ahead leakage.
+
+
+## Production orchestration and persisted-file interfaces (2026-12-07)
+
+### 09:26 auction chain
+
+1. The 15:30 collection workflow completes the four-board daily-bar jobs, then invokes `--task auction-pool`. The existing `collectors.preparation.auction_pool.build_prior_limit_up_pool_snapshot` writes the immutable prior-session main-board limit-up pool to:
+   - `data/auction_daily/<signal_date>_pool.csv`
+2. The 09:26 collection entry remains `ashare/orchestration/auction_task.py` / `--task auction`. It writes the standardized collector output to:
+   - `data/auction_daily/<trade_date>_final.csv`
+   - raw minute rows to `data/auction_daily/<trade_date>.csv`
+3. The independent analysis entry is `ashare/orchestration/auction_analysis_task.py` / `--task auction-analysis`. It reads the exact trade-date final file, the matching prior-session pool, the exact signal-date `close_candidates.csv` from the 15:30 analysis result, and prior daily bars through the signal date. It then calls `analysis.auction.analyze_auction_input` followed by `strategies.auction.evaluate_auction_input`.
+4. It writes:
+   - `runtime/results/auction-analysis/<run_id>/auction_analysis.json` (full analysis, strategy-input status and data-integrity details)
+   - `runtime/results/auction-analysis/<run_id>/auction_analysis.csv` (one row per analyzed stock; nested fields omitted)
+   - `runtime/results/auction-analysis/<run_id>/manifest.json` (source file references, run date and completeness status)
+5. Completeness values are `AVAILABLE`, `PARTIAL`, or `MISSING`. They reflect missing required files, per-stock final-result coverage, incomplete 09:26 rows, missing prior daily history and market-context status. An empty frozen pool is a valid zero-stock day; it does not require a non-empty final-result CSV. A message-only empty-candidate CSV marker is not treated as a stock record.
+6. The analysis entry never calls collectors, sends email, makes a buy decision, runs a backtest, or applies a fixed auction-change threshold. Partial collector/context status is preserved so the analysis task can still write its diagnostic result.
+
+### 14:40 reporting boundary and execution
+
+- `ashare/orchestration/afternoon_1440_task.py` owns collection/analysis/strategy/report orchestration and the 4-board task lifecycle; it does not import matplotlib or render charts.
+- Four board scans execute concurrently (4 board workers × 3 collector workers = the previous maximum of 12 concurrent collector requests). Candidate chart generation is serialized in the main thread to avoid concurrent matplotlib use.
+- `ashare/reporting/afternoon_1440.py` owns the three-month daily chart, MA overlays, CSV and report-file generation. Outputs are under `runtime/results/four-board-afternoon-scan/<run_id>/`, with charts under `charts/`.
+- The workflow is scheduled at 14:46 Beijing time so the 14:40–14:45 five-minute bar has closed before collection begins.
+
+### 15:30 close analysis
+
+- `four-board-daily-close.yml` remains the collection workflow and freezes the prior-session auction pool only after all four daily-board jobs complete.
+- `four-board-daily-close-analysis.yml` is the separate analysis/report workflow. It invokes `--task daily-close-analysis` and writes the close report and `close_candidates.csv` under `runtime/results/four-board-daily-close/<run_id>/`.
+- The 09:26 analysis locates the A/B candidate file by exact `trade_date == signal_date`; it does not use a stale file from another session.
+
+### Research evaluation
+
+- `ashare/research/evaluation/daily_v3.py` consumes forward labels from the backtest layer and reports descriptive 1/2/3/5-session distributions and caller-selected factual groupings. Event-sequence compounding/drawdown are explicitly descriptive and are not a portfolio simulation.
