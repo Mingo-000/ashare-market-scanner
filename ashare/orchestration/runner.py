@@ -53,12 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.task == "auction":
         from ashare.orchestration.auction_task import run_auction_task
         result = run_auction_task(args.trade_date)
-        return 0 if (
-            result.get("auction_collection_status") in ("COMPLETE", "EMPTY_POOL")
-            and result.get("market_context_status") in (
-                "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY"
-            )
-        ) else 2
+        # Continue to analysis for PARTIAL collection/context states so the
+        # analysis manifest can preserve exact missing-source diagnostics.
+        return 0 if result.get("auction_collection_status") in ("COMPLETE", "PARTIAL", "EMPTY_POOL") else 2
 
     if args.task == "universe-refresh":
         from ashare.collectors.preparation.universe import main as refresh_main
