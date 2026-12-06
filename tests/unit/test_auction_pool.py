@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ashare.collectors.auction import load_prior_limit_up_pool
+from ashare.collectors.auction import (\n    build_prior_limit_up_pool_snapshot,\n    load_prior_limit_up_pool,\n)
 
 
 TRADE_DATE = "2026-12-09"
@@ -62,6 +62,28 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                          {("main_sh", "600001"), ("main_sh", "600008"), ("main_sz", "000001")})
         self.assertTrue(all(x["signal_date"] == DATES[-1].strftime("%Y-%m-%d") for x in pool))
         self.assertTrue(all(x["limit_price"] == 11.0 for x in pool))
+
+    def test_1530_snapshot_is_created_once_and_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for board, code in (("main_sh", "sh.600001"), ("main_sz", "sz.000001")):
+                daily = root / "boards" / board / "daily"
+                daily.mkdir(parents=True)
+                pd.DataFrame(stock_rows(code, "普通主板股")).to_csv(
+                    daily / "history.csv", index=False, encoding="utf-8-sig"
+                )
+            out_dir = root / "auction_daily"
+            signal_date = DATES[-1].strftime("%Y-%m-%d")
+            with patch("ashare.collectors.auction.DATA_ROOT", root), patch(
+                "ashare.collectors.auction.OUT_DIR", out_dir
+            ):
+                first = build_prior_limit_up_pool_snapshot(signal_date)
+                second = build_prior_limit_up_pool_snapshot(signal_date)
+            self.assertEqual(first["status"], "PASS")
+            self.assertEqual(second["status"], "ALREADY_EXISTS")
+            saved = pd.read_csv(out_dir / f"{signal_date}_pool.csv", dtype={"code": str})
+            self.assertEqual(len(saved), 2)
+            self.assertEqual(set(saved["signal_date"]), {signal_date})
 
     def test_board_code_normalization_rejects_wrong_exchange_suffix(self):
         with tempfile.TemporaryDirectory() as tmp:
