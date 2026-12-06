@@ -16,6 +16,7 @@ on:
       - tests/unit/test_daily_close_evaluate.py
       - tests/unit/test_auction_strategy.py
       - tests/unit/test_replay_daily_ab_integration.py
+      - tests/unit/test_daily_replay_contract.py
       - .github/workflows/analysis-layer-tests.yml
   workflow_dispatch:
 permissions:
@@ -37,4 +38,4 @@ jobs:
         run: python -m compileall -q ashare/analysis ashare/features ashare/strategies ashare/research
       - name: Run offline analysis and strategy regression tests
         run: |
-          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration -v
+          python -m unittest tests.unit.test_analysis_daily_data_access tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_input_contracts tests.unit.test_auction_input_contracts tests.unit.test_afternoon_1440_analysis tests.unit.test_daily_close_evaluate tests.unit.test_auction_strategy tests.unit.test_replay_daily_ab_integration tests.unit.test_daily_replay_contract -v

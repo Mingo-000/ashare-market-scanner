@@ -9,7 +9,6 @@ import matplotlib.pyplot as plt
 from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input

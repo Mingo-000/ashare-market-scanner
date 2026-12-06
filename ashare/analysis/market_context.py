@@ -6,7 +6,6 @@ weekly membership snapshot. It never changes strategy eligibility or weights.
 from __future__ import annotations
 
 from pathlib import Path
-import json
 import math
 
 import pandas as pd
@@ -75,7 +74,6 @@ def analyze_market_context(
     resolved = resolve_market_context_files(
         trade_date, snapshot_version, context_root=context_root
     )
-    base = resolved["root"]
     master_path = resolved["sector_master"]
     members_path = resolved["members"]
     daily_path = resolved["sector_daily"]
