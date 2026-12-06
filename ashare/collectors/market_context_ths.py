@@ -62,7 +62,11 @@ def _market(code: str) -> str:
     return ""
 
 
-class MarketContextCollector:
+from ashare.collectors.market_context_index_ths import THSIndexMixin
+from ashare.collectors.market_context_members_ths import THSMembersMixin
+
+
+class MarketContextCollector(THSMembersMixin, THSIndexMixin):
     """Collect THS board taxonomy, index bars and current constituent snapshots."""
 
     def __init__(
@@ -125,6 +129,12 @@ class MarketContextCollector:
                 return operation()
             except Exception as exc:
                 last_error = exc
+                status_code = getattr(getattr(exc, "response", None), "status_code", None)
+                # Authentication, access-denial and explicit rate-limit responses
+                # are not transient; retrying them multiplies requests without
+                # changing the outcome.
+                if status_code in (401, 403, 429):
+                    raise
                 if attempt < 2:
                     self.sleep(1.5 * (attempt + 1))
         raise RuntimeError(repr(last_error))
@@ -186,187 +196,7 @@ class MarketContextCollector:
         audit["sector_universe"]["total_sectors"] = len(sectors)
         return sectors
 
-    def _index_frame(self, sector: dict, start_date: str, end_date: str) -> pd.DataFrame:
-        ak = self._ak()
-        # Include two weeks of look-back so the first requested trading day's
-        # change is calculated against a real previous THS close.
-        history_start = (pd.Timestamp(start_date) - pd.Timedelta(days=14)).strftime("%Y%m%d")
-        start, end = history_start, end_date.replace("-", "")
-        if sector["sector_type"] == "industry":
-            frame = ak.stock_board_industry_index_ths(
-                symbol=sector["sector_name"], start_date=start, end_date=end
-            )
-        else:
-            frame = ak.stock_board_concept_index_ths(
-                symbol=sector["sector_name"], start_date=start, end_date=end
-            )
-        if frame is None or frame.empty:
-            return pd.DataFrame()
-        required = ["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量", "成交额"]
-        missing = [column for column in required if column not in frame.columns]
-        if missing:
-            raise ValueError(f"THS index schema missing columns: {missing}")
-        result = frame[required].copy()
-        result["trade_date"] = pd.to_datetime(result["日期"], errors="coerce").dt.strftime("%Y-%m-%d")
-        result = result.dropna(subset=["trade_date"])
-        result = result[(result["trade_date"] >= pd.Timestamp(history_start).strftime("%Y-%m-%d")) & (result["trade_date"] <= end_date)]
-        for column in required[1:]:
-            result[column] = pd.to_numeric(result[column], errors="coerce")
-        return result.sort_values("trade_date").reset_index(drop=True)
-
-    def _members(self, sector: dict) -> list[dict]:
-        """Fetch the live constituent table; this is not historical membership."""
-        category = "thshy" if sector["sector_type"] == "industry" else "gn"
-        code = sector["sector_code"]
-        base = f"https://q.10jqka.com.cn/{category}/detail/code/{code}"
-        headers = self._ths_headers()
-        first = self.session.get(f"{base}/", headers=headers, timeout=25)
-        first.raise_for_status()
-        soup = BeautifulSoup(first.text, "lxml")
-        page_info = soup.find("span", attrs={"class": "page_info"})
-        page_count = 1
-        if page_info:
-            match = re.search(r"/\s*(\d+)", page_info.get_text())
-            if match:
-                page_count = max(1, int(match.group(1)))
-        rows = []
-        for page in range(1, page_count + 1):
-            url = f"{base}/page/{page}/ajax/1/"
-            response = first if page == 1 else self.session.get(
-                url, headers=headers, timeout=25
-            )
-            response.raise_for_status()
-            try:
-                tables = pd.read_html(StringIO(response.text))
-            except ValueError:
-                continue
-            for table in tables:
-                code_col = next((c for c in ("代码", "股票代码", "证券代码") if c in table.columns), None)
-                name_col = next((c for c in ("名称", "股票简称", "股票名称", "证券简称") if c in table.columns), None)
-                if code_col is None or name_col is None:
-                    continue
-                for item in table[[code_col, name_col]].to_dict("records"):
-                    raw_code = _as_text(item[code_col])
-                    if raw_code.endswith(".0"):
-                        raw_code = raw_code[:-2]
-                    stock_code = re.sub(r"\D", "", raw_code).zfill(6)
-                    stock_name = _as_text(item[name_col])
-                    if len(stock_code) == 6 and stock_code.isdigit() and stock_name:
-                        rows.append({
-                            "snapshot_date": "", "source": "ths_current_snapshot",
-                            "sector_type": sector["sector_type"],
-                            "sector_code": code, "sector_name": sector["sector_name"],
-                            "stock_code": stock_code, "market": _market(stock_code),
-                            "stock_name": stock_name, "historical_membership": False,
-                            "collected_at": "", "snapshot_version": "",
-                        })
-                break
-            if page < page_count:
-                self.sleep(0.2)
-        # Preserve source order while removing duplicate rows.
-        unique = {}
-        for row in rows:
-            unique[row["stock_code"]] = row
-        return list(unique.values())
-
-    def _latest_members_snapshot(self) -> tuple[Path | None, list[dict]]:
-        """Load the newest complete weekly snapshot; fall back to legacy daily snapshots."""
-        members_dir = self.data_dir / "members"
-        weekly = sorted(members_dir.glob("weekly_*.csv"), reverse=True)
-        legacy = sorted(members_dir.glob("current_*.csv"), reverse=True)
-        for path in weekly + legacy:
-            try:
-                frame = pd.read_csv(path, dtype=str, keep_default_na=False)
-            except Exception:
-                continue
-            required = {"sector_type", "sector_code", "stock_code"}
-            if required.issubset(frame.columns) and not frame.empty:
-                return path, frame.to_dict("records")
-        return None, []
-
-    def collect_members_snapshot(
-        self,
-        trade_date: str | None = None,
-        now: datetime | None = None,
-    ) -> dict:
-        """Refresh current THS constituents at most once per ISO week."""
-        now = now or datetime.now(BJ)
-        trade_date = trade_date or now.date().isoformat()
-        iso_year, iso_week, _ = datetime.fromisoformat(trade_date).date().isocalendar()
-        weekly_path = self.data_dir / "members" / f"weekly_{iso_year}-W{iso_week:02d}.csv"
-        audit = {
-            "created_at": now.isoformat(),
-            "snapshot_version": "WEEKLY_MEMBERS",
-            "snapshot_date": trade_date,
-            "source_policy": "Tonghuashun current constituent tables; not historical membership.",
-            "status": "IN_PROGRESS",
-            "sectors_total": 0,
-            "sectors_fetched": 0,
-            "sectors_missing": [],
-        }
-        if weekly_path.is_file():
-            frame = pd.read_csv(weekly_path, dtype=str, keep_default_na=False)
-            if not frame.empty and {"sector_type", "sector_code", "stock_code"}.issubset(frame.columns):
-                audit.update({
-                    "status": "SKIPPED_ALREADY_COLLECTED_THIS_WEEK",
-                    "current_snapshot_file": str(weekly_path),
-                    "current_snapshot_rows": len(frame),
-                })
-                return audit
-
-        previous_path, previous_rows = self._latest_members_snapshot()
-        universe_audit = {"sector_universe": {}}
-        sectors = self.get_sector_universe(trade_date, universe_audit)
-        audit["sectors_total"] = len(sectors)
-        rows, errors = [], []
-        for index, sector in enumerate(sectors, 1):
-            try:
-                members = self._retry(lambda sector=sector: self._members(sector))
-                if not members:
-                    errors.append({"sector_code": sector["sector_code"], "error": "THS returned no constituents"})
-                    continue
-                for row in members:
-                    row.update({
-                        "snapshot_date": trade_date,
-                        "collected_at": now.isoformat(),
-                        "snapshot_version": "WEEKLY",
-                        "historical_membership": False,
-                    })
-                rows.extend(members)
-                audit["sectors_fetched"] += 1
-            except Exception as exc:
-                errors.append({"sector_code": sector["sector_code"], "error": repr(exc)})
-            if index % 25 == 0:
-                print(f"THS weekly members progress {index}/{len(sectors)}", flush=True)
-            self.sleep(0.12)
-
-        expected = {(x["sector_type"], x["sector_code"]) for x in sectors}
-        present = {(x["sector_type"], x["sector_code"]) for x in rows}
-        missing = expected - present
-        if errors or missing:
-            audit["status"] = "PARTIAL"
-            audit["sectors_missing"] = sorted(f"{kind}:{code}" for kind, code in missing)
-            audit["errors"] = errors
-            if previous_path is not None and previous_rows:
-                audit["status"] = "PARTIAL_USING_PREVIOUS_SNAPSHOT"
-                audit["fallback_snapshot_file"] = str(previous_path)
-                audit["fallback_snapshot_rows"] = len(previous_rows)
-            # Do not publish an incomplete weekly snapshot as the latest usable one.
-        else:
-            unique = {}
-            for row in rows:
-                unique[(row["sector_type"], row["sector_code"], row["stock_code"])] = row
-            temporary_path = weekly_path.with_suffix(".csv.tmp")
-            _write_csv(temporary_path, list(unique.values()), MEMBER_FIELDS)
-            temporary_path.replace(weekly_path)
-            audit.update({
-                "status": "PASS",
-                "current_snapshot_file": str(weekly_path),
-                "current_snapshot_rows": len(unique),
-            })
-        self.report_dir.mkdir(parents=True, exist_ok=True)
-        report_path = self.report_dir / f"{trade_date}_weekly_members.json"
-        report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+   report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         audit["report_path"] = str(report_path)
         return audit
 
