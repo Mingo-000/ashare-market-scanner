@@ -135,6 +135,39 @@ def load_prior_limit_up_pool(trade_date):
     return pool, board_dates
 
 
+
+def build_prior_limit_up_pool_snapshot(signal_date: str):
+    """Freeze the main-board closing-limit-up pool after the 15:30 daily collection."""
+    signal_day = datetime.strptime(signal_date, "%Y-%m-%d").date()
+    next_calendar_day = (signal_day + timedelta(days=1)).isoformat()
+    pool, board_dates = load_prior_limit_up_pool(next_calendar_day)
+    if set(board_dates.values()) != {signal_date}:
+        raise RuntimeError(
+            f"15:30 pool build requires both main boards' latest daily bars to be "
+            f"{signal_date}; got {board_dates}"
+        )
+    for row in pool:
+        row["trade_date"] = signal_date
+        row["signal_date"] = signal_date
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    pool_path = OUT_DIR / f"{signal_date}_pool.csv"
+    columns = [
+        "trade_date", "signal_date", "board", "code", "full_code", "name",
+        "previous_close", "previous_volume_shares", "signal_close", "limit_price",
+    ]
+    pd.DataFrame(pool, columns=columns).to_csv(
+        pool_path, index=False, encoding="utf-8-sig"
+    )
+    return {
+        "signal_date": signal_date,
+        "pool_count": len(pool),
+        "main_board_daily_dates": board_dates,
+        "pool_file": str(pool_path.relative_to(DATA_ROOT)),
+        "status": "PASS",
+    }
+
+
+
 def normalize_auction_rows(df, stock, trade_date, collected_at):
     if df is None or df.empty:
         return pd.DataFrame(), {"status": "empty", "rows": 0, "times": []}
@@ -341,10 +374,25 @@ def main(trade_date: str | None = None):
     if current.hour * 60 + current.minute < 9 * 60 + 26:
         raise RuntimeError("Run after 09:26 Beijing time so the 09:25 snapshot has settled")
 
-    pool, prior_dates = load_prior_limit_up_pool(trade_date)
+    # The stock pool must be the immutable snapshot built after the previous
+    # trading day's 15:30 four-board daily-bar collection.
+    _, prior_dates = load_prior_limit_up_pool(trade_date)
+    signal_dates = set(prior_dates.values())
+    if len(signal_dates) != 1:
+        raise RuntimeError(f"Main-board previous-session dates differ: {prior_dates}")
+    signal_date = next(iter(signal_dates))
+    pool_path = OUT_DIR / f"{signal_date}_pool.csv"
+    if not pool_path.is_file():
+        raise FileNotFoundError(
+            f"Required 15:30 prior-session auction pool is missing: {pool_path}"
+        )
+    pool_frame = pd.read_csv(pool_path, dtype={"code": str}, encoding="utf-8-sig")
+    if not pool_frame.empty and set(pool_frame["signal_date"].astype(str)) != {signal_date}:
+        raise RuntimeError(f"Auction pool signal_date mismatch in {pool_path}")
+    pool = pool_frame.to_dict("records")
+    for stock in pool:
+        stock["trade_date"] = trade_date
     collected_at = now_bj().isoformat(timespec="seconds")
-    pool_path = OUT_DIR / f"{trade_date}_pool.csv"
-    pd.DataFrame(pool).to_csv(pool_path, index=False, encoding="utf-8-sig")
 
     import akshare as ak
     records = []
