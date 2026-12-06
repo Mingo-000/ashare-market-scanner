@@ -10,7 +10,7 @@ import requests
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector, MarketIndexCollector, SinaClient,
     ACCEPTED_MEMBER_COUNTS, MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
-    _walk_sina_nodes, is_last_trading_day_of_week,
+    _walk_sina_nodes, _stock_identity, is_last_trading_day_of_week,
 )
 
 
@@ -437,6 +437,47 @@ class MarketContextSinaTests(unittest.TestCase):
         client = SinaClient(session=Session(), sleep=lambda _: None)
         with self.assertRaisesRegex(ValueError, "under-returned"):
             client.get_members("new_test", expected_count=3)
+
+
+    def test_baseline_uses_valid_paginated_members_when_count_endpoint_is_stale(self):
+        class StaleCount(FakeSina):
+            def get_member_count(self, code):
+                if code in {"new_a", "gn_a"}:
+                    return 0
+                return super().get_member_count(code)
+
+        client = StaleCount(self.sectors, {
+            "new_a": [{"symbol": "sh600001", "name": "有效成分股"}],
+            "gn_a": [{"symbol": "hk000001", "name": "非A股占位行"}],
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            result = self._members(base, client).collect_members_snapshot(
+                "2026-12-11", self.now, mode="baseline",
+            )
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["coverage"], 1.0)
+            self.assertEqual(result["members_total"], 1)
+            self.assertEqual(len(result["count_endpoint_discrepancies"]), 2)
+            snapshot = Path(result["snapshot_dir"])
+            master = list(csv.DictReader(
+                (snapshot / "sector_master.csv").open(encoding="utf-8-sig")
+            ))
+            by_code = {row["sector_code"]: row for row in master}
+            self.assertEqual(by_code["new_a"]["member_count_actual"], "1")
+            self.assertEqual(by_code["new_a"]["membership_status"], "COMPLETE_COUNT_DISCREPANCY")
+            self.assertEqual(by_code["gn_a"]["member_count_actual"], "0")
+            self.assertEqual(by_code["gn_a"]["membership_status"], "EMPTY_VALID")
+
+    def test_stock_identity_rejects_placeholder_and_non_a_share_symbols(self):
+        for item in (
+            {"symbol": "hk000001", "name": "港股占位"},
+            {"code": "0", "name": "零代码占位"},
+            {"symbol": "sh000000", "name": "零代码占位"},
+        ):
+            with self.assertRaises(ValueError):
+                _stock_identity(item)
+
 
 
 if __name__ == "__main__":
