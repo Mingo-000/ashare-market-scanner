@@ -158,6 +158,11 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertEqual(baseline["status"], "PASS")
             self.assertEqual(baseline["sector_type_counts"], {"industry": 1, "concept": 1})
             self.assertEqual(baseline["spot_endpoint_counts"], {"fixture": 2})
+            self.assertEqual(
+                baseline["universe_comparison"],
+                {"tree_total": 2, "spot_total": 2, "tree_and_spot_overlap": 2,
+                 "tree_only_membership_boards": 0, "spot_only_boards": 0},
+            )
             self.assertTrue((Path(baseline["snapshot_dir"]) / "manifest.json").is_file())
             second = FakeSina(self.sectors, {
                 "new_a": [{"code": "600002", "symbol": "sh600002", "name": "新股"}],
@@ -256,6 +261,7 @@ class MarketContextSinaTests(unittest.TestCase):
             ))
             self.assertEqual(len(master), 3)
             self.assertEqual(sum(row["index_available"] == "True" for row in master), 2)
+            self.assertEqual(baseline["universe_comparison"]["tree_only_membership_boards"], 1)
             index = MarketIndexCollector(base, base / "reports", client)
             result = index.collect_snapshot("1530", "2026-12-07", self.now, trading_day=True)
             self.assertEqual(result["sector_daily"]["status"], "PASS")
