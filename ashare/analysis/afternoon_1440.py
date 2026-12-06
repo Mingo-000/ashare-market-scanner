@@ -1,4 +1,6 @@
-"""Pure 14:40 signal evaluation; no collection, filesystem or notification work."""
+import requests
+from ashare.providers.tencent import DAILY_KLINE_TIMEOUT, DAILY_KLINE_URL, HEADERS
+"""14:40 signal evaluation and daily-chart history retrieval."""
 import pandas as pd
 from ashare.features.daily_price import candle_metrics, deviation_pct, moving_average_with_signal
 from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
@@ -126,3 +128,51 @@ def score_record(rec):
 
 
 __all__ = ["evaluate", "score_record"]
+
+
+def fetch_daily_chart_history(stock, trade_date):
+    """Fetch ~3 calendar months of daily OHLCV, ending no later than scan date."""
+    symbol = ("sh" if stock["sec_code"].startswith("sh.") else "sz") + stock["code"]
+    response = requests.get(
+        DAILY_KLINE_URL,
+        params={"param": f"{symbol},day,,,120,qfq"},
+        headers=HEADERS,
+        timeout=DAILY_KLINE_TIMEOUT,
+    )
+    response.raise_for_status()
+    node = (response.json().get("data", {}).get(symbol, {}) or {})
+    raw_rows = node.get("qfqday") or node.get("day") or []
+    rows = []
+    cutoff = pd.Timestamp(trade_date)
+    for row in raw_rows:
+        try:
+            date = pd.to_datetime(row[0], errors="raise")
+            if date > cutoff:
+                continue
+            rows.append(
+                {
+                    "date": date,
+                    "open": float(row[1]),
+                    "close": float(row[2]),
+                    "high": float(row[3]),
+                    "low": float(row[4]),
+                    "volume": float(row[5]),
+                }
+            )
+        except Exception:
+            continue
+    frame = pd.DataFrame(rows).drop_duplicates("date").sort_values("date")
+    if frame.empty:
+        raise RuntimeError(f"No daily chart bars for {symbol} through {trade_date}")
+    frame = frame[
+        frame["date"] >= cutoff - pd.DateOffset(months=3)
+    ].copy()
+    if len(frame) < 30:
+        raise RuntimeError(
+            f"Only {len(frame)} daily bars in three-month chart window for {symbol}"
+        )
+    for window in (5, 10, 20, 60):
+        frame[f"ma{window}"] = frame["close"].rolling(
+            window, min_periods=window
+        ).mean()
+    return frame

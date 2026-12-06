@@ -1,8 +1,6 @@
-name: Daily - Refresh Four Board Universe at 10:00 Beijing
+name: Manual - Refresh Four Board Universe
 
 on:
-  schedule:
-    - cron: "0 2 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -32,4 +30,4 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q ashare
-          python -m ashare.collectors.universe
+          python -m ashare.collectors.preparation.universe
