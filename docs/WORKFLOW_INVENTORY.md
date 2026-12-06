@@ -19,7 +19,7 @@
 | `hybrid-daily-v2-replay.yml` | 运行日线回测并把研究结果commit到main | 研究产物污染正式代码分支 | 改为strategy-dev手动回测；结果放artifacts/research或实验存储 |
 | `hybrid-daily-v3-optimization.yml` | checkout test/star；依次回测、采集历史竞价、参数优化；把回测/优化/竞价数据写回test/star | 多职责混合；数据采集与优化耦合；研究产物和数据混放；未形成候选参数→独立回测验证的门禁 | 拆为dynamic-model-optimization与strategy-backtest；优化只输出候选参数；回测读取固定版本独立验证 |
 | `market-context-history-backfill.yml` | checkout test/star；运行市场上下文采集；写入股票/板块数据及报告到test/star | 把采集数据写入代码测试分支；脚本涵盖多个数据集和来源 | 按行业/概念行情、成分快照、资金流分别采集；统一data manifest；手动回补 |
-| `market-context-source-audit.yml` | 只读数据源可行性审计，上传artifact | 职责基本单一，但属于诊断，不是日常生产 | 保留为手动diagnostics或CI工具 |
+| `market-context-source-audit.yml` | 已于2026-12-06从开发分支删除；东方财富只读审计已废弃 | 与已切换至THS的生产数据源不再相关 | 已删除workflow、审计模块、根目录入口及专属测试；保留历史诊断产物和Git历史 |
 | `star-5min-baostock-daily.yml` | 运行诊断+科创板5分钟归档脚本；脚本内比较来源、保存数据、发邮件；写回main | 采集/源对比/邮件耦合；5分钟归档写入代码分支；邮件在always路径执行 | 采集模块只写隔离原始数据；来源审计独立；正式归档经数据门禁写data；报告单独生成 |
 | `star-chart-validation.yml` | 合成日线数据图表验证并上传artifact | 验证脚本import scan_star_afternoon，耦合生产扫描模块 | 保留测试目的；图表函数迁到reporting/charts，测试不依赖完整策略脚本 |
 | `ths-board-akshare-only.yml` | checkout test/ths-source-failover；单源采集并写回测试分支 | 数据采集与代码分支混合 | 保留来源验证证据；经schema/覆盖验收后再写data |

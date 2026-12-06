@@ -24,3 +24,12 @@ Implementation commits on `refactor/ashare-business-system`: `482d388dca8ded0f24
 - THS codes are not interchangeable with Eastmoney BK codes; downstream links must use the same THS taxonomy snapshot.
 - Current member pages do not establish historical membership.
 - This is code implementation, not a verified live THS collection. The first live 1+4 execution after migration must establish endpoint availability, row coverage, and actual CSV schemas before marking the source migration verified.
+
+
+## Cleanup of retired Eastmoney code
+
+On 2026-12-06, the development branch removed the obsolete Eastmoney source-audit workflow, its diagnostic implementation and root CLI, the old STAR Eastmoney endpoint-comparison script, and the dedicated audit unit test. The failed Eastmoney connection evidence remains documented. Historical Git objects, old Eastmoney data directories, archived output/report files, and the permanent data branch are intentionally preserved.
+
+## Live THS test status
+
+A real 1+4 execution against THS has not yet been dispatched from the latest source commit. The available GitHub integration can read workflow runs and commit repository changes but does not expose the Actions workflow-dispatch write operation. Re-running the prior failed run would execute its old commit SHA and is not a valid test of the THS implementation. Do not mark migration accepted until a new-SHA run executes on the Tencent Cloud Runner.

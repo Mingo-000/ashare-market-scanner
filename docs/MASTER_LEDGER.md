@@ -1008,3 +1008,12 @@
 - `IMPLEMENTED`：根目录旧入口 `collect_market_context_history.py` 已收敛为兼容CLI，委托给ashare历史回补编排器，不再保留独立东方财富采集实现。
 - `IMPLEMENTED`：东方财富旧source-audit模块明确标记为历史诊断用途，不属于生产采集链；生产采集统一走THS collector。
 - 离线历史回补编排测试同步更新；不触发历史回补，不修改任何历史数据文件。
+
+
+## 8.77 清除东方财富生产迁移遗留代码（2026-12-06，北京时间）
+
+- `CONFIRMED_REQUIREMENT`：用户明确要求同花顺实测，并删除东方财富相关代码。
+- `IMPLEMENTED`：从当前开发分支删除废弃的东方财富只读数据源审计workflow、审计模块、根目录审计入口、旧STAR东方财富端点对照脚本及其专属单元测试。
+- `PRESERVED`：不删除Git历史中的旧代码记录，不删除`eastmoney_sectors/`历史数据、不修改data分支，不删除历史诊断输出/报告文件；保留台账中的东方财富连接失败证据。
+- `LIVE_TEST_PENDING`：当前可用GitHub连接器支持读取/提交仓库及读取Actions，但不提供workflow_dispatch写操作；不能通过重跑旧run验证新SHA。需通过新SHA的1+4 workflow_dispatch在腾讯云Runner执行，才算真实THS验收。不得将旧run或离线测试冒充实测。
+- 最新清理提交完成后核对：生产采集/分析/历史回补入口应仅引用THS；剩余`eastmoney`字符串只允许出现在历史决策/故障说明或保留的旧数据资产说明中。
