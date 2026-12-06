@@ -1,16 +1,8 @@
-name: Four Board - 15:30 Independent Collection (1+4)
+name: Four Board - 15:30 Independent Collection (4 Boards)
 
 on:
   workflow_dispatch:
     inputs:
-      collection_mode:
-        description: "Select collection group"
-        required: true
-        default: all
-        type: choice
-        options:
-          - all
-          - daily
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
@@ -34,7 +26,6 @@ jobs:
 
   daily-boards:
     needs: bootstrap
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
@@ -73,7 +64,7 @@ jobs:
 
   analyze-and-report:
     needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 45
     env:
