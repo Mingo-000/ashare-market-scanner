@@ -314,6 +314,7 @@ class MarketContextCollector:
                 })
                 return audit
 
+        previous_path, previous_rows = self._latest_members_snapshot()
         universe_audit = {"sector_universe": {}}
         sectors = self.get_sector_universe(trade_date, universe_audit)
         audit["sectors_total"] = len(sectors)
@@ -346,6 +347,10 @@ class MarketContextCollector:
             audit["status"] = "PARTIAL"
             audit["sectors_missing"] = sorted(f"{kind}:{code}" for kind, code in missing)
             audit["errors"] = errors
+            if previous_path is not None and previous_rows:
+                audit["status"] = "PARTIAL_USING_PREVIOUS_SNAPSHOT"
+                audit["fallback_snapshot_file"] = str(previous_path)
+                audit["fallback_snapshot_rows"] = len(previous_rows)
             # Do not publish an incomplete weekly snapshot as the latest usable one.
         else:
             unique = {}
