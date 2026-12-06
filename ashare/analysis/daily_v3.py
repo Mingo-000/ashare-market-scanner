@@ -26,7 +26,7 @@ def n(row,key,default=None):
         return default
 
 
-def build_context(board_data,dates):
+def build_market_context(board_data,dates):
     contexts={}; context_rows=[]
     for i,day in enumerate(dates):
         prevday=dates[i-1] if i else None

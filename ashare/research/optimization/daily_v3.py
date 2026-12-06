@@ -14,10 +14,6 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
 BOARDS=("main_sh","main_sz","star","chinext")
-SLIP_BPS=10
-COMMISSION=0.0003
-STAMP=0.0005
-TRANSFER=0.00001
 OUT=research_root("hybrid-55day-v3")
 WORKER_EVENTS=None
 WORKER_DATES=None
@@ -45,23 +41,6 @@ def n(row,key,default=None):
     except (TypeError,ValueError,AttributeError):
         return default
 
-def pct(x):
-    return max(0.0,min(1.0,x))
-
-def limit_pct(row,board):
-    name=str(row.get("name","")).upper()
-    if board in ("star","chinext"): return .20
-    return .05 if "ST" in name else .10
-
-def is_limit_up(row,prev_close,board):
-    close=n(row,"close")
-    return close is not None and close>=round(prev_close*(1+limit_pct(row,board))+1e-9,2)-.011
-
-def net_return(entry,exit_price):
-    if entry is None or exit_price is None or entry<=0: return None
-    buy=entry*(1+SLIP_BPS/10000)
-    sell=exit_price*(1-SLIP_BPS/10000)
-    return (sell*(1-COMMISSION-TRANSFER-STAMP))/(buy*(1+COMMISSION+TRANSFER))-1
 
 def load():
     board_data={}; date_sets=[]

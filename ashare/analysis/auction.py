@@ -147,6 +147,8 @@ def analyze_auction_input(
             "prior_day_features": history,
             "prior_history_status": "AVAILABLE" if history else "MISSING_OR_INVALID",
             "prior_history_error": rejected.get(code, ""),
+            "market_environment_status": context.get("status", "MISSING"),
+            "market_environment": context.get("summary", {}),
         }
         price, previous_close = item["auction_price"], item["previous_close"]
         if price is not None and previous_close is not None and previous_close > 0:
