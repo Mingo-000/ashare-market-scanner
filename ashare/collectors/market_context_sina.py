@@ -360,7 +360,8 @@ class SinaClient:
 
     def get_members(self, sector_code, expected_count=None):
         # Read every page through the first short page. Production baseline
-        # callers supply the independent source count and require an exact match.
+        # callers supply the independent count; the collector checks the unique
+        # normalized member count against it after duplicate rows are removed.
         rows = []
         for page in range(1, 101):
             page_rows = self.get_members_page(sector_code, page)
@@ -386,10 +387,10 @@ class SinaClient:
                     f"Sina member page is empty but count endpoint reports {count} for {sector_code}"
                 )
             return rows
-        if expected_count is not None and len(rows) != expected_count:
+        if expected_count is not None and len(rows) < expected_count:
             raise ValueError(
-                f"Sina pagination count mismatch for {sector_code}: "
-                f"expected={expected_count}, received={len(rows)}"
+                f"Sina pagination under-returned members for {sector_code}: "
+                f"expected_at_least={expected_count}, received={len(rows)}"
             )
         return rows
 
