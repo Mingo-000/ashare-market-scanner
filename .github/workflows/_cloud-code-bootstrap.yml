@@ -40,7 +40,10 @@ jobs:
           CODE_BASE="/var/lib/ashare-cloud-assets/runtime/code"
           AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
-          CODE_REF="${CODE_REF_INPUT:-${GITHUB_REF_NAME:-main}}"
+          CODE_REF="refactor/ashare-business-system"
+          if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "$CODE_REF" ]; then
+            echo "::error::Only refactor/ashare-business-system is an allowed business-code source"; exit 1
+          fi
           if [ -n "$CODE_REF_INPUT" ]; then
             TARGET_SHA="$(git -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
             test -n "$TARGET_SHA" || { echo "::error::Unable to resolve code branch $CODE_REF"; exit 1; }
