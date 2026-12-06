@@ -1,7 +1,7 @@
-"""Coordinate historical stock daily and THS sector-context backfills.
+"""Coordinate historical stock daily-bar backfills only.
 
-This task preserves the legacy execution order but delegates each complete
-business pipeline to its own collector. It is not wired to a production workflow.
+Market-wide industry/concept membership and index snapshots are handled by
+their two independent Sina collection tasks, never by this stock-history job.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Callable
 
 from ashare.collectors.daily_backfill import backfill_stock_history
-from ashare.collectors.market_context_ths import MarketContextCollector  # legacy historical backfill only
 from ashare.providers.baostock import get_trade_dates
 from ashare.storage.paths import diagnostics_root
 
@@ -24,23 +23,19 @@ def run_historical_backfill(
     end_date: str,
     calendar_provider: Callable[[str, str], list[str]] = get_trade_dates,
     stock_backfill: Callable = backfill_stock_history,
-    market_collector=None,
     now: datetime | None = None,
     report_dir: Path | None = None,
 ) -> dict:
     now = now or datetime.now(BJ)
-    snapshot_date = now.date().isoformat()
+    snapshot_date = now.astimezone(BJ).date().isoformat()
     audit = {
         "created_at": now.isoformat(),
         "period": {"start": start_date, "end": end_date},
-        "source_policy": "Tonghuashun (10jqka) is the industry/concept taxonomy and board-index source; sector capital flow is not collected.",
-        "existing_data_policy": "Never overwrite an existing daily stock, THS sector or membership file.",
-        "warnings": [],
-        "sector_universe": {},
+        "task": "historical_stock_daily_backfill",
+        "source_policy": "BaoStock stock daily history; market-context collection is independent.",
+        "existing_data_policy": "Never overwrite an existing daily stock file.",
         "stock_daily": {"status": "NOT_STARTED"},
-        "sector_master": {},
-        "sector_daily": {},
-        "sector_membership": {},
+        "verdict": "IN_PROGRESS",
     }
     try:
         trade_dates = calendar_provider(start_date, end_date)
@@ -51,35 +46,20 @@ def run_historical_backfill(
             "first_session": trade_dates[0],
             "last_session": trade_dates[-1],
         })
-
         stock_backfill(trade_dates, audit)
-        collector = market_collector or MarketContextCollector()
-        context_audit = collector.collect(start_date, end_date, trade_dates, now=now)
-        for key in (
-            "warnings", "sector_universe", "sector_master", "sector_daily",
-            "sector_membership",
-        ):
-            value = context_audit.get(key)
-            if key == "warnings":
-                audit[key].extend(value or [])
-            elif value is not None:
-                audit[key] = value
-        audit["market_context_report_path"] = context_audit.get("report_path")
+        status = audit.get("stock_daily", {}).get("status")
         audit["verdict"] = (
-            "PASS"
-            if audit["stock_daily"].get("status") in ("PASS", "NO_MISSING_DATES")
-            and audit["sector_daily"].get("status") == "PASS"
-            and bool(audit["sector_membership"].get("current_snapshot_rows"))
-            and not audit["sector_membership"].get("current_snapshot_errors")
-            else "PARTIAL"
+            "PASS" if status in ("PASS", "NO_MISSING_DATES")
+            else ("PARTIAL" if status in ("PARTIAL", "INCOMPLETE") else "FAILED")
         )
     except Exception as exc:
         audit["fatal_error"] = repr(exc)
         audit["verdict"] = "FAILED"
 
-    target_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "historical-backfill"
+    target_dir = Path(report_dir) if report_dir is not None else diagnostics_root() / "historical-stock-backfill"
     target_dir.mkdir(parents=True, exist_ok=True)
-    report_path = target_dir / f"{snapshot_date}.json"
+    run_id = os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local"
+    report_path = target_dir / f"{snapshot_date}_{run_id}.json"
     report_path.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
     audit["report_path"] = str(report_path)
     return audit
@@ -93,8 +73,7 @@ def main() -> int:
         "verdict": audit["verdict"],
         "report": audit["report_path"],
         "stock_status": audit.get("stock_daily", {}).get("status"),
-        "sectors": audit.get("sector_universe", {}).get("total_sectors"),
-        "sector_rows": audit.get("sector_daily", {}).get("rows_total"),
+        "period": audit.get("period"),
     }, ensure_ascii=False), flush=True)
     return 0 if audit["verdict"] == "PASS" else 2
 
