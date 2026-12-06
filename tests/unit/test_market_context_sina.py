@@ -263,9 +263,8 @@ class MarketContextSinaTests(unittest.TestCase):
                 "2026-12-04", self.now, mode="baseline",
             )
             self.assertEqual(baseline["status"], "PASS")
-            master = list(csv.DictReader(
-                (Path(baseline["snapshot_dir"]) / "sector_master.csv").open(encoding="utf-8-sig")
-            ))
+            with (Path(baseline["snapshot_dir"]) / "sector_master.csv").open(encoding="utf-8-sig") as handle:
+                master = list(csv.DictReader(handle))
             self.assertEqual(len(master), 3)
             self.assertEqual(sum(row["index_available"] == "True" for row in master), 2)
             self.assertEqual(baseline["universe_comparison"]["tree_only_membership_boards"], 1)
