@@ -14,7 +14,6 @@ def main(task: str | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one isolated collection component.")
     parser.add_argument("--board", choices=BOARDS, default=os.getenv("BOARD"))
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
-    parser.add_argument("--mode", choices=("baseline", "weekly"), default="weekly")
     args, _ = parser.parse_known_args()
     trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
 
