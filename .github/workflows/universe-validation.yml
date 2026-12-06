@@ -24,7 +24,7 @@ permissions:
 jobs:
   validate:
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,5 +47,15 @@ jobs:
         run: python -m ashare.diagnostics.sina_market_context_smoke
       - name: Compile package and compatibility entry points
         run: python -m compileall -q ashare storage_paths.py refresh_four_board_universe.py probe_historical_5m_providers.py replay_four_boards_historical.py replay_hybrid_55day.py validate_daily_chart.py
+      - name: Full Sina membership baseline test in isolated diagnostics storage
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/ashare-business-system'
+        env:
+          ASHARE_RUNTIME_MODE: cloud
+          ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/${{ github.run_id }}/data
+          ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/${{ github.run_id }}/reports
+          ASHARE_RUN_ID: ${{ github.run_id }}-baseline-test
+        run: |
+          mkdir -p "$ASHARE_DATA_ROOT"
+          python -m ashare.orchestration.runner --task market-constituents-baseline
       - name: Run storage contract tests
         run: python -m unittest discover -s tests -v
