@@ -125,3 +125,32 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
 
+
+  auction-pool:
+    needs: [bootstrap, daily-boards]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check pool snapshot dependencies
+        run: python -c "import pandas"
+      - name: Freeze prior-session main-board limit-up pool after all daily bars complete
+        run: |
+          set -euo pipefail
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task auction-pool
+          fi
