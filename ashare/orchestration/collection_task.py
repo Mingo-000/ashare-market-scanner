@@ -18,6 +18,12 @@ def main(task: str | None = None) -> int:
     args, _ = parser.parse_known_args()
     trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
 
+    if task == "market-context-members-weekly":
+        from ashare.collectors.market_context import MarketContextCollector
+        result = MarketContextCollector().collect_members_snapshot(trade_date=trade_date)
+        print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+        return 0 if result.get("status") in ("PASS", "SKIPPED_ALREADY_COLLECTED_THIS_WEEK") else 2
+
     if task == "market-context-1530":
         from ashare.collectors.market_context import MarketContextCollector
         result = MarketContextCollector().collect_snapshot("1530", trade_date=trade_date)
@@ -27,6 +33,7 @@ def main(task: str | None = None) -> int:
         members_ok = (
             bool(membership.get("current_snapshot_rows"))
             and not membership.get("current_snapshot_errors")
+            and membership.get("sectors_missing", 0) == 0
         )
         return 0 if daily_ok and members_ok else 2
 
