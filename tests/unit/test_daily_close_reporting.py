@@ -73,7 +73,7 @@ class DailyCloseReportingTests(unittest.TestCase):
             "EMAIL_TO": "receiver@example.com",
         }
         with patch.dict(os.environ, env, clear=True), patch(
-            "ashare.reporting.daily_close.send_mime_message"
+            "ashare.notifications.daily_close.send_mime_message"
         ) as send:
             status = send_email(
                 "2026-12-04", [], {}, [], self.candidate_csv, self.all_csv,
@@ -85,7 +85,7 @@ class DailyCloseReportingTests(unittest.TestCase):
 
     def test_missing_secrets_does_not_attempt_smtp(self):
         with patch.dict(os.environ, {}, clear=True), patch(
-            "ashare.reporting.daily_close.send_mime_message"
+            "ashare.notifications.daily_close.send_mime_message"
         ) as send:
             status = send_email(
                 "2026-12-04", [], {}, [], self.candidate_csv, self.all_csv,
