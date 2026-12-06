@@ -708,6 +708,8 @@ class MarketConstituentsCollector:
                 "sectors_total": len(master_rows), "members_total": len(rows),
                 "index_available_sectors": sum(bool(row["index_available"]) for row in master_rows),
                 "membership_only_sectors": sum(not bool(row["index_available"]) for row in master_rows),
+                "sector_tree_total": audit.get("sector_tree_total", 0),
+                "tree_type_counts": audit.get("tree_type_counts", {}),
                 "sector_type_counts": {
                     kind: sum(row["sector_type"] == kind for row in master_rows)
                     for kind in ("industry", "concept")
