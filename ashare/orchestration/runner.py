@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.task == "auction":
         from ashare.orchestration.auction_task import run_auction_task
         result = run_auction_task(args.trade_date)
-        return 0 if result.get("auction_collection_status") in ("COMPLETE", "EMPTY_POOL") else 2
+        return 0 if (\n            result.get("auction_collection_status") in ("COMPLETE", "EMPTY_POOL")\n            and result.get("market_context_status") in ("PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY")\n        ) else 2
 
     if args.task in (
         "market-context-0926", "market-context-1440", "market-context-1530",
