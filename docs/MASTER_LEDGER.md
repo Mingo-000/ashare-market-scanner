@@ -1211,3 +1211,30 @@
 - 不修改新浪分页逻辑、不跳过股票代码标准化、不允许其他板块套用该例外。
 - `TODO_OR_BLOCKED`：周度原生变更feed仍未找到并验证；在用户未改变原生增量要求前，weekly任务继续安全阻断。首次正式基准仍须单独执行并完成全量100%验收。
 - 本次仅修改开发分支代码、回归测试和台账；不启动正式全量基准、不修改main/data分支、不触碰云端历史数据，PR #18保持未合并。
+
+
+---
+
+## 8.92 工作流与业务代码分支隔离规则（2026-12-06，北京时间）
+
+### 用户确认的固定规则
+- 重构结束前，业务系统只在 `refactor/ashare-business-system` 分支开发。
+- 业务代码固定放在该分支的 `ashare/` 对应模块目录；不得把业务实现复制到 `main`。
+- `main` 只保留正式 GitHub Actions 工作流入口、触发时间、调度和必要的云端执行基础设施。
+- `main` 工作流执行时，业务代码源固定为 `refactor/ashare-business-system` 分支；不允许使用触发工作流的 `GITHUB_SHA` 作为业务代码 SHA。
+- 所有正式业务入口通过 `python -m ashare...` 或 `python -m ashare.orchestration.runner` 调用。根目录旧业务脚本不得作为正式 workflow 执行入口。
+- 重构完成并经用户确认前，不合并 PR #18，不将业务代码切回 main。
+
+### 本次已实施的 main 工作流调整
+- `_cloud-code-bootstrap.yml`：不论调用方是否传入 `code_ref`，都必须通过 `git ls-remote` 解析 `refactor/ashare-business-system` 的最新 SHA；如果显式输入其他分支则失败关闭。不得回退到 `GITHUB_SHA`。
+- `_cloud-runner-bootstrap.yml`：固定解析重构分支 SHA；增加最多3次、逐步等待的 HTTP/1.1 clone 重试；实际执行 `ashare.collectors.daily` 与 `ashare.orchestration.runner`。
+- `universe-refresh-daily.yml`、`universe-initialize-cloud.yml`：改为调用 `python -m ashare.collectors.universe`，不再执行根目录 `refresh_four_board_universe.py`。
+- 15:30、14:40、Sina 成分基准、Sina 指数行情等正式工作流通过固定分支 bootstrap 执行 ashare 模块。
+- 以下旧工作流已在 main 改为仅手动触发的暂停提示，不再自动运行旧程序：四板块半年度旧回补（4个）、旧 v2/v3 回放优化、Eastmoney 历史回补、旧市场源审计、THS/AKShare实验（2个）、旧STAR图表校验、旧创业板缺口修复。
+- 暂停旧工作流不删除旧脚本、Git 历史、数据分支或云端数据；相关业务能力须迁移进 ashare 后再建立正式入口。
+
+### 安全边界与验收状态
+- 本次只改 main 的 workflow YAML 和重构分支台账；未合并 PR #18，未修改 data 分支，未触发业务采集、历史回补、分析、回测、优化或邮件。
+- 云端数据与历史资产没有被清理、覆盖或迁移。
+- 代码源固定规则已落到 bootstrap 配置，但尚需一次真实 Runner 日志验收：日志必须同时显示 `CODE_REF=refactor/ashare-business-system`、解析出的 `TARGET_SHA` 与最终 `git rev-parse HEAD` 一致。
+- 后续重构任务：将历史回补/缺口修复、回放、优化及图表验证等尚未迁入 ashare 的能力逐项迁移；每项保留原有数据契约并先离线测试，再接入统一 runner。未迁移完成前，对应 main 旧 workflow 保持暂停。
