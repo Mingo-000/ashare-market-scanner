@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", required=True, choices=(
         "afternoon-1440", "daily-close", "market-context-0926",
         "market-context-1440", "market-context-1530",
-        "market-context-members-weekly", "market-constituents-baseline",
+        "market-constituents-baseline",
         "market-constituents-weekly", "daily-board", "auction",
         "historical-backfill",
     ))
