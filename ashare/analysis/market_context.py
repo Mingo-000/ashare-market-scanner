@@ -11,7 +11,7 @@ import math
 
 import pandas as pd
 
-from ashare.storage.paths import data_root
+from ashare.analysis.data_access.market_snapshots import resolve_market_context_files, read_market_context_csv
 
 VERSIONS = ("0926", "1440", "1530")
 SECTOR_KEY = ["sector_type", "sector_code"]
@@ -28,29 +28,6 @@ def _number(value):
 def _stock_code(value):
     raw = str(value or "").strip().split(".")[-1]
     return raw.zfill(6) if raw.isdigit() else ""
-
-
-def _read(path: Path) -> pd.DataFrame:
-    if not path.is_file():
-        raise FileNotFoundError(str(path))
-    return pd.read_csv(path, dtype={"sector_code": str, "stock_code": str}, encoding="utf-8-sig")
-
-
-def _latest_sina_membership(base: Path):
-    root = base / "members" / "snapshots"
-    if not root.is_dir():
-        return None, None, {}
-    candidates = [
-        path for path in root.iterdir()
-        if path.is_dir() and (path / "manifest.json").is_file()
-        and (path / "sector_master.csv").is_file()
-        and (path / "members.csv").is_file()
-    ]
-    if not candidates:
-        return None, None, {}
-    selected = sorted(candidates, key=lambda path: path.name)[-1]
-    manifest = json.loads((selected / "manifest.json").read_text(encoding="utf-8"))
-    return selected / "sector_master.csv", selected / "members.csv", manifest
 
 
 def _sector_summary(frame: pd.DataFrame) -> dict:
@@ -95,11 +72,14 @@ def analyze_market_context(
 ) -> dict:
     if snapshot_version not in VERSIONS:
         raise ValueError(f"snapshot_version must be one of {VERSIONS}")
-    base = Path(context_root) if context_root is not None else (
-        data_root() / "market_context" / "sina_sectors"
+    resolved = resolve_market_context_files(
+        trade_date, snapshot_version, context_root=context_root
     )
-    master_path, members_path, membership_manifest = _latest_sina_membership(base)
-    daily_path = base / "daily" / f"{trade_date}_{snapshot_version}.csv"
+    base = resolved["root"]
+    master_path = resolved["sector_master"]
+    members_path = resolved["members"]
+    daily_path = resolved["sector_daily"]
+    membership_manifest = resolved["membership_manifest"]
     files = {"sector_master": master_path, "sector_daily": daily_path, "members": members_path}
     missing = [str(path) for path in files.values() if path is None or not path.is_file()]
     if missing:
@@ -110,7 +90,7 @@ def analyze_market_context(
             "stock_context": {},
         }
 
-    master, daily, members = _read(master_path), _read(daily_path), _read(members_path)
+    master, daily, members = read_market_context_csv(master_path), read_market_context_csv(daily_path), read_market_context_csv(members_path)
     master = master.drop_duplicates(SECTOR_KEY, keep="last")
     daily_columns = [column for column in (
         "sector_type", "sector_code", "change_pct", "turnover_rate",
@@ -130,7 +110,7 @@ def analyze_market_context(
         if len(path.stem) >= 13 and path.stem[:10] < trade_date
     )
     if previous_files and "volume" in daily.columns:
-        previous = _read(previous_files[-1])
+        previous = read_market_context_csv(resolved['previous_sector_daily']) if resolved['previous_sector_daily'] else pd.DataFrame()
         if "volume" in previous.columns:
             previous = previous[SECTOR_KEY + ["volume"]].drop_duplicates(SECTOR_KEY, keep="last")
             previous = previous.rename(columns={"volume": "previous_volume"})
