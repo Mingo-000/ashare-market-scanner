@@ -46,7 +46,7 @@ data/market_context/
 资金流字段允许为空。必须记录数据商及其计算口径；软件估算的主力净流入不得描述为交易所确认的机构真实资金流。
 
 ### 4.4 板块成分快照
-主键：snapshot_date + sector_code + stock_code + source。
+主键：snapshot_date + sector_code + stock_code + source。当前阶段按周采集一次完整快照，文件名记录ISO年份和周次；09:26、14:40、15:30均复用最近一次成功完成的周快照，不在日内任务中抓取成分股。
 字段：snapshot_date,source,sector_type,sector_code,sector_name,stock_code,stock_name,membership_status,source_timestamp,collected_at。
 每日保存全量快照或可验证的增量变更。不能用今天的成分股名单回填历史日期。若无法获得历史成员档案，成员相关特征只能从开始留存快照之日之后启用。
 
