@@ -99,7 +99,7 @@ def collect_board(
     import concurrent.futures
     import json
     import time
-    from ashare.storage.paths import results_root
+    from ashare.storage.paths import data_root
 
     started = time.monotonic()
     stocks = load_universe(board)
@@ -124,7 +124,7 @@ def collect_board(
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
 
-    artifact_dir = results_root("afternoon-1440-collection") / trade_date
+    artifact_dir = data_root() / "boards" / board / "intraday_5m" / trade_date
     artifact_dir.mkdir(parents=True, exist_ok=True)
     run_stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
     artifact = artifact_dir / f"{board}_{run_stamp}.json"
