@@ -1,32 +1,50 @@
+import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
-
-import pandas as pd
 
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 
 
 class MarketContextAnalysisTests(unittest.TestCase):
-    def test_reads_ths_snapshot_and_maps_stock_to_industry_and_concept(self):
+    def test_reads_sina_baseline_and_maps_stock_to_industry_and_concept(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
+            snapshot = base / "members" / "snapshots" / "2026-12-05_baseline"
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(
+                json.dumps({"snapshot_id": snapshot.name}), encoding="utf-8"
+            )
+            with (snapshot / "sector_master.csv").open("w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=[
+                    "sector_type", "sector_code", "sector_name", "index_available",
+                    "member_count_actual", "membership_status",
+                ])
+                writer.writeheader()
+                writer.writerows([
+                    {"sector_type": "industry", "sector_code": "new_a", "sector_name": "行业A",
+                     "index_available": "True", "member_count_actual": 1, "membership_status": "COMPLETE"},
+                    {"sector_type": "concept", "sector_code": "gn_a", "sector_name": "概念A",
+                     "index_available": "True", "member_count_actual": 1, "membership_status": "COMPLETE"},
+                ])
+            with (snapshot / "members.csv").open("w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=["sector_type", "sector_code", "stock_code"])
+                writer.writeheader()
+                writer.writerows([
+                    {"sector_type": "industry", "sector_code": "new_a", "stock_code": "600001"},
+                    {"sector_type": "concept", "sector_code": "gn_a", "stock_code": "600001"},
+                ])
             (base / "daily").mkdir()
-            (base / "members").mkdir()
-            pd.DataFrame([
-                {"sector_type": "industry", "sector_code": "881001", "sector_name": "行业A"},
-                {"sector_type": "concept", "sector_code": "301001", "sector_name": "概念A"},
-            ]).to_csv(base / "sector_master_snapshot_2026-12-05.csv", index=False, encoding="utf-8-sig")
-            pd.DataFrame([
-                {"trade_date": "2026-12-05", "source": "ths", "sector_type": "industry",
-                 "sector_code": "881001", "change_pct": 2.5, "volume": 100},
-                {"trade_date": "2026-12-05", "source": "ths", "sector_type": "concept",
-                 "sector_code": "301001", "change_pct": -1.0, "volume": 200},
-            ]).to_csv(base / "daily" / "2026-12-05_1530.csv", index=False, encoding="utf-8-sig")
-            pd.DataFrame([
-                {"sector_type": "industry", "sector_code": "881001", "stock_code": "600001"},
-                {"sector_type": "concept", "sector_code": "301001", "stock_code": "600001"},
-            ]).to_csv(base / "members" / "current_2026-12-05.csv", index=False, encoding="utf-8-sig")
+            with (base / "daily" / "2026-12-05_1530.csv").open("w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=[
+                    "sector_type", "sector_code", "change_pct", "volume",
+                ])
+                writer.writeheader()
+                writer.writerows([
+                    {"sector_type": "industry", "sector_code": "new_a", "change_pct": 2.5, "volume": 100},
+                    {"sector_type": "concept", "sector_code": "gn_a", "change_pct": -1.0, "volume": 200},
+                ])
             result = analyze_market_context("2026-12-05", "1530", base)
             self.assertEqual(result["status"], "PASS")
             self.assertEqual(result["summary"]["industry"]["average_change_pct"], 2.5)
