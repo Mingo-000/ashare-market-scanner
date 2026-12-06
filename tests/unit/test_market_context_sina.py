@@ -9,7 +9,7 @@ import requests
 
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector, MarketIndexCollector, SinaClient,
-    MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
+    ACCEPTED_MEMBER_COUNTS, MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
     _walk_sina_nodes, is_last_trading_day_of_week,
 )
 
@@ -358,6 +358,41 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertFalse(result["source_native_incremental"])
             self.assertEqual(result["collection_method"], "not_started")
             self.assertFalse((base / "members" / "snapshots").exists())
+
+    def test_user_approved_new_swzz_count_uses_155_and_publishes_complete_baseline(self):
+        class AcceptedMismatch(FakeSina):
+            def get_member_count(self, code):
+                if code == "new_swzz":
+                    return 153
+                return super().get_member_count(code)
+
+        members = [
+            {"symbol": f"sh{600000 + index:06d}", "name": f"样本股{index}"}
+            for index in range(1, 156)
+        ]
+        sectors = self.sectors + [{
+            "sector_type": "industry", "sector_code": "new_swzz",
+            "sector_name": "生物制药",
+        }]
+        client = AcceptedMismatch(sectors, {
+            "new_a": [{"symbol": "sh600001", "name": "样本股"}],
+            "gn_a": [{"symbol": "sz000001", "name": "另一只"}],
+            "new_swzz": members,
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            result = self._members(base, client).collect_members_snapshot(
+                "2026-12-11", self.now, mode="baseline",
+            )
+            self.assertEqual(result["status"], "PASS")
+            override = result["accepted_count_overrides"][0]
+            self.assertEqual(override["source_count_reported"], 153)
+            self.assertEqual(override["accepted_count"], 155)
+            snapshot = base / "members" / "snapshots" / "2026-12-11_baseline"
+            with (snapshot / "sector_master.csv").open(encoding="utf-8-sig") as handle:
+                master = {row["sector_code"]: row for row in csv.DictReader(handle)}
+            self.assertEqual(master["new_swzz"]["member_count_expected"], "155")
+            self.assertEqual(master["new_swzz"]["member_count_actual"], "155")
 
     def test_baseline_rejects_member_count_mismatch_without_publishing(self):
         class WrongCount(FakeSina):

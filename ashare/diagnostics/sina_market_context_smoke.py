@@ -6,7 +6,9 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ashare.collectors.market_context_sina import SinaClient, _stock_identity
+from ashare.collectors.market_context_sina import (
+    ACCEPTED_MEMBER_COUNTS, SinaClient, _stock_identity,
+)
 from ashare.storage.paths import diagnostics_root
 
 BJ = timezone(timedelta(hours=8))
@@ -20,8 +22,13 @@ def count_mismatch_labels(report: dict) -> list[str]:
         if sample.get("count_match") is False
     ]
     duplicate_probe = report.get("duplicate_probe", {})
-    if duplicate_probe and duplicate_probe.get("source_count_matches_unique") is False:
-        mismatches.append("duplicate_probe")
+    if duplicate_probe:
+        accepted_match = duplicate_probe.get(
+            "accepted_count_matches_unique",
+            duplicate_probe.get("source_count_matches_unique"),
+        )
+        if accepted_match is False:
+            mismatches.append("duplicate_probe")
     return mismatches
 
 
@@ -56,37 +63,56 @@ def main() -> int:
             if not group:
                 raise RuntimeError(f"Sina returned no {kind} sectors")
             sample = group[0]
-            expected_count = client.get_member_count(sample["sector_code"])
-            members = client.get_members(
-                sample["sector_code"], expected_count=expected_count
+            source_count = client.get_member_count(sample["sector_code"])
+            accepted_count = ACCEPTED_MEMBER_COUNTS.get(
+                (sample["sector_type"], sample["sector_code"]), source_count
             )
-            count = len(members)
+            members = client.get_members(
+                sample["sector_code"], expected_count=accepted_count
+            )
+            count = len({_stock_identity(item)[0] for item in members})
             report["sector_counts"][kind] = len(group)
             report["sample_members"][kind] = {
                 "sector_code": sample["sector_code"], "sector_name": sample["sector_name"],
-                "source_member_count": expected_count, "member_count": count,
-                "count_match": count == expected_count,
+                "source_member_count": source_count,
+                "accepted_member_count": accepted_count,
+                "member_count": count,
+                "count_match": count == accepted_count,
+                "count_override_applied": accepted_count != source_count,
                 "first_page_rows": min(count, client.page_size),
             }
             if count == 0:
                 raise RuntimeError(f"Sina member endpoint returned an empty {kind} sample board")
         # Regression probe for the board that previously returned one repeated
         # constituent across pages; report raw and unique counts separately.
-        duplicate_probe_expected = client.get_member_count("new_swzz")
-        duplicate_probe_rows = client.get_members("new_swzz")
+        duplicate_probe_source_count = client.get_member_count("new_swzz")
+        duplicate_probe_expected = ACCEPTED_MEMBER_COUNTS[("industry", "new_swzz")]
+        duplicate_probe_rows = client.get_members(
+            "new_swzz", expected_count=duplicate_probe_expected
+        )
         duplicate_counts = {}
         for item in duplicate_probe_rows:
             code, _market = _stock_identity(item)
             duplicate_counts[code] = duplicate_counts.get(code, 0) + 1
         report["duplicate_probe"] = {
             "sector_code": "new_swzz",
-            "source_member_count": duplicate_probe_expected,
+            "source_member_count": duplicate_probe_source_count,
+            "accepted_member_count": duplicate_probe_expected,
             "raw_rows": len(duplicate_probe_rows),
             "unique_codes": len(duplicate_counts),
-            "source_count_matches_unique": len(duplicate_counts) == duplicate_probe_expected,
+            "source_count_matches_unique": len(duplicate_counts) == duplicate_probe_source_count,
+            "accepted_count_matches_unique": len(duplicate_counts) == duplicate_probe_expected,
+            "count_override_applied": duplicate_probe_source_count != duplicate_probe_expected,
             "duplicate_codes": sorted(code for code, count in duplicate_counts.items() if count > 1),
         }
         count_mismatches = count_mismatch_labels(report)
+        report["accepted_count_overrides"] = [{
+            "sector_type": "industry",
+            "sector_code": "new_swzz",
+            "source_count_reported": duplicate_probe_source_count,
+            "accepted_count": duplicate_probe_expected,
+            "reason": "user_approved_155_unique_constituents",
+        }]
         if count_mismatches:
             report["status"] = "PARTIAL"
             report["warnings"] = [{

@@ -34,6 +34,13 @@ BOARD_TREE_URL = (
     "Market_Center.getHQNodes"
 )
 VERSIONS = ("0926", "1440", "1530")
+
+# User-approved fixed acceptance count for this Sina board. Sina's independent
+# count endpoint reports 153, while its paginated membership endpoint and
+# aggregate board list consistently expose 155 unique constituents.
+ACCEPTED_MEMBER_COUNTS = {
+    ("industry", "new_swzz"): 155,
+}
 MEMBER_FIELDS = [
     "snapshot_date", "source", "sector_type", "sector_code", "sector_name",
     "stock_code", "market", "stock_name", "historical_membership",
@@ -551,7 +558,16 @@ class MarketConstituentsCollector:
         for index, sector in enumerate(sectors, 1):
             key = (sector["sector_type"], sector["sector_code"])
             try:
-                expected = self.client.get_member_count(sector["sector_code"])
+                reported_count = self.client.get_member_count(sector["sector_code"])
+                expected = ACCEPTED_MEMBER_COUNTS.get(key, reported_count)
+                if expected != reported_count:
+                    audit.setdefault("accepted_count_overrides", []).append({
+                        "sector_type": sector["sector_type"],
+                        "sector_code": sector["sector_code"],
+                        "source_count_reported": reported_count,
+                        "accepted_count": expected,
+                        "reason": "user_approved_155_unique_constituents",
+                    })
                 source_members = self.client.get_members(
                     sector["sector_code"], expected_count=expected
                 )
@@ -666,6 +682,7 @@ class MarketConstituentsCollector:
                 "spot_endpoint_counts": audit.get("spot_endpoint_counts", {}),
                 "source_spot_board_counts": audit.get("source_spot_board_counts", {}),
                 "universe_comparison": audit.get("universe_comparison", {}),
+                "accepted_count_overrides": audit.get("accepted_count_overrides", []),
                 "sectors_with_members": sum(row["membership_status"] == "COMPLETE" for row in master_rows),
                 "sectors_valid_empty": sum(row["membership_status"] == "EMPTY_VALID" for row in master_rows),
                 "http_request_count": len(self.client.http_log),
