@@ -3,15 +3,8 @@
 import csv, json, math, os, random
 from pathlib import Path
 
-from ashare.features.daily_price import candle_metrics, daily_return_pct, deviation_pct, moving_average_with_signal
-from ashare.features.volume import previous_volume_vs_prior3_average, volume_ratio
-from ashare.features.market_breadth import (
-    legacy_amount_change_pct,
-    legacy_five_session_trend,
-    market_return_summary,
-    mean_volume_ratio,
-)
-from ashare.strategies.adapters import evaluate_ab_daily_rows
+from ashare.analysis.daily_v3 import build_market_context, build_daily_features
+from ashare.research.backtest.daily_v3 import attach_forward_labels
 from ashare.strategies.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
@@ -98,172 +91,13 @@ def load():
     return board_data,common[-60:]
 
 def build_context(board_data,dates):
-    contexts={}; context_rows=[]
-    for i,day in enumerate(dates):
-        prevday=dates[i-1] if i else None
-        all_returns=[]; all_vol=[]
-        board_values={}
-        for board in BOARDS:
-            returns=[]; volratios=[]; amount=0.0; old_amount=0.0
-            stocks=board_data[board]
-            for byday in stocks.values():
-                row=byday.get(day); old=byday.get(prevday) if prevday else None
-                if not row: continue
-                a=n(row,"amount")
-                if a is not None: amount+=a
-                if old:
-                    oa=n(old,"amount")
-                    if oa is not None: old_amount+=oa
-                    c=n(row,"close"); pc=n(old,"close")
-                    v=n(row,"volume"); pv=n(old,"volume")
-                    if c is not None and pc and pc>0:
-                        r=(c/pc-1)*100; returns.append(r); all_returns.append(r)
-                    if v is not None and pv and pv>0:
-                        vr=v/pv; volratios.append(vr); all_vol.append(vr)
-            summary=market_return_summary(returns)
-            adv=summary["breadth_pct"]
-            med=summary["median_return_pct"]
-            mean=summary["mean_return_pct"]
-            try:
-                meanvol=mean_volume_ratio(volratios)
-            except ValueError:
-                # Preserve the old arithmetic mean for zero/negative vendor values.
-                meanvol=sum(volratios)/len(volratios) if volratios else 1
-            amount_change=legacy_amount_change_pct([amount],[old_amount])
-            # 5-session board trend uses only bars available through this signal date.
-            daily_return_windows=[]
-            if i>=4:
-                for d in dates[i-4:i+1]:
-                    dayrets=[]
-                    for byday in stocks.values():
-                        rr=byday.get(d)
-                        # Use previous common session for the return.
-                        j=dates.index(d)
-                        pr=byday.get(dates[j-1]) if j>0 else None
-                        if rr and pr:
-                            cc=n(rr,"close"); pp=n(pr,"close")
-                            if cc is not None and pp and pp>0: dayrets.append((cc/pp-1)*100)
-                    daily_return_windows.append(dayrets)
-            try:
-                trend5=legacy_five_session_trend(daily_return_windows)
-            except ValueError:
-                med_hist=[sorted(x)[len(x)//2] for x in daily_return_windows if x]
-                trend5=sum(med_hist)/len(med_hist) if med_hist else 0
-            board_values[board]={"breadth":adv,"median_return":med,"mean_return":mean,
-                                 "volume_ratio":meanvol,"amount_change":amount_change,"trend5":trend5,
-                                 "stocks":len(returns)}
-            context_rows.append({"date":day,"scope":board,**board_values[board]})
-        market_summary=market_return_summary(all_returns)
-        adv=market_summary["breadth_pct"]
-        allmed=market_summary["median_return_pct"]
-        allmean=market_summary["mean_return_pct"]
-        try:
-            allvr=mean_volume_ratio(all_vol)
-        except ValueError:
-            allvr=sum(all_vol)/len(all_vol) if all_vol else 1
-        contexts[day]={"boards":board_values,"market_breadth":adv,"market_median_return":allmed,
-                       "market_mean_return":allmean,"market_volume_ratio":allvr}
-        context_rows.append({"date":day,"scope":"all_four_boards","breadth":adv,
-                             "median_return":allmed,"mean_return":allmean,
-                             "volume_ratio":allvr,"amount_change":None,"trend5":None,
-                             "stocks":market_summary["valid_stock_count"]})
-    return contexts,context_rows
+    return build_market_context(board_data,dates)
+
 
 def build_events(board_data,dates,contexts):
-    events=[]; date_index={d:i for i,d in enumerate(dates)}
-    for i,day in enumerate(dates[5:],start=5):
-        ctx=contexts[day]
-        for board in BOARDS:
-            bctx=ctx["boards"][board]
-            for code,byday in board_data[board].items():
-                row=byday.get(day)
-                if not row: continue
-                name=str(row.get("name",""))
-                if "ST" in name.upper() or "退" in name: continue
-                prior=[byday.get(dates[j]) for j in range(i-5,i)]
-                if any(x is None for x in prior): continue
-                op,hi,lo,cl,vol=(n(row,k) for k in ("open","high","low","close","volume"))
-                pc=n(prior[-1],"close"); pv=n(prior[-1],"volume")
-                if None in (op,hi,lo,cl,vol,pc,pv) or hi<=lo or vol<=0 or pc<=0 or pv<=0: continue
-                vols=[n(x,"volume") for x in prior]
-                closes=[n(x,"close") for x in prior]
-                highs=[n(x,"high") for x in prior]; lows=[n(x,"low") for x in prior]
-                if any(x is None for x in vols+closes+highs+lows): continue
-                try:
-                    ma5=moving_average_with_signal(closes[-4:],cl,window=5)
-                    dev=deviation_pct(cl,ma5) if ma5>0 else 999
-                    candle=candle_metrics(op,hi,lo,cl)
-                    closepos=candle["close_position"]
-                    upper=candle["upper_shadow_ratio"]
-                except ValueError:
-                    ma5=(sum(closes[-4:])+cl)/5
-                    dev=(cl/ma5-1)*100 if ma5>0 else 999
-                    closepos=(cl-lo)/(hi-lo)
-                    upper=(hi-max(op,cl))/(hi-lo)
-                try:
-                    vr=volume_ratio(vol,pv)
-                except ValueError:
-                    vr=vol/pv
-                prev3=sum(vols[-4:-1])/3
-                if prev3>0:
-                    try:
-                        shrink=previous_volume_vs_prior3_average(vols[-4:])
-                    except ValueError:
-                        shrink=vols[-1]/prev3
-                else:
-                    shrink=999
-                try:
-                    dayret=daily_return_pct(cl,pc)
-                except ValueError:
-                    dayret=(cl/pc-1)*100
-                ab=evaluate_ab_daily_rows(
-                    prior,
-                    signal_close=cl,
-                    close_position=closepos,
-                    a_close_position_min=.60,
-                    b_close_position_min=.70,
-                    b_range_max_pct=12.0,
-                )
-                a=ab["pattern_a"]
-                b=ab["pattern_b"]
-                prior_range=ab["prior5_range_pct"]
-                lim=is_limit_up(row,pc,board)
-                nextday=dates[i+1] if i+1<len(dates) else None
-                nr=byday.get(nextday) if nextday else None
-                gap=None; nextbuy=False; nextentry=None; reason="no_next_day_bar"
-                if nr:
-                    no=n(nr,"open"); nh=n(nr,"high"); nl=n(nr,"low"); nc=n(nr,"close")
-                    if no is not None:
-                        gap=(no/cl-1)*100
-                        cap=round(cl*(1+limit_pct(nr,board))+1e-9,2)
-                        one=nh is not None and nl is not None and nc is not None and nh==nl==nc and nc>=cap-.011
-                        if gap>0 and not one:
-                            nextbuy=True; nextentry=no; reason="daily_bar_open_fill_proxy"
-                        elif one: reason="one_price_limit_up_unfillable"
-                        else: reason="not_positive_gap"
-                base={"date":day,"board":board,"code":code,"name":name,"day_return_pct":dayret,
-                      "volume_ratio":vr,"prev_volume_shrink":shrink,"ma5_deviation_pct":dev,
-                      "upper_shadow":upper,"close_position":closepos,"prior5_range_pct":prior_range,
-                      "pattern_A":a,"pattern_B":b,"limit_up_close":lim,
-                      "board_breadth":bctx["breadth"],"board_median_return":bctx["median_return"],
-                      "board_mean_return":bctx["mean_return"],"board_volume_ratio":bctx["volume_ratio"],
-                      "board_amount_change_pct":bctx["amount_change"],"board_trend5_pct":bctx["trend5"],
-                      "market_breadth":ctx["market_breadth"],"market_median_return":ctx["market_median_return"],
-                      "market_mean_return":ctx["market_mean_return"],"market_volume_ratio":ctx["market_volume_ratio"],
-                      "next_gap_pct":gap,"next_buy_eligible":nextbuy,"next_buy_reason":reason}
-                if not lim:
-                    e=base.copy(); e.update({"path":"same_day_close","entry_price":cl,"entry_index":i})
-                    for h in (1,2,3,5):
-                        ex=byday.get(dates[i+h]) if i+h<len(dates) else None
-                        e["net_%dd_pct"%h]=100*net_return(cl,n(ex,"close")) if ex and n(ex,"close") else None
-                    events.append(e)
-                elif nextbuy:
-                    e=base.copy(); e.update({"path":"limit_up_next_open","entry_price":nextentry,"entry_index":i+1})
-                    for h in (1,2,3,5):
-                        ex=byday.get(dates[i+1+h]) if i+1+h<len(dates) else None
-                        e["net_%dd_pct"%h]=100*net_return(nextentry,n(ex,"close")) if ex and n(ex,"close") else None
-                    events.append(e)
-    return events
+    """Optimizer adapter: analysis features -> backtest labels, no mixed logic."""
+    features=build_daily_features(board_data,dates,contexts)
+    return attach_forward_labels(features,board_data,dates)
 
 def config_pool(path,count=3000):
     rng=random.Random(20261202+(0 if path=="same_day_close" else 100))

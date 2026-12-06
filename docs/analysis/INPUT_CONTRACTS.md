@@ -42,3 +42,11 @@ No analysis or replay may silently substitute a different snapshot time or use i
 - Strategy output distinguishes data-not-evaluated, strategy-rejected, qualified candidate, and unconfigured rules.
 - Market-context fields are enrichment/context only unless a strategy explicitly declares them as an input.
 - Historical evaluation targets at horizons 1/2/3/5 (or other explicit horizons) must be kept separate from the features visible at the signal date.
+
+
+## daily_v3 layer separation (2026-12-07)
+
+- `ashare/analysis/daily_v3.py` owns historical signal-date market/board context, stock price/volume features, and A/B tags. It must use only rows available on the signal date.
+- `ashare/research/backtest/daily_v3.py` owns limit-up next-open execution proxies and forward return labels (1/2/3/5 sessions). These labels are never imported into analysis features.
+- `ashare/research/optimization/daily_v3.py` owns parameter-space generation, profile scoring, candidate ranking, train/OOS selection and optimization reports. It consumes analysis features after backtest labels have been attached.
+- The optimizer's `build_context` and `build_events` remain thin compatibility adapters only. No forward price, trade path or future-return label is computed by the analysis module.
