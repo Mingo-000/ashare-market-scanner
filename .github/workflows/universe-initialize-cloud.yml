@@ -32,4 +32,4 @@ jobs:
         run: |
           set -euo pipefail
           python -m compileall -q ashare
-          python refresh_four_board_universe.py
+          python -m ashare.collectors.universe
