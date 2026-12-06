@@ -53,8 +53,11 @@ jobs:
           ASSET_ROOT="/var/lib/ashare-cloud-assets"
           CODE_BASE="$ASSET_ROOT/runtime/code"
           DATA_ROOT="$ASHARE_DATA_ROOT"
-          TARGET_SHA="$GITHUB_SHA"
-          CODE_REF="${GITHUB_REF_NAME:-main}"
+          CODE_REF="refactor/ashare-business-system"
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
+          TARGET_SHA="$(git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CODE_REF" | awk 'NR==1 {print $1}')"
+          test -n "$TARGET_SHA" || { echo "::error::Unable to resolve fixed code source $CODE_REF"; exit 1; }
           CODE_ROOT="$CODE_BASE/$TARGET_SHA"
 
           echo "===== CLOUD STORAGE PREFLIGHT ====="
@@ -82,9 +85,7 @@ jobs:
             echo "Cloud program differs or is absent; downloading exact GitHub commit."
             STAGE="$(mktemp -d "$CODE_BASE/.stage-$GITHUB_RUN_ID-XXXXXX")"
             trap 'rm -rf "$STAGE"' EXIT
-            AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-            AUTH_HEADER="AUTHORIZATION: basic $AUTH_B64"
-            git -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch \
+            git -c http.version=HTTP/1.1 -c http.extraheader="$AUTH_HEADER" clone --depth 1 --single-branch \
               --branch "$CODE_REF" "https://github.com/$GITHUB_REPOSITORY.git" "$STAGE/repo"
 
             CLONED_SHA="$(git -C "$STAGE/repo" rev-parse HEAD)"
@@ -123,8 +124,8 @@ jobs:
         working-directory: ${{ steps.install.outputs.code_root }}
         run: |
           set -euo pipefail
-          python -m py_compile fetch_board_history.py storage_paths.py
-          python fetch_board_history.py
+          python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
+          python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
 
       - name: Confirm cloud-side data and report paths
         shell: bash
