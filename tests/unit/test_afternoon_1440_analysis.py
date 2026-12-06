@@ -58,11 +58,29 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         self.assertEqual(record["session_low"], 9.2)
         self.assertAlmostEqual(record["today_vs_previous_day_volume_multiple"], 10000.0 / 7000.0)
         self.assertAlmostEqual(record["ma5"], 9.68)
+        self.assertIsNone(features["ma10"])
+        self.assertIsNone(features["ma25"])
         self.assertAlmostEqual(record["ma5_deviation_pct"], (9.8 / 9.68 - 1.0) * 100.0)
         self.assertAlmostEqual(record["close_position"], 0.75)
         self.assertAlmostEqual(record["lower_shadow_ratio"], 0.5)
         self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
         self.assertIsNotNone(record["score_total"])
+
+    def test_all_three_temporary_moving_averages_use_the_signal_price(self):
+        history = pd.DataFrame([
+            {"date": pd.Timestamp("2026-10-01") + pd.Timedelta(days=i),
+             "open": float(i + 1), "high": float(i + 1) * 1.02,
+             "low": float(i + 1) * 0.98, "close": float(i + 1),
+             "volume": 10000.0}
+            for i in range(25)
+        ])
+        features, status = extract_intraday_features(
+            self.stock, self.bars, history, "2026-12-04"
+        )
+        self.assertEqual(status, "features_ready")
+        self.assertAlmostEqual(features["ma5"], (22 + 23 + 24 + 25 + 9.8) / 5)
+        self.assertAlmostEqual(features["ma10"], (17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 10)
+        self.assertAlmostEqual(features["ma25"], (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 25)
 
     def test_legacy_shrink_ratio_is_preserved_when_prior_three_include_zero(self):
         history = self.history.copy()

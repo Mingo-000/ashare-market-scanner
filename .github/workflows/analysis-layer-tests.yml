@@ -79,17 +79,43 @@ jobs:
           from ashare.analysis.data_access.daily_bars import BOARD_IDS, load_board_daily_bars, load_board_universe
           from ashare.analysis.market_context import analyze_market_context
           root=Path(os.environ["ASHARE_DATA_ROOT"])
-          report={"data_root":str(root),"boards":{},"market_context":{},"warnings":[]}
+          report={"data_root":str(root),"boards":{},"market_context":{},"warnings":[],"critical_findings":[]}
           for board in BOARD_IDS:
               bars=load_board_daily_bars(board,root=root)
               universe=load_board_universe(board,root=root)
-              duplicates=int(bars.duplicated(["code","date"]).sum())
-              invalid=int(((bars["high"]<bars["low"]) | (bars["close"]<=0) | (bars["volume"]<0)).sum())
-              report["boards"][board]={"rows":len(bars),"stocks":int(bars["code"].nunique()),
-                  "universe_rows":len(universe),"start":str(bars["date"].min().date()),
-                  "end":str(bars["date"].max().date()),"duplicate_keys":duplicates,"invalid_rows":invalid}
-              if bars.empty or universe.empty or duplicates or invalid:
-                  raise SystemExit(f"DATA_VALIDATION_FAILED: {board}: {report['boards'][board]}")
+              high_low=bars["high"]<bars["low"]
+              close_bad=bars["close"]<=0
+              open_bad=bars["open"]<=0
+              low_bad=bars["low"]<=0
+              volume_negative=bars["volume"]<0
+              zero_volume=bars["volume"]==0
+              invalid=high_low|close_bad|open_bad|low_bad|volume_negative
+              universe_codes=set(universe["code"].astype(str).str.strip())
+              bar_codes=set(bars["code"].astype(str).str.strip())
+              extra=sorted(bar_codes-universe_codes)
+              missing=sorted(universe_codes-bar_codes)
+              sample=bars.loc[invalid,["date","code","open","high","low","close","volume"]].head(12).copy()
+              sample["date"]=sample["date"].astype(str)
+              report["boards"][board]={
+                  "rows":len(bars),"stocks":int(bars["code"].nunique()),"universe_rows":len(universe),
+                  "start":str(bars["date"].min().date()) if not bars.empty else None,
+                  "end":str(bars["date"].max().date()) if not bars.empty else None,
+                  "duplicate_keys":int(bars.duplicated(["code","date"]).sum()),
+                  "invalid_rows":int(invalid.sum()),"high_below_low":int(high_low.sum()),
+                  "nonpositive_open":int(open_bad.sum()),"nonpositive_low":int(low_bad.sum()),
+                  "nonpositive_close":int(close_bad.sum()),"negative_volume":int(volume_negative.sum()),
+                  "zero_volume_rows":int(zero_volume.sum()),
+                  "historical_codes_not_in_current_universe_count":len(extra),
+                  "universe_codes_without_daily_rows_count":len(missing),
+                  "historical_codes_not_in_current_universe_sample":extra[:20],
+                  "universe_codes_without_daily_rows_sample":missing[:20],
+                  "invalid_row_sample":sample.to_dict("records")}
+              if bars.empty or universe.empty:
+                  report["critical_findings"].append(f"{board}: daily bars or universe is empty")
+              if int(invalid.sum())>0:
+                  report["critical_findings"].append(f"{board}: {int(invalid.sum())} invalid OHLCV rows")
+              if int(bars.duplicated(["code","date"]).sum())>0:
+                  report["critical_findings"].append(f"{board}: duplicate stock/date keys")
           daily_root=root/"market_context"/"sina_sectors"/"daily"
           for version in ("0926","1440","1530"):
               candidates=sorted(daily_root.glob(f"*_{version}.csv"))
@@ -102,13 +128,15 @@ jobs:
               report["market_context"][version]={"trade_date":latest,"status":result.get("status"),
                   "summary":result.get("summary",{}),"missing_files":result.get("missing_files",[])}
               if result.get("status")=="MISSING":
-                  raise SystemExit(f"MARKET_CONTEXT_READ_FAILED: {version} {latest}: {result.get('missing_files')}")
+                  report["critical_findings"].append(f"{version} {latest}: market context files missing")
               if result.get("status")=="PARTIAL":
                   report["warnings"].append(f"{version} {latest} market context coverage is PARTIAL")
-          report["status"]="PASS_WITH_WARNINGS" if report["warnings"] else "PASS"
+          report["status"]="FAIL_WITH_FINDINGS" if report["critical_findings"] else ("PASS_WITH_WARNINGS" if report["warnings"] else "PASS")
           out=Path(os.environ["ASHARE_DIAGNOSTICS_ROOT"])/"analysis-layer-validation"/os.environ["ASHARE_RUN_ID"]/"data-validation.json"
           out.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
           print(json.dumps(report,ensure_ascii=False,indent=2))
+          if report["critical_findings"]:
+              raise SystemExit("Data validation completed with critical findings; see data-validation.json")
           PY
       - name: Write unified validation summary
         if: always()
