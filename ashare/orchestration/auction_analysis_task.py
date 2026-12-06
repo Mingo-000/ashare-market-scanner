@@ -165,7 +165,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         combined.append({**row, **strategy_by_key.get(key, {})})
 
     market_status = str(analysis.get("market_context_status", "MISSING"))
-    complete = version.completeness_status == "AVAILABLE" and market_status == "AVAILABLE"
+    complete = version.completeness_status == "AVAILABLE" and market_status in ("AVAILABLE", "PASS")
     overall_status = "AVAILABLE" if complete else ("MISSING" if version.completeness_status == "MISSING" else "PARTIAL")
     out = results_root("auction-analysis")
     out.mkdir(parents=True, exist_ok=True)
