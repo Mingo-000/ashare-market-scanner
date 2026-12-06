@@ -49,11 +49,14 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             )
 
             history = pd.DataFrame([
-                {"date": f"2026-11-{day:02d}", "code": "600001",
+                {"date": day, "code": "600001",
                  "open": 9.5, "high": 10.1, "low": 9.4, "close": 10.0,
-                 "volume": 100000 + day}
-                for day in range(26, 32)
-            ])
+                 "volume": 100000 + index}
+                for index, day in enumerate((
+                    "2026-11-26", "2026-11-27", "2026-11-30",
+                    "2026-12-01", "2026-12-02", "2026-12-03"
+                ))
+            ]))
             def results_path(namespace):
                 return results / namespace / "current"
 
