@@ -96,12 +96,13 @@ jobs:
 
           with tempfile.TemporaryDirectory(prefix="ashare-report-archive-test-") as temp:
               root = Path(temp)
-              report_bytes = (
-                  "# Isolated reporting archive integration test\n\n"
-                  f"- run_id: {run_id}\n"
-                  f"- trade_date: {trade_date}\n"
-                  "- purpose: verify reports branch write, manifest and SHA256\n"
-              ).encode("utf-8")
+              report_text = "\n".join([
+                  "# Isolated reporting archive integration test",
+                  f"- run_id: {run_id}",
+                  f"- trade_date: {trade_date}",
+                  "- purpose: verify reports branch write, manifest and SHA256",
+              ]) + "\n"
+              report_bytes = report_text.encode("utf-8")
               (root / "report.md").write_bytes(report_bytes)
               report = {"trade_date": trade_date, "notification_status": "NOT_SENT"}
               quality = validate_report("test", report, root, ["report.md"])
