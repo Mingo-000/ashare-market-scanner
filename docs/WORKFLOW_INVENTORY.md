@@ -11,7 +11,7 @@
 | 文件 | 触发方式 | 职责 / 备注 |
 |---|---|---|
 | `_cloud-code-bootstrap.yml` | workflow_call | 可复用云端Bootstrap；固定main，拒绝其他业务代码分支 |
-| `cloud-python-runtime.yml` | 仅手动workflow_dispatch | 一次性创建/验证云端常备Python 3.11环境；验证两个Runner，不触发业务采集或邮件 |
+| `cloud-python-runtime.yml` | 仅手动workflow_dispatch | 一次性分别创建/验证两个Runner的Python 3.11环境，并执行main离线全量回归；不触发业务采集或邮件 |
 | `auction-analysis.yml` | 手动；工作日09:30 | 竞价采集与分析入口 |
 | `cloud-migration.yml` | 手动；仅修改本文件时push | 一次性云端资产迁移；脚本直接定义在main workflow内，未触发 |
 | `cloud-migration-resume.yml` | 仅修改本文件时push | 一次性迁移续传；使用固定历史Run ID，未触发，执行前必须重新核对迁移现场 |
@@ -67,5 +67,6 @@
 - `scripts/activate_cloud_python.sh`根据`RUNNER_NAME`选择本机对应环境；不再引用另一Runner的Python解释器。激活阶段只检查Python版本和已安装distribution元数据，不重复pip安装或运行完整依赖导入，降低14:40启动开销。
 - 15个常规业务/测试workflow均调用统一激活脚本；静态审计结果：15个均至少调用一次，0个保留`actions/setup-python`，0个执行`pip install`。其中auction-analysis调用2次、four-board-daily-close调用4次，分别对应多个Job/运行步骤。
 - 例外：`cloud-python-runtime.yml`是手动环境维护workflow，负责两个Runner分别创建环境，保留`actions/setup-python@v5`并各自安装一次依赖；`_cloud-code-bootstrap.yml`使用系统`python3`下载不可变代码快照；两个云端迁移workflow为独立维护工具，不属于15个常规业务/测试workflow，仍需按其专用执行规范使用系统工具。
+- Provision workflow在双Runner环境验证成功后，自动执行常规workflow静态审计、全仓compileall和完整unittest；因此一次手动触发即可完成环境Provision及离线回归，不需要再单独触发Main Offline Full-System Validation。
 - Provision完成后，每个Runner目录内保存`runtime-manifest.json`及`requirements-installed.txt`；双Runner验证记录写入`/var/lib/ashare-cloud-assets/runtime/python/verification/<run_id>/`。实际磁盘占用由Provision workflow的`du -sh`输出记录，不预估或虚报。
 - 首次Provision和离线回归尚未成功前，不得标记常备环境验收完成。该专项不自动触发生产采集、扫描、报告、正式邮件、回测或历史回补。
