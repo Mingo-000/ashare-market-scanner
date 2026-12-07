@@ -10,7 +10,7 @@
 
 | ID | Test | Expected result |
 |---|---|---|
-| EVT-01 | Build identical snapshot twice from identical inputs | Same event ID and deterministic hashes |
+| EVT-01 | Build identical snapshot twice from identical inputs | Same event ID and strategy/parameter/score hashes; snapshot hash includes capture timestamp |
 | EVT-02 | Omit each required identity field in turn | Validation error; no snapshot written |
 | EVT-03 | Adapt a valid \`strategy_result_v1\` candidate | Correct code/date/strategy/parameter/score fields captured |
 | EVT-04 | Adapt rejected/non-candidate Strategy result | Rejected; not counted as recommendation |
