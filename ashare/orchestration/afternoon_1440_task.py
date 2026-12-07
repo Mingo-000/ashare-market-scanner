@@ -15,6 +15,7 @@ from ashare.strategies.inputs import prepare_strategy_input
 from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
+from ashare.reporting.lifecycle import finalize_report, archive_report
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
@@ -209,6 +210,14 @@ def main():
     write_reports(report)
     print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
+    quality = finalize_report("daily_1440", report, OUT, [
+        "four_board_afternoon_report.json", "four_board_afternoon_report.md",
+        "全市场逐股筛选结果.csv", "候选股票明细.csv",
+    ])
+    print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
+    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + trade_date + "-" + datetime.now(BJ).strftime("%H%M%S"))
+    archive = archive_report("daily_1440", trade_date, run_id, OUT)
+    print("REPORT_ARCHIVE_STATUS=" + archive["status"], flush=True)
     if (not report["email_status"].startswith("SMTP_ACCEPTED")
             and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
         raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
