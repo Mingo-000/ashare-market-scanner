@@ -426,3 +426,47 @@
 - GitHub reports归档排除14:40报告的charts目录图像，manifest列出排除文件；云端图表原件不删除。报告Markdown不再生成指向未归档图表的断链。
 - 14:40采集、分析、评分和报告只运行一次；质量门禁通过后，通过同一Python进程中的两个并行交付任务分别执行邮件发送和GitHub归档，不启动第二套策略扫描。
 - 本次只完成代码、单元测试、编排编译及隔离归档验收。**正式14:40生产运行尚未执行；SMTP_ACCEPTED、正式reports归档回读、邮件与归档并行耗时均未验收。**
+
+## 15. 三时点业务闭环与调度收敛（2026-12-08，北京时间）
+
+**用户授权：** 一次性处理业务代码与任务编排，统一09:26、14:40、15:30的采集/分析依赖，消除重复采集和旧日期数据误读；09:30与17:10不再作为独立业务调度。遵守此前“生产调度暂时停止、先优化代码”的要求，本轮不恢复任何三时点Cron，不触发正式采集或正式邮件。
+
+### 15.1 09:26竞价闭环
+
+- `.github/workflows/auction-analysis.yml` 保留一个手动入口，内部按collect→analyze顺序执行；collect阶段同时采集09:26市场环境及竞价源记录，analyze阶段只读取本次交易日持久化输入，不再重新采集。
+- `.github/workflows/market-indices-sina.yml` 移除09:26/15:30独立Cron，保留手动诊断入口；消除市场快照与业务主流程重复调度。
+- `ashare/reporting/auction.py` 先生成邮件草稿并完成报告质量检查，不再在报告构建函数内提前归档。
+- `ashare/orchestration/auction_analysis_task.py` 仅在输入状态为AVAILABLE且报告质量PASS时发送竞价邮件；邮件后更新报告与Manifest通知状态，再归档同一份报告。输入不完整、质量失败或SMTP未接受时返回失败，不将PARTIAL标记为正式交付。
+- 竞价通知及归档凭据仅注入analyze Job，不注入collect Job。
+
+### 15.2 14:40盘中闭环
+
+- `.github/workflows/four-board-afternoon-scan.yml` 保留唯一14:40业务入口（当前仅手动）；依次采集市场环境、四板块14:35–14:40 K线，再执行分析、评分、图表、报告、质量门禁、邮件和归档。
+- `ashare/orchestration/afternoon_1440_task.py` 的正式交付门禁现在同时要求报告质量PASS及`overall_status == PASS`。市场环境或任一板块输入不完整时，只允许保留诊断结果，不允许正式邮件和归档。
+- `four-board-1440-collection.yml` 继续仅用于手动诊断/补采，不增加第二个定时入口。
+
+### 15.3 15:30收盘闭环
+
+- `.github/workflows/four-board-daily-close.yml` 新增`close-analysis` Job，依赖市场环境采集和`auction-pool`完成；`auction-pool`依赖四板块日线采集完成。因此完整顺序为市场环境、股票池更新、四板块日线、涨停池冻结、收盘分析、报告、邮件、归档。
+- `ashare/orchestration/daily_close_task.py` 读取日线时限定`end_date=trade_date`，并要求四板块每只当前股票均有该交易日K线；任一板块日期落后、股票缺失或市场环境不完整即阻断分析交付，不再用历史旧K线补位。
+- 收盘报告质量检查先于邮件发送；质量通过后发送邮件、更新Manifest通知状态，再归档。邮件和归档状态分别核验。
+- `four-board-daily-close-analysis.yml` 保留人工恢复入口，但移除17:10 Cron，不再作为正常业务接续入口。
+
+### 15.4 调度状态与周期任务
+
+- 09:30、17:10独立Cron已移除；09:26、14:40、15:30三个主业务Cron及市场快照独立Cron当前均暂停，等待最新代码回归和隔离端到端模拟验收后再单独恢复。
+- 当前主业务入口均保留workflow_dispatch，便于受控诊断；本轮没有触发任何生产业务入口。
+- 每周最后一个交易日16:00的成分股快照任务不属于三条主业务闭环，本轮未调整。
+- 任务入口统一使用main代码、同一Run ID和交易日期；各业务分析阶段只读取其前序采集产物，不在分析阶段重新采集。
+
+### 15.5 代码提交与验证
+
+- 主要业务代码提交：`10f93052`、`08013d9d`、`4fd138b1`、`fc37cc2e`、`4517e100`、`339ac3a0`、`46d906ff`、`ac2be55b`、`56d9c455`、`09033b39`、`5935c519`、`55b9b808`、`c25a54e5`。
+- 主要Workflow提交：`0f392f54`、`0fe3f9ad`、`5e907a99`、`9470c186`、`78b493e5`、`38d6e1aa`、`27774a64`、`4995c8d1`、`d4b28e6a`、`d4611e4e`。
+- 新增/更新回归：`test_auction_analysis_orchestration.py`断言不完整输入阻断正式邮件和归档；`test_reporting_auction.py`核对草稿生成与归档顺序；新增`test_daily_close_orchestration.py`覆盖旧交易日K线拒绝及当日数据接受。
+- Reporting/Orchestration隔离回归Run [47865099996](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865099996)，执行SHA `3e1bf61594eb1ffdf9ee6512aaa016336455f47f`，Bootstrap、Python环境激活、编译、**27项定向单测**、隔离reports归档及SHA256回读均SUCCESS。
+- 后续同一测试工作流Run [47865423195](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865423195)，执行SHA `8d3e7da2c6d686e20ccd778da3173086bc8be70d`，全部Job SUCCESS。
+- 最新Run [47865562265](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865562265)，执行SHA `03e2551e10eb6ce3af463d8cec8a9bd2a4936566`，正在执行隔离回归；最终状态待回读。
+- **尚未完成的验收：** 最新main SHA的全仓compileall及296项全量单测尚未重新执行；三个时点完整隔离端到端模拟尚未完成；正式生产SMTP接受、正式报告归档回读尚未实测。不得据此恢复生产Cron。
+- 本轮仅执行代码/文档提交及隔离测试工作流；未触发竞价、行情采集、策略生产扫描、正式邮件、回测、历史回补或生产数据清理。
+
