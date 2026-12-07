@@ -153,3 +153,12 @@
 - reports分支仅保留 `docs/REPORT_ARCHIVE.md` 归档规范文件，不保留业务代码、配置、依赖文件或workflow。
 - 后续只追加报告及附件到 `reports/{daily,auction,research,test}/...`。
 - 从reports分支移除的27个通用重复文件仍完整保留在main。
+
+
+## 2026-12-07 main唯一代码源与全量离线测试入口
+
+- 正式业务代码和workflow入口唯一在main；所有当前正式workflow通过main代码bootstrap。bootstrap已拒绝任何非main的code_ref。
+- 新增 .github/workflows/main-offline-full-validation.yml，唯一触发器为workflow_dispatch；运行全量离线编译和unittest discover，不注入SMTP或报告归档凭据，所有测试数据写Run级临时目录。
+- 报告层定向测试 workflow reporting-layer-tests.yml 仍保持 repository_dispatch only；未修改其原触发约束。
+- 旧分支workflow YAML已清理；本文件前文旧workflow表格属于历史审计快照，不是当前入口清单。当前执行以main/.github/workflows实际文件为准。
+- 该全量测试工作流尚无有效测试Run；最初两个提交对应的失败Run没有job证据，后续触发键已修正为引号形式。
