@@ -7,7 +7,7 @@ from unittest.mock import patch
 from email import policy
 from email.parser import BytesParser
 
-from ashare.reporting.daily_close import save_csv
+from ashare.reporting.daily_close import save_csv, build_email_draft
 from ashare.notifications.daily_close import send_email
 
 
@@ -21,6 +21,8 @@ class DailyCloseReportingTests(unittest.TestCase):
         self.candidate_csv = self.out / "intersection.csv"
         self.all_csv.write_text("code\n600001\n", encoding="utf-8")
         self.candidate_csv.write_text("code\n600001\n", encoding="utf-8")
+        self.board_names = {"main_sh": "沪市主板", "main_sz": "深市主板"}
+        self.main_boards = ("main_sh", "main_sz")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -32,6 +34,13 @@ class DailyCloseReportingTests(unittest.TestCase):
         self.assertIn("code", content)
         self.assertNotIn("types", content)
         self.assertNotIn("A/B", content)
+
+    def _draft(self, candidates=None, boards=None):
+        return build_email_draft(
+            "2026-12-04", candidates or [], boards or {}, [],
+            self.candidate_csv, self.all_csv, self.board_names,
+            self.main_boards, self.out,
+        )
 
     def test_email_keeps_intersection_wording_inline_chart_and_attachment_order(self):
         candidate = {
@@ -46,16 +55,12 @@ class DailyCloseReportingTests(unittest.TestCase):
             "SMTP_USER": "sender@example.com", "SMTP_PASSWORD": "not-used",
             "EMAIL_TO": "receiver@example.com",
         }
+        with patch("ashare.reporting.daily_close.make_chart", return_value=self.png) as chart:
+            draft = self._draft([candidate], boards)
         with patch.dict(os.environ, env, clear=True), patch(
-            "ashare.notifications.daily_close.build_close_chart", return_value=self.png
-        ) as chart, patch(
             "ashare.notifications.daily_close.send_mime_message"
         ) as send:
-            status = send_email(
-                "2026-12-04", [candidate], boards, [], self.candidate_csv,
-                self.all_csv, {"main_sh": "沪市主板", "main_sz": "深市主板"},
-                ("main_sh", "main_sz"), self.out,
-            )
+            status = send_email(draft)
         self.assertEqual(status, "SMTP_ACCEPTED_INLINE_CHARTS:1")
         chart.assert_called_once()
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
@@ -72,26 +77,20 @@ class DailyCloseReportingTests(unittest.TestCase):
             "SMTP_USER": "sender@example.com", "SMTP_PASSWORD": "not-used",
             "EMAIL_TO": "receiver@example.com",
         }
+        draft = self._draft()
         with patch.dict(os.environ, env, clear=True), patch(
             "ashare.notifications.daily_close.send_mime_message"
         ) as send:
-            status = send_email(
-                "2026-12-04", [], {}, [], self.candidate_csv, self.all_csv,
-                {"main_sh": "沪市主板", "main_sz": "深市主板"},
-                ("main_sh", "main_sz"), self.out,
-            )
+            status = send_email(draft)
         self.assertEqual(status, "SMTP_ACCEPTED_INLINE_CHARTS:0")
         send.assert_called_once()
 
     def test_missing_secrets_does_not_attempt_smtp(self):
+        draft = self._draft()
         with patch.dict(os.environ, {}, clear=True), patch(
             "ashare.notifications.daily_close.send_mime_message"
         ) as send:
-            status = send_email(
-                "2026-12-04", [], {}, [], self.candidate_csv, self.all_csv,
-                {"main_sh": "沪市主板", "main_sz": "深市主板"},
-                ("main_sh", "main_sz"), self.out,
-            )
+            status = send_email(draft)
         self.assertTrue(status.startswith("NOT_SENT_MISSING_SECRETS:"))
         send.assert_not_called()
 
