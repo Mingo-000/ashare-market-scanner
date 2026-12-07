@@ -186,3 +186,17 @@ The following correctness fixes and additional fixtures were committed after the
 - Corrected `ashare/reporting/afternoon_1440.py` to use `stock["code"]` and `stock["name"]` in the title; chart data, date filtering, moving averages and recommendation shape are unchanged.
 - Production fix commit: `1050441ce6edfd9cf4cde1410ff410f8e80873f2` on main.
 - **Status: FIX COMMITTED; CURRENT-HEAD RUNNER VERIFICATION PENDING.**
+
+## 11. Phase 1 event-contract additions (2026-12-08)
+
+| ID | Test | Expected result |
+|---|---|---|
+| EVT-01 | Snapshot with date-only identity | Explicit `DATE_LEVEL_ONLY` quality; no false intraday precision |
+| EVT-02 | Distinct signal timestamps for same stock/session/strategy | Different event IDs but same opportunity-series ID |
+| EVT-03 | Auction source signal date differs from decision date | Preserve payload signal date and Strategy trade date separately |
+| EVT-04 | Decision price absent or invalid | Mark price missing; never infer from close |
+| EVT-05 | Missing point-in-time context or lineage | Explicit missing-field lists; do not fabricate values |
+| EVT-06 | Snapshot tampering and duplicate persistence | Content hash validation and exclusive write-once persistence remain enforced |
+| EVT-07 | Legacy snapshot identity | Integrity validation remains compatible with pre-extension identity fields |
+
+Current code adds unit coverage for EVT-01, EVT-02, EVT-03 and EVT-05. EVT-04 is covered by the explicit status field but needs an additional invalid-price fixture. EVT-06 retains the existing tamper/duplicate test. EVT-07 requires a legacy fixture before the contract can be considered fully compatible. All newly changed tests remain pending a Runner execution on the exact latest main SHA.
