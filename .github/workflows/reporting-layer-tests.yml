@@ -97,10 +97,10 @@ jobs:
           with tempfile.TemporaryDirectory(prefix="ashare-report-archive-test-") as temp:
               root = Path(temp)
               report_bytes = (
-                  "# Isolated reporting archive integration test\\n\\n"
-                  f"- run_id: {run_id}\\n"
-                  f"- trade_date: {trade_date}\\n"
-                  "- purpose: verify reports branch write, manifest and SHA256\\n"
+                  "# Isolated reporting archive integration test\n\n"
+                  f"- run_id: {run_id}\n"
+                  f"- trade_date: {trade_date}\n"
+                  "- purpose: verify reports branch write, manifest and SHA256\n"
               ).encode("utf-8")
               (root / "report.md").write_bytes(report_bytes)
               report = {"trade_date": trade_date, "notification_status": "NOT_SENT"}
@@ -113,6 +113,8 @@ jobs:
                   raise SystemExit(f"archive did not succeed: {result}")
 
               archive_path = result["path"]
+              if archive_path.startswith("reports/"):
+                  raise SystemExit(f"archive path incorrectly contains duplicate reports root: {archive_path}")
               remote_manifest = get_json(
                   f"/repos/Mingo-000/ashare-market-scanner/contents/{archive_path}/manifest.json?ref=reports"
               )
