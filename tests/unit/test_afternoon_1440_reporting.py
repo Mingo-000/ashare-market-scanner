@@ -8,7 +8,7 @@ from unittest.mock import patch
 from email import policy
 from email.parser import BytesParser
 
-from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports
+from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports, build_email_draft
 from ashare.notifications.afternoon_1440 import send_email
 
 
@@ -80,7 +80,8 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True), patch(
             "ashare.notifications.afternoon_1440.send_mime_message"
         ) as send:
-            status = send_email(report, csv_paths, self.out)
+            draft = build_email_draft(report, csv_paths, self.out)
+            status = send_email(draft)
         self.assertEqual(status, "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:0")
         self.assertEqual(send.call_count, 1)
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
