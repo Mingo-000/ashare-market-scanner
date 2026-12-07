@@ -207,4 +207,4 @@ jobs:
           set -euo pipefail
           python -m py_compile ashare/orchestration/daily_close_task.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/lifecycle.py
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
-        run: python -m ashare.orchestration.runner --task daily-close-analysis ${{ inputs.trade_date && format('--trade-date {0}', inputs.trade_date) || '' }}
+        run: python -m ashare.orchestration.runner --task daily-close-analysis
