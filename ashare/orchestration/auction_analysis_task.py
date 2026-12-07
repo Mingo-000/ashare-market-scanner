@@ -19,7 +19,8 @@ from ashare.analysis.auction import analyze_auction_input
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.storage.paths import data_root, results_root
-from ashare.strategies.auction import evaluate_auction_input
+from ashare.strategies.engine import execute_strategy
+from ashare.strategies.outputs import to_report_payloads
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz")
@@ -190,7 +191,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     )
 
     analysis = analyze_auction_input(request)
-    strategy_rows = evaluate_auction_input(request)
+    strategy_results = execute_strategy("auction_next_day", request)
+    strategy_rows = to_report_payloads(strategy_results)
     strategy_by_key = {(str(row.get("board", "")), _code(row.get("code"))): row for row in strategy_rows}
     combined = []
     for row in analysis.get("stock_analysis", []):

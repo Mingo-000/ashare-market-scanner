@@ -1733,7 +1733,7 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 
 ### 实际代码实施
 详见`docs/STRATEGY_LAYER_REFACTOR.md`第8节。主要完成：
-1. 策略注册和生命周期：`ashare/strategies/registry.py`、`config/registry.json`；14:40和15:30启用，竞价基础默认关闭，历史回放标记RESEARCH_ONLY并默认关闭。
+1. 策略注册和生命周期：`ashare/strategies/registry.py`、`config/registry.json`；14:40和15:30启用，竞价基础启用但仅为FOUNDATION_ONLY资格校验，不进入ACTIVE自动策略批次，历史回放标记RESEARCH_ONLY并默认关闭。
 2. 参数中心：`ashare/strategies/parameters.py`及`config/strategy_params.json`；策略独立参数、active_version、历史版本读取、SHA256快照。通用`ashare.config.load_strategy_params()`保留原签名并委托策略层；通用配置JSON仅保留运行参数。
 3. 分析输入契约适配：`ashare/strategies/inputs.py`，按策略校验现有分析输出；不读取或修改分析层文件路径。
 4. 统一执行和结果接口：`engine.py`、`outputs.py`、`workflows.py`；标准`strategy_result_v1`并保留原始payload。

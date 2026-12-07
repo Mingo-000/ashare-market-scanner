@@ -3,7 +3,7 @@
   "strategies": {
     "intraday_1440": {"enabled": true, "lifecycle": "ACTIVE"},
     "daily_close": {"enabled": true, "lifecycle": "ACTIVE"},
-    "auction_next_day": {"enabled": false, "lifecycle": "FOUNDATION_ONLY"},
+    "auction_next_day": {"enabled": true, "lifecycle": "FOUNDATION_ONLY"},
     "daily_replay": {"enabled": false, "lifecycle": "RESEARCH_ONLY"}
   }
 }

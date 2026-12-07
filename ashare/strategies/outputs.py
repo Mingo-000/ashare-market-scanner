@@ -77,3 +77,8 @@ def rank_candidates(results: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]
     for index, item in enumerate(ranked, start=1):
         item["rank"] = index
     return ranked
+
+
+def to_report_payloads(results: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Unwrap a batch of standard results for existing report consumers."""
+    return [payload for item in results if (payload := to_report_payload(item)) is not None]

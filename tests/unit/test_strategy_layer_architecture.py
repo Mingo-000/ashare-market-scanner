@@ -4,7 +4,7 @@ from unittest.mock import patch
 from ashare.config import load_strategy_params
 from ashare.strategies.engine import execute_strategy
 from ashare.strategies.inputs import prepare_strategy_input
-from ashare.strategies.outputs import build_strategy_result, rank_candidates, to_report_payload
+from ashare.strategies.outputs import build_strategy_result, rank_candidates, to_report_payload, to_report_payloads
 from ashare.strategies.parameters import load_parameters, parameter_metadata
 from ashare.strategies.registry import (
     StrategyDefinition, get_strategy, list_strategies, set_strategy_enabled,
@@ -16,9 +16,8 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
         ids = {item.strategy_id for item in list_strategies()}
         self.assertTrue({"intraday_1440", "daily_close", "auction_next_day", "daily_replay"} <= ids)
         self.assertTrue(get_strategy("intraday_1440", require_enabled=True).enabled)
-        self.assertFalse(get_strategy("auction_next_day").enabled)
-        with self.assertRaises(RuntimeError):
-            get_strategy("auction_next_day", require_enabled=True)
+        self.assertTrue(get_strategy("auction_next_day").enabled)
+        self.assertEqual(get_strategy("auction_next_day").lifecycle, "FOUNDATION_ONLY")
 
     def test_strategy_switch_is_independent_and_process_local(self):
         before = get_strategy("daily_close").enabled
@@ -63,6 +62,20 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
                 "intraday_1440", {"session_close": 10},
                 trade_date="2026-12-07", snapshot_version="1440",
             )
+
+    def test_auction_foundation_dispatch_uses_standard_batch_result(self):
+        row = {"code": "600001", "buy_decision": "NOT_EVALUATED_RULES_UNCONFIRMED"}
+        definition = StrategyDefinition(
+            strategy_id="auction_next_day", version="0.1.0",
+            input_contract="auction_input_0926_v1", output_contract="strategy_result_v1",
+            parameter_profile=None, lifecycle="FOUNDATION_ONLY", enabled=True,
+            evaluator=lambda request: [row],
+        )
+        with patch("ashare.strategies.engine.get_strategy", return_value=definition):
+            results = execute_strategy("auction_next_day", object())
+        self.assertEqual(len(results), 1)
+        self.assertFalse(results[0]["candidate"])
+        self.assertEqual(to_report_payloads(results), [row])
 
     def test_result_contract_preserves_legacy_report_payload(self):
         payload = {"code": "600001", "pattern_A": True, "score_total": 88.5}
