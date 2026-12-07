@@ -1,7 +1,7 @@
 """14:40 report notification dispatch; formatting is preserved from the existing contract."""
 import os
-from ashare.reporting.mime import build_related_message
-from ashare.reporting.smtp import send_mime_message
+from ashare.notifications.mime import build_related_message
+from ashare.notifications.smtp import send_mime_message
 
 def send_email(report, csv_paths, out_dir):
     required=["SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO"]
