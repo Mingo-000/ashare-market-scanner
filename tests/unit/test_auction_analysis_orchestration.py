@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,13 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             self.assertTrue(Path(result["json_file"]).is_file())
             self.assertTrue(Path(result["csv_file"]).is_file())
             self.assertTrue(Path(result["manifest_file"]).is_file())
+            report_manifest = json.loads(
+                (Path(result["report_dir"]) / "manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                report_manifest["archive"]["status"],
+                "BLOCKED_INPUT_OR_QUALITY_GATE",
+            )
             saved = pd.read_csv(result["csv_file"], encoding="utf-8-sig")
             self.assertEqual(saved.iloc[0]["strategy_input_status"], "READY_FOR_CONTEXTUAL_EVALUATION")
             self.assertFalse(bool(saved.iloc[0]["auction_change_is_hard_gate"]))
