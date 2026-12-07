@@ -21,7 +21,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
     args = parser.parse_args(argv)
-    if args.trade_date:
+    raw_trade_date = args.trade_date or os.getenv("TRADE_DATE")
+    if raw_trade_date:
+        from ashare.orchestration.collection_task import normalize_trade_date
+        args.trade_date = normalize_trade_date(raw_trade_date)
         os.environ["TRADE_DATE"] = args.trade_date
     if args.board:
         os.environ["BOARD"] = args.board
