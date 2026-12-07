@@ -491,3 +491,12 @@
 - workflow inventory已同步。代码提交：`4d9e73ff89da481171fbfd6cc95821e3c1806107`；清单提交：`f4328ef0063f59e801f245f30c936e848444998a`。
 - 当前只读预检workflow已被GitHub识别为active；尚未运行。当前连接未提供Actions workflow_dispatch触发能力，需用户在GitHub Actions页面手动触发，输入日期保持`2026-12-07`。
 - 预检成功后，依据真实快照可用性再确定三个时点的隔离分析/报告/邮件MIME/归档回读测试路径；不以测试夹具冒充真实历史表现。生产Cron继续暂停。
+
+
+## 18. 12月4日收盘涨停池补建（2026-12-08，北京时间）
+
+- 只读预检Run [47877057470](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47877057470) 的原始日志确认：09:26前序信号日期解析为2026-12-04；唯一缺失的前序涨停池文件为 `data/auction_daily/2026-12-04_pool.csv`。四板块日线历史文件的最新日期均为2026-12-04；12月7日当天日线尚未采集是另一个日期问题，不影响构建12月4日涨停池。
+- `ashare/collectors/preparation/auction_pool.py` 的 `build_prior_limit_up_pool_snapshot("2026-12-04")` 会读取截至12月4日的四板块日线，提取沪深主板收盘涨停记录，并写入 `auction_daily/2026-12-04_pool.csv`；文件不可变，内容一致时幂等返回 `ALREADY_EXISTS`。
+- 为避免重复采集日线、覆盖当前股票池或触发15:30收盘分析/正式邮件/正式归档，新增独立手动workflow `.github/workflows/historical-auction-pool-rebuild.yml`，只调用既有 `auction-pool` 任务，使用云端常备Python；无SMTP、无归档写入、无日线采集。
+- workflow提交：`eec7c1fd87f118da244061645e8aa1857c7606bb`；workflow inventory同步提交：`4c2124e6ee3415c411d83c2566fd032fe7e5679c`。
+- **待执行：** 当前GitHub连接未提供Actions workflow_dispatch触发能力，需用户在Actions中手动启动该workflow，`trade_date=2026-12-04`。启动后再核对Run日志和云端目标文件；成功前不得宣称涨停池已生成。生产Cron继续暂停。
