@@ -167,3 +167,15 @@
 
 本节只完成审计，不授权清理。尽管理论文件数据块可回收量约1.55 GiB，58个快照的`.git`元数据仍受现行存储规范保护。任何删除Git元数据、快照或其他资产的操作，必须另行提交逐项路径、影响范围、回滚方案并取得用户单独授权；在授权前全部原样保留。
 
+
+
+## 8. Main离线全量验证最新进展（2026-12-07）
+
+- 用户已明确：后续正式业务代码和正式业务工作流统一在 `main` 内开发、维护和运行。本次修复及文档同步均只提交到 `main`。
+- Run #45：[47762525221](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47762525221)，执行SHA `494129394fefc2d25639e174ac5ef1307df8f4f6`。Bootstrap、main-only旧分支引用审计、全仓compileall通过；288项测试中287通过、1项错误。12项Strategy Performance & Feedback专项测试通过。
+- 唯一错误是 `tests/unit/test_afternoon_1440_reporting.py::test_missing_secrets_does_not_attempt_smtp` 使用过期调用 `send_email(report, paths, out_dir)`。当前Notifications契约为 `send_email(draft)`，邮件草稿必须先由Reporting生成。
+- 已修复该测试：先调用 `build_email_draft(report, paths, self.out)`，再调用 `send_email(draft)`；保留缺少SMTP凭据时 `send_mime_message` 不得调用的断言。
+- 修复提交：`47d6e0eba148200fcc61a0ca9283b12f9e6bd7f8`。仅修改测试，不修改生产通知、编排、策略或Research运行代码。
+- 测试计划与Research实施文档已同步记录Run #45结果及修复状态。
+- **当前状态：修复已提交，最新Runner验证待执行。** 不得将287/288写成全量通过。需在GitHub Actions手动触发Main Offline Full-System Validation，选择main；通过标准是该次Run使用包含修复的代码SHA，完整unittest全部通过，且清理步骤成功。
+- 本次及后续全量离线验证不触发生产采集、扫描、竞价、正式邮件、历史回补或策略优化。
