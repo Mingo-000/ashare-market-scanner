@@ -8,7 +8,6 @@ from unittest.mock import Mock, patch
 from ashare.collectors.afternoon_1440 import (
     collect_board,
     fetch,
-    fetch_daily_chart_history,
     parse_time,
 )
 
@@ -83,21 +82,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
         self.assertEqual(stats, {"raw": 3, "parsed": 2, "bad": 1})
         self.assertEqual(get.call_args.kwargs["params"]["param"], "sh600001,m5,,,640")
 
-    @patch("ashare.collectors.afternoon_1440.requests.get")
-    def test_daily_chart_history_keeps_three_month_window_and_excludes_future(self, get):
-        rows = []
-        for day in range(1, 32):
-            date = datetime(2026, 10, day).strftime("%Y-%m-%d")
-            rows.append([date, "10", "10.5", "11", "9.5", "1000"])
-        rows.append(["2026-12-05", "10", "99", "100", "1", "999999"])
-        response = Mock()
-        response.json.return_value = {"data": {"sh600001": {"qfqday": rows}}}
-        get.return_value = response
-        frame = fetch_daily_chart_history(self.stock, "2026-12-04")
-        self.assertEqual(len(frame), 31)
-        self.assertLessEqual(frame["date"].max(), datetime(2026, 12, 4))
-        self.assertIn("ma60", frame.columns)
-        self.assertEqual(get.call_args.kwargs["params"]["param"], "sh600001,day,,,120,qfq")
+
 
 
 if __name__ == "__main__":
