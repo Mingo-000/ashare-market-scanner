@@ -19,17 +19,18 @@ class ReportingRebuildTests(unittest.TestCase):
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
             result = rebuild_report("daily_1440", source, output)
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue((output / "email_body.html").is_file())
         self.assertEqual(result["status"], "REBUILT")
         self.assertEqual(manifest["quality"]["status"], "PASS")
-        self.assertTrue((output / "email_body.html").is_file())
 
-    def test_rebuild_1530_from_saved_json_and_csv_only(self):
+    def test_rebuild_daily_close_from_saved_json_and_csv_only(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / "source"; output = root / "rebuilt"
             source.mkdir()
             report = {"trade_date": "2026-12-07", "candidate_count": 0,
-                "limit_up_pool_count": 0, "main_board_universe_rows": 0, "board_status": {"main_sh": {"status": "OK"}, "main_sz": {"status": "OK"}}, "market_context": {"status": "PASS", "summary": {}},
-                "candidates": []}
+                "limit_up_pool_count": 0, "main_board_universe_rows": 0,
+                "board_status": {"main_sh": {"status": "OK"}, "main_sz": {"status": "OK"}},
+                "market_context": {"status": "PASS", "summary": {}}, "candidates": []}
             (source / "four_board_daily_close_report.json").write_text(
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
             for name in ("沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
@@ -37,9 +38,9 @@ class ReportingRebuildTests(unittest.TestCase):
                 (source / name).write_text("message\n", encoding="utf-8")
             result = rebuild_report("daily_close", source, output)
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue((output / "email_body.txt").is_file())
         self.assertEqual(result["status"], "REBUILT")
         self.assertEqual(manifest["quality"]["status"], "PASS")
-        self.assertTrue((output / "email_body.txt").is_file())
 
 
 if __name__ == "__main__":
