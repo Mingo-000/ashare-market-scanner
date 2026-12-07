@@ -118,3 +118,47 @@ def load_recommendation_snapshots(path: str | Path) -> list[dict[str, Any]]:
             except json.JSONDecodeError as exc:
                 raise ValueError(f"invalid snapshot JSON at line {line_number}") from exc
     return rows
+
+
+def snapshot_from_strategy_result(
+    result: Mapping[str, Any], *, board: str,
+    recommendation_type: str, parameters: Mapping[str, Any],
+    score_profile: Mapping[str, Any] | None = None,
+    context: Mapping[str, Any] | None = None,
+    lineage: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Adapt the current strategy_result_v1 envelope without changing Strategies.
+
+    The caller must supply point-in-time board/context and the exact effective
+    parameter snapshot. Rejected results are not recommendation events.
+    """
+    if result.get("result_contract") != "strategy_result_v1":
+        raise ValueError("unsupported Strategy result contract")
+    if result.get("passed") is not True or result.get("candidate") is not True:
+        raise ValueError("only passed candidate results can be recommendation snapshots")
+    payload = result.get("payload")
+    if not isinstance(payload, Mapping):
+        raise ValueError("strategy result payload is missing")
+    recommendation = {
+        **dict(payload),
+        "code": result.get("stock_code") or payload.get("code"),
+        "board": board,
+        "signal_date": result.get("trade_date"),
+        "recommendation_type": recommendation_type,
+        "score": result.get("score"),
+        "score_components": result.get("score_details") or {},
+        "rank": result.get("rank"),
+        "hard_filter_result": {"passed": result.get("passed"),
+                               "reject_reasons": result.get("reject_reasons") or []},
+        "data_readiness": result.get("data_status", "UNKNOWN"),
+    }
+    strategy = {
+        "strategy_id": result.get("strategy_id"),
+        "version": result.get("strategy_version"),
+        "parameter_version": result.get("parameter_version"),
+        "parameter_sha256": result.get("parameter_sha256"),
+    }
+    return build_recommendation_snapshot(
+        recommendation, strategy=strategy, parameters=parameters,
+        score_profile=score_profile, context=context, lineage=lineage,
+    )
