@@ -1,11 +1,11 @@
 # Research Layer Implementation & Remediation Plan
 
 - Baseline: Research Layer Architecture Baseline V1.0 (USER-APPROVED)
-- Branch: `refactor/ashare-business-system`
+- Branch: `main` (sole authoritative business-code and workflow source)
 - Scope: Research-owned code, research tests and research documentation only
 - Protected: Collectors, Analysis, Strategies; Reporting remains independently owned
 
-> **Current execution override (2026-12-07, Beijing time):** main is now the sole source of production business code and workflows. The old refactor/ashare-business-system branch labels and branch-only instructions below are historical implementation context, not current checkout or deployment instructions. Future research code, tests, configuration, and active documentation are maintained on main; any exception requiring an old branch needs the user's prior confirmation. This does not authorize production replay or optimization.
+> **Current execution rule (2026-12-07, Beijing time):** `main` is the sole authoritative source for business code, tests, active documentation and workflows. Research code and tests are maintained on `main`. Historical branch names below are retained only where needed to explain past implementation decisions; they are never runtime sources. This document does not authorize production replay or optimization.
 
 ## 1. System architecture
 
@@ -72,7 +72,7 @@ Foundations precede execution; execution precedes evidence; evidence and OOS val
 | `storage/paths.py` | shared storage | reuse current research_root; no path-policy edits |
 | `reporting/{files,replay,optimizer}.py` | parallel Reporting | leave rendering/serialization ownership there |
 | existing replay/optimizer tests | tests | retain and extend |
-| `hybrid-daily-v2-replay.yml` | existing manual workflow | leave unchanged and do not trigger |
+| V2/V3 research execution workflow | no dedicated V2/V3 workflow exists on current `main` | do not reuse old hybrid workflows or production schedules; a separate research-only manual workflow belongs to the next business-preparation phase |
 
 No raw data, historical output, cloud asset, data branch or report archive is moved, deleted, cleaned or overwritten.
 
@@ -103,10 +103,10 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 | R-01 | Strategies | V2 previously called `evaluate_daily_replay` directly although formal `execute_strategy` exists | fixed in this remediation from Research caller only; no Strategy file changed |
 | R-02 | Analysis | V2 uses existing `analyze_daily_replay` and daily-bar access contract | retain read-only; no Analysis change proposed |
 | R-03 | Strategies | V3 previously used a research-side selector | RESOLVED at the Research caller: candidate hard parameters now map to the formal daily_replay parameter contract and qualification calls execute_strategy; remaining market/board/gap overlays and score ranking are research-owned by design. No Strategy file changed |
-| R-04 | Analysis | normalized daily loader filters invalid rows/deduplicates before Research sees them | raw-file audit requires a supported read-only Analysis audit contract; any new Analysis interface/path requires second confirmation |
-| R-05 | Analysis | historical point-in-time sector/concept membership and bars not proven in current research dataset | new Analysis feature/path/schema requires second confirmation; no current-membership backfill |
-| R-06 | Collectors | missing snapshots/fields may imply source/cadence changes | collector code/config/source/schedule changes require separate second confirmation |
-| R-07 | Reporting | research scripts import Reporting Markdown renderers | coordinate structured-output/report-render boundary with parallel Reporting work; no Reporting code changed |
+| R-04 | Analysis | normalized daily loader filters invalid rows/deduplicates before Research sees them | NOT PLANNED now. Use the existing normalized Analysis output; revisit only if a concrete research task exposes a blocking data-quality issue. No new Analysis audit interface is authorized. |
+| R-05 | Analysis | historical point-in-time sector/concept membership and bars are not proven in the current research dataset | DEFERRED. Make no current changes to the existing time-point design. Revisit only if a concrete downstream task encounters a blocking issue; no current-membership backfill. |
+| R-06 | Collectors | a downstream research task may need additional source fields or snapshots | DEFERRED. No collector changes now. A concrete downstream requirement must specify fields, source, date coverage and cadence, then receive separate user confirmation. |
+| R-07 | Reporting | research scripts currently call existing Reporting Markdown renderers | DEFERRED. No Reporting code or cross-layer interface changes now. Keep current behavior; revisit only when a concrete task encounters an integration blocker. |
 
 ## 7. Known limitations
 
@@ -119,7 +119,7 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 
 ## 8. Safety
 
-This remediation does not trigger collectors, production scans, formal email, long-running replay/optimization or cloud cleanup. Existing manual workflows remain unchanged. Research writes only under the existing research root in unique experiment directories. Protected layers, Reporting, orchestration, storage path policy, main and data assets are untouched.
+This remediation does not trigger collectors, production scans, formal email, long-running replay/optimization or cloud cleanup. The current main tree has no dedicated V2/V3 research execution workflow; the main offline validation workflow is a manual-only test entry, not a research runner. Research writes only under the existing research root in unique experiment directories. Protected Collector/Analysis/Strategy/Reporting interfaces and storage path policy are not changed except for Research-owned callers/utilities described in the current audit.
 
 ## 9. Status
 
@@ -162,8 +162,9 @@ This remediation does not trigger collectors, production scans, formal email, lo
 ### 10.3 Test coverage and workflow execution
 
 - tests/unit/test_research_foundation.py now covers deterministic manifests, read-only diagnostics, readiness blocking, write-once experiment and artifact records, promotion gating, event identity, T+1 and limit-lock fill restrictions, walk-forward chronology, factor quantiles, Strategy API candidate-parameter mapping and execution, point-in-time membership fail-closed behavior, portfolio accounting, drift evidence and research dataset preparation.
-- The foundation test class is imported by tests/unit/test_optimizer_ab_integration.py, which is already part of the existing cloud validation command. This avoids changing any workflow file or introducing a new workflow trigger.
-- A push to refactor/ashare-business-system should trigger the existing analysis-layer-tests.yml workflow. Acceptance requires its current-head Run to finish successfully and the job logs to show both compileall and the full listed unit/regression command passing. A previous successful run on an earlier SHA is not evidence for this implementation.
+- The foundation test class is imported by `tests/unit/test_optimizer_ab_integration.py`; the canonical main-only test entry is `.github/workflows/main-offline-full-validation.yml`, which runs `compileall` and the complete `unittest discover` suite on a Tencent Cloud self-hosted Runner.
+- The canonical validation workflow is manual-only (`workflow_dispatch`). It is not a replay/optimization workflow and must not trigger production data collection, scans, reports or email. The prior `analysis-layer-tests.yml` and refactor-branch trigger instructions are historical and are not current workflow entry points.
+- The previously observed main Run `47751835969` had no job records. Inspection found `runner.temp` expressions in job-level `env`, where that context is unavailable; the workflow now uses `github.workspace` for its isolated temporary paths. A fresh valid Run is still required to prove the corrected workflow executes.
 
 ### 10.4 Remaining hard boundaries
 
@@ -205,3 +206,33 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - Current-head cloud Run 47743561979 completed SUCCESS: compileall PASS; 110 unit/regression tests OK; read-only cloud validation PASS_WITH_WARNINGS with zero critical findings.
 - Additional Strategy Layer workflow Run 47742754444 completed SUCCESS with 63 tests OK on SHA 3eea2dcf5abc779081f314e9525dc2580e80a461. The current-head Analysis workflow above is the acceptance evidence for the expanded Research utilities.
 - Cloud validation warnings remain limited to missing persisted 09:26, 14:40 and 15:30 market-context snapshots. No data was modified.
+
+## 12. Main-branch foundation audit and remediation (2026-12-07)
+
+### 12.1 Current code and dependency findings
+- The current main tree contains 53 entries under `ashare/research/`, covering all twelve approved responsibility modules. The research implementation is synchronized to main; the old refactor branch is not a runtime source.
+- V2 reads persisted daily bars through the existing Analysis data-access layer and calls the formal Strategy execution API. V3 builds signal-time Analysis features, maps candidate hard parameters to the formal Strategy parameter contract and calls the formal Strategy API.
+- Research-to-Analysis and Research-to-Strategy calls are intentional. Research still imports existing Reporting renderers (R-07 deferred by user). `ashare/strategies/research_bridge.py` is a legacy reverse-direction adapter; repository search found no current caller, so it is not part of the active V2/V3 execution path and was not changed because Strategy-layer changes are outside this authorization.
+- V3's main entrypoint was missing module-level imports for dataset preparation, experiment lifecycle and Strategy registry functions. These imports are now explicit; a foundation test asserts their availability.
+
+### 12.2 Dataset lineage and experiment lifecycle fixes
+- V2/V3 now hash the exact daily CSV input files, including board, session filename, byte length and each file's SHA256. The aggregate and per-board fingerprints are recorded in the dataset manifest; mutable labels such as `current` are no longer used as the daily-data version.
+- V2/V3 now write terminal `FAILED` or `CANCELLED` completion records for Python exceptions and interrupts after an experiment has been created. Existing terminal records remain write-once and are not overwritten. A hard process kill can still leave a `RUNNING` record; such a record must be treated as incomplete, never as success.
+- Research outputs continue to use the isolated `research_root()` experiment directory. Input files are opened read-only; no source data, data branch, production results or formal strategy parameters are written by these changes.
+
+### 12.3 Current workflow state
+- The main tree contains 16 workflow YAML files: one reusable bootstrap and 15 callable workflows. GitHub reports all 16 as `active` (enabled); this is not evidence that they are currently running.
+- All active business workflows that use the shared bootstrap specify `code_ref: main`. The current workflow inventory and trigger schedule are recorded in `docs/WORKFLOW_INVENTORY.md` Section 8.
+- No dedicated V2/V3 research execution workflow exists on main. The manual-only `main-offline-full-validation.yml` is the canonical full test entry and does not run research jobs.
+- The previous main full-validation Run `47751835969` failed before producing any job records. Its job-level `runner.temp` expressions were replaced with `github.workspace` paths. A new valid run is still required; do not claim the corrected workflow passed until its jobs and test logs are available.
+
+### 12.4 Cross-layer decisions confirmed by the user
+- R-04: no raw-source audit interface now; revisit only if a concrete issue blocks research.
+- R-05: no time-point design changes now; revisit only when a concrete task encounters a blocker.
+- R-06: no Collector changes now; additional collection requires a concrete field/source/cadence request and separate approval.
+- R-07: no Reporting changes now; retain the current renderer calls and revisit only if a concrete integration blocker appears.
+
+### 12.5 Validation still outstanding
+- The code and tests have been committed to main, but the GitHub connector available in this session does not expose a workflow-dispatch action. Therefore the corrected full offline validation has not yet been triggered or proven by a fresh Run.
+- No real V2 replay, V3 optimization, production scan, collector, email, data migration or cloud cleanup was triggered.
+
