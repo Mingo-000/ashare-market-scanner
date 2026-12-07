@@ -2295,3 +2295,16 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 28个分支中，data和reports必须保留其既定职责；其他开发/测试分支已完成workflow YAML清理，但多条分支仍包含main没有的历史数据、输出、报告或迁移清单。分支删除会破坏这些资产的可追溯入口；在完成逐分支资产复制、SHA校验和台账登记前不得删除。
 - GitHub连接器当前未提供分支删除/保护规则写入或workflow dispatch操作；因此本轮不能声称已删除/锁定旧分支，也不能声称已触发完整测试。当前能确认的是旧分支workflow入口已清理、bootstrap不再接受旧代码源。
 - 全量main测试仍待执行：先运行编译、所有离线单元/契约/回归测试及报告归档模拟；不触发生产采集、扫描、竞价、正式邮件、历史回测或优化。
+
+
+## 9.123 云端存储生命周期、Runner审计与迁移预留（2026-12-07，北京时间）
+
+- 用户要求暂不增加独立云硬盘，实施资产管理程序整改、Runner优化、长期存储管理，并为未来云硬盘挂载或COS迁移预留接口。
+- 本轮不购买/挂载云硬盘，不配置COS桶，不迁移数据；不删除/覆盖/移动正式资产、历史数据、报告、研究结果、代码快照、压缩包或Runner目录；不卸载、注销、重启Runner服务。
+- main为唯一正式代码/工作流分支；reports仅报告归档；其他分支不保留Actions工作流；GitHub原始数据永久保留。
+- `ashare/storage/paths.py`已增加`ASHARE_CLOUD_ASSET_ROOT`统一资产根路径配置，默认仍为`/var/lib/ashare-cloud-assets`；可选挂载检查会在挂载缺失时失败关闭。提交：`ee374d88740b953b3eb9a28183906b8ffb7a0093`。
+- 本节新增`ashare/storage/lifecycle.py`资产分类、`ashare/storage/runner_audit.py`只读审计、对应单元测试和`docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md`。
+- COS当前仅作为未实现后端占位；设置cos时明确停止，不会回退写本地磁盘。
+- 主业务工作流后续统一改为Repository Variables根路径；默认路径不变。Runner工作流设置`PYTHONDONTWRITEBYTECODE=1`和`PIP_NO_CACHE_DIR=1`，减少新增pyc和pip缓存；未清理旧缓存。
+- 新增存储测试工作流，只执行存储单测和Runner只读审计，不运行采集、策略、研究回测、报告或邮件。
+- 真实Runner服务停用/缓存清理仍需基于云端审计结果另行决定；本轮不做服务级变更。云硬盘/COS迁移未启动，需未来单独授权。
