@@ -216,3 +216,45 @@
 
 **执行要求：**每次开始GitHub代码或工作流操作前，先确认该目标当前是否已有其他对话负责人；若负责人/交接状态无法确认，暂停写操作并向用户说明，不得冒险并行操作。
 
+
+
+## 11. 报告层独立验收与归档验证（2026-12-07，北京时间）
+
+**本节为报告层当前状态的权威更新；与第4节中较早的报告层待验收描述冲突时，以本节及专项文档第11节为准。**
+
+### 11.1 独立报告层测试
+
+- 工作流：.github/workflows/reporting-layer-tests.yml。已补充 workflow_dispatch、限定报告层代码/测试路径的push触发，以及既有repository_dispatch入口；加入并发互斥和隔离归档验证。
+- 最终成功Run：[47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744)，执行SHA：5f899343265e8d5f6eeffdd069210182bb5178a。
+- Bootstrap、Reporting/Notifications compileall、报告层定向测试、隔离reports归档和临时缓存清理全部成功。
+- 报告层定向单测：10项全部通过（10/10）。
+
+### 11.2 reports归档端到端验证
+
+- 首次归档测试发现 ashare/reporting/lifecycle.py 将reports/重复拼接进分支内路径；已修复为直接使用daily/、auction/、research/或test/作为reports分支根目录。
+- 首次失败Run产生的错误嵌套测试目录已通过reports分支追加清理提交 a35bf5b70c20b88798cf764361acb314747db61c 移除；未改写历史提交。
+- 最终归档验证Run：47774699744；reports分支测试目录：test/reporting-test-47774699744/。
+- 归档内容commit：2c81d3dcb29b25d479ce6fdbf889f67caf6cde02；Manifest回执commit：f095a05136adec2d695bd8eb619ba97ee70d4e7f。
+- report.md：168 bytes；SHA256：9d35a41489f36df0f25ac7c388f1312b56276cde0cddb9adb5f08472f9012a39。已从reports分支重新读取产物，SHA256与Manifest记录一致。
+- Manifest远端回读确认：quality=PASS、archive.status=ARCHIVED、branch=reports、path和content commit SHA一致；notification_status=NOT_SENT。
+- 这证明隔离测试报告的真实GitHub归档、两阶段提交、Manifest回写和产物SHA256回读链路通过；不代表正式14:40/15:30生产报告已完成归档实测。
+
+### 11.3 SMTP投递测试门禁
+
+- 已新增 .github/workflows/reporting-smtp-delivery-test.yml。仅workflow_dispatch手动触发；confirm_send默认为no，只有选择yes才会向EMAIL_TO Secrets中配置的收件人发送一封无附件、无行情数据的SMTP测试邮件。
+- 未将SMTP凭据写入代码、日志或Manifest。
+- **实际SMTP测试邮件尚未发送。** 用户此前要求实际发送需单独明确授权；本轮代码/归档工作授权不视为发送授权。当前GitHub连接没有workflow_dispatch调用能力，需用户明确同意后在GitHub Actions手动运行该workflow并选择confirm_send=yes。
+
+### 11.4 报告层当前状态
+
+- 报告层模块结构、定向单测和隔离reports归档链路：VERIFIED。
+- 正式14:40/15:30报告归档生产运行：未触发，未验证；不得将测试归档结果等同于生产日报归档验收。
+- SMTP真实投递：PENDING_EXPLICIT_USER_AUTHORIZATION_AND_MANUAL_DISPATCH。
+- 当前报告层状态：CORE_REPORTING_AND_ARCHIVE_INTEGRATION_VERIFIED; SMTP_DELIVERY_PENDING。
+- 本轮未启动生产采集、策略扫描、竞价、正式日报、正式邮件、历史回补或研究回测/优化。
+
+### 11.5 全量离线测试记录校正
+
+- Main Offline Full-System Validation Run #47：[47763850224](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47763850224)，执行代码SHA d9988043b7c2947c7a4e45094da12ae78df04218；Bootstrap实际下载SHA与事件SHA一致。
+- Run #47全仓compileall、main-only引用审计、依赖准备和临时目录清理通过；289项单元测试全部通过（289/289）。
+- Run #47之后，报告归档路径修复提交5b0fd6c310b9ee49d2d2ab46f1ae35be8a5c8c25已由独立报告层Run #15覆盖测试；完整全系统289项测试尚未在该后续SHA重新运行。因此，289/289是Run #47代码SHA的全量通过证据，不应表述为5f899343之后的最新main全系统回归结果。
