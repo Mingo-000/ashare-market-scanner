@@ -3,12 +3,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+
+import pandas as pd
 from unittest.mock import patch
 
 from email import policy
 from email.parser import BytesParser
 
-from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports, build_email_draft
+from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports, build_email_draft, save_candidate_chart
 from ashare.notifications.afternoon_1440 import send_email
 
 
@@ -68,6 +70,40 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertIn("候选总数：1", markdown)
         self.assertIn("沪市主板", markdown)
         self.assertIn("初始100分排序", markdown)
+
+    def test_candidate_chart_uses_persisted_daily_history_and_excludes_future_bars(self):
+        dates = pd.bdate_range("2026-09-01", "2026-12-08")
+        history = pd.DataFrame({
+            "date": dates,
+            "open": [10.0] * len(dates),
+            "high": [10.5] * len(dates),
+            "low": [9.8] * len(dates),
+            "close": [10.2] * len(dates),
+            "volume": [1000] * len(dates),
+        })
+        stock = {"board": "main_sh", "code": "600001", "name": "测试股份"}
+        rec = {
+            "session_open": 10.1, "session_high": 10.4, "session_low": 10.0,
+            "session_close": 10.3, "today_cum_volume_to_1440": 1500,
+            "types": ["A"], "pattern": "缩量整理后转强",
+        }
+        captured = {}
+
+        def capture_rows(ax, volume_ax, rows, **kwargs):
+            rows = list(rows)
+            captured["dates"] = [row.date for row in rows]
+            return list(range(len(rows)))
+
+        with patch(
+            "ashare.reporting.afternoon_1440.draw_candlesticks_and_volume",
+            side_effect=capture_rows,
+        ):
+            chart = save_candidate_chart(stock, rec, "2026-12-04", history, self.out)
+
+        self.assertTrue((self.out / chart).is_file())
+        self.assertEqual(max(captured["dates"]), pd.Timestamp("2026-12-04"))
+        self.assertNotIn(pd.Timestamp("2026-12-05"), captured["dates"])
+        self.assertGreaterEqual(len(captured["dates"]), 30)
 
     def test_email_body_keeps_candidate_and_score_and_two_csv_attachments(self):
         report = self.sample_report()
