@@ -176,3 +176,13 @@ The following correctness fixes and additional fixtures were committed after the
 - Fixed the test to call `build_email_draft(report, paths, self.out)` and pass the resulting draft to `send_email(draft)`. It still asserts that missing SMTP secrets prevent any call to `send_mime_message`.
 - Fix commit: `47d6e0eba148200fcc61a0ca9283b12f9e6bd7f8`, on `main`.
 - **Status: FIX COMMITTED, RUNNER VERIFICATION PENDING.** Do not mark the complete suite green until the Main Offline Full-System Validation workflow passes on a commit containing this fix.
+
+
+## 12. Main full-suite retest — chart identity defect (2026-12-07)
+
+- Run #46: [47763288891](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47763288891), tested SHA `96401e9085d3075d2fc9b30f6c377f419fe4498b`.
+- Bootstrap, dependency installation, main-only audit, compileall and cleanup passed. Full unittest: 289 tests, 288 passed, one error.
+- The only error was `test_candidate_chart_uses_persisted_daily_history_and_excludes_future_bars`: Reporting's chart title read `code` and `name` from the recommendation record, although these identity fields are supplied by the stock object.
+- Corrected `ashare/reporting/afternoon_1440.py` to use `stock["code"]` and `stock["name"]` in the title; chart data, date filtering, moving averages and recommendation shape are unchanged.
+- Production fix commit: `1050441ce6edfd9cf4cde1410ff410f8e80873f2` on main.
+- **Status: FIX COMMITTED; CURRENT-HEAD RUNNER VERIFICATION PENDING.**
