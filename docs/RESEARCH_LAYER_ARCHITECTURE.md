@@ -2,10 +2,10 @@
 
 - Status: USER-APPROVED DESIGN BASELINE; implementation not yet authorized by this document alone.
 - Repository: Mingo-000/ashare-market-scanner
-- Business branch: refactor/ashare-business-system
+- Current business-code and workflow source: `main` (sole authoritative branch)
 - Date: 2026-12-07 (Beijing time)
 
-> **Current execution override (2026-12-07, Beijing time):** main is the sole production business-code and workflow source. The Business branch: refactor/ashare-business-system line above records the original design baseline only; it is not a current source-of-truth instruction. Current implementation and tests live on main. Any need to read or execute code from an old branch requires prior user confirmation.
+> **Current execution rule (2026-12-07, Beijing time):** `main` is the sole authoritative source for business code, tests, active documentation and GitHub Actions workflows. Research implementation lives under `ashare/research/` on `main`. Historical branches are not runtime sources; any exception requires the user's prior confirmation.
 
 ## 1. Mission and positioning
 
