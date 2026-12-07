@@ -1810,3 +1810,16 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 
 ### 跨对话恢复
 新对话先读9.106–9.109和`docs/STRATEGY_LAYER_REFACTOR.md`第8节。当前八阶段代码重构和CI验收已完成；后续进入策略研究/新策略规则设计前，先确认未完成的竞价规则和历史验证范围，不得回头修改采集/分析层。
+
+
+## 9.110 报告层重构启动与第一项修正（2026-12-07，北京时间）
+
+- 用户确认策略层结束，下一阶段进入报告层重构；报告层应读取采集/分析/策略/研究结果，负责报告模板、图表、CSV/JSON/Markdown/HTML产物、邮件草稿、质量检查、归档追溯；不得重新计算上游分析/策略或研究结果。
+- 采集层、分析层、策略层继续冻结；不得修改其代码、配置、目录、接口、数据口径或工作流。研究层计算继续留在研究层。编排层只负责调用顺序。
+- 本轮只在 ashare/reporting/**、必要的 ashare/notifications/**、测试及报告专项文档内实施；不改main、不合并PR、不触发生产工作流、正式邮件、回测或优化。
+- 已盘点现有报告模块：afternoon_1440.py、daily_close.py、auction.py、charts.py、files.py、mime.py、smtp.py、replay.py、optimizer.py。已有图表底层绘制、文件序列化和MIME/SMTP技术能力，不重复造轮子。
+- 发现14:40/15:30通知模块仍混有邮件正文、HTML、图表选择及附件组织；后续将邮件草稿和模板归Reporting，发送凭据/SMTP交付归Notifications。MIME/SMTP文件归属需在本轮职责边界内确认并同步迁移调用方/测试。
+- 已修正 ashare/reporting/auction.py 旧报告文案中固定3%竞价涨幅门槛的错误表述；新增 ashare/reporting/templates/auction.py 和 tests/unit/test_reporting_auction.py。报告根据策略输出区分规则未配置/已配置无买入信号，不由报告层推导买入建议。
+- 报告专项台账：docs/REPORTING_LAYER_REFACTOR.md。当前报告层整体仍为 IN_PROGRESS；竞价模板为 IMPLEMENTED，测试尚未运行。其余模板、质量检查、manifest和邮件草稿拆分待完成。
+- 当前阶段提交序列：8a1643c（模板包）、22f4b2b（竞价模板）、4ad68a4（固定样本测试）、6efbf44（竞价报告接入模板并修正旧文案）；后续提交以本分支最新HEAD为准。
+- 跨对话恢复：先读本节及 docs/REPORTING_LAYER_REFACTOR.md，核对分支最新HEAD和受保护路径diff；继续完成邮件草稿/通知分离、报告质量检查、manifest和离线测试。不得触发正式邮件或生产任务。
