@@ -56,12 +56,11 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install Sina and auction collection dependencies
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify persistent cloud dependencies (Sina and auction collection dependencies)
         run: |
-          python -c "import requests, baostock, akshare" 2>/dev/null || python -m pip install requests baostock akshare
+          python -c "import requests, baostock, akshare"
       - name: Compile and test the exact refactor-branch code
         run: |
           python -m py_compile ashare/collectors/market_context_sina.py ashare/collectors/auction.py ashare/orchestration/auction_task.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py

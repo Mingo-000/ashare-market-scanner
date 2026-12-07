@@ -43,9 +43,8 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
       - name: Check collector dependencies
         run: python -c "import akshare, baostock, pandas, requests"
       - name: Collect 09:26 market context and auction source records
@@ -77,9 +76,8 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
       - name: Check analysis dependencies and compile exact task interfaces
         run: |
           set -euo pipefail

@@ -1,0 +1,128 @@
+name: Cloud Python Runtime Provision and Verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-python-runtime-provision
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  provision:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 40
+    env:
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Audit Runner identity and shared runtime permissions
+        run: |
+          set -euo pipefail
+          echo "RUNNER_NAME=$RUNNER_NAME"
+          echo "HOSTNAME=$(hostname)"
+          echo "RUNNER_USER=$(id -un)"
+          id
+          python3 --version
+          test -d "$ASHARE_CLOUD_ASSET_ROOT"
+          test -w "$ASHARE_CLOUD_ASSET_ROOT"
+          stat -c 'ASSET_ROOT owner=%U group=%G mode=%a device=%d' "$ASHARE_CLOUD_ASSET_ROOT"
+          ps -eo user,pid,args | grep -E '[R]unner.Listener|[R]unner.Worker'
+          systemctl show 'actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner.service' --property=User --property=ActiveState --property=SubState || true
+          systemctl show 'actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner-2.service' --property=User --property=ActiveState --property=SubState || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Create or validate persistent Python 3.11 environment
+        run: |
+          set -euo pipefail
+          BASE="$ASHARE_CLOUD_ASSET_ROOT/runtime/python"
+          ENV_DIR="$BASE/py311-cloud-v1"
+          mkdir -p "$BASE"
+          if [[ -x "$ENV_DIR/bin/python" ]]; then
+            "$ENV_DIR/bin/python" -c "import sys,requests,pandas,matplotlib,baostock,akshare; assert sys.version_info[:2] == (3,11)"
+            echo "PERSISTENT_ENVIRONMENT=ALREADY_PRESENT_AND_VALID"
+          else
+            STAGE="$BASE/.py311-cloud-v1-stage-$GITHUB_RUN_ID"
+            python -m venv "$STAGE"
+            "$STAGE/bin/python" -m pip install --disable-pip-version-check -r requirements-cloud.txt
+            "$STAGE/bin/python" -m pip check
+            "$STAGE/bin/python" - <<'PY'
+          import json, pathlib, platform, sys
+          import requests, pandas, matplotlib, baostock, akshare
+          root = pathlib.Path(sys.prefix)
+          (root / "runtime-manifest.json").write_text(json.dumps({
+              "python": sys.version,
+              "implementation": platform.python_implementation(),
+              "platform": platform.platform(),
+              "packages": {
+                  "requests": requests.__version__,
+                  "pandas": pandas.__version__,
+                  "matplotlib": matplotlib.__version__,
+                  "baostock": getattr(baostock, "__version__", "installed"),
+                  "akshare": getattr(akshare, "__version__", "installed"),
+              },
+          }, ensure_ascii=False, indent=2) + "\n")
+          PY
+            "$STAGE/bin/python" -m pip freeze > "$STAGE/requirements-installed.txt"
+            mv "$STAGE" "$ENV_DIR"
+            echo "PERSISTENT_ENVIRONMENT=CREATED"
+          fi
+          "$ENV_DIR/bin/python" --version
+          cat "$ENV_DIR/runtime-manifest.json"
+          echo "PYTHON_ENV=$ENV_DIR"
+      - name: Verify provisioning Runner
+        run: bash scripts/activate_cloud_python.sh
+
+  verify-both-runners:
+    needs: provision
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        slot: [runner-a, runner-b]
+    timeout-minutes: 10
+    env:
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+    steps:
+      - name: Verify shared environment on each Runner installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENV_DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/py311-cloud-v1"
+          test -x "$ENV_DIR/bin/python"
+          "$ENV_DIR/bin/python" -c "import sys,requests,pandas,matplotlib,baostock,akshare; assert sys.version_info[:2] == (3,11)"
+          mkdir -p "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID"
+          printf '%s\n' "$RUNNER_NAME|$(hostname)|$(id -un)|$("$ENV_DIR/bin/python" --version 2>&1)" > "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID/$RUNNER_NAME.txt"
+          cat "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID/$RUNNER_NAME.txt"
+          sleep 20
+
+  verify-runner-coverage:
+    needs: verify-both-runners
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 5
+    env:
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+    steps:
+      - name: Confirm both Runner installations were verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID"
+          test -f "$DIR/tencent-cloud-runner.txt"
+          test -f "$DIR/tencent-cloud-runner-2.txt"
+          cat "$DIR/tencent-cloud-runner.txt"
+          cat "$DIR/tencent-cloud-runner-2.txt"
+          echo "BOTH_RUNNERS_VERIFIED=true"

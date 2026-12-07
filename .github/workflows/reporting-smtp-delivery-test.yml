@@ -31,9 +31,8 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
       - name: Validate SMTP configuration and send one authorized test email
         run: |
           python - <<'PY'

@@ -41,17 +41,16 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
       - name: Create isolated temporary test directories
         run: |
           set -euo pipefail
           mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR" "$ASHARE_DATA_ROOT" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
-      - name: Install offline test dependencies only
+      - name: Verify persistent cloud dependencies (offline test dependencies only)
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-test.txt
+          python -c "import requests, pandas, matplotlib, baostock, akshare"
       - name: Verify active workflows do not reference legacy business branches
         run: |
           set -euo pipefail

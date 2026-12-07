@@ -43,9 +43,9 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install only Sina HTTP dependency when unavailable
+      - name: Verify persistent cloud dependencies (only Sina HTTP dependency when unavailable)
         run: |
-          python -c "import requests" 2>/dev/null || python -m pip install requests
+          python -c "import requests"
 
       - name: Compile and run offline collector tests
         run: |

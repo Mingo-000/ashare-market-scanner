@@ -43,12 +43,11 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install only required collection dependencies
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify persistent cloud dependencies (only required collection dependencies)
         run: |
-          python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
+          python -c "import requests, baostock"
       - name: Compile and test Sina membership collector
         run: |
           python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py

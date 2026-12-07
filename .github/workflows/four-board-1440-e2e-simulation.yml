@@ -56,12 +56,11 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install scan dependencies only when unavailable
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
         run: |
-          python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+          python -c "import requests, pandas, matplotlib"
       - name: Preflight persisted daily history for all four boards
         run: |
           python - <<'PY'
