@@ -21,6 +21,7 @@
 | `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 市场环境、股票池、四板块日线采集完成后，自动接续收盘分析、报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |
 | `historical-three-timepoint-preflight.yml` | 仅手动workflow_dispatch | 只读核查指定历史日期09:26、14:40、15:30输入数据可用性；不写文件、不采集、不分析、不发送邮件、不归档 |
+| `historical-auction-pool-rebuild.yml` | 仅手动workflow_dispatch | 从已持久化的指定日期四板块日线中生成该日主板收盘涨停池；只写对应`auction_daily/<date>_pool.csv`，不重新采集、不分析、不发送邮件、不归档 |
 | `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用云端常备Python 3.11环境；main离线全量编译及单元测试，不运行生产任务 |
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
@@ -42,7 +43,7 @@
 
 ## main-only核验
 
-- 当前共19个YAML：1个可复用Bootstrap、18个可调用workflow。
+- 当前共20个YAML：1个可复用Bootstrap、19个可调用workflow。
 - 16个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap固定业务代码来源为main，拒绝非main `code_ref`；同时校验调用workflow的触发ref必须是`refs/heads/main`，并按本次事件的`github.sha`取代码快照，避免运行中main前进造成SHA漂移。
