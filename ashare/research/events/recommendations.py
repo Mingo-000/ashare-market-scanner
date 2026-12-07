@@ -81,6 +81,11 @@ def build_recommendation_snapshot(
         "rank": source.get("rank"), "top_n": source.get("top_n"),
         "strategy": strategy_payload, "strategy_sha256": strategy_hash, "track": track,
         "parameters": parameter_payload, "parameter_sha256": parameter_hash,
+        "reported_parameter_sha256": strategy_payload.get("parameter_sha256"),
+        "parameter_hash_consistency": (
+            "NOT_REPORTED" if not strategy_payload.get("parameter_sha256") else
+            "MATCH" if strategy_payload.get("parameter_sha256") == parameter_hash else "MISMATCH"
+        ),
         "score_profile": score_payload, "score_profile_sha256": score_hash,
         "context": dict(context or {}), "lineage": dict(lineage or {}),
         "data_readiness": source.get("data_readiness", "UNKNOWN"),
@@ -150,6 +155,12 @@ def snapshot_from_strategy_result(
     context: Mapping[str, Any] | None = None,
     lineage: Mapping[str, Any] | None = None,
     track: str = "FORMAL",
+    signal_timestamp: str | None = None,
+    decision_price: float | None = None,
+    decision_price_definition: str | None = None,
+    decision_price_source: str | None = None,
+    rank: int | None = None,
+    top_n: int | None = None,
 ) -> dict[str, Any]:
     """Adapt the current strategy_result_v1 envelope without changing Strategies.
 
@@ -168,10 +179,15 @@ def snapshot_from_strategy_result(
         "code": result.get("stock_code") or payload.get("code"),
         "board": board,
         "signal_date": result.get("trade_date"),
+        "signal_timestamp": signal_timestamp,
+        "decision_price": decision_price if decision_price is not None else payload.get("decision_price"),
+        "decision_price_definition": decision_price_definition or payload.get("decision_price_definition"),
+        "decision_price_source": decision_price_source or payload.get("decision_price_source"),
         "recommendation_type": recommendation_type, "track": track,
         "score": result.get("score"),
         "score_components": result.get("score_details") or {},
-        "rank": result.get("rank"),
+        "rank": rank if rank is not None else result.get("rank"),
+        "top_n": top_n,
         "hard_filter_result": {"passed": result.get("passed"),
                                "reject_reasons": result.get("reject_reasons") or []},
         "data_readiness": result.get("data_status", "UNKNOWN"),
