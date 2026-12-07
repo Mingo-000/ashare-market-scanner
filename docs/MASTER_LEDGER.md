@@ -44,15 +44,15 @@
 ## 4. 当前验收与待办
 
 ### A. main离线全量验证
-- 状态：`TODO_OR_BLOCKED`（依赖隔离修复已提交，待用户重新手动触发）。
+- 状态：`TODO_OR_BLOCKED`（依赖隔离及Reporting单行语法修复已提交，待用户重新手动触发）。
 - Run [47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)，#43，手动触发。
 - 代码提交：`1355adc2dc4da0d46184321049bbc621cbfd8d2b`。
 - 已验证：Bootstrap成功，云端Runner完成main代码准备和SHA校验；Python 3.11初始化及隔离临时目录创建成功。
 - Run #43最终失败于依赖安装；pip为满足`requirements.txt`中的`akshare>=1.18.0`反复回溯版本，但Runner环境没有可用的`lxml`分发包，报`ResolutionImpossible`。旧分支引用检查、compileall和unittest均被跳过；always清理步骤成功。
 - 离线单测不调用实时AKShare采集；AKShare仅在竞价collector实际请求时延迟导入。现已新增`requirements-test.txt`，仅安装离线测试需要的requests、pandas和matplotlib，避免将生产采集依赖带入离线测试环境。
 - 依赖修复提交：`requirements-test.txt` commit `a1a283d1a19ddc5294800179c2670667f8f2e608`；workflow依赖安装步骤 commit `108da59c68e81c9a265c0b465f9ebb0c3bc7b43a`。
-- 重新检查当前main发现下一处已知编译阻断仍存在：`ashare/reporting/auction.py:99` 的f-string嵌套双引号在Python 3.11下产生SyntaxError。此前用户对Reporting的R-07决定为暂不修改；本轮没有越过该边界。完整全仓编译必须包含该文件，不能排除Reporting或缩小范围。
-- 因此状态为等待用户决定是否仅授权修复该行语法错误（不改变Reporting职责、接口或业务行为）。获得授权并修复后，再手动重跑完整workflow；验收标准仍为分支引用检查、全仓compileall、完整unittest全部通过及always清理步骤完成。
+- 重新检查当前main发现下一处已知编译阻断仍存在：`ashare/reporting/auction.py:99` 的f-string嵌套双引号在Python 3.11下产生SyntaxError。此前用户对Reporting的R-07决定为暂不修改；用户于2026-12-07明确授权仅修复该行语法错误；修复仅调整f-string内引号，不改变Reporting职责、接口或业务行为。完整全仓编译必须包含该文件，不能排除Reporting或缩小范围。
+- 因此状态为单行修复已提交，待用户手动重跑完整workflow；验收标准仍为分支引用检查、全仓compileall、完整unittest全部通过及always清理步骤完成。
 - 该workflow仅手动触发，不执行生产任务、不发送正式邮件。
 
 ### B. main-only架构核验
