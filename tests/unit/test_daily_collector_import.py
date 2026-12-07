@@ -28,7 +28,7 @@ class DailyCollectorImportTests(unittest.TestCase):
 class CollectionTradeDateTests(unittest.TestCase):
     def test_short_month_day_is_normalized_to_iso(self):
         self.assertEqual(normalize_trade_date("12/7"), f"{datetime.now(BJ).year}-12-07")
-        self.assertEqual(normalize_trade_date("12-7"), f"{__import__('datetime').datetime.now(BJ).year}-12-07")
+        self.assertEqual(normalize_trade_date("12-7"), f"{datetime.now(BJ).year}-12-07")
 
     def test_iso_date_is_preserved(self):
         self.assertEqual(normalize_trade_date("2026-12-07"), "2026-12-07")
