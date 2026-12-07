@@ -69,3 +69,15 @@
 - [ ] 周度原生增量接口：找到、验证并接入
 - [ ] 全仓编译与单元测试通过
 - [ ] 腾讯云Runner新SHA真实接口验收
+
+
+## 2026-12-07：新浪行业/概念历史日线采集器（代码已开发，源端验收待做）
+
+- 新增独立模块 ashare/collectors/sina_sector_history.py；不修改既有09:26/14:40/15:30实时快照collector。
+- 采集范围从既有Sina成员基准的sector_master.csv读取，只处理index_available=true的板块；不触发或更新成员关系。
+- 历史K线尝试使用新浪CN_MarketData.getKLineData接口，scale=240，板块代码原样作为symbol。新浪公开资料只明确该接口/页面支持指数日线，尚未证明new_*/gn_*/chgn_*虚拟板块代码均可取历史K线；此接口方案必须经过代表性行业、概念及全量覆盖的真实请求验收后才能用于正式回补。
+- 新增范围采集入口collect_range(start_date,end_date,sector_type=None)，输出到云端data/market_context/sina_sectors/history/daily/{start}_{end}/，每板块独立CSV及SHA256 manifest；不写GitHub data分支。
+- 采用全量成功才发布：任一板块失败、熔断或各板块交易日期集合不一致时不发布部分数据，只保存诊断报告；同日期范围已存在时拒绝覆盖。
+- 成交量及成交额单位尚未由该板块历史接口验证，字段明确标记source-native-unverified，不进行单位换算或推断。
+- 新增离线Mock测试；尚未在目标云Runner执行，且没有触发任何新浪历史行情请求或半年回补。离线测试通过不能替代真实端点验收。
+- 本轮不新增工作流/定时器，不修改成分股更新、资金流、分析层、策略层、报告层或四板块个股日线。
