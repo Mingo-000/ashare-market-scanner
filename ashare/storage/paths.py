@@ -81,6 +81,8 @@ def _safe_identifier(value: str, label: str) -> str:
 
 
 def data_root() -> Path:
+    if is_cloud_runtime():
+        cloud_asset_root()
     configured = _absolute_env_path("ASHARE_DATA_ROOT")
     if configured is not None:
         if is_cloud_runtime() and not configured.is_dir():
@@ -98,6 +100,8 @@ def data_root() -> Path:
 
 
 def results_root(namespace: str | None = None) -> Path:
+    if is_cloud_runtime():
+        cloud_asset_root()
     configured = _absolute_env_path("ASHARE_RESULTS_ROOT")
     base = configured or (
         _cloud_path("runtime", "results") if is_cloud_runtime() else REPO_ROOT / "output"
@@ -115,6 +119,8 @@ def results_root(namespace: str | None = None) -> Path:
 
 
 def research_root(experiment_id: str | None = None) -> Path:
+    if is_cloud_runtime():
+        cloud_asset_root()
     configured = _absolute_env_path("ASHARE_RESEARCH_ROOT")
     base = configured or (
         _cloud_path("runtime", "research") if is_cloud_runtime()
@@ -130,6 +136,8 @@ def research_root(experiment_id: str | None = None) -> Path:
 
 
 def diagnostics_root(run_id: str | None = None) -> Path:
+    if is_cloud_runtime():
+        cloud_asset_root()
     configured = _absolute_env_path("ASHARE_DIAGNOSTICS_ROOT")
     base = configured or (
         _cloud_path("runtime", "diagnostics") if is_cloud_runtime()
