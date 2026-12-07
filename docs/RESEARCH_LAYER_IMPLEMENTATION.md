@@ -317,3 +317,52 @@ Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer,
 - The remaining error was a genuine Reporting defect: `save_candidate_chart` attempted to read stock code/name from the recommendation record rather than the stock identity object.
 - Fixed the chart title to use `stock["code"]` and `stock["name"]`; no Strategy, Research, orchestration or notification behavior changed.
 - Fix commit: `1050441ce6edfd9cf4cde1410ff410f8e80873f2` on main. Full-suite Runner verification on a commit containing this fix is still pending.
+
+## 14. Strategy Performance & Feedback — Phase 1 event-contract audit (2026-12-08)
+
+### 14.1 Current-main inspection baseline
+
+- Initial inspection HEAD: `02ae77d7f1f232c0ff10e93671fcc3fb450e34b1` (main, 2026-12-08 Beijing time).
+- The requested `docs/MASTER_LEDGER.md` subsection `9.128` does not exist in the current main file. The active Strategy Performance & Feedback baseline is recorded in Master Ledger Sections 12–13, with subsequent project updates through Section 15. This pass used the current main content rather than assuming the missing subsection.
+- Re-read the full approved design `docs/STRATEGY_PERFORMANCE_FEEDBACK.md`, Research architecture, implementation plan and test matrix before changes.
+- Inspected the live Strategy contract and registry: `ashare/strategies/outputs.py`, `engine.py`, `parameters.py`, `registry.py`, and `scoring.py`. The envelope is `strategy_result_v1`; strategy ID/version, parameter version/hash, trade date, stock code, pass/candidate state and score fields are present. Rank and buy condition are currently emitted as null by the envelope builder.
+- Inspected all three actual orchestration callers. `daily_close_task.py` calls `execute_strategy("daily_close", ...)` and selects A/B candidates; `afternoon_1440_task.py` calls `execute_strategy("intraday_1440", ...)`, applies the existing qualification and score fields, then sorts candidates; `auction_analysis_task.py` calls `execute_strategy("auction_next_day", ...)` and merges strategy rows with auction analysis by board/code.
+- The auction path has two distinct dates: the source signal can belong to the previous session while the recommendation decision belongs to the current auction session. The adapter previously collapsed these into `result.trade_date`; it now preserves a payload `signal_date` as the source signal date and records `decision_date` separately.
+- The three production callers do not currently persist Research recommendation snapshots. No historical snapshot archive has been proven complete. No dedicated Strategy Performance research workflow exists in the current main workflow tree.
+
+### 14.2 Research-owned contract changes on main
+
+- `ashare/research/events/recommendations.py` now records separate `signal_date` and `decision_date`, optional `decision_timestamp`, and an explicit occurrence identity.
+- Event identity quality is explicit: `EXACT_SIGNAL_TIMESTAMP`, `EXPLICIT_OCCURRENCE_ID`, or `DATE_LEVEL_ONLY`. Date-only identity is a disclosed fallback, not falsely represented as an exact intraday event.
+- A stable `opportunity_series_id` groups the same stock/board/strategy/track series without pretending that a series is already an independent trade episode. Episode grouping remains a later, versioned policy.
+- Missing decision price, point-in-time context, score profile and lineage fields are explicitly surfaced. The snapshot does not invent price, timestamp, market regime, sector membership, dataset manifest or code SHA.
+- The strategy-result adapter preserves an original payload `signal_date` where supplied and records the Strategy `trade_date` as `decision_date`. Optional decision timestamp and occurrence ID must be supplied by a future authorized caller.
+- Existing integrity verification remains compatible with pre-extension snapshot identity fields; new snapshots hash the added identity fields and full snapshot content.
+- Added tests for date/decision semantics, occurrence identity separation, opportunity-series identity and missing-context/lineage disclosure.
+
+### 14.3 File-level changes
+
+| File | Change |
+|---|---|
+| `ashare/research/events/recommendations.py` | Enriched Research-only immutable event identity, source/decision date separation, opportunity series key and explicit completeness metadata |
+| `tests/unit/test_strategy_performance_feedback.py` | Added three event-contract regression tests |
+| `docs/RESEARCH_LAYER_IMPLEMENTATION.md` | This phase audit and status |
+| `docs/STRATEGY_PERFORMANCE_FEEDBACK.md` | Phase 1 contract decisions and limitations |
+| `docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md` | Added event identity and date-semantics test cases |
+| `docs/MASTER_LEDGER.md` | Added current Phase 1 status and next gate |
+
+### 14.4 Phase 1 status and blockers
+
+- Research-owned event contract: `IMPLEMENTED_PENDING_RUNNER_TEST`.
+- Caller/data inventory: `READ_ONLY_INSPECTED`.
+- Production snapshot capture: `NOT_WIRED`. Connecting `daily_close_task.py`, `afternoon_1440_task.py` or `auction_analysis_task.py` changes production orchestration and requires a separate, explicit second confirmation. No such files were modified.
+- Actual recommendation snapshot coverage, historical point-in-time industry/concept coverage and cloud runtime data readiness were not audited in this pass. Existing documented warnings about absent persisted 09:26/14:40/15:30 market-context snapshots remain applicable until a new read-only data audit proves otherwise.
+- No research workflow, schedule, backfill, historical replay, shadow run, optimization, production scan, collector, email or archive action was triggered.
+- **Phase 1 is not yet accepted as complete.** The Research-side contract has been strengthened, but current-main Runner tests and the separately authorized production capture decision remain open.
+
+### 14.5 Next phase-1 entry
+
+1. Run the Research-specific tests and current-main offline regression on the exact latest SHA; retain Run ID and logs.
+2. Present a separate caller-integration proposal with exact post-qualification capture points, effective parameter source, decision-time/price semantics, ranking availability, context/manifest fields, Research-root write behavior and failure isolation. Do not implement until explicitly approved.
+3. Perform a read-only audit of existing historical recommendation artifacts and point-in-time data coverage only after the relevant cloud data scope is approved.
+4. Do not enter Phase 2 outcome tracking until Phase 1 acceptance and input readiness are established.
