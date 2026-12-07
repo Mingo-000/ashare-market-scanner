@@ -1,5 +1,9 @@
 name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/four-board-afternoon-scan.yml'
   workflow_dispatch:
   schedule:
     - cron: "46 6 * * 1-5"
@@ -52,5 +56,6 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/strategies/afternoon_1440.py ashare/orchestration/afternoon_1440_task.py ashare/orchestration/runner.py ashare/reporting/afternoon_1440.py ashare/reporting/charts.py ashare/collectors/market_context_sina.py ashare/analysis/market_context.py
+          python -m unittest tests.unit.test_report_files -v
       - name: Scan four boards and save report/charts in cloud
         run: python -m ashare.orchestration.runner --task afternoon-1440
