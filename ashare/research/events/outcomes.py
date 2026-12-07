@@ -51,9 +51,9 @@ def track_recommendation_outcomes(
         raise ValueError("trading_dates must not contain duplicates")
     if parsed_dates != sorted(parsed_dates):
         raise ValueError("trading_dates must be in strictly increasing order")
-    normalized_horizons = [int(h) for h in horizons]
-    if not normalized_horizons or any(isinstance(h, bool) or h <= 0 for h in horizons):
+    if not horizons or any(isinstance(h, bool) or not isinstance(h, int) or h <= 0 for h in horizons):
         raise ValueError("horizons must contain positive integers")
+    normalized_horizons = list(horizons)
     if len(set(normalized_horizons)) != len(normalized_horizons):
         raise ValueError("horizons must not contain duplicates")
     date_index = {day: i for i, day in enumerate(normalized_dates)}
