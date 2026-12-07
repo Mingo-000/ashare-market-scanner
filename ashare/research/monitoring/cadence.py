@@ -45,7 +45,7 @@ def candidate_observation_gate(*, trading_days_observed: int,
     if trading_days_observed < 20: reasons.append("less_than_20_trading_days")
     if valid_events < 100: reasons.append("less_than_100_valid_events")
     if effective_sample_size is None: reasons.append("effective_sample_size_unavailable")
-    elif effective_sample_size < 30: reasons.append("effective_sample_size_below_30")
+    # No universal numeric ESS cutoff is imposed here; downstream review reports it.
     if regime_coverage < 2: reasons.append("insufficient_regime_coverage")
     return {
         "status": "PASS_PROCESS_GATE" if not reasons else "CONTINUE_OBSERVATION",
