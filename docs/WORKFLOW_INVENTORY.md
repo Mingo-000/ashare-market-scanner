@@ -4,7 +4,7 @@
 仓库：`Mingo-000/ashare-market-scanner`
 **唯一正式workflow来源：** `main/.github/workflows/`
 
-> 本文只列出main当前存在的工作流。旧分支workflow清理记录和2026-12-03历史审计快照已归档至 `docs/archive/WORKFLOW_INVENTORY_HISTORY_2026-12-07.md`。GitHub显示workflow为active只代表已启用，不代表正在运行或生产任务已获授权。
+> 本文只列出main当前存在的工作流。旧分支workflow清理记录和2026-12-03历史审计快照已归档至 `archive/WORKFLOW_INVENTORY_HISTORY_2026-12-07.md`。GitHub显示workflow为active只代表已启用，不代表正在运行或生产任务已获授权。
 
 ## 当前工作流
 
@@ -41,5 +41,5 @@
 - workflow enabled/active不等于正在运行。
 - 手动workflow不因存在而自动执行；不得擅自触发生产采集、扫描、竞价、正式邮件、回测或优化。
 - 每次Run必须记录代码SHA、Run ID、Job状态、实际产物和副作用。
-- 当前离线全量测试：[Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)，状态以GitHub实时记录为准。
+- 当前离线全量测试：[Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因AKShare/lxml依赖解析失败而未进入compileall和unittest；测试workflow已改为安装独立的requirements-test.txt，等待重新手动触发。
 
