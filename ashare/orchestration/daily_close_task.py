@@ -39,7 +39,20 @@ def load_board(board, trade_date):
         raise RuntimeError(f"{board}: latest daily bar is {latest}, expected {trade_date}")
     if universe.empty:
         raise RuntimeError(f"{board}: stock universe is empty")
-    return universe,{str(k):g.reset_index(drop=True) for k,g in daily.groupby('code')}
+    expected_codes = set(universe["code"].astype(str).str.strip())
+    grouped = {str(k):g.reset_index(drop=True) for k,g in daily.groupby("code")}
+    missing_codes = sorted(expected_codes - set(grouped))
+    stale_codes = sorted(
+        code for code in expected_codes.intersection(grouped)
+        if grouped[code]["date"].max().strftime("%Y-%m-%d") != trade_date
+    )
+    if missing_codes or stale_codes:
+        raise RuntimeError(
+            f"{board}: exact-date daily-bar coverage failed; "
+            f"missing={len(missing_codes)} sample={missing_codes[:10]}; "
+            f"stale={len(stale_codes)} sample={stale_codes[:10]}"
+        )
+    return universe,grouped
 
 def make_chart(rec, history):
     return build_close_chart(rec, history, OUT)
