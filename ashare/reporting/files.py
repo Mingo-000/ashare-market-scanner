@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+from datetime import date, datetime
 from pathlib import Path
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -53,9 +54,23 @@ def write_csv_rows(
                 normalized[key] = value
             writer.writerow(normalized)
 
+def _json_default(value: Any) -> Any:
+    """Normalize common date/path and third-party scalar values for JSON."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Path):
+        return str(value)
+    item = getattr(value, "item", None)
+    if callable(item):
+        normalized = item()
+        if normalized is not value:
+            return normalized
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def write_json_report(path: Path, report: Any) -> None:
     """Write a UTF-8, non-ASCII-preserving, two-space-indented JSON report."""
     path.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2),
+        json.dumps(report, ensure_ascii=False, indent=2, default=_json_default),
         encoding="utf-8",
     )
