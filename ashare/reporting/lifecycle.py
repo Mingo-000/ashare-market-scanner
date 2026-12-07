@@ -8,6 +8,13 @@ from zoneinfo import ZoneInfo
 BJ = ZoneInfo("Asia/Shanghai")
 API = "https://api.github.com"
 
+def save_email_draft(draft: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
+    """Persist email body snapshots without recipients or credentials."""
+    root = Path(output_dir)
+    (root / "email_body.html").write_text(str(draft["html_text"]), encoding="utf-8")
+    (root / "email_body.txt").write_text(str(draft["plain_text"]), encoding="utf-8")
+    return dict(draft)
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -68,9 +75,9 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
         "status": "FORMAL" if quality.get("status") == "PASS" else "DIAGNOSTIC_NOT_FORMAL",
         "trade_date": report.get("trade_date"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
-        "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or os.getenv("GITHUB_SHA"),
+        "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or (Path(__file__).resolve().parents[2].name if re.fullmatch(r"[0-9a-f]{40}", Path(__file__).resolve().parents[2].name) else os.getenv("GITHUB_SHA")),
         "input_versions": dict(input_versions or {"data_version": report.get("data_version"),
-            "snapshot_version": report.get("snapshot_version"), "source": report.get("data_source")}),
+            "snapshot_version": report.get("snapshot_version") or report.get("market_context", {}).get("snapshot_version"), "source": report.get("data_source")}),
         "strategy_version": report.get("strategy_version"), "parameter_version": report.get("parameter_version"),
         "strategy_parameters_sha256": hashlib.sha256(json.dumps(params, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest() if params is not None else None,
         "quality": dict(quality), "files": quality.get("artifacts", []),
@@ -99,8 +106,15 @@ def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None =
 def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: Path, *,
                    experiment_id: str | None = None, token: str | None = None,
                    repository: str = "Mingo-000/ashare-market-scanner") -> dict[str, Any]:
-    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN")
-    if not token: return {"status": "NOT_ARCHIVED_MISSING_WRITE_TOKEN"}
+    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN")
+    if not token:
+        manifest_path = Path(report_dir) / "manifest.json"
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
+                                   "status": "BLOCKED_MISSING_WRITE_TOKEN"}
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"status": "BLOCKED_MISSING_WRITE_TOKEN"}
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
     root = Path(report_dir); manifest_path = root / "manifest.json"
     if not manifest_path.is_file(): raise FileNotFoundError("manifest.json is required")
@@ -115,19 +129,42 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
         relative = f"research/{report_type}/{experiment_id}/{run_id}"
     else: relative = f"test/{run_id}"
     files = sorted(p for p in root.rglob("*") if p.is_file())
+    if not files: raise RuntimeError("empty report directory")
+    prefix = f"reports/{relative}/"
+    try:
+        _api(token, "GET", f"/repos/{repository}/contents/{prefix.rstrip('/')}?ref=reports")
+    except RuntimeError as exc:
+        if "HTTP 404" not in str(exc): raise
+    else:
+        raise FileExistsError(f"archive path already exists: {relative}")
     ref = _api(token, "GET", f"/repos/{repository}/git/ref/heads/reports")
     parent = ref["object"]["sha"]
-    commit_info = _api(token, "GET", f"/repos/{repository}/git/commits/{parent}")
+    base = _api(token, "GET", f"/repos/{repository}/git/commits/{parent}")
     entries = []
     for path in files:
         blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
             "content": base64.b64encode(path.read_bytes()).decode("ascii"), "encoding": "base64"})
-        entries.append({"path": f"reports/{relative}/{path.relative_to(root).as_posix()}",
-            "mode": "100644", "type": "blob", "sha": blob["sha"]})
-    tree = _api(token, "POST", f"/repos/{repository}/git/trees", {"base_tree": commit_info["tree"]["sha"], "tree": entries})
-    commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
-        "message": f"Archive {report_type} report {trade_date} run {run_id}", "tree": tree["sha"], "parents": [parent]})
-    _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports", {"sha": commit["sha"], "force": False})
-    manifest["archive"] = {"branch": "reports", "commit_sha": commit["sha"], "path": relative, "status": "ARCHIVED"}
+        entries.append({"path": prefix + path.relative_to(root).as_posix(),
+                        "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
+        "base_tree": base["tree"]["sha"], "tree": entries})
+    content_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
+        "message": f"Archive {report_type} report {trade_date} run {run_id}",
+        "tree": tree["sha"], "parents": [parent]})
+    manifest["archive"] = {"branch": "reports", "commit_sha": content_commit["sha"],
+                           "path": relative, "status": "ARCHIVED"}
+    manifest_blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
+        "content": base64.b64encode((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii"),
+        "encoding": "base64"})
+    content_data = _api(token, "GET", f"/repos/{repository}/git/commits/{content_commit['sha']}")
+    manifest_tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
+        "base_tree": content_data["tree"]["sha"],
+        "tree": [{"path": prefix + "manifest.json", "mode": "100644", "type": "blob", "sha": manifest_blob["sha"]}]})
+    receipt_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
+        "message": f"Record archive receipt for {report_type} {trade_date} run {run_id}",
+        "tree": manifest_tree["sha"], "parents": [content_commit["sha"]]})
+    _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports",
+         {"sha": receipt_commit["sha"], "force": False})
+    manifest["archive"]["manifest_commit_sha"] = receipt_commit["sha"]
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"status": "ARCHIVED", "branch": "reports", "commit_sha": commit["sha"], "path": relative, "manifest_updated_locally": True}
+    return {"status": "ARCHIVED", "branch": "reports", "commit_sha": content_commit["sha"], "manifest_commit_sha": receipt_commit["sha"], "path": relative}
