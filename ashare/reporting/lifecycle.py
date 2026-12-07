@@ -93,8 +93,11 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             if not chart.is_file(): errors.append(f"missing_candidate_chart:{chart.name}")
 
     elif report_type == "auction":
-        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+        context = report.get("market_context") or {}
+        if context.get("status") not in {"PASS", "AVAILABLE"}:
             errors.append("market_context_not_complete")
+        if context.get("input_completeness_status") != "AVAILABLE":
+            errors.append("auction_input_completeness_not_available")
         path = root / "auction_full_pool_analysis.csv"
         if path.is_file():
             actual = _csv_data_rows(path)
