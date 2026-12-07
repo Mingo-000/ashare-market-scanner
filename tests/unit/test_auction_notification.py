@@ -21,13 +21,11 @@ class AuctionNotificationTests(unittest.TestCase):
             csv = root / "pool.csv"
             body.write_text("<html><body>report</body></html>", encoding="utf-8")
             csv.write_text("code,name\n600001,test\n", encoding="utf-8")
-            report = {
-                "trade_date": "2026-12-05",
-                "report_body": str(body),
-                "full_pool_csv": str(csv),
-                "pool_count": 1,
-                "recommendation_count": 0,
-                "market_context": {"status": "PASS"},
+            draft = {
+                "subject": "A股09:25竞价分析｜2026-12-05",
+                "plain_text": "09:25竞价分析｜2026-12-05",
+                "html_text": body.read_text(encoding="utf-8"),
+                "attachments": [(csv.name, csv.read_bytes(), "csv")],
             }
             env = {
                 "SMTP_HOST": "smtp.example.test", "SMTP_PORT": "465",
@@ -37,7 +35,7 @@ class AuctionNotificationTests(unittest.TestCase):
             with patch.dict(os.environ, env), patch(
                 "ashare.notifications.auction.send_mime_message"
             ) as send:
-                status = notify_auction_report(report, enabled=True)
+                status = notify_auction_report(draft, enabled=True)
         self.assertEqual(status, "SMTP_ACCEPTED_AUCTION_REPORT")
         send.assert_called_once()
         message = send.call_args.args[0]
