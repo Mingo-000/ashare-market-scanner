@@ -57,7 +57,7 @@ class PriorLimitUpPoolTests(unittest.TestCase):
             pd.DataFrame(stock_rows("sz.000001", "普通深市股")).to_csv(
                 sz / "history.csv", index=False, encoding="utf-8-sig"
             )
-            with patch("ashare.collectors.auction.DATA_ROOT", root):
+            with patch("ashare.collectors.preparation.auction_pool.DATA_ROOT", root):
                 pool, dates = load_prior_limit_up_pool(TRADE_DATE)
         self.assertEqual(dates, {"main_sh": DATES[-1].strftime("%Y-%m-%d"),
                                  "main_sz": DATES[-1].strftime("%Y-%m-%d")})
@@ -77,8 +77,8 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                 )
             out_dir = root / "auction_daily"
             signal_date = DATES[-1].strftime("%Y-%m-%d")
-            with patch("ashare.collectors.auction.DATA_ROOT", root), patch(
-                "ashare.collectors.auction.OUT_DIR", out_dir
+            with patch("ashare.collectors.preparation.auction_pool.DATA_ROOT", root), patch(
+                "ashare.collectors.preparation.auction_pool.OUT_DIR", out_dir
             ):
                 first = build_prior_limit_up_pool_snapshot(signal_date)
                 second = build_prior_limit_up_pool_snapshot(signal_date)
@@ -97,7 +97,7 @@ class PriorLimitUpPoolTests(unittest.TestCase):
                 pd.DataFrame(stock_rows(code, "代码后缀不匹配")).to_csv(
                     daily / "history.csv", index=False, encoding="utf-8-sig"
                 )
-            with patch("ashare.collectors.auction.DATA_ROOT", root):
+            with patch("ashare.collectors.preparation.auction_pool.DATA_ROOT", root):
                 pool, _ = load_prior_limit_up_pool(TRADE_DATE)
         self.assertEqual(pool, [])
 
