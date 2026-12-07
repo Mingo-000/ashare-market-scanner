@@ -2278,3 +2278,10 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 复核发现：`reports`分支最初从main创建时继承了12个业务workflow文件。此前主分支清理统计未包含该归档分支；本轮已按“reports仅用于报告存档”原则，将这12个继承workflow全部删除。
 - 清理后复核：`reports`分支workflow数量为0，仅保留归档规范及报告归档内容；不会在reports分支执行采集、分析、扫描、邮件或研究任务。
 - 最终状态：main保留14个workflow；reports保留0个workflow；其余26个分支均保留0个workflow。分支、提交历史及数据/报告资产均保留。
+
+
+## 9.119 reports分支内容收敛（2026-12-07，北京时间）
+
+- reports分支创建时还包含从main复制的通用README、配置、依赖文件及项目文档。本轮按“reports仅负责报告存档”进一步收敛：移除27个与报告归档无关的重复文件，仅保留 `docs/REPORT_ARCHIVE.md` 作为归档规范。
+- reports分支当前不含业务代码、配置、依赖、业务workflow；后续只追加 `reports/{daily,auction,research,test}/...` 报告目录和必要归档规范。
+- 这27个文件在main分支仍保留原件；本次没有删除main中的任何文件或数据资产。

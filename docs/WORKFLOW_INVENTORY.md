@@ -145,3 +145,9 @@
 ### reports分支补充核验（2026-12-07）
 - reports分支创建时继承main的12个workflow文件；本轮已删除这12个workflow，确保reports只承担报告归档。
 - 当前reports分支workflow数量为0。main保留14个workflow；其他所有分支workflow数量均为0。
+
+
+### reports分支内容收敛补充
+- reports分支仅保留 `docs/REPORT_ARCHIVE.md` 归档规范文件，不保留业务代码、配置、依赖文件或workflow。
+- 后续只追加报告及附件到 `reports/{daily,auction,research,test}/...`。
+- 从reports分支移除的27个通用重复文件仍完整保留在main。
