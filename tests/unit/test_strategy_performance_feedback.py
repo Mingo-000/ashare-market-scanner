@@ -80,10 +80,10 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             dates[2]: {"open": 10.5, "high": 12, "low": 10, "close": 11.5},
             dates[3]: {"open": 11.5, "high": 11.8, "low": 10.8, "close": 11},
         }}}
-        result = track_recommendation_outcomes([event], bars, dates, horizons=(1, 3))[0]
+        result = track_recommendation_outcomes([event], bars, dates, horizons=(1, 4))[0]
         self.assertAlmostEqual(result["close_return_1d_pct"], 5.0)
         self.assertAlmostEqual(result["mfe_1d_pct"], 10.0)
-        self.assertEqual(result["maturity_3d"], "IN_PROGRESS")
+        self.assertEqual(result["maturity_4d"], "IN_PROGRESS")
         del bars["main_sh"]["600000"][dates[2]]
         result = track_recommendation_outcomes([event], bars, dates, horizons=(2,))[0]
         self.assertEqual(result["maturity_2d"], "DATA_BLOCKED")
