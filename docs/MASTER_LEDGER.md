@@ -2079,3 +2079,28 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 用户进一步明确：资金流采集代码可以先开发或保留，但当前阶段不得执行真实资金流采集；本轮未触发资金流任务，也未修改资金流采集代码。
 - 用户进一步明确：行业/概念成分股更新按每周一次安排在该周最后一个交易日；本轮不执行成分股更新。该时间要求不等于新浪源端周度增量接口已具备，当前原生增量能力仍需单独验证，不能以全量抓取+本地diff冒充源端增量。
 - 本轮仅清理已授权的THS历史数据；未触发新浪历史行情、资金流或成分股采集任务。
+
+
+## 9.117 新浪行业/概念板块历史日线采集器开发（2026-12-07，北京时间）
+
+### 用户本轮明确授权
+- 本轮仅执行“开发采集器的历史板块日线功能”。
+- 仅使用新浪；不启动真实采集，不执行半年历史回补。
+- 不更新成分股、不采集资金流；不修改分析层、策略层、报告层、四板块个股日线及现有实时快照工作流。
+- 本轮不新增定时器或GitHub Actions工作流。
+
+### 文件级变更
+1. 新增 ashare/collectors/sina_sector_history.py：
+   - 新增SinaSectorHistoryClient，使用新浪CN_MarketData.getKLineData，scale=240请求日线；板块代码原样作为symbol。
+   - 新增normalize_sina_kline：日期、OHLCV解析，日期范围筛选，重复日期、缺失字段、异常OHLC和负成交量校验；amount仅在源端返回时保留。
+   - 新增SinaSectorHistoryCollector.collect_range(start_date,end_date,sector_type=None)：只读现有Sina成员基准中的index_available=true板块主表；不触发成分股采集。
+   - 输出按日期范围隔离到云端data/market_context/sina_sectors/history/daily/{start}_{end}/，每板块CSV及manifest/SHA256；不写GitHub data分支。
+   - 任一板块失败、熔断或各板块交易日期集合不一致时拒绝发布部分数据；同一区间目录已存在时拒绝覆盖；失败原因写入诊断报告。
+2. 新增 tests/unit/test_sina_sector_history.py：覆盖日期解析/筛选、重复日、异常OHLC、仅采集index_available板块、manifest、部分失败不发布、同区间不覆盖。
+3. 新增 docs/SINA_SECTOR_HISTORY_COLLECTOR.md；更新 docs/market-context-data-design.md，记录职责、数据路径和验收边界。
+
+### 重要技术限制与验收边界
+- 新浪公开资料能确认CN_MarketData.getKLineData及index_zh_daily_sina用于指数历史日线，但未证明新浪虚拟行业/概念板块代码new_*/gn_*/chgn_*全部受该历史端点支持。代码目前按板块代码原样请求，属于待真实接口验证的协议实现，不代表端点已验证可用。
+- 成交量/成交额单位尚未对板块历史接口完成验证，manifest标记SOURCE_NATIVE_UNVERIFIED；不进行手/股换算，也不把成交额字段缺失用估算值补齐。
+- 离线Mock测试尚未在目标Runner执行；没有真实HTTP请求，没有半年历史回补，没有生产数据写入。不得宣称新浪历史板块日线已经采集成功或覆盖100%。
+- 下一步真实接口验证应先抽取行业、概念各代表板块，确认HTTP状态、响应结构、字段、单位、历史起止日期；代表性样本通过后再做全板块覆盖率测试。若接口不支持板块虚拟代码，停止并报告，不得改用其他数据源或自动缩短日期区间。
