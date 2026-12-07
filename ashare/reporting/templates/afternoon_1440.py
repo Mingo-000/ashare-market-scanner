@@ -35,13 +35,15 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     plain = [f"A股尾盘筛选日期：{date}", f"AB形态候选：{total}只；其中14:40涨停：{limit_total}只。",
         market_text, "候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。",
         "初始100分评分仅用于候选排序，不代表成功概率；权重：形态30、成交量25、MA5位置20、K线质量15、价格位置10。",
-        "邮件正文只列通过A/B的推荐股；全市场逐股结果（含未通过和数据异常）在CSV附件。",
+        "邮件正文只列通过A/B的推荐股；全市场逐股筛选CSV保留在云端报告及GitHub归档中，不作为邮件附件。",
+        "评分低于80分的候选仍保留在候选名单和候选CSV中，但不生成/内嵌日线图；80分及以上候选展示日线图。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。"]
     html = ["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
         f"<h2>A股尾盘筛选｜{escape(date)}</h2>",
         f"<p>AB形态候选：<b>{total}只</b>；其中14:40涨停：{limit_total}只。候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。</p>",
         f"<p>{escape(market_text)}</p>",
-        "<p>邮件正文仅展示候选股近三个月日线图；全市场逐股筛选结果和候选股明细已分别作为CSV附件。</p>",
+        "<p>全市场逐股筛选结果保留在云端报告及GitHub归档中；邮件仅附候选股票明细CSV。</p>",
+        "<p>评分低于80分的候选保留在名单中但不附日线图；80分及以上候选展示近三个月日线图。</p>",
         "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
     inline_images = []
     for board in report["boards"]:
@@ -53,15 +55,19 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             code, name = str(c["code"]), str(c["name"])
             html.append(f"<h4>{escape(code)} {escape(name)}｜{escape('/'.join(c['types']))}｜评分 {c.get('score_total', 'NA')}/100</h4>")
             html.append(f"<p>形态 {c.get('score_shape', 'NA')}/30｜成交量 {c.get('score_volume', 'NA')}/25｜MA5位置 {c.get('score_ma5', 'NA')}/20｜K线质量 {c.get('score_candle', 'NA')}/15｜价格位置 {c.get('score_price', 'NA')}/10</p>")
+            score = c.get("score_total")
             chart = c.get("chart_file")
             path = Path(out_dir) / chart if chart else None
-            if path and path.is_file():
+            if score is not None and float(score) < 80:
+                html.append("<p>评分低于80分：保留候选资格及明细，本邮件不附图。</p>")
+            elif path and path.is_file():
                 cid = f"daily-{board['board']}-{code}"
                 html.append(f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 22px'>")
                 inline_images.append((cid, path.name, _optimize_inline_chart(path.read_bytes()), "png"))
             else:
                 html.append(f"<p>日线图生成失败：{escape(str(c.get('chart_error', '未生成图表')))}</p>")
-    html.append("<p>CSV附件：全市场逐股筛选结果.csv；候选股票明细.csv。</p></body></html>")
+    html.append("<p>邮件附件：候选股票明细.csv。全市场逐股筛选CSV保留在云端及GitHub归档。</p></body></html>")
+    email_csv_paths = [Path(p) for p in csv_paths if Path(p).name == "候选股票明细.csv"]
     return {"subject": f"A股尾盘筛选｜三个月日线图｜{date}", "plain_text": "\n".join(plain),
         "html_text": "\n".join(html), "inline_images": inline_images,
-        "attachments": [(Path(p).name, Path(p).read_bytes(), "csv") for p in csv_paths]}
+        "attachments": [(p.name, p.read_bytes(), "csv") for p in email_csv_paths]}
