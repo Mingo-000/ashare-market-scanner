@@ -1,12 +1,6 @@
-import sys
-import types
 import unittest
 
-# The board classifier has no live data dependency; provide a lightweight
-# BaoStock module stub so this unit test does not require network access.
-sys.modules.setdefault("baostock", types.ModuleType("baostock"))
-
-from ashare.universe.refresh import board_for
+from ashare.universe.rules import board_for
 
 
 class BoardMappingTests(unittest.TestCase):
