@@ -46,7 +46,7 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         for board in report.get("boards", []):
             for c in board.get("candidates", []):
                 chart = c.get("chart_file")
-                if chart and not (root / chart).is_file(): errors.append(f"missing_candidate_chart:{board.get('board')}:{c.get('code')}:{chart}")
+                if not chart or not (root / chart).is_file(): errors.append(f"missing_candidate_chart:{board.get('board')}:{c.get('code')}:{chart}")
     elif report_type == "daily_close":
         path = root / "沪深主板AB与收盘涨停交集.csv"
         if path.is_file():
@@ -74,7 +74,7 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     params = report.get("strategy_parameters")
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
         "status": "FORMAL" if quality.get("status") == "PASS" else "DIAGNOSTIC_NOT_FORMAL",
-        "trade_date": report.get("trade_date"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
+        "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
         "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or (Path(__file__).resolve().parents[2].name if re.fullmatch(r"[0-9a-f]{40}", Path(__file__).resolve().parents[2].name) else os.getenv("GITHUB_SHA")),
         "input_versions": dict(input_versions or {"data_version": report.get("data_version"),
             "snapshot_version": report.get("snapshot_version") or report.get("market_context", {}).get("snapshot_version"), "source": report.get("data_source")}),
@@ -106,7 +106,7 @@ def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None =
 def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: Path, *,
                    experiment_id: str | None = None, token: str | None = None,
                    repository: str = "Mingo-000/ashare-market-scanner") -> dict[str, Any]:
-    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN")
+    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
     if not token:
         manifest_path = Path(report_dir) / "manifest.json"
         if manifest_path.is_file():
@@ -165,6 +165,5 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
         "tree": manifest_tree["sha"], "parents": [content_commit["sha"]]})
     _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports",
          {"sha": receipt_commit["sha"], "force": False})
-    manifest["archive"]["manifest_commit_sha"] = receipt_commit["sha"]
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"status": "ARCHIVED", "branch": "reports", "commit_sha": content_commit["sha"], "manifest_commit_sha": receipt_commit["sha"], "path": relative}
+    return {"status": "ARCHIVED", "branch": "reports", "commit_sha": content_commit["sha"], "receipt_commit_sha": receipt_commit["sha"], "path": relative}
