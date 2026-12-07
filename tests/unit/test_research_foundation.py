@@ -139,4 +139,38 @@ class ResearchFoundationTests(unittest.TestCase):
         self.assertGreater(value,0)
         self.assertIsNone(net_return_after_costs(0,11))
 
+    def test_factor_rank_correlation_reports_monotonic_association(self):
+        from ashare.research.scoring.factors import factor_rank_correlation
+        result=factor_rank_correlation([{"x":i,"y":i*3} for i in range(5)],factor="x",outcome="y")
+        self.assertAlmostEqual(result["spearman_rho"],1.0)
+
+    def test_strategy_lab_runs_only_isolated_research_prototype(self):
+        from ashare.research.strategy_lab.prototypes import Prototype, run_prototype
+        prototype=Prototype("p","1","test",lambda row:row["x"]*2)
+        result=run_prototype(prototype,[{"x":2},{"x":3}])
+        self.assertEqual(result["results"],[4,6])
+        self.assertFalse(result["production_mutation_performed"])
+
+    def test_sector_relative_strength_uses_only_valid_point_in_time_members(self):
+        from ashare.research.regime_studies.point_in_time import sector_relative_strength
+        members=[
+            {"code":"a","sector":"S1","effective_from":"2025-01-01","effective_to":"2026-12-31"},
+            {"code":"b","sector":"S1","effective_from":"2025-01-01","effective_to":"2026-12-31"},
+            {"code":"c","sector":"S2","effective_from":"2027-01-01"}
+        ]
+        result=sector_relative_strength(members,{"a":5,"b":1,"c":99},as_of="2026-12-07")
+        self.assertEqual(result["sectors"]["S1"]["member_count"],2)
+        self.assertNotIn("S2",result["sectors"])
+
+    def test_portfolio_exposure_reports_concentration_and_strategy_overlap(self):
+        from ashare.research.portfolio.ledger import exposure_summary
+        result=exposure_summary([
+            {"code":"a","board":"main_sh","strategy_id":"s1","market_value":60},
+            {"code":"a","board":"main_sh","strategy_id":"s2","market_value":20},
+            {"code":"b","board":"star","strategy_id":"s1","market_value":20}
+        ])
+        self.assertAlmostEqual(result["max_stock_concentration"],.8)
+        self.assertEqual(result["overlapping_stock_count"],1)
+        self.assertAlmostEqual(sum(result["board_weights"].values()),1.0)
+
 if __name__ == "__main__": unittest.main()

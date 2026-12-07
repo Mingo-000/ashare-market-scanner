@@ -100,7 +100,7 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 |---|---|---|---|
 | R-01 | Strategies | V2 previously called `evaluate_daily_replay` directly although formal `execute_strategy` exists | fixed in this remediation from Research caller only; no Strategy file changed |
 | R-02 | Analysis | V2 uses existing `analyze_daily_replay` and daily-bar access contract | retain read-only; no Analysis change proposed |
-| R-03 | Strategies | V3 `selected_by_day` still has research-side hard filters/ranking, not proven equivalent to formal Strategy API | exact feature adapter and candidate parameter mapping required; any Strategy API/parameter contract change requires separate confirmation; formal V3 strategy claims blocked meanwhile |
+| R-03 | Strategies | V3 previously used a research-side selector | RESOLVED at the Research caller: candidate hard parameters now map to the formal daily_replay parameter contract and qualification calls execute_strategy; remaining market/board/gap overlays and score ranking are research-owned by design. No Strategy file changed |
 | R-04 | Analysis | normalized daily loader filters invalid rows/deduplicates before Research sees them | raw-file audit requires a supported read-only Analysis audit contract; any new Analysis interface/path requires second confirmation |
 | R-05 | Analysis | historical point-in-time sector/concept membership and bars not proven in current research dataset | new Analysis feature/path/schema requires second confirmation; no current-membership backfill |
 | R-06 | Collectors | missing snapshots/fields may imply source/cadence changes | collector code/config/source/schedule changes require separate second confirmation |
@@ -109,7 +109,7 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 ## 7. Known limitations
 
 - V2 is daily-bar replay and uses execution proxies; it does not prove intraday fills.
-- V3 optimizer's research-side selector is not yet a formal Strategy replay; its results must not be described as validated production-strategy performance.
+- V3 candidate qualification now uses the formal Strategy API. Research market/board/gap overlays and profile ranking remain research-only; daily-bar execution and forward fills are still proxies, so results are not proof of executable production fills.
 - Four-board market breadth/median return/turnover are cross-sectional proxies, not official index or net fund-flow data.
 - Historical sector/concept membership and daily bars are not proven available point-in-time.
 - 09:26/14:40/15:30 snapshots were previously reported missing; readiness must verify requested data families.
@@ -124,9 +124,9 @@ This remediation does not trigger collectors, production scans, formal email, lo
 - V1.0 and all 12 modules: USER-APPROVED.
 - Baseline file/dependency inventory and migration map: COMPLETE.
 - Phase 1 foundation contracts added: dataset manifest, read-only diagnostics/readiness, write-once experiment metadata/completion, artifact SHA256 manifest and pure human promotion gate.
-- V2 formal Strategy API call path: corrected in Research caller; requires isolated unit test execution.
-- V3 formal Strategy adapter: BLOCKED pending exact feature/parameter mapping; no Strategy change made.
-- No long-running research jobs executed; code tests not yet run in the target Runner environment.
+- V2 formal Strategy API call path: corrected in Research caller and covered by the cloud test suite (see Section 11).
+- V3 formal Strategy adapter: implemented in Research with point-in-time Analysis feature construction and candidate parameter mapping; covered by the cloud test suite (see Section 11). No Strategy file changed.
+- The statements in this Section 9 reflect the earlier foundation-only checkpoint and are superseded by Sections 10–11 for current implementation and verification status.
 
 
 ## 10. Research-layer internal completion pass (2026-12-07)
@@ -175,3 +175,31 @@ This remediation does not trigger collectors, production scans, formal email, lo
 ### 10.5 Non-effects
 
 No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, storage path policy, workflow, main, data branch, reports branch, cloud asset or historical output was modified by this Research pass. No production workflow, collector, optimizer, email or cloud cleanup was triggered.
+
+
+## 11. Verification result (2026-12-07)
+
+- Verified code SHA: af018a9c52082125403d4359f60279bcaa03e8fb.
+- Cloud validation Run: 47742876440 (Analysis Layer Unit Tests and Cloud Data Validation), conclusion SUCCESS.
+- Python compileall: PASS.
+- Existing analysis/strategy unit and regression command: 106 tests, OK.
+- Read-only cloud daily-bar/universe/market-context validation: PASS_WITH_WARNINGS, critical_findings=0. Warnings are limited to no persisted 09:26, 14:40 and 15:30 market-context snapshots being available to that validation. This is not a research unit-test failure and no data was changed.
+- The Run used the Tencent Cloud self-hosted Runner and validated the exact code SHA above. The test output included the imported ResearchFoundationTests suite and the research/strategy integration tests.
+- This verifies the existing workflow's defined test suite; it is not a claim that every test file in the repository or every live historical replay/optimization scenario was executed.
+
+
+### 10.6 Additional research utilities
+
+- Factor diagnostics now include tie-aware Spearman rank correlation as well as quantile buckets.
+- Strategy Lab can execute a supplied in-memory prototype over research rows and returns results explicitly marked research-only; it has no production registration, persistence or order path.
+- Regime studies can compute sector-level mean/median return and constituent relative strength only after point-in-time membership validation succeeds.
+- Portfolio research includes equal-weight NAV/drawdown plus board/strategy/stock exposure weights, maximum single-stock concentration and cross-strategy stock overlap.
+- These are deterministic research utilities, not live trading or production monitoring services. Their results require suitable point-in-time input data and must retain the documented data/execution caveats.
+
+
+### 10.7 Final expanded verification
+
+- Latest research code SHA: 0883a495e897c01b96ef085675dc495db094ed31.
+- Current-head cloud Run 47743561979 completed SUCCESS: compileall PASS; 110 unit/regression tests OK; read-only cloud validation PASS_WITH_WARNINGS with zero critical findings.
+- Additional Strategy Layer workflow Run 47742754444 completed SUCCESS with 63 tests OK on SHA 3eea2dcf5abc779081f314e9525dc2580e80a461. The current-head Analysis workflow above is the acceptance evidence for the expanded Research utilities.
+- Cloud validation warnings remain limited to missing persisted 09:26, 14:40 and 15:30 market-context snapshots. No data was modified.

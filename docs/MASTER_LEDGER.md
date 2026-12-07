@@ -2153,3 +2153,94 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 ### 安全边界
 - 未修改任何受保护层、workflow、main、data/reports资产及云端文件。
 - 没有执行历史回放、参数优化、生产任务、邮件、数据迁移或清理。
+
+
+## 9.119 研究层代码验证结果（2026-12-07，北京时间）
+
+### 代码与PR
+- 研究层实现代码验证SHA：af018a9c52082125403d4359f60279bcaa03e8fb。
+- PR #18仍为Draft/Open，base=main，未合并。
+- 代码提交后仅追加了本节和研究层实施文档的验收结果；未改变业务代码。
+
+### 云端验证证据
+- Run：47742876440 — Analysis Layer Unit Tests and Cloud Data Validation。
+- Run链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47742876440
+- Runner：Tencent Cloud self-hosted。
+- 结果：SUCCESS；Python compileall PASS；现有unit/regression命令共106项测试，结果OK。
+- 本Run在准确的代码SHA af018a9c52082125403d4359f60279bcaa03e8fb上执行，包含经test_optimizer_ab_integration.py导入的ResearchFoundationTests和研究/策略集成测试。
+- 同一Run的只读云端日线/股票池/板块快照验证为PASS_WITH_WARNINGS，critical_findings=0。警告仅为当前未找到持久化的09:26、14:40、15:30市场上下文快照；这不是研究单元测试失败，也未修改任何数据。
+- 验证范围为现有analysis-layer-tests.yml所定义的编译、106项单元/回归测试和只读云端数据检查；不代表仓库所有测试文件、真实历史回放或参数优化均已执行。
+
+### 早期失败与修复记录
+- Run 47742335995首轮发现walk-forward测试样本日期使用d0/d10字符串，导致字典序比较测试误报；将fixture改为两位数字日期。
+- Run 47742586292再次发现另一个walk-forward测试仍使用未补零日期；继续修复该fixture。
+- 同时为walk_forward_windows增加日期必须严格递增且唯一的输入校验，并为prepare_dataset增加空板块范围/反向日期范围保护。
+- 最终Run 47742876440在上述修复后通过，106项测试全部OK。此前失败Run保留作审计，不删除、不隐藏。
+
+### 验收结论
+- 研究层基础模块、V2/V3研究入口接入和正式Strategy API调用路径：IMPLEMENTED。
+- 本轮现有云端编译/单元/回归测试：VERIFIED_EXECUTION。
+- 只读云端数据检查：PASS_WITH_WARNINGS（缺少三个时点的板块快照，0 critical findings）。
+- 未运行历史V2回放、V3参数优化、真实采集、正式邮件或任何生产任务。
+- 跨层限制R-04/R-05/R-06/R-07仍有效；本轮未修改Analysis/Collectors/Reporting等受保护层。
+
+
+## 9.120 新浪行业/概念板块半年历史日线手动工作流入口（2026-12-07，北京时间）
+
+### 用户授权与配置
+- 用户明确批准在main默认分支新增一个独立手动工作流，用于执行新浪行业/概念板块历史日线回补。
+- 新增文件：`.github/workflows/sina-sector-history-backfill.yml`（仅main）。
+- main提交：`466b2bb64fce1c9e999da043a5f5f777891dff70`。
+- GitHub已识别该workflow，workflow ID：`443648225`，状态：`active`。
+- 仅`workflow_dispatch`手动触发；无schedule、push或其他自动触发器。
+- 运行位置：Tencent Cloud self-hosted Runner；先调用main上的`_cloud-code-bootstrap.yml`，业务代码固定从`refactor/ashare-business-system`获取，不执行main中的Python业务代码。
+- 固定历史范围：2026-06-01至2026-12-04（北京时间交易日期）。
+- 执行前运行采集器离线单元测试；这不是代表板块真实HTTP测试，也不改变用户跳过代表板块测试、直接全量采集的决定。
+
+### 执行边界
+- 只调用`SinaSectorHistoryCollector.collect_range()`，读取既有新浪成员基准中`index_available=true`的行业/概念板块。
+- 不刷新/更新成分股，不采集资金流，不触发09:26/14:40/15:30实时快照，不触发四板个股日线、分析、策略、报告或邮件任务。
+- 数据只写云端`data/market_context/sina_sectors/history/daily/2026-06-01_2026-12-04/`；诊断写云端diagnostics目录；不回传GitHub。
+- 任何板块失败、熔断或日期集合不一致时，采集器拒绝发布部分数据并保存诊断；已有区间目录时拒绝覆盖。
+- 成交量/成交额单位仍标记为未验证；不进行单位换算。
+- workflow已创建但尚未触发；没有真实HTTP请求或云端数据写入。真实采集结果待用户在GitHub Actions页面手动启动后核验。
+
+
+## 9.120 研究层模块能力补充（2026-12-07，北京时间）
+
+- Factor研究新增tie-aware Spearman秩相关，配合分位数组分析因子单调性。
+- Strategy Lab新增纯内存prototype执行入口，执行结果明确标记research_only，不注册生产Strategy、不持久化、不产生订单。
+- Regime studies新增基于有效日期成分关系的板块均值/中位数收益和个股相对板块收益；缺少point-in-time成分日期仍会阻断。
+- Portfolio新增板块/策略/个股敞口权重、单股最大集中度和跨策略个股重叠统计。
+- 新增对应单元测试4项；与原有106项合计，后续当前HEAD验证目标为110项。
+- 本补充只改Research模块、Research测试和研究文档；不涉及其他层和任何数据资产。
+
+
+## 9.121 研究层扩展模块最终测试验收（2026-12-07，北京时间）
+
+### 最新代码与PR
+- 最新研究层代码SHA：0883a495e897c01b96ef085675dc495db094ed31。
+- PR #18：Draft/Open，base=main，未合并。
+- 本节仅记录验收证据；不改变已验证代码。
+
+### 当前HEAD云端验收
+- Run：47743561979 — Analysis Layer Unit Tests and Cloud Data Validation。
+- 链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47743561979
+- Run状态：SUCCESS；执行SHA与研究层代码SHA一致。
+- compileall：PASS。
+- 单元/回归测试：110 tests，OK。
+- 只读云端日线/股票池/市场上下文检查：PASS_WITH_WARNINGS，critical_findings=0。
+- 警告：没有持久化的09:26、14:40、15:30市场上下文快照。该警告不影响110项代码测试通过，但说明当前云端快照数据不完整；本轮没有修改数据。
+
+### 补充Strategy Layer验收
+- Run：47742754444 — Strategy Layer Unit and Contract Tests。
+- 链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47742754444
+- 状态：SUCCESS，63 tests，OK；验证SHA为3eea2dcf5abc779081f314e9525dc2580e80a461。
+- 该Run早于最后4项研究工具补充；最终Research工具以当前HEAD Run 47743561979的110项测试为准。
+
+### 最终范围与边界
+- 本轮研究层新增事件cohort、执行/成本模型、走步与成本压力评估、因子秩相关、原型隔离执行、point-in-time板块相对强度、组合敞口/集中度/跨策略重叠、漂移与治理工具。
+- V2/V3实验入口、数据集manifest/readiness和产物版本链路已接入；V3资格判断经正式Strategy API。
+- 本轮未执行真实历史回放/参数优化，不触发采集、生产扫描、邮件、云端清理或数据迁移。
+- 研究层代码与当前定义的测试套件已通过；仓库中未被现有工作流调用的其他测试文件、真实历史结果质量和真实成交可执行性不在本次测试结论内。
+- R-04原始文件审计、R-05历史行业/概念point-in-time数据、R-06采集源/字段/频率扩展、R-07报告结构化输出边界仍需另行确认；未修改这些受保护层。
