@@ -349,3 +349,13 @@
 - 最终Job只读检查两个环境的Manifest、依赖清单和磁盘占用，不跨Runner执行Python解释器。
 - 对应提交：d02cd6bc462523485e750f1661237d0e65fd2448（身份标记及白名单）；ddf863c776656497d0a0121bd431288bb892339e（保留staging现场及版本清单一致性检查）。
 - 当前仍为代码实施完成、等待用户在GitHub Actions手动触发Provision workflow；Provision与Main Offline Full-System Validation两个云端验收Run均尚未执行。
+
+
+### 13.7 单次手动触发完成Provision与离线回归（2026-12-07，北京时间）
+
+- 为减少用户操作次数，Provision workflow新增 main-offline-regression Job；依赖双Runner独立环境验证成功后才执行。
+- 该Job使用实际分配Runner的本机Python环境，依次执行：轻量激活、五项核心依赖真实导入、15个常规业务/测试workflow静态接入审计、全仓compileall、完整unittest discover。
+- 回归环境设置独立临时数据/结果/研究/诊断目录，SMTP与归档凭据为空；不发送邮件、不访问或修改正式行情数据、不触发生产业务任务。测试结束后仅清理本次Run专用临时目录。
+- 因此用户只需手动触发一次 Cloud Python Runtime Provision and Verify：同一Run先创建并验证两套Runner环境，再执行全量离线回归；无需再单独手动触发Main Offline Full-System Validation。
+- 该扩展提交：bfe848d86b84286cc6a2917d9d14491ccd7e089f；工作流清单更新：c451273ce3e731ef28ac15b7f87c180023b8b6fb。
+- **当前状态仍为IMPLEMENTED_PENDING_CLOUD_RUN。** GitHub代码已提交；尚未运行新Provision workflow。下一步唯一用户操作是在GitHub Actions手动运行该workflow并选择main。运行后由本对话读取全部Job日志、双Runner身份记录、环境大小、pip freeze一致性、静态审计、compileall和单元测试结果；只有全部通过才能把九项专项任务标记为完成。
