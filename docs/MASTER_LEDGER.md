@@ -373,3 +373,21 @@
 - 修复提交：f6663396a8b5c74de881da6a4b2564b86b4781bb。
 - 本次Run未执行verify-runner-coverage及main-offline-regression；因此双环境最终门禁、环境磁盘大小、全量compileall和unittest尚未完成验收。
 - **当前状态：两套环境已安装且核心依赖/pip check通过；等待在最新main SHA f6663396a8b5c74de881da6a4b2564b86b4781bb重新触发Cloud Python Runtime Provision and Verify，验证激活步骤、双Runner覆盖、版本一致性和完整离线回归。**
+
+
+
+### 13.9 双Runner常备Python环境与main离线回归最终验收（2026-12-07，北京时间）
+
+- **最终验收Run：** [47787864086](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47787864086)，Run #6，workflow `Cloud Python Runtime Provision and Verify`，结论SUCCESS；触发事件代码SHA及Bootstrap实际检出SHA均为 `66ac3178f247392dad31002e7ff5f42e1893911b`。
+- 本次Run全部5个Job通过：Bootstrap、两个Runner Provision matrix Job、verify-runner-coverage、main-offline-regression。两个matrix Job实际分别分配到 `tencent-cloud-runner` 与 `tencent-cloud-runner-2`，同机名 `VM-0-16-ubuntu`，服务用户均为 `actions`；覆盖门禁再次核验身份不同。
+- 两套独立持久环境均为Python 3.11.18，路径分别为：
+  - `/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1`
+  - `/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1`
+- 两边均显示 `PERSISTENT_ENVIRONMENT=ALREADY_PRESENT_AND_VALID`，本次未重装依赖。两边成功激活并加载本Runner自己的libpython动态库；`LD_LIBRARY_PATH`分别指向各自 `/opt/actions-runner/_work/_tool/Python/3.11.18/x64/lib` 与 `/opt/actions-runner-2/_work/_tool/Python/3.11.18/x64/lib`。两边依赖导入及 `pip check` 均通过，版本一致：requests 2.34.2、pandas 3.1.2、matplotlib 3.11.2、baostock 0.9.4、akshare 1.20.74。
+- 双环境Manifest与依赖清单均存在，`requirements-installed.txt`逐字节一致；本次实测磁盘占用各约450M。验证记录保存在 `runtime/python/verification/47787864086/`。
+- main离线回归Job通过：常规业务/测试workflow激活脚本静态审计通过，全仓应用与测试模块compileall通过；完整unittest结果为 **296 tests / 296 passed / 0 failures / 0 errors / 0 skipped**（日志：`Ran 296 tests in 0.707s`、`OK`）。此前唯一失败的 `test_reads_sina_baseline_and_maps_stock_to_industry_and_concept` 已在本次执行中通过。
+- 本轮代码修复：
+  - `1e9aa4a2b773422a5db1c585538d03d2f2f0be00`：修复 `scripts/activate_cloud_python.sh`，按Runner自身Python home补齐 `LD_LIBRARY_PATH`，使无 `setup-python` 的独立Job可加载libpython。
+  - `66ac3178f247392dad31002e7ff5f42e1893911b`：只修正 `tests/unit/test_market_context_analysis.py` 测试夹具，在模拟完整成员快照manifest中补上 `status: PASS`；没有放宽或修改生产侧完整性判断。
+- 离线回归使用本次Run独立临时data/results/research/diagnostics目录；SMTP与邮件收件人配置为空，归档写入凭据为空。临时验证目录清理步骤成功。未触发正式采集、扫描、竞价、回测、优化或正式邮件；未改动原始行情、历史快照、生产结果、旧共享Python环境或其他持久资产。
+- **专项状态：VERIFIED_EXECUTION。** 常备Python双Runner环境、动态库激活、依赖验证、15个常规workflow静态接入审计、全仓compileall及main离线全量单测均已取得云端执行证据。后续如变更运行时依赖或激活脚本，须重新执行本workflow验收。
