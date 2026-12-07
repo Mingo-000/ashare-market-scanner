@@ -41,5 +41,5 @@
 - workflow enabled/active不等于正在运行。
 - 手动workflow不因存在而自动执行；不得擅自触发生产采集、扫描、竞价、正式邮件、回测或优化。
 - 每次Run必须记录代码SHA、Run ID、Job状态、实际产物和副作用。
-- 当前离线全量测试：[Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因AKShare/lxml依赖解析失败而未进入compileall和unittest；workflow已改用独立requirements-test.txt。当前main另有`ashare/reporting/auction.py:99`的Python 3.11语法错误，受Reporting R-07暂缓边界约束，待用户决定是否授权单行修复后再手动重跑。
+- 当前离线全量测试：[Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因AKShare/lxml依赖解析失败而未进入compileall和unittest；workflow已改用独立requirements-test.txt。此前`ashare/reporting/auction.py:99`的Python 3.11语法错误已按用户授权仅调整f-string内引号，不改变Reporting职责、接口或业务行为；等待用户手动重跑完整workflow。
 
