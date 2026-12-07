@@ -2183,3 +2183,24 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 只读云端数据检查：PASS_WITH_WARNINGS（缺少三个时点的板块快照，0 critical findings）。
 - 未运行历史V2回放、V3参数优化、真实采集、正式邮件或任何生产任务。
 - 跨层限制R-04/R-05/R-06/R-07仍有效；本轮未修改Analysis/Collectors/Reporting等受保护层。
+
+
+## 9.120 新浪行业/概念板块半年历史日线手动工作流入口（2026-12-07，北京时间）
+
+### 用户授权与配置
+- 用户明确批准在main默认分支新增一个独立手动工作流，用于执行新浪行业/概念板块历史日线回补。
+- 新增文件：`.github/workflows/sina-sector-history-backfill.yml`（仅main）。
+- main提交：`466b2bb64fce1c9e999da043a5f5f777891dff70`。
+- GitHub已识别该workflow，workflow ID：`443648225`，状态：`active`。
+- 仅`workflow_dispatch`手动触发；无schedule、push或其他自动触发器。
+- 运行位置：Tencent Cloud self-hosted Runner；先调用main上的`_cloud-code-bootstrap.yml`，业务代码固定从`refactor/ashare-business-system`获取，不执行main中的Python业务代码。
+- 固定历史范围：2026-06-01至2026-12-04（北京时间交易日期）。
+- 执行前运行采集器离线单元测试；这不是代表板块真实HTTP测试，也不改变用户跳过代表板块测试、直接全量采集的决定。
+
+### 执行边界
+- 只调用`SinaSectorHistoryCollector.collect_range()`，读取既有新浪成员基准中`index_available=true`的行业/概念板块。
+- 不刷新/更新成分股，不采集资金流，不触发09:26/14:40/15:30实时快照，不触发四板个股日线、分析、策略、报告或邮件任务。
+- 数据只写云端`data/market_context/sina_sectors/history/daily/2026-06-01_2026-12-04/`；诊断写云端diagnostics目录；不回传GitHub。
+- 任何板块失败、熔断或日期集合不一致时，采集器拒绝发布部分数据并保存诊断；已有区间目录时拒绝覆盖。
+- 成交量/成交额单位仍标记为未验证；不进行单位换算。
+- workflow已创建但尚未触发；没有真实HTTP请求或云端数据写入。真实采集结果待用户在GitHub Actions页面手动启动后核验。
