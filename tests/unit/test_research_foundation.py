@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,8 @@ from ashare.research.datasets.manifest import build_dataset_manifest
 from ashare.research.diagnostics.data_quality import inspect_daily_records
 from ashare.research.diagnostics.readiness import assess_readiness
 from ashare.research.experiments.artifacts import build_artifact_manifest, write_artifact_manifest
-from ashare.research.experiments.registry import start_experiment, finalize_experiment
+from ashare.research.experiments.registry import start_experiment, finalize_experiment, fail_experiment
+from ashare.research.runtime import fingerprint_source_files
 from ashare.research.governance.promotion_gate import evaluate_promotion_readiness
 
 class ResearchFoundationTests(unittest.TestCase):
@@ -172,5 +174,37 @@ class ResearchFoundationTests(unittest.TestCase):
         self.assertAlmostEqual(result["max_stock_concentration"],.8)
         self.assertEqual(result["overlapping_stock_count"],1)
         self.assertAlmostEqual(sum(result["board_weights"].values()),1.0)
+
+
+    def test_source_file_fingerprint_changes_when_any_input_file_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "2026-01-02.csv"
+            path.write_text("code,close\\n600000,10.0\\n", encoding="utf-8")
+            sources = {"main_sh": {"2026-01-02": path}}
+            first = fingerprint_source_files(sources)
+            self.assertEqual(first["daily_source_file_count"], "1")
+            self.assertEqual(len(first["daily_source_files_sha256"]), 64)
+            path.write_text("code,close\\n600000,10.1\\n", encoding="utf-8")
+            second = fingerprint_source_files(sources)
+            self.assertNotEqual(first["daily_source_files_sha256"], second["daily_source_files_sha256"])
+            self.assertNotEqual(first["daily_source_files_main_sh_sha256"], second["daily_source_files_main_sh_sha256"])
+
+    def test_failed_and_cancelled_experiments_receive_terminal_records_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def isolated_root(run_id):
+                path = Path(tmp) / run_id
+                path.mkdir(parents=True, exist_ok=True)
+                return path
+            with patch("ashare.research.experiments.registry.research_root", side_effect=isolated_root):
+                failed = start_experiment("failure", metadata={})
+                fail_experiment(failed, RuntimeError("simulated failure"))
+                failed_record = json.loads((failed["output_dir"] / "completion.json").read_text(encoding="utf-8"))
+                self.assertEqual(failed_record["status"], "FAILED")
+                self.assertIsNone(fail_experiment(failed, RuntimeError("second failure")))
+
+                cancelled = start_experiment("cancelled", metadata={})
+                fail_experiment(cancelled, KeyboardInterrupt())
+                cancelled_record = json.loads((cancelled["output_dir"] / "completion.json").read_text(encoding="utf-8"))
+                self.assertEqual(cancelled_record["status"], "CANCELLED")
 
 if __name__ == "__main__": unittest.main()
