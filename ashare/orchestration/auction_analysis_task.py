@@ -271,13 +271,34 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "missing_sources": final_missing_sources,
         },
     )
+    quality_status = (report_artifacts.get("report_quality") or {}).get("status")
+    notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
+    if quality_status == "PASS":
+        if notifications_disabled:
+            notification_status = "NOT_SENT_SIMULATION"
+        else:
+            from ashare.notifications.auction import notify_auction_report
+            notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
+    else:
+        notification_status = "BLOCKED_QUALITY_FAILED"
+    report_artifacts.pop("email_draft", None)
+    report_artifacts["notification_status"] = notification_status
+    write_json_report(Path(report_artifacts["json_report"]), report_artifacts)
+    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
+    from ashare.reporting.lifecycle import archive_report, record_archive_status
+    try:
+        archive_result = archive_report("auction", trade_date, run_id, report_out) if quality_status == "PASS" else {"status": "BLOCKED_QUALITY_FAILED"}
+        report_artifacts["archive_status"] = archive_result["status"]
+    except Exception as archive_error:
+        record_archive_status(report_out, "FAILED", repr(archive_error))
+        report_artifacts["archive_status"] = "FAILED"
     result = {
         "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
         "record_count": len(final_records), "analyzed_count": len(combined),
         "market_context_status": market_status, "missing_sources": final_missing_sources,
         "json_file": str(json_path), "csv_file": str(csv_path), "manifest_file": str(manifest_path),
-        "notification": "NOT_SENT", "backtest": "NOT_RUN_BY_DESIGN",
-        "report_dir": str(report_out), "report_quality": report_artifacts.get("report_quality", {}).get("status"),
+        "notification": notification_status, "backtest": "NOT_RUN_BY_DESIGN",
+        "report_dir": str(report_out), "report_quality": quality_status,
         "archive_status": report_artifacts.get("archive_status"),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
