@@ -77,8 +77,8 @@
 - 设计与模块框架已写入 \`docs/STRATEGY_PERFORMANCE_FEEDBACK.md\`、\`docs/RESEARCH_LAYER_IMPLEMENTATION.md\`；测试矩阵：\`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`。
 - Research代码已包含不可变推荐快照、策略结果适配、日线结果跟踪、MFE/MAE、执行/退出代理、表现评价、归因、Formal/Candidate/Shadow比较、漂移和反馈提案门禁。
 - 最新代码包含本轮静态审查修复：快照哈希验证；按冻结决策价计算盘后结果；交易日历校验；未成熟退出周期不得提前TIME_EXIT；停牌/退市/公司行动阻断成交或退出；周期到期必须使用交易所日历边界。
-- 验证Run #44： [47760688278](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47760688278)，测试SHA \`ada93eb4dd3a26bc2b7934ada7033418ce60f927\`。Bootstrap、依赖安装、旧分支引用检查和全量compileall通过；282项单测中2项失败、15项错误。反馈专项12项测试和原Research foundation测试均通过，但其后又有Research修复提交，当前HEAD仍须重测。失败项涉及既有Collector、Reporting、Auction池/通知和测试导入；全仓库回归尚未绿色。
-- 下一步先在最新main HEAD重新运行手动工作流并修复Research专项问题；不得通过跳过测试或缩小范围宣称全仓库通过。
+- 验证Run #44：[47760688278](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47760688278)。workflow事件SHA为`ada93eb4dd3a26bc2b7934ada7033418ce60f927`，当时Bootstrap又查询main分支并实际下载`828ed4a29e71055be1331fcc452ffa6a67166a29`，因此该Run暴露了取码SHA漂移问题；已在A节修复为事件SHA锁定。282项单测中2项失败、15项错误；Strategy Performance反馈专项12项及Research foundation测试通过。失败主要为迁移后遗留测试接口/模块/夹具不匹配、Reporting重建参数错误和过期文案断言；已按当前main架构修复，完整回归仍待新Run。
+- 下一步在最新main HEAD重新运行完整离线工作流；若仍有失败，按新日志继续修复，不跳过测试、不缩小范围，也不把旧Run失败当作最新代码的最终结论。
 - 三个生产调用方 \`daily_close_task.py\`、\`afternoon_1440_task.py\`、\`auction_analysis_task.py\` 尚未接入快照捕获。修改它们属于编排/生产边界，必须先取得本阶段单独明确授权；不得在未授权时写入生产流程。
 - 历史推荐快照覆盖率、历史数据复权/停牌/退市语义、点时行业概念覆盖尚未核验。小样本只读验收、历史回溯和Shadow比较均未启动。
 - 尚未创建或启用研究周期workflow；不得在事件接入、数据契约和小样本验收前建立定时任务。没有触发生产扫描、采集、正式邮件、历史回补或优化。
