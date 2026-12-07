@@ -19,6 +19,7 @@ from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
     save_candidate_chart as build_candidate_chart,
+    build_email_draft as build_afternoon_email_draft,
 )
 
 OUT=results_root("four-board-afternoon-scan")
@@ -131,7 +132,8 @@ def save_screening_csvs(report):
 
 
 def send_email(report, csv_paths):
-    return send_afternoon_email(report, csv_paths, OUT)
+    draft = build_afternoon_email_draft(report, csv_paths, OUT)
+    return send_afternoon_email(draft)
 
 
 def write_reports(report):
