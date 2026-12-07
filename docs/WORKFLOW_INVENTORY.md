@@ -12,23 +12,32 @@
 |---|---|---|
 | `_cloud-code-bootstrap.yml` | workflow_call | 可复用云端Bootstrap；固定main，拒绝其他业务代码分支 |
 | `cloud-python-runtime.yml` | 仅手动workflow_dispatch | 一次性分别创建/验证两个Runner的Python 3.11环境，并执行main离线全量回归；不触发业务采集或邮件 |
-| `auction-analysis.yml` | 手动；工作日09:30 | 竞价采集与分析入口 |
+| `auction-analysis.yml` | 仅手动（生产调度暂停） | 09:26竞价采集→分析→质量门禁→邮件→归档的顺序入口；不再配置09:30 Cron |
 | `cloud-migration.yml` | 手动；仅修改本文件时push | 一次性云端资产迁移；脚本直接定义在main workflow内，未触发 |
 | `cloud-migration-resume.yml` | 仅修改本文件时push | 一次性迁移续传；使用固定历史Run ID，未触发，执行前必须重新核对迁移现场 |
 | `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
-| `four-board-afternoon-scan.yml` | 工作日14:40；手动 | 依次采集市场环境、四板块14:35–14:40 K线，再分析、评分、报告、质量门禁、邮件与归档 |
-| `four-board-daily-close-analysis.yml` | 手动；工作日17:10 | 15:30收盘分析与报告 |
-| `four-board-daily-close.yml` | 手动；工作日15:30 | 四板块收盘日线采集编排 |
+| `four-board-afternoon-scan.yml` | 仅手动（生产调度暂停） | 市场环境、四板块14:35–14:40 K线采集后分析；输入完整且报告质量通过才允许邮件/归档 |
+| `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
+| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 市场环境、股票池、四板块日线采集完成后，自动接续收盘分析、报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |
 | `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用云端常备Python 3.11环境；main离线全量编译及单元测试，不运行生产任务 |
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
-| `market-indices-sina.yml` | 工作日09:26、15:30；手动 | 市场指数/时点快照；14:40由主流程顺序采集 |
+| `market-indices-sina.yml` | 仅手动 | 市场指数/时点快照诊断入口；正式09:26/14:40/15:30市场数据由各自业务主流程采集，避免重复触发 |
 | `reporting-layer-tests.yml` | workflow_dispatch；报告层代码/测试路径push；repository_dispatch: reporting-layer-tests | 报告层定向测试、隔离reports归档及SHA256回读验证 |
 | `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch | 独立SMTP投递测试；运行时发送一封测试邮件，不运行生产报告任务 |
 | `sina-sector-history-backfill.yml` | 仅手动 | 历史板块日线回补 |
 | `storage-layer-tests.yml` | 限定路径push | 存储层测试及Runner只读审计 |
 | `universe-initialize-cloud.yml` | 仅手动 | 一次性云端股票池初始化 |
+
+## 三条主业务链路调度状态（2026-12-08）
+
+- 09:26、14:40、15:30生产Cron当前均保持暂停；本轮只整理手动入口及其业务依赖，不提前恢复生产定时。
+- 09:26：`auction-analysis.yml` 内按 collect→analyze 顺序执行；市场快照由竞价采集任务统一完成，`market-indices-sina.yml` 不再重复定时采集。
+- 14:40：`four-board-afternoon-scan.yml` 为唯一业务入口；市场环境或四板块K线不完整时，分析可保留诊断结果，但正式邮件和归档必须被输入质量门禁阻断。
+- 15:30：`four-board-daily-close.yml` 在市场环境、股票池和四板块日线采集依赖完成后，立即运行收盘分析；`four-board-daily-close-analysis.yml` 仅保留人工恢复入口，不再独立定时。
+- 周期性16:00成分股快照任务不属于上述三个主业务闭环，本轮未调整。
+- 生产Cron恢复前，必须完成最新main SHA的编译、全量单测、工作流静态校验，以及三个时点的隔离端到端模拟；不得把手动入口存在视为生产验收通过。
 
 ## main-only核验
 
