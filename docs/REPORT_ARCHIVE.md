@@ -76,3 +76,19 @@ reports/
 - 14:40/15:30正式报告工作流具备contents:write并注入ASHARE_GITHUB_ARCHIVE_TOKEN；15:30显式注入SMTP Secrets。
 - 报告层测试workflow已在main，触发器仍为repository_dispatch: reporting-layer-tests。
 - 首份报告尚未实际归档；测试也尚未执行。以上均需以实际Run和reports分支产物验收。
+
+
+## 独立归档链路实测结果（2026-12-07，北京时间）
+
+- 报告层独立测试工作流Run [47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744) 成功；隔离测试报告真实写入本分支并完成远端回读。
+- 测试目录：test/reporting-test-47774699744/
+- 文件：report.md、manifest.json。
+- Manifest：status=FORMAL（这是通过质量门禁的隔离测试样本，不是正式交易报告）；quality.status=PASS；archive.status=ARCHIVED；archive.branch=reports；archive.path=test/reporting-test-47774699744。
+- 生成代码SHA：5f899343265e8d5f6eeffdd069210182bb5178a。
+- 报告内容commit SHA：2c81d3dcb29b25d479ce6fdbf889f67caf6cde02。
+- Manifest回执commit SHA：f095a05136adec2d695bd8eb619ba97ee70d4e7f。
+- report.md大小：168 bytes；SHA256：9d35a41489f36df0f25ac7c388f1312b56276cde0cddb9adb5f08472f9012a39。工作流重新从reports分支下载文件并计算SHA256，结果与Manifest一致。
+- notification_status=NOT_SENT；该测试不发送邮件，不含行情数据或SMTP凭据。
+- 首次归档测试发现路径重复添加reports/的问题，已修复归档器。首次失败Run留下的错误嵌套测试目录已通过追加清理commit移除，未重写历史。
+- 修复后Run [47774652307](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774652307) 及最终Run [47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744) 均完成正确根路径归档验证。
+- **验收结论：**reports分支隔离测试归档的写入、目录、Manifest、两阶段commit、远端回读和产物SHA256验证通过。正式14:40/15:30生产报告仍未运行归档验收；不得将测试归档视为首份正式交易报告。
