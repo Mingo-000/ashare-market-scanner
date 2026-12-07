@@ -188,3 +188,12 @@ ashare/
 - GitHub归档器：IMPLEMENTED；生产工作流写权限/测试默认分支入口BLOCKED。
 - 实际GitHub报告归档：NOT YET VERIFIED。
 - 本专项整体：IMPLEMENTED_PENDING_TEST_AND_WORKFLOW_PERMISSION_APPROVAL。
+
+
+### 9.1 后续补强核对
+- 09:26编排已实际调用Reporting报告构建器；市场环境状态、0926快照版本、输入完整性和缺失源一并传入报告质量门禁。
+- 14:40/15:30即使设置通知模拟，也先生成邮件正文快照；邮件发送状态与报告生成/归档状态分别记录。
+- 质量门禁进一步校验上游状态、市场环境状态、各板块状态、全市场CSV数量、候选CSV数量、涨停池数量、竞价全池数量和候选图表文件。
+- 历史回放重生成从原报告快照解析准确数据窗口和事件数量，并与候选CSV重新核对；如果缺少原始报告快照或数量不匹配，拒绝猜测窗口/数量。
+- 归档manifest现在优先记录质量阻断，再记录缺少写token；远端API失败/重复run路径由编排层记录为FAILED，不覆盖已有归档。
+- 报告层最新代码HEAD核对后，基于研究层最新提交 `439185cd22` 的diff不包含Collectors、Analysis、Strategies、Research、Storage或data路径修改。
