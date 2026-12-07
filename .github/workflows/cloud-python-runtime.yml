@@ -114,7 +114,7 @@ jobs:
       - name: Verify independent environment on the creating Runner
         run: |
           set -euo pipefail
-          bash scripts/activate_cloud_python.sh
+          source scripts/activate_cloud_python.sh
           mkdir -p "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID"
           printf '%s\n' "$RUNNER_NAME|$(hostname)|$(id -un)|$(python --version 2>&1)|$ASHARE_PYTHON_ENV" > "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID/${{ matrix.slot }}.txt"
           cat "$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID/${{ matrix.slot }}.txt"
@@ -177,7 +177,7 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent Runner-local Python 3.11
-        run: bash scripts/activate_cloud_python.sh
+        run: source scripts/activate_cloud_python.sh
       - name: Prepare isolated offline test directories
         run: |
           set -euo pipefail
