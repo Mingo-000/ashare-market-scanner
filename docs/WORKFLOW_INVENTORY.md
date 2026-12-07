@@ -1,10 +1,10 @@
 # 工作流依赖审计（2026-12-03）
 
-状态：全体工作流保持暂停；本文件是对 main 当前19个 YAML 工作流的静态审计，不代表执行或验收。
+状态：历史审计快照（2026-12-03）；其中旧工作流清单、数量和触发状态不代表当前main。当前快照见第8节。
 
 > **当前状态覆盖（2026-12-07，北京时间）：** 本文前半部分是2026-12-03的历史工作流审计快照（19个workflow），不得用于推断当前数量、触发器或启停状态。当前正式workflow只以main/.github/workflows/中的实际文件为准；所有正式workflow必须使用main业务代码，旧开发/测试分支的workflow YAML已清理。data和reports分别保持数据资产与报告归档职责。旧分支历史内容只作审计，不得作为主要业务执行来源。
 
-## 1. 当前工作流清单与问题
+## 1. 2026-12-03历史工作流清单与问题
 
 | 当前工作流 | 当前职责/实际行为 | 主要问题 | 目标处理 |
 |---|---|---|---|
@@ -27,7 +27,7 @@
 | `ths-board-akshare-only.yml` | checkout test/ths-source-failover；单源采集并写回测试分支 | 数据采集与代码分支混合 | 保留来源验证证据；经schema/覆盖验收后再写data |
 | `ths-board-source-failover.yml` | checkout test/ths-source-failover；来源1失败后尝试来源2；写回测试分支 | 同上；两条THS工作流重复 | 合并成一个source adapter/failover collector；测试与正式数据分离 |
 
-## 2. 静态确认的关键依赖问题
+## 2. 2026-12-03静态审计发现（历史）
 
 1. main的14:40 workflow checkout的是`test/star-60session-100pct`，不是main，也不是`dev/phase-gated-afternoon-1440`。
 2. main分支的`scan_four_boards_afternoon.py`默认TARGET_TIME为14:45、MIN_COVERAGE为0.98；test/star版本默认14:40，且策略脚本本身仍包含采集、策略、评分、图表和SMTP。main workflow注入TARGET_TIME=14:40，因此运行行为受checkout分支代码控制，不能根据main同名脚本推断。
@@ -38,7 +38,7 @@
 7. `chinext-history-gap-repair.yml`把修复后的数据和报告写回main，而不是data权威分支。
 8. 目前四个单板块日更工作流是少数已经采用“main代码 + data分支数据”的分离模式；应保留这个边界并改为单写入者。
 
-## 3. 目标工作流拓扑
+## 3. 当时提出的目标工作流拓扑（历史方案）
 
 日常数据链：
 `collect-daily-data` → `validate-dataset` → `append-to-data`
@@ -60,7 +60,7 @@
 
 编排工作流只负责依赖顺序，不包含采集、策略、评分、回测或邮件业务逻辑。测试/研究工作流不得取得正式SMTP secrets或写data/main。
 
-## 4. 暂停状态与边界
+## 4. 2026-12-03暂停状态与边界（历史快照）
 
 - main当前19个YAML工作流均为`on: repository_dispatch`。
 - 其他含工作流的代码/实验分支也处于同类触发暂停；data分支无workflow目录。
@@ -162,3 +162,42 @@
 - 报告层定向测试 workflow reporting-layer-tests.yml 仍保持 repository_dispatch only；未修改其原触发约束。
 - 旧分支workflow YAML已清理；本文件前文旧workflow表格属于历史审计快照，不是当前入口清单。当前执行以main/.github/workflows实际文件为准。
 - 该全量测试工作流尚无有效测试Run；最初两个提交对应的失败Run没有job证据，后续触发键已修正为引号形式。
+
+## 8. main当前工作流与触发器核验（2026-12-07，北京时间）
+
+本节来自main当前Git树及GitHub Actions Workflow API的只读核验；不更改任何工作流启停状态或触发器。
+
+- main当前共有 **16个workflow YAML文件**：1个可复用bootstrap和15个可调用workflow。
+- GitHub Workflow API返回这16个workflow均为 `active`（已启用）。`active`只表示workflow未被禁用，不表示当前正在运行，也不代表用户此前的暂停意图已被取消。
+- 当前业务workflow通过共享bootstrap的调用方均显式传入 `code_ref: main`；bootstrap自身固定main并拒绝其他业务代码分支。
+- 研究层没有独立V2/V3执行workflow。全量离线测试入口是手动触发的 `main-offline-full-validation.yml`，它只编译和运行测试，不做历史回放或参数优化。
+
+| 当前main文件 | 触发器（北京时间） | 核验状态/说明 |
+|---|---|---|
+| `_cloud-code-bootstrap.yml` | `workflow_call` | 可复用代码bootstrap，不独立调度 |
+| `auction-analysis.yml` | 手动；工作日09:30 | active；生产竞价采集/分析入口 |
+| `cloud-migration.yml` | 手动；push仅限该workflow文件路径 | active；涉及数据迁移，未触发 |
+| `cloud-migration-resume.yml` | push仅限该workflow文件路径 | active；迁移恢复入口，未触发 |
+| `four-board-1440-collection.yml` | 手动；工作日14:41 | active；14:40五分钟行情采集 |
+| `four-board-afternoon-scan.yml` | 手动；工作日14:46 | active；14:40策略扫描及报告入口 |
+| `four-board-daily-close-analysis.yml` | 手动；工作日17:10 | active；15:30收盘分析报告入口 |
+| `four-board-daily-close.yml` | 手动；工作日15:30 | active；四板块收盘采集编排 |
+| `main-offline-full-validation.yml` | 仅手动 `workflow_dispatch` | active；修正job级临时路径表达式后，尚无新的有效验证Run |
+| `market-constituents-sina-baseline.yml` | 仅手动 | active；成分股基准采集 |
+| `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | active；代码内部限制为交易周最后交易日执行 |
+| `market-indices-sina.yml` | 工作日09:26、14:40、15:30；手动 | active；三时点市场行情快照 |
+| `reporting-layer-tests.yml` | `repository_dispatch: reporting-layer-tests` | active；报告层定向测试入口 |
+| `sina-sector-history-backfill.yml` | 仅手动 | active；历史板块日线回补入口 |
+| `storage-layer-tests.yml` | push，限存储代码、存储测试、存储规范及相关workflow路径 | active；存储测试与Runner只读审计 |
+| `universe-initialize-cloud.yml` | 仅手动 | active；一次性云端股票池初始化 |
+
+### 8.1 失败Run定位
+- main离线全量验证Run `47751835969` 的状态为failure，但GitHub未返回任何job记录或job日志；因此不能将其描述为Python测试失败。
+- 文件检查发现该workflow在job级 `env` 使用了 `${{ runner.temp }}`。Runner context不适用于该位置，可能导致workflow在创建job前即被拒绝。
+- 已将隔离测试目录统一改为 `${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}`，并保留Run级目录清理步骤。触发器仍为手动，不增加push或schedule。
+- 当前连接器不提供workflow_dispatch写操作；本轮没有假称已重新触发。需要在GitHub Actions中手动运行一次以取得新的有效job日志。
+
+### 8.2 边界
+- 本轮只读核对触发器和enabled状态；未启用/禁用任何workflow，未修改生产schedule。
+- 旧工作流名称仍出现在第1至7节，是历史审计记录，不是当前main入口。不得根据历史表格恢复旧workflow。
+
