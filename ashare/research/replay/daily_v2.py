@@ -9,6 +9,13 @@ from ashare.strategies.engine import execute_strategy
 from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 from ashare.storage.paths import research_root
+from ashare.research.runtime import prepare_dataset
+from ashare.research.experiments.registry import start_experiment, finalize_experiment
+from ashare.research.experiments.artifacts import write_artifact_manifest
+from ashare.research.events.sampling import build_event_cohorts
+from ashare.research.replay.execution import ExecutionModel, net_return_after_costs
+from ashare.strategies.registry import get_strategy
+from ashare.strategies.parameters import parameter_metadata
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
 
@@ -58,11 +65,7 @@ def is_limit_up(row,prev_close,board):
     return close is not None and close>=cap-0.011
 
 def calc_net(entry,exit_price,slip_bps):
-    if entry is None or exit_price is None or entry<=0: return None
-    buy=entry*(1+slip_bps/10000); sell=exit_price*(1-slip_bps/10000)
-    buy_cost=buy*(1+COMMISSION_RATE+TRANSFER_RATE)
-    sell_proceeds=sell*(1-COMMISSION_RATE-TRANSFER_RATE-STAMP_DUTY_RATE)
-    return sell_proceeds/buy_cost-1
+    return net_return_after_costs(entry,exit_price,model=ExecutionModel(slippage_bps=float(slip_bps)))
 
 def load_data():
     """Load the already-persisted daily bars through the shared read-only access layer."""
@@ -107,8 +110,22 @@ def classify_day(row,hist,board):
     return to_report_payload(result)
 
 def main():
-    out=research_root("hybrid-55day-v2-"+uuid.uuid4().hex)
     board_data,dates,source_audit=load_data()
+    board_records={board:[row for by_day in board_data[board]["stocks"].values() for row in by_day.values()] for board in BOARDS}
+    prepared=prepare_dataset(dataset_id="hybrid-55day-v2-"+uuid.uuid4().hex,board_records=board_records,
+        source_versions={"analysis_daily_loader":"current","daily_file_count":str(sum(v["daily_csv_files"] for v in source_audit.values()))},
+        start_date=dates[0],end_date=dates[-1],data_families=("daily_bars",),point_in_time_policy="signal-date-only; forward-labels-separated")
+    if prepared["readiness"]["status"]=="BLOCKED":
+        raise RuntimeError("Research dataset readiness BLOCKED: "+json.dumps(prepared["readiness"],ensure_ascii=False))
+    strategy=get_strategy("daily_replay")
+    parameter=parameter_metadata("daily_replay")
+    experiment=start_experiment("hybrid-55day-v2",metadata={
+        "dataset_manifest_sha256":prepared["manifest_sha256"],"strategy_id":"daily_replay",
+        "strategy_version":strategy.version,"parameter_version":parameter["parameter_version"],
+        "parameter_sha256":parameter["parameter_sha256"],"execution_model_version":"daily_close_proxy_v1",
+        "date_range":[dates[0],dates[-1]],"readiness":prepared["readiness"]})
+    out=experiment["output_dir"]
+    (out/"dataset_manifest.json").write_text(json.dumps({**prepared["manifest"].payload(),"sha256":prepared["manifest_sha256"],"readiness":prepared["readiness"],"diagnostics":prepared["diagnostics"]},ensure_ascii=False,indent=2,default=str),encoding="utf-8")
     warmup=5
     signal_dates=dates[warmup:]
     if len(signal_dates)<40: raise RuntimeError("Insufficient fully observable signal dates: %d"%len(signal_dates))
@@ -179,6 +196,9 @@ def main():
                            "A_tag_count":sum(1 for e in close_events+next_events if e["pattern_A"]),
                            "B_tag_count":sum(1 for e in close_events+next_events if e["pattern_B"])})
 
+    cohort=build_event_cohorts(events,event_type="daily_replay_v2")
+    events=cohort["events"]
+    (out/"event_cohort_summary.json").write_text(json.dumps({k:v for k,v in cohort.items() if k!="events"},ensure_ascii=False,indent=2),encoding="utf-8")
     write_csv(out/"hybrid_daily_v2_candidates.csv",events)
     write_csv(out/"hybrid_daily_v2_daily_summary.csv",daily_rows)
 
@@ -274,5 +294,8 @@ def main():
     markdown=render_replay_markdown(dates,signal_dates,total,close_n,obs_n,buy_n,summary)
     (out/"hybrid_daily_v2_report.md").write_text(markdown,encoding="utf-8")
     print(markdown,flush=True)
+    artifact_paths=[p.name for p in out.iterdir() if p.is_file()]
+    write_artifact_manifest(experiment["experiment_id"],out,artifact_paths)
+    finalize_experiment(experiment,status="SUCCEEDED",metrics={"event_count":total,"signal_date_count":len(signal_dates)},warnings=["Daily-bar execution assumptions are proxies; normalized Analysis loader output cannot audit anomalies already filtered upstream."])
 
 if __name__=="__main__": main()

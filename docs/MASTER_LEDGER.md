@@ -2104,3 +2104,52 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 成交量/成交额单位尚未对板块历史接口完成验证，manifest标记SOURCE_NATIVE_UNVERIFIED；不进行手/股换算，也不把成交额字段缺失用估算值补齐。
 - 离线Mock测试尚未在目标Runner执行；没有真实HTTP请求，没有半年历史回补，没有生产数据写入。不得宣称新浪历史板块日线已经采集成功或覆盖100%。
 - 下一步真实接口验证应先抽取行业、概念各代表板块，确认HTTP状态、响应结构、字段、单位、历史起止日期；代表性样本通过后再做全板块覆盖率测试。若接口不支持板块虚拟代码，停止并报告，不得改用其他数据源或自动缩短日期区间。
+
+
+## 9.118 研究层内部模块补齐与正式策略API接入（2026-12-07，北京时间）
+
+### 用户本轮授权
+- 用户要求先完成研究层内部剩余工作、通过全部测试，再提交详细文件级变更清单及理由。
+- 本轮授权仅覆盖研究层代码、研究层测试和研究层文档；采集层、分析层、策略层、报告层、通知、编排、存储路径策略、工作流、main、data/reports资产继续按原边界保护。
+- 不运行历史回放/参数优化，不触发生产采集、策略、正式邮件或云端清理；不合并PR。
+
+### 当前基线
+- 开始本轮实施时分支HEAD：1a156daa21bc8f5d96c14ed291727c57ff00e216。
+- 实施期间并行提交新增Sina历史板块采集器，已保留该提交；本轮重新基于更新后的分支继续，未覆盖采集器及其文档/测试。
+- PR #18：Draft/Open，base=main，未合并。
+- 本节提交完成后须将最终commit SHA和对应验证Run补录；本轮测试通过前不得将研究层标记为全部验收。
+
+### 研究层新增能力
+- 数据集准备：将既有日线记录映射为确定性manifest、覆盖统计、只读质量诊断和就绪门禁；不复制/改写数据。
+- 事件研究：为信号事件生成稳定身份，按信号日期形成cohort，并拒绝重复事件身份。
+- 回放执行：增加研究用执行模型、T+1限制、涨跌停一字板不可成交、成交量参与率和共享费用/滑点计算；明确日线执行仍为代理假设。
+- 证据评估：增加时间顺序walk-forward窗口、embargo、成本压力情景、因子分位统计。
+- 模型与组合：增加研究候选参数走步评估、等权组合NAV/回撤账本。
+- 策略实验室：新增与正式Strategy registry隔离的研究原型校验。
+- Regime：新增有效日期驱动的point-in-time成分校验，缺少生效日期时阻断，不使用当前成分倒填历史。
+- 运营治理：增加漂移比较、变更提案、人工晋级门禁；不写正式参数。
+- V2/V3入口：加入dataset manifest、readiness、实验ID、completion和产物SHA256清单；V2/V3事件建立cohort。
+- V3：候选硬参数映射至正式daily_replay参数键，并通过Strategy execute_strategy执行资格判断；研究层只保留市场/板块/收益/gap叠加过滤、研究评分和top-N选择。pattern=none不再进入候选空间。
+
+### 文件级变更范围
+- 新增：ashare/research/events/__init__.py、events/sampling.py。
+- 新增：ashare/research/replay/execution.py、strategies/__init__.py、strategies/formal_adapter.py。
+- 新增：ashare/research/evaluation/robustness.py、scoring/__init__.py、scoring/factors.py。
+- 新增：ashare/research/optimization/walk_forward.py、strategy_lab/__init__.py、strategy_lab/prototypes.py。
+- 新增：ashare/research/regime_studies/__init__.py、regime_studies/point_in_time.py、portfolio/__init__.py、portfolio/ledger.py。
+- 新增：ashare/research/monitoring/__init__.py、monitoring/drift.py、research/runtime.py。
+- 修改：ashare/research/replay/daily_v2.py、ashare/research/optimization/daily_v3.py、ashare/research/backtest/daily_v3.py。
+- 修改：tests/unit/test_research_foundation.py、tests/unit/test_optimizer_ab_integration.py。
+- 修改：docs/RESEARCH_LAYER_IMPLEMENTATION.md、本台账。
+- 本轮研究层提交只包含上述研究层代码/测试/文档路径；并行Sina采集器及其文档/测试保留在同一分支，但不是本轮修改对象。
+
+### 测试计划与验收
+- 使用现有 .github/workflows/analysis-layer-tests.yml，不改workflow定义。
+- test_research_foundation.py通过已被workflow执行的研究集成测试模块导入，确保现有unit-test命令覆盖新增基础测试。
+- 需在最新commit上核验compileall和完整unit/regression命令成功；Run需为当前HEAD，不能用早期Run代替。
+- 单元测试不等于真实历史回测验收；不运行长时回测/优化。
+- 未完成当前HEAD的CI成功核验前，状态为 IMPLEMENTED_PENDING_TEST。
+
+### 安全边界
+- 未修改任何受保护层、workflow、main、data/reports资产及云端文件。
+- 没有执行历史回放、参数优化、生产任务、邮件、数据迁移或清理。

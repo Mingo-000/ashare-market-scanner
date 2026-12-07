@@ -51,6 +51,7 @@ class OptimizerABIntegrationTests(unittest.TestCase):
         events = build_events(self.board_data, self.dates, self.contexts)
         self.assertEqual(len(events), 1)
         event = events[0]
+        self.assertIsNotNone(event["_strategy_features"])
         self.assertTrue(event["pattern_A"])
         self.assertTrue(event["pattern_B"])
         self.assertAlmostEqual(event["prior5_range_pct"], 0.9 / 9.72 * 100)
@@ -90,3 +91,6 @@ class OptimizerABIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Included in the canonical cloud validation command via this research integration module.
+from tests.unit.test_research_foundation import ResearchFoundationTests

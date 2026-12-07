@@ -1,5 +1,6 @@
 """Forward event labeling and execution proxies for daily_v3 research only."""
 from __future__ import annotations
+from ashare.research.replay.execution import ExecutionModel, net_return_after_costs
 
 SLIP_BPS=10
 COMMISSION=0.0003
@@ -20,10 +21,7 @@ def is_limit_up(row,prev_close,board):
 
 
 def net_return(entry,exit_price):
-    if entry is None or exit_price is None or entry<=0: return None
-    buy=entry*(1+SLIP_BPS/10000)
-    sell=exit_price*(1-SLIP_BPS/10000)
-    return (sell*(1-COMMISSION-TRANSFER-STAMP))/(buy*(1+COMMISSION+TRANSFER))-1
+    return net_return_after_costs(entry,exit_price,model=ExecutionModel(slippage_bps=SLIP_BPS,commission_rate=COMMISSION,stamp_duty_rate=STAMP,transfer_rate=TRANSFER))
 
 
 def _number(row,key):

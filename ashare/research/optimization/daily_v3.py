@@ -4,17 +4,18 @@ import csv, json, math, os, random
 from pathlib import Path
 
 from ashare.analysis.daily_v3 import build_market_context, build_daily_features
+from ashare.research.strategies.formal_adapter import build_daily_replay_features, qualify_daily_replay_candidate, candidate_strategy_params
+from ashare.research.events.sampling import build_event_cohorts
 from ashare.research.backtest.daily_v3 import attach_forward_labels
 from ashare.research.optimization.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
-from ashare.storage.paths import research_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
 BOARDS=("main_sh","main_sz","star","chinext")
-OUT=research_root("hybrid-55day-v3")
+OUT=None
 WORKER_EVENTS=None
 WORKER_DATES=None
 WORKER_SPLIT=None
@@ -32,7 +33,8 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 def write_csv(path,rows):
-    write_csv_rows(path,rows)
+    safe_rows=[{k:v for k,v in row.items() if not str(k).startswith('_')} for row in rows]
+    write_csv_rows(path,safe_rows)
 
 def n(row,key,default=None):
     try:
@@ -76,7 +78,10 @@ def build_context(board_data,dates):
 def build_events(board_data,dates,contexts):
     """Optimizer adapter: analysis features -> backtest labels, no mixed logic."""
     features=build_daily_features(board_data,dates,contexts)
-    return attach_forward_labels(features,board_data,dates)
+    for feature in features:
+        feature['_strategy_features']=build_daily_replay_features(feature,board_data,dates)
+    labeled=attach_forward_labels(features,board_data,dates)
+    return build_event_cohorts(labeled,event_type='daily_v3')['events']
 
 def config_pool(path,count=3000):
     rng=random.Random(20261202+(0 if path=="same_day_close" else 100))
@@ -86,7 +91,7 @@ def config_pool(path,count=3000):
       "shrink_max":[.70,.80,.90,1.00],"dev_max":[3,4.5,6,8],
       "upper_max":[.20,.35,.50,.65],"close_min":[.55,.65,.75,.85],
       "ret_min":[-1.0,-.25,.25,1.0],"market_min":[0,25,40,55,70],
-      "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],"pattern":["either","A","B","none"],
+      "board_min":[0,25,40,55,70],"board_median_min":[-2,-1,0,.5],"board_trend_min":[-2,-.5,0,.5],"board_amount_min":[-25,-10,0,10,25],"pattern":["either","A","B"],
       "profile":list(PROFILES),"top_n":[3,5,10]
     }
     for _ in range(count*3):
@@ -107,25 +112,24 @@ def score_event(e,profile):
     return score_optimizer_event(e, PROFILES[profile])
 
 def selected_by_day(events,config,path,days):
+    """Apply candidate parameters through the formal Strategy API, then research overlays."""
     groups=defaultdict(list)
+    strategy_params=candidate_strategy_params(config)
     for e in events:
         if e["path"]!=path or e["date"] not in days or e.get("net_1d_pct") is None: continue
-        if e["volume_ratio"]<config["vol_min"] or e["volume_ratio"]>config["vol_max"]: continue
-        if e["prev_volume_shrink"]>config["shrink_max"]: continue
-        if e["ma5_deviation_pct"]<0 or e["ma5_deviation_pct"]>config["dev_max"]: continue
-        if e["upper_shadow"]>config["upper_max"] or e["close_position"]<config["close_min"]: continue
         if e["day_return_pct"]<config["ret_min"]: continue
         if e["market_breadth"]<config["market_min"] or e["board_breadth"]<config["board_min"]: continue
         if e["board_median_return"]<config["board_median_min"] or e["board_trend5_pct"]<config["board_trend_min"]: continue
         if e["board_amount_change_pct"]<config["board_amount_min"]: continue
-        mode=config["pattern"]
-        if mode=="either" and not (e["pattern_A"] or e["pattern_B"]): continue
-        if mode=="A" and not e["pattern_A"]: continue
-        if mode=="B" and not e["pattern_B"]: continue
-        if mode=="none" and (e["pattern_A"] or e["pattern_B"]): continue
+        if e["close_position"]<config["close_min"]: continue
         if path=="limit_up_next_open":
             gap=e["next_gap_pct"]
             if gap is None or gap<config["gap_min"] or gap>=config["gap_max"]: continue
+        qualified=qualify_daily_replay_candidate(e.get("_strategy_features"),config,params=strategy_params)
+        if qualified is None: continue
+        if config["pattern"]=="A" and not qualified.get("A"): continue
+        if config["pattern"]=="B" and not qualified.get("B"): continue
+        if config["pattern"]=="either" and not (qualified.get("A") or qualified.get("B")): continue
         groups[e["date"]].append((score_event(e,config["profile"]),e))
     chosen={}
     for d,items in groups.items():
@@ -169,8 +173,25 @@ def eval_config(config):
             **{"train_"+k:v for k,v in mt.items()},**{"test_"+k:v for k,v in mo.items()}}
 
 def main():
-    OUT.mkdir(parents=True,exist_ok=True)
     board_data,dates=load()
+    board_records={board:[row for by_day in board_data[board].values() for row in by_day.values()] for board in BOARDS}
+    prepared=prepare_dataset(dataset_id="hybrid-55day-v3",board_records=board_records,
+        source_versions={"analysis_daily_loader":"current","window":"60-common-sessions"},
+        start_date=dates[0],end_date=dates[-1],data_families=("daily_bars","amount_turnover"),point_in_time_policy="signal-date-only; forward-labels-separated")
+    strategy=get_strategy("daily_replay")
+    import hashlib
+    candidate_space_sha=hashlib.sha256(json.dumps({"profiles":PROFILES,"search_seed":20261202,"parameter_sets_per_path":3000},sort_keys=True).encode()).hexdigest()
+    experiment=start_experiment("hybrid-55day-v3",metadata={
+        "dataset_manifest_sha256":prepared["manifest_sha256"],"strategy_id":"daily_replay",
+        "strategy_version":strategy.version,"parameter_version":"research_candidate_space_v1",
+        "parameter_sha256":candidate_space_sha,"execution_model_version":"daily_v3_daily_bar_proxy_v1",
+        "date_range":[dates[0],dates[-1]],"readiness":prepared["readiness"],"random_seed":20261202,
+        "train_window":"first 35 signal sessions","out_of_sample_window":"remaining signal sessions"})
+    out=experiment["output_dir"]
+    (out/"dataset_manifest.json").write_text(json.dumps({**prepared["manifest"].payload(),"sha256":prepared["manifest_sha256"],"readiness":prepared["readiness"],"diagnostics":prepared["diagnostics"]},ensure_ascii=False,indent=2,default=str),encoding="utf-8")
+    if prepared["readiness"]["status"]=="BLOCKED":
+        finalize_experiment(experiment,status="BLOCKED",warnings=["Dataset readiness failed; optimization was not started."])
+        raise RuntimeError("Research dataset readiness BLOCKED: "+json.dumps(prepared["readiness"],ensure_ascii=False))
     contexts,context_rows=build_context(board_data,dates)
     events=build_events(board_data,dates,contexts)
     signal_dates=dates[5:]
@@ -187,7 +208,7 @@ def main():
             results=list(pool.map(eval_config,configs,chunksize=8))
         results.sort(key=lambda x:x["train_objective"],reverse=True)
         all_results.extend(results)
-        write_csv(OUT/("v3_"+path+"_top_results.csv"),results[:500])
+        write_csv(out/("v3_"+path+"_top_results.csv"),results[:500])
     best={}
     for path in ("same_day_close","limit_up_next_open"):
         candidates=[x for x in all_results if x["path"]==path and x["train_objective"]>-900]
@@ -201,8 +222,8 @@ def main():
             daily_rows.append({"path":path,"date":d,"selected_count":len(picks),
                                "mean_net_1d_pct":round(sum(x["net_1d_pct"] for x in picks)/len(picks),4) if picks else None,
                                "codes":";".join(x["code"] for x in picks)})
-    write_csv(OUT/"v3_oos_daily_picks.csv",daily_rows)
-    write_csv(OUT/"v3_board_market_context.csv",context_rows)
+    write_csv(out/"v3_oos_daily_picks.csv",daily_rows)
+    write_csv(out/"v3_board_market_context.csv",context_rows)
     summary={"data_window":[dates[0],dates[-1]],"signal_dates":len(signal_dates),
              "train_dates":signal_dates[:split],"test_dates":signal_dates[split:],
              "event_count_by_path":{p:sum(e["path"]==p for e in events) for p in ("same_day_close","limit_up_next_open")},
@@ -213,9 +234,12 @@ def main():
              "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
                             "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 60-session stock CSV dataset; no concept-level result is claimed.",
                             "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
-    write_json_report(OUT/"v3_summary.json",summary)
+    write_json_report(out/"v3_summary.json",summary)
     report=render_optimizer_markdown(dates,signal_dates,split,worker_count,best)
-    (OUT/"v3_report.md").write_text(report,encoding="utf-8")
+    (out/"v3_report.md").write_text(report,encoding="utf-8")
     print("\n".join(report),flush=True)
+    artifact_paths=[p.name for p in out.iterdir() if p.is_file()]
+    write_artifact_manifest(experiment["experiment_id"],out,artifact_paths)
+    finalize_experiment(experiment,status="SUCCEEDED",metrics={"signal_date_count":len(signal_dates),"event_count":len(events),"candidate_parameter_sets":len(all_results)},warnings=["Daily-bar fills are proxies; board/market breadth and amount changes are cross-sectional proxies, not official index or net fund-flow data.","Historical sector/concept membership is not present; no sector/concept result is claimed."])
 
 if __name__=="__main__": main()

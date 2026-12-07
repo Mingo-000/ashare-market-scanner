@@ -127,3 +127,51 @@ This remediation does not trigger collectors, production scans, formal email, lo
 - V2 formal Strategy API call path: corrected in Research caller; requires isolated unit test execution.
 - V3 formal Strategy adapter: BLOCKED pending exact feature/parameter mapping; no Strategy change made.
 - No long-running research jobs executed; code tests not yet run in the target Runner environment.
+
+
+## 10. Research-layer internal completion pass (2026-12-07)
+
+### 10.1 Implemented module map
+
+| Module | Research-owned implementation | Entry-point integration / acceptance boundary |
+|---|---|---|
+| datasets | datasets/manifest.py, runtime.py | V2/V3 create deterministic dataset manifests and record date/board coverage; source data is not copied or changed |
+| diagnostics | diagnostics/data_quality.py, diagnostics/readiness.py | V2/V3 run read-only checks on rows returned by Analysis; BLOCKED stops the experiment |
+| events | events/sampling.py | V2/V3 create deterministic event IDs and cohort counts by signal date |
+| replay/backtest | replay/execution.py, strategies/formal_adapter.py, backtest/daily_v3.py | V2 and V3 use the formal execute_strategy("daily_replay", ...) API; shared cost calculation is used by both replay paths; daily fills remain explicitly labelled proxies |
+| evaluation | evaluation/daily_v3.py, evaluation/robustness.py | descriptive event metrics, chronological walk-forward windows, embargo and cost-stress scenarios; event sequence metrics are not represented as portfolio NAV |
+| scoring | optimization/scoring.py, scoring/factors.py | research-only factor quantiles and candidate score profiles; scores cannot replace Strategy hard filters |
+| optimization | optimization/daily_v3.py, optimization/walk_forward.py | V3 candidate hard parameters are mapped to the formal daily_replay parameter keys and evaluated through the Strategy API; market/board overlays, profile scoring and top-N selection remain research-owned |
+| strategy_lab | strategy_lab/prototypes.py | validates isolated research prototypes; does not register with the production Strategy registry |
+| regime_studies | regime_studies/point_in_time.py | sector/concept membership requires effective dates; missing point-in-time dates fail closed |
+| portfolio | portfolio/ledger.py | deterministic equal-weight research ledger with NAV and drawdown; no positions/orders |
+| experiments | experiments/registry.py, experiments/artifacts.py | V2/V3 create unique experiment records, completion records and SHA256 artifact manifests; records are write-once |
+| monitoring/governance | monitoring/drift.py, governance/promotion_gate.py | drift evidence and pending change proposals only; promotion gate never activates parameters |
+
+### 10.2 Entry-point data and experiment lifecycle
+
+- V2 (ashare/research/replay/daily_v2.py) reads persisted four-board daily bars through the existing Analysis data-access layer, runs prepare_dataset, checks readiness, pins daily_replay strategy/parameter metadata, creates a unique experiment directory, writes a dataset manifest, event cohort summary, output artifacts and SHA256 manifest, then writes a terminal completion record.
+- V3 (ashare/research/optimization/daily_v3.py) performs the same dataset/readiness/experiment/artifact lifecycle. It records the candidate-space hash, random seed and chronological train/OOS windows.
+- V3 builds a HistoricalReplayInput for each signal event from only the five prior daily bars and the signal-day bar. Candidate parameter values are mapped to the formal daily_replay parameter names and passed through execute_strategy; the research optimizer no longer owns a second implementation of those production hard filters.
+- The optimizer's extra market/board/return/gap filters and research scoring profiles are explicitly research overlays, not Strategy rules. The unsupported pattern=none candidate was removed because it contradicts the formal A/B strategy qualification.
+- Private adapter feature payloads are excluded from CSV output; the public research event schema remains clean.
+- Replay cost calculations now share replay/execution.py. The daily open/close execution model remains a proxy and is not proof of intraday fillability.
+
+### 10.3 Test coverage and workflow execution
+
+- tests/unit/test_research_foundation.py now covers deterministic manifests, read-only diagnostics, readiness blocking, write-once experiment and artifact records, promotion gating, event identity, T+1 and limit-lock fill restrictions, walk-forward chronology, factor quantiles, Strategy API candidate-parameter mapping and execution, point-in-time membership fail-closed behavior, portfolio accounting, drift evidence and research dataset preparation.
+- The foundation test class is imported by tests/unit/test_optimizer_ab_integration.py, which is already part of the existing cloud validation command. This avoids changing any workflow file or introducing a new workflow trigger.
+- A push to refactor/ashare-business-system should trigger the existing analysis-layer-tests.yml workflow. Acceptance requires its current-head Run to finish successfully and the job logs to show both compileall and the full listed unit/regression command passing. A previous successful run on an earlier SHA is not evidence for this implementation.
+
+### 10.4 Remaining hard boundaries
+
+1. Analysis' normalized daily loader can filter/deduplicate source rows before Research receives them. The new diagnostic is complete only for the normalized rows it receives; raw-source auditing still needs a separately approved Analysis read-only contract.
+2. Historical sector/concept point-in-time membership and date-valid board bars are not yet established. The new Research gate rejects missing effective dates; it does not invent membership history.
+3. Collector source, field or schedule changes remain outside this pass and require separate confirmation.
+4. Reporting still owns Markdown rendering. Research produces structured manifests/metrics and continues to call existing renderers; no Reporting file was changed.
+5. Daily bars cannot verify actual opening auction fills, intraday liquidity, suspension/resumption timing or executable limit-price queue position. Execution outputs must retain proxy labels.
+6. Research tests can be green while live historical data readiness remains blocked. No historical replay/optimization run is part of unit-test acceptance.
+
+### 10.5 Non-effects
+
+No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, storage path policy, workflow, main, data branch, reports branch, cloud asset or historical output was modified by this Research pass. No production workflow, collector, optimizer, email or cloud cleanup was triggered.
