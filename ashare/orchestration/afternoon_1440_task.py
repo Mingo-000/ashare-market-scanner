@@ -204,14 +204,21 @@ def main():
         daily_history = board_result.pop("_daily_history", {})
         for candidate in board_result.get("candidates", []):
             history_key = candidate.pop("_chart_history_key", candidate.get("code", ""))
+            score = candidate.get("score_total")
+            if score is not None and float(score) < 80:
+                candidate["chart_file"] = ""
+                candidate["chart_status"] = "OMITTED_SCORE_BELOW_80"
+                continue
             try:
                 candidate["chart_file"] = build_candidate_chart(
                     {"board": board, "code": candidate.get("code", ""), "name": candidate.get("name", "")},
                     candidate, trade_date, daily_history.get(history_key), OUT,
                 )
+                candidate["chart_status"] = "GENERATED"
             except Exception as chart_error:
                 candidate["chart_error"] = repr(chart_error)
                 candidate["chart_file"] = ""
+                candidate["chart_status"] = "FAILED"
         for row in board_result.get("all_stock_rows", []):
             attach_stock_context(row, market_context)
         for row in board_result.get("candidates", []):
@@ -229,8 +236,14 @@ def main():
     report["score_weights"]={"shape":30,"volume":25,"ma5_position":20,"candle_quality":15,"price_position":10}
     report["scoring_note"]="初始启发式排序分数，不是成功概率；权重与分项映射需通过历史回测校准。"
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
+    report["chart_policy"] = {
+        "minimum_score_for_chart": 80,
+        "below_threshold": "candidate remains eligible and in CSV; chart is not generated or emailed",
+        "score_threshold_is_not_a_candidate_filter": True,
+    }
     csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING_QUALITY_GATE"
+    report["archive_status"]="PENDING_QUALITY_GATE"
     write_reports(report)
     email_draft=build_email_draft(report,csv_paths)
     required_files=[
@@ -239,18 +252,13 @@ def main():
     ]
     quality=finalize_report("daily_1440",report,OUT,required_files)
     notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
-    if quality["status"]!="PASS":
-        report["email_status"]="BLOCKED_QUALITY_FAILED"
-    elif notifications_disabled:
-        report["email_status"]="NOT_SENT_SIMULATION"
-    else:
-        try:
-            report["email_status"]=send_email(email_draft)
-        except Exception as send_error:
-            report["email_status"]="ERROR: "+repr(send_error)
+
+    # Freeze one report snapshot, then dispatch two delivery channels in parallel.
+    report["email_status"]="NOT_SENT_SIMULATION" if notifications_disabled else "DISPATCHED_IN_PARALLEL"
+    report["archive_status"]="DISPATCHED_IN_PARALLEL"
+    report["delivery_mode"]="parallel_email_and_github_archive"
     report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
     write_reports(report)
-    quality=finalize_report("daily_1440",report,OUT,required_files)
     summary={
         "trade_date":trade_date,"decision_time":TARGET_TIME,
         "execution_started_at_bj":execution_started_at_bj,
@@ -261,30 +269,68 @@ def main():
         "market_context_status":(report.get("market_context") or {}).get("status"),
         "market_context_summary":(report.get("market_context") or {}).get("summary",{}),
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
-        "email_status":report["email_status"],"report_quality_status":quality["status"],
-        "quality_errors":quality.get("errors",[]),
+        "email_status":report["email_status"],"archive_status":report["archive_status"],
+        "report_quality_status":quality["status"],"quality_errors":quality.get("errors",[]),
         "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
-    # Recompute manifest after run_summary exists so it is included in the archive.
     quality=finalize_report("daily_1440",report,OUT,required_files)
+
+    email_status=report["email_status"]
+    archive={"status":"BLOCKED_QUALITY_FAILED"}
     if quality["status"]=="PASS":
-        try:
-            archive=archive_report("daily_1440",trade_date,str(run_id),OUT)
-        except Exception as archive_error:
-            record_archive_status(OUT,"FAILED",repr(archive_error))
-            archive={"status":"FAILED","error":repr(archive_error)}
+        def deliver_email():
+            if notifications_disabled:
+                return "NOT_SENT_SIMULATION"
+            try:
+                return send_email(email_draft)
+            except Exception as send_error:
+                return "ERROR: "+repr(send_error)
+
+        def deliver_archive():
+            try:
+                return archive_report("daily_1440",trade_date,str(run_id),OUT)
+            except Exception as archive_error:
+                return {"status":"FAILED","error":repr(archive_error)}
+
+        with ThreadPoolExecutor(max_workers=2) as delivery_pool:
+            email_future=delivery_pool.submit(deliver_email)
+            archive_future=delivery_pool.submit(deliver_archive)
+            email_status=email_future.result()
+            archive=archive_future.result()
     else:
+        email_status="BLOCKED_QUALITY_FAILED"
         record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
-        archive={"status":"BLOCKED_QUALITY_FAILED"}
+
+    report["email_status"]=email_status
+    report["archive_status"]=archive.get("status","FAILED")
+    report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
+    write_reports(report)
+    summary.update({
+        "execution_completed_at_bj":report["execution_completed_at_bj"],
+        "email_status":email_status,
+        "archive_status":report["archive_status"],
+        "archive_path":archive.get("path"),
+        "archive_commit_sha":archive.get("commit_sha"),
+        "archive_receipt_commit_sha":archive.get("receipt_commit_sha"),
+    })
+    write_json_report(OUT/"run_summary.json",summary)
+    final_quality=finalize_report("daily_1440",report,OUT,required_files)
+    if archive.get("status") == "ARCHIVED":
+        record_archive_status(OUT,"ARCHIVED",details=archive)
+    elif archive.get("status") not in {None,"BLOCKED_QUALITY_FAILED"}:
+        record_archive_status(OUT,archive.get("status","FAILED"),archive.get("error"),archive)
+
     print("RUN_SUMMARY_FILE="+str(OUT/"run_summary.json"),flush=True)
     print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
-    print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
-    print("REPORT_QUALITY_STATUS="+quality["status"],flush=True)
-    print("REPORT_ARCHIVE_STATUS="+archive["status"],flush=True)
-    if quality["status"]!="PASS":
-        raise SystemExit("Formal 14:40 delivery blocked: report quality gate failed; diagnostics retained")
-    if not notifications_disabled and not report["email_status"].startswith("SMTP_ACCEPTED"):
-        raise SystemExit("Report archived, but consolidated email was not accepted by SMTP")
+    print("CONSOLIDATED_EMAIL_STATUS="+email_status,flush=True)
+    print("REPORT_QUALITY_STATUS="+final_quality["status"],flush=True)
+    print("REPORT_ARCHIVE_STATUS="+archive.get("status","FAILED"),flush=True)
+    if final_quality["status"]!="PASS":
+        raise SystemExit("Formal 14:40 delivery blocked: final report quality gate failed")
+    if archive.get("status")!="ARCHIVED":
+        raise SystemExit("Report archive failed after independent email dispatch; preserve report and retry archive only")
+    if not notifications_disabled and not email_status.startswith("SMTP_ACCEPTED"):
+        raise SystemExit("GitHub archive completed, but email was not accepted by SMTP")
 
 if __name__=="__main__": main()
