@@ -1826,3 +1826,45 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 
 
 - **9.110执行补充：** 已新增报告层定向测试workflow `.github/workflows/reporting-layer-tests.yml`，固定使用云端self-hosted Runner bootstrap，仅编译Reporting/Notifications并运行报告单测；不调用生产任务或邮件。当前未取得该workflow的Run ID，故不宣称测试已执行。与策略层最终验收SHA `5e4029607ee504352e0f5e48199f7cf2f4587c5d`比较，本轮报告层变更未触及采集层、分析层、策略层及研究层业务代码。报告层当前最新已知代码提交为 `9818ee3ab06d76f98dd9e09114cb9300ff92f536`；后续台账更新提交不改变该代码状态判断。
+
+
+## 9.111 报告层范围确认、通知职责迁移与GitHub归档（2026-12-07，北京时间）
+
+### 用户确认的固定方向
+- 报告层固定为六个业务模块，不再无限制增加模块：①结果读取与适配；②图表生成；③报告内容与模板；④文件与附件生成；⑤邮件草稿/通知交付；⑥报告归档与追溯。
+- 质量检查、版本溯源和报告重生成是对应模块的内置能力，不另设独立业务模块：输入完整性/字段一致性检查放在结果读取适配及报告产物校验流程；版本和SHA追溯放在归档manifest；重生成使用已保存的上游结果重新执行报告构建，不重跑分析/策略。
+- 用户明确要求：已确认完成的功能不重复优化。后续只处理缺失功能、明确问题和用户已确认的职责调整；已完成的图表口径、输出口径、业务契约不为重构而重写。
+- 报告及其附件最终存档在GitHub，方便直接查看；云端Runner只作为临时生成/执行环境，不得成为报告唯一存档。原始行情、数据集和其他运行数据的既有存储规则不因本决定改变。
+- 用户同意MIME封装和SMTP传输从Reporting迁至Notifications。
+
+### GitHub报告归档位置
+- 已创建专用分支：`reports`（从main建立，不修改main）。
+- 归档规范文件：`reports`分支的 `docs/REPORT_ARCHIVE.md`，提交 `dc6f21e63c699321e20c540b6fa5a6b5b8b3288c`。
+- 目录按日报/竞价/研究/测试分类，并以交易日期、任务时点、experiment_id/run_id组织；每份报告包含manifest、主报告和对应CSV/JSON/PNG/HTML等附件。
+- 报告只追加、不覆盖；归档manifest需记录代码SHA、输入数据/策略/参数版本、质量检查、文件SHA256、归档commit及路径。不得将密钥或SMTP凭据归档。
+- 分支已创建、规范已提交；归档器、工作流接入及首份实际报告尚未完成。不得把分支创建误记为报告归档已完成。
+
+### 本轮已实施的职责迁移
+- 新增 `ashare/notifications/mime.py` 和 `ashare/notifications/smtp.py`。
+- 14:40、15:30通知模块改为从Notifications导入MIME/SMTP能力；MIME结构、SMTP 465 SSL/其他端口STARTTLS、25秒超时及发送调用契约保持原样，不重新优化既有已验证逻辑。
+- 固定样本MIME测试迁至 `tests/unit/test_notifications_mime.py`。
+- 删除旧 `ashare/reporting/mime.py`、`ashare/reporting/smtp.py` 及旧路径测试，不保留跨层兼容入口。
+- `.github/workflows/reporting-layer-tests.yml` 更新为 `repository_dispatch` 类型 `reporting-layer-tests`，遵守项目工作流暂停政策；本轮没有触发该工作流。
+- 报告专项详细台账：`docs/REPORTING_LAYER_REFACTOR.md`；GitHub归档规则：`reports`分支 `docs/REPORT_ARCHIVE.md`。
+
+### 当前验收状态
+- 六模块业务边界：用户已确认。
+- MIME/SMTP职责迁移：代码已迁移，尚未运行测试。
+- GitHub reports分支与归档规范：已建立；实际归档能力未完成。
+- 14:40/15:30邮件正文与HTML模板拆分：待完成；保留已有业务内容及口径，不做无必要重写。
+- 质量检查、manifest、报告重生成：待按六模块归位实现。
+- 生产任务、正式邮件、采集、回测、优化及任何暂停工作流：本轮均未触发。
+
+### 跨对话恢复指引
+新对话必须先读取：
+1. 本文件第9.106–9.111节；
+2. `docs/STRATEGY_LAYER_REFACTOR.md`（确认策略层已完成并冻结）；
+3. `docs/REPORTING_LAYER_REFACTOR.md`；
+4. `reports`分支的 `docs/REPORT_ARCHIVE.md`。
+
+新对话先复述并确认上述方向，再继续报告层；不得重新优化已完成模块，不得修改采集层、分析层、策略层，不得把报告存回云端作为唯一归档，不得启用正式邮件或生产工作流。
