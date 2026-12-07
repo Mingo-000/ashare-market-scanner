@@ -1,4 +1,4 @@
-name: 09:26 Auction Collection and Analysis
+name: 09:26 Auction Collection, Analysis and Delivery (Manual Until Schedule Resume)
 
 on:
   workflow_dispatch:
@@ -7,8 +7,6 @@ on:
         description: "Trading date (Beijing time; collector only accepts today)"
         required: false
         type: string
-  schedule:
-    - cron: "30 1 * * 1-5"
 
 permissions:
   contents: read
