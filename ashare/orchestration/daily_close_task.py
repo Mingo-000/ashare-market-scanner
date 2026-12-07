@@ -165,6 +165,7 @@ def main():
     if quality["status"] != "PASS":
         report["email_status"] = "BLOCKED_QUALITY_FAILED"
         report["archive_status"] = "BLOCKED_QUALITY_FAILED"
+        record_archive_status(OUT, "BLOCKED_QUALITY_FAILED")
     else:
         if notifications_disabled:
             report["email_status"] = "NOT_SENT_SIMULATION"
