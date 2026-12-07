@@ -42,6 +42,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       ASHARE_REPORT_ARCHIVE_MODE: test
       ASHARE_RUN_ID: reporting-test-${{ github.run_id }}
+      ASHARE_RESULTS_ROOT: /tmp/ashare-reporting-tests/${{ github.run_id }}/results
     defaults:
       run:
         shell: bash
