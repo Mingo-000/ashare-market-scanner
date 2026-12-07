@@ -18,7 +18,7 @@
 | `four-board-afternoon-scan.yml` | 手动；工作日14:46 | 14:40策略扫描与报告 |
 | `four-board-daily-close-analysis.yml` | 手动；工作日17:10 | 15:30收盘分析与报告 |
 | `four-board-daily-close.yml` | 手动；工作日15:30 | 四板块收盘日线采集编排 |
-| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | main离线全量编译及单元测试；不运行生产任务 |
+| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用`requirements-test.txt`安装requests/pandas/matplotlib；main离线全量编译及单元测试，不安装AKShare、不运行生产任务 |
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
 | `market-indices-sina.yml` | 工作日09:26、14:40、15:30；手动 | 市场指数/时点快照 |
