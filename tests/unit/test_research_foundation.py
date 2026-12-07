@@ -102,6 +102,13 @@ class ResearchFoundationTests(unittest.TestCase):
         result=prepare_dataset(dataset_id="fixture",board_records={"main_sh":[row,row]},source_versions={"daily":"fixture"},start_date="2026-01-02",end_date="2026-01-02")
         self.assertEqual(result["readiness"]["status"],"BLOCKED")
 
+    def test_runtime_rejects_empty_or_reversed_dataset_scope(self):
+        from ashare.research.runtime import prepare_dataset
+        with self.assertRaises(ValueError):
+            prepare_dataset(dataset_id="empty",board_records={},source_versions={},start_date="2026-01-01",end_date="2026-01-02")
+        with self.assertRaises(ValueError):
+            prepare_dataset(dataset_id="reverse",board_records={"main_sh":[]},source_versions={},start_date="2026-01-03",end_date="2026-01-02")
+
     def test_optimizer_candidate_params_follow_strategy_parameter_contract(self):
         from ashare.research.strategies.formal_adapter import candidate_strategy_params
         p=candidate_strategy_params({"pattern":"either","vol_min":1.2,"vol_max":3.0,"shrink_max":.8,"dev_max":4.5,"upper_max":.3})

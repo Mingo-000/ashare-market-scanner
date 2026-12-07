@@ -6,6 +6,8 @@ from ashare.research.diagnostics.data_quality import inspect_daily_records
 from ashare.research.diagnostics.readiness import assess_readiness
 
 def prepare_dataset(*, dataset_id: str, board_records: Mapping[str,Sequence[Mapping[str,Any]]], source_versions: Mapping[str,str], start_date: str, end_date: str, data_families: Sequence[str] = ("daily_bars",), point_in_time_policy: str = "signal-date-only") -> dict[str,Any]:
+    if not board_records: raise ValueError("at least one board dataset is required")
+    if not start_date or not end_date or start_date > end_date: raise ValueError("valid ordered dataset dates are required")
     diagnostics=[]; coverage={}
     for board,records in sorted(board_records.items()):
         report=inspect_daily_records(records)
