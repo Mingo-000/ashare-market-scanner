@@ -8,7 +8,9 @@ from ashare.research.strategies.formal_adapter import build_daily_replay_feature
 from ashare.research.events.sampling import build_event_cohorts
 from ashare.research.backtest.daily_v3 import attach_forward_labels
 from ashare.research.optimization.scoring import score_optimizer_event
-from ashare.research.runtime import fingerprint_source_files
+from ashare.research.runtime import prepare_dataset, fingerprint_source_files
+from ashare.research.experiments.registry import start_experiment, finalize_experiment, fail_experiment
+from ashare.strategies.registry import get_strategy
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
