@@ -119,10 +119,13 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     root = Path(output_dir)
     run_id = str(run_id or os.getenv("ASHARE_RUN_ID") or f"local-{datetime.now(BJ).strftime('%Y%m%dT%H%M%S%z')}")
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
+    if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
         "status": "FORMAL" if quality.get("status") == "PASS" else "DIAGNOSTIC_NOT_FORMAL",
-        "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
+        "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"),
+        "decision_time": report.get("decision_time") or report.get("target_bar_end_time") or report.get("target_interval"),
+        "notification_status": report.get("email_status") or report.get("notification_status"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
         "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or (Path(__file__).resolve().parents[2].name if re.fullmatch(r"[0-9a-f]{40}", Path(__file__).resolve().parents[2].name) else os.getenv("GITHUB_SHA")),
         "input_versions": dict(input_versions or {"data_version": report.get("data_version"),
             "snapshot_version": report.get("snapshot_version") or (report.get("market_context") or {}).get("snapshot_version"), "source": report.get("data_source")}),
