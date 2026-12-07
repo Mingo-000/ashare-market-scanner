@@ -62,6 +62,36 @@ jobs:
       - name: Install scan dependencies only when unavailable
         run: |
           python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+      - name: Ensure a Chinese-capable chart font is available
+        run: |
+          if ! fc-list :lang=zh 2>/dev/null | grep -q .; then
+            if [ "$(id -u)" -eq 0 ]; then
+              apt-get update -qq && apt-get install -y fonts-noto-cjk
+            elif command -v sudo >/dev/null 2>&1; then
+              sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+            else
+              echo "::warning::No CJK font found and no sudo; chart labels may not render Chinese"
+            fi
+          fi
+          fc-cache -f >/dev/null 2>&1 || true
+          fc-list :lang=zh family | sort -u | head -10 || true
+      - name: Preflight persisted daily history for all four boards
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from ashare.storage.paths import data_root
+          from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
+          root = data_root()
+          for board in ("main_sh", "main_sz", "chinext", "star"):
+              folder = root / "boards" / board / "daily"
+              files = sorted(folder.glob("*.csv")) if folder.is_dir() else []
+              print(f"DAILY_PREFLIGHT {board}: folder_exists={folder.is_dir()} csv_files={len(files)} first={files[0].name if files else None} last={files[-1].name if files else None}", flush=True)
+              try:
+                  history = load_daily_history_by_code(board)
+                  print(f"DAILY_PREFLIGHT_LOADED {board}: stock_count={len(history)} rows={sum(len(x) for x in history.values())}", flush=True)
+              except Exception as exc:
+                  print(f"DAILY_PREFLIGHT_FAILED {board}: {type(exc).__name__}: {exc!r}", flush=True)
+          PY
       - name: Compile pipeline and run focused regression tests
         run: |
           set -euo pipefail
@@ -78,6 +108,28 @@ jobs:
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots and generate test report
         run: python -m ashare.orchestration.runner --task afternoon-1440
+      - name: Dump report diagnostics even if the quality gate blocks delivery
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from ashare.storage.paths import results_root
+          root = results_root("four-board-afternoon-scan")
+          for name in ("run_summary.json", "four_board_afternoon_report.json", "manifest.json"):
+              path = root / name
+              print(f"DIAGNOSTIC_FILE {name}: exists={path.is_file()}", flush=True)
+              if not path.is_file():
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              if name == "run_summary.json":
+                  print("RUN_SUMMARY_DIAGNOSTIC=" + json.dumps(data, ensure_ascii=False), flush=True)
+              elif name == "four_board_afternoon_report.json":
+                  print("BOARD_ERRORS=" + json.dumps([{k:b.get(k) for k in ("board","status","error","coverage","universe_count","valid_target_bars")} for b in data.get("boards",[])], ensure_ascii=False), flush=True)
+                  print("MARKET_CONTEXT_DIAGNOSTIC=" + json.dumps(data.get("market_context",{}), ensure_ascii=False), flush=True)
+              else:
+                  print("QUALITY_ERRORS=" + json.dumps((data.get("quality") or {}).get("errors",[]), ensure_ascii=False), flush=True)
+          PY
       - name: Verify end-to-end report, timestamps, coverage and test archive
         run: |
           python - <<'PY'

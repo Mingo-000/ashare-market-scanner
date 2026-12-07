@@ -47,10 +47,21 @@ def write_reports(report, out_dir):
 # Chart rendering belongs to reporting, never orchestration or analysis.
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 from ashare.reporting.charts import draw_candlesticks_and_volume
 
 
+def _configure_cjk_font():
+    available={item.name for item in font_manager.fontManager.ttflist}
+    for family in ("Noto Sans CJK SC","Noto Sans CJK TC","Noto Sans CJK JP","WenQuanYi Zen Hei","Microsoft YaHei","SimHei"):
+        if family in available:
+            plt.rcParams["font.sans-serif"]=[family,"DejaVu Sans"]
+            break
+    plt.rcParams["axes.unicode_minus"]=False
+
+
 def save_candidate_chart(stock, rec, trade_date, history, out_dir):
+    _configure_cjk_font()
     if history is None or history.empty:
         raise RuntimeError("No persisted daily history available for candidate chart")
     d=history.copy()

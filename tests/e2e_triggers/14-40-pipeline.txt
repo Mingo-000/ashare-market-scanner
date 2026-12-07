@@ -1,1 +1,2 @@
 This file intentionally triggers the isolated 14:40 end-to-end simulation workflow. It never triggers the production scan workflow.
+Second isolated E2E attempt: include daily-history and board-level failure diagnostics.

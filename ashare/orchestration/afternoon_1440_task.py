@@ -31,15 +31,21 @@ BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板",
 BOARDS_ORDER=("main_sh","main_sz","chinext","star")
 TARGET_TIME=os.getenv("TARGET_TIME","14:40")
 def load_history(board):
-    return load_daily_history_by_code(board)
+    try:
+        return load_daily_history_by_code(board)
+    except Exception as exc:
+        from ashare.storage.paths import data_root
+        folder=data_root()/"boards"/board/"daily"
+        files=sorted(folder.glob("*.csv")) if folder.is_dir() else []
+        raise RuntimeError(f"{board}: failed to load persisted daily history from {folder}; csv_files={len(files)}; cause={exc!r}") from exc
 
 
 def scan_board(board,trade_date):
     start=time.monotonic()
-    run_id=os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
-    if not run_id:
+    collection_run_id=os.getenv('ASHARE_COLLECTION_RUN_ID') or os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
+    if not collection_run_id:
         raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
-    collection=load_intraday_board_snapshot(board,trade_date,run_id,target_time=TARGET_TIME)
+    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id,target_time=TARGET_TIME)
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
@@ -129,7 +135,7 @@ def scan_board(board,trade_date):
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
-      "elapsed_seconds":round(time.monotonic()-start,1),"collection_status":collection.get("status"),"collection_manifest_file":collection.get("collection_manifest_file"),"collection_run_id":collection.get("collection_run_id"),"collected_at_bj":collection.get("collected_at_bj"),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
+      "elapsed_seconds":round(time.monotonic()-start,1),"collection_status":collection.get("status"),"collection_manifest_file":collection.get("collection_manifest_file"),"collection_run_id":collection.get("collection_run_id"),"collection_sha256":collection.get("collection_sha256"),"collected_at_bj":collection.get("collected_at_bj"),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
       "_daily_history":daily}
 
 def save_screening_csvs(report):
@@ -151,8 +157,9 @@ def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    if not run_id:
-        raise RuntimeError("ASHARE_RUN_ID or GITHUB_RUN_ID is required")
+    collection_run_id=os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
+    if not run_id or not collection_run_id:
+        raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     try:
         market_context = analyze_market_context(trade_date, "1440")
     except Exception as context_error:
@@ -166,7 +173,7 @@ def main():
         "error": market_context.get("error"),
     }
     report={"trade_date":trade_date,"decision_time":TARGET_TIME,"target_interval":"14:35-14:40","target_bar_end_time":TARGET_TIME,
-      "execution_started_at_bj":execution_started_at_bj,"collection_run_id":run_id,
+      "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"boards":[]}
@@ -180,6 +187,7 @@ def main():
             try:
                 result = future.result()
             except Exception as e:
+                print(f"BOARD_SCAN_FAILED {board}: {type(e).__name__}: {e!r}", flush=True)
                 result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
                     "universe_count": 0, "valid_target_bars": 0, "coverage": 0.0, "raw_5m_rows": 0,
                     "parsed_5m_rows": 0, "timestamp_parse_errors": 0, "request_errors": 0,
@@ -230,41 +238,41 @@ def main():
     notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
     if quality["status"]!="PASS":
         report["email_status"]="BLOCKED_QUALITY_FAILED"
-        write_reports(report)
-        quality=finalize_report("daily_1440",report,OUT,required_files)
-        archive={"status":"BLOCKED_QUALITY_FAILED"}
-        record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
+    elif notifications_disabled:
+        report["email_status"]="NOT_SENT_SIMULATION"
     else:
-        if notifications_disabled:
-            report["email_status"]="NOT_SENT_SIMULATION"
-        else:
-            try:
-                report["email_status"]=send_email(email_draft)
-            except Exception as send_error:
-                report["email_status"]="ERROR: "+repr(send_error)
-        write_reports(report)
-        quality=finalize_report("daily_1440",report,OUT,required_files)
-        if quality["status"]=="PASS":
-            try:
-                archive=archive_report("daily_1440",trade_date,str(run_id),OUT)
-            except Exception as archive_error:
-                record_archive_status(OUT,"FAILED",repr(archive_error))
-                archive={"status":"FAILED","error":repr(archive_error)}
-        else:
-            record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
-            archive={"status":"BLOCKED_QUALITY_FAILED"}
+        try:
+            report["email_status"]=send_email(email_draft)
+        except Exception as send_error:
+            report["email_status"]="ERROR: "+repr(send_error)
     report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
+    write_reports(report)
+    quality=finalize_report("daily_1440",report,OUT,required_files)
     summary={
         "trade_date":trade_date,"decision_time":TARGET_TIME,
         "execution_started_at_bj":execution_started_at_bj,
         "execution_completed_at_bj":report["execution_completed_at_bj"],
-        "collection_run_id":run_id,"collection_manifest_file":report.get("collection_manifest_file"),
+        "collection_run_id":collection_run_id,"report_run_id":run_id,
+        "collection_manifest_file":report.get("collection_manifest_file"),
+        "collection_completed_at_bj":report.get("collection_completed_at_bj"),
+        "market_context_status":(report.get("market_context") or {}).get("status"),
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
         "email_status":report["email_status"],"report_quality_status":quality["status"],
-        "archive_status":archive["status"],
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","universe_count","valid_target_bars","coverage","candidate_count","collection_file","collection_manifest_file","elapsed_seconds")} for b in report["boards"]],
+        "quality_errors":quality.get("errors",[]),
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
+    # Recompute manifest after run_summary exists so it is included in the archive.
+    quality=finalize_report("daily_1440",report,OUT,required_files)
+    if quality["status"]=="PASS":
+        try:
+            archive=archive_report("daily_1440",trade_date,str(run_id),OUT)
+        except Exception as archive_error:
+            record_archive_status(OUT,"FAILED",repr(archive_error))
+            archive={"status":"FAILED","error":repr(archive_error)}
+    else:
+        record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
+        archive={"status":"BLOCKED_QUALITY_FAILED"}
     print("RUN_SUMMARY_FILE="+str(OUT/"run_summary.json"),flush=True)
     print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)

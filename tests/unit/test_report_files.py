@@ -109,6 +109,18 @@ class ReportFileTests(unittest.TestCase):
             self.assertEqual(payload["nested"][0]["time"], "2026-12-07T14:40:00+00:00")
 
 
+    def test_json_serializes_pandas_timestamp_as_iso8601(self):
+        import json
+        import pandas as pd
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pandas-dates.json"
+            value = pd.Timestamp("2026-12-07 14:40:00", tz="Asia/Shanghai")
+            write_json_report(path, {"snapshot_time": value, "nested": [{"time": value}]})
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["snapshot_time"], "2026-12-07T14:40:00+08:00")
+            self.assertEqual(payload["nested"][0]["time"], "2026-12-07T14:40:00+08:00")
+
+
 
 if __name__ == "__main__":
     unittest.main()
