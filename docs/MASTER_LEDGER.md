@@ -44,7 +44,7 @@
 ## 4. 当前验收与待办
 
 ### A. main离线全量验证
-- 状态：`IMPLEMENTED_PENDING_NEW_RUN`；Run #44不是通过结果，最新修复尚未在云端重新执行。
+- 历史状态：`IMPLEMENTED_PENDING_NEW_RUN`；已由Run #47覆盖。当前完整测试状态及Run #47之后的代码SHA验证边界见第11.5节。
 - Run #43：[47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因生产依赖AKShare/lxml安装失败，未进入compileall和unittest。
 - Run #44：[47760688278](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47760688278)，执行SHA `828ed4a29e71055be1331fcc452ffa6a67166a29`；Bootstrap、测试依赖、旧分支引用检查、全仓compileall及清理步骤通过；282项单测中2项失败、15项错误。
 - Run #44失败不是删除旧分支导致main代码缺失。主要是迁移后测试仍引用旧模块/旧接口、错误的mock路径和测试数据夹具；另有报告重建调用参数顺序的真实缺陷及过期断言。
@@ -53,7 +53,7 @@
 - 修复提交包含：`c60e549`、`51a3380`、`4eeda39`、`26be189`、`50d4f92`、`f593f13`、`2364e95`、`1c92cf1`、`98e7f61`、`0f2a792`、`a738566`、`94a7396`、`08dc039`、`596b9c4`、`6682ba2`、`e5e1cd8`、`b0f1969`。原14:40日线API旧测试改为验证Reporting从持久化日线生成图表、排除未来K线，保持图表功能覆盖而非删减测试。另修复`ashare/universe/refresh.py`对已迁移采集模块的错误导入，并恢复离线测试对该CLI facade的导入验证。
 - Bootstrap现校验触发ref必须为`refs/heads/main`，并使用本次workflow事件的不可变`github.sha`下载代码，不再运行中查询main分支最新HEAD；修复可避免工作流启动与实际测试代码SHA漂移。
 - 最新业务代码修复提交：`6682ba2f33ccbab6f2c41f20799bbf29b20cff3b`；后续测试校验提交：`e5e1cd8a732f8fda730e85f51af2e39d33e1e309`。其后为台账同步提交。所有改动均提交main；未恢复旧分支，未启动生产任务。
-- **待办：**从GitHub Actions的Main Offline Full-System Validation工作流手动选择`main`触发新Run。通过标准仍是旧分支引用检查、全仓compileall、完整unittest全部通过、隔离目录清理成功；未通过前不得宣称完整验收完成。
+- **当前结论：**Run #47已在其执行代码SHA上完成289/289全量通过；Run #47之后Reporting归档路径修复已由独立报告层Run 47774699744覆盖验证，但尚未在该后续SHA重新运行289项完整套件，详见第11.5节。
 - 该workflow只执行离线验证，不采集行情、不扫描、不运行竞价、不发送正式邮件。
  
 ### B. main-only架构核验
