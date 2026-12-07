@@ -8,7 +8,7 @@ from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
-from ashare.reporting.lifecycle import finalize_report, archive_report
+from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
 from ashare.notifications.daily_close import send_email as send_close_email
 from ashare.reporting.daily_close import (
     make_chart as build_close_chart,
@@ -142,7 +142,11 @@ def main():
     ])
     print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
     run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
-    archive = archive_report("daily_close", date, run_id, OUT)
+    try:
+        archive = archive_report("daily_close", date, run_id, OUT)
+    except Exception as archive_error:
+        record_archive_status(OUT, "FAILED", repr(archive_error))
+        archive = {"status": "FAILED", "error": repr(archive_error)}
     print("REPORT_ARCHIVE_STATUS=" + archive["status"], flush=True)
     if (not report["email_status"].startswith("SMTP_ACCEPTED")
             and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
