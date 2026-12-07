@@ -1,6 +1,6 @@
 # Strategy Performance & Feedback — Verification Plan
 
-- Status: **NOT RUN** (requested by user: build framework first; defer all tests).
+- Status: **TESTS ADDED; EXECUTION BLOCKED** — the GitHub connector available in this session has no workflow-dispatch action. No test result is claimed. The existing validation workflow remains manual-only.
 - Scope: Research-owned code only.
 - Canonical code branch: \`main\`.
 - Test environment when later authorized: isolated temporary workspace; no production data writes, no formal notifications, no production workflow.
@@ -19,6 +19,9 @@
 | EVT-07 | Concurrent duplicate writes | Exactly one exclusive create succeeds |
 | EVT-08 | Missing price/context/lineage fields | Explicit null/UNKNOWN state; no invented values |
 | EVT-09 | Historical reconstruction flag | Persisted as reconstructed/proxy, never formal capture |
+| EVT-10 | Tamper with event identity or snapshot body before persistence | Hash validation rejects the snapshot |
+| EVT-11 | Strategy-reported parameter hash differs from caller-supplied effective parameters | Both hashes and an explicit MISMATCH state are retained |
+| EVT-12 | Capture decision timestamp, decision price, rank and top-N metadata | Supplied values are preserved without inferred substitutions |
 
 ## 2. Outcome tracking, price path and maturity
 
@@ -33,6 +36,8 @@
 | OUT-07 | Suspended, delisted, corporate-action or special-outcome records | Explicit special/unavailable status; no silent deletion |
 | OUT-08 | Repeated recommendation for same stock | Each event retained with unique identity |
 | OUT-09 | Maturity denominator audit | Matured, in-progress, blocked and special counts reconcile |
+| OUT-10 | Intraday event has a frozen decision price different from daily close | Return/MFE/MAE use the frozen decision price; fallback is explicitly labelled |
+| OUT-11 | Duplicate, unsorted or malformed trading calendar | Input is rejected before any outcome is calculated |
 
 ## 3. Execution and exit policy
 
@@ -49,6 +54,8 @@
 | EXE-09 | T+1 exit restriction in exit simulation | Entry-day exit is prohibited |
 | EXE-10 | Gap-through stop/target, price-limit queue, suspension and corporate action | Known limitations surfaced; no false claim of verified fill |
 | EXE-11 | Exit-policy version change | Different immutable policy identity/hash in experiment metadata |
+| EXE-12 | Exit horizon has only entry-day or partial future bars | IN_PROGRESS; never a premature TIME_EXIT |
+| EXE-13 | Stop gap-through and invalid moving-average input | Conservative opening-price proxy or DATA_BLOCKED |
 
 ## 4. Evaluation and statistical integrity
 
@@ -76,6 +83,7 @@
 | ATT-05 | Duplicate event key in either track | Fail closed |
 | ATT-06 | Candidate-only/formal-only events | Counted separately; not mistaken for paired performance |
 | ATT-07 | Failure attribution | Descriptive associations only; no unsupported causal labels |
+| ATT-08 | Formal/Candidate paired key exists but either horizon is immature | Pair excluded and counted as unmatured, not compared |
 
 ## 6. Monitoring, cadence and governance
 
@@ -91,6 +99,7 @@
 | GOV-08 | Evidence complete and explicit review approval recorded | At most READY_FOR_HUMAN_REVIEW |
 | GOV-09 | Any proposal path | No Strategy parameter/config write, no activation |
 | GOV-10 | Write-once experiment/artifact/proposal records | Duplicate IDs cannot overwrite existing records |
+| GOV-11 | Ordinary trading day vs exchange week/month/quarter-end | Due flags fire only on explicit exchange-calendar period-end inputs |
 
 ## 7. Integration, isolation and regression
 
@@ -119,10 +128,11 @@
 
 ## 9. Test execution order after authorization
 
-1. Static compile/import and unit tests for the new contracts using synthetic fixtures.
-2. Existing Research regression tests in an isolated environment.
-3. Read-only smoke test against a tiny, explicitly selected persisted-data sample; no long replay.
-4. Validate event capture against actual production output in shadow/read-only mode after caller integration is approved.
-5. Small historical outcome sample and coverage audit.
-6. Execution/exit edge-case fixtures.
-7. Full historical replay, candidate optimization, and scheduled tracking only after separate scope, data readiness and resource approval.
+1. Run `tests/unit/test_strategy_performance_feedback.py` and static compile/import on the Tencent self-hosted Runner.
+2. Run the complete `python -m compileall -q ashare tests` and `python -m unittest discover -s tests -p 'test*.py' -v` suite; retain the full logs and Run ID.
+3. Existing Research regression tests in an isolated environment.
+4. Read-only smoke test against a tiny, explicitly selected persisted-data sample; no long replay.
+5. Validate event capture against actual production output in shadow/read-only mode after caller integration is approved.
+6. Small historical outcome sample and coverage audit.
+7. Execution/exit edge-case fixtures.
+8. Full historical replay, candidate optimization, and scheduled tracking only after separate scope, data readiness and resource approval.
