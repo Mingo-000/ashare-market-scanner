@@ -1823,3 +1823,6 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 报告专项台账：docs/REPORTING_LAYER_REFACTOR.md。当前报告层整体仍为 IN_PROGRESS；竞价模板为 IMPLEMENTED，测试尚未运行。其余模板、质量检查、manifest和邮件草稿拆分待完成。
 - 当前阶段提交序列：8a1643c（模板包）、22f4b2b（竞价模板）、4ad68a4（固定样本测试）、6efbf44（竞价报告接入模板并修正旧文案）；后续提交以本分支最新HEAD为准。
 - 跨对话恢复：先读本节及 docs/REPORTING_LAYER_REFACTOR.md，核对分支最新HEAD和受保护路径diff；继续完成邮件草稿/通知分离、报告质量检查、manifest和离线测试。不得触发正式邮件或生产任务。
+
+
+- **9.110执行补充：** 已新增报告层定向测试workflow `.github/workflows/reporting-layer-tests.yml`，固定使用云端self-hosted Runner bootstrap，仅编译Reporting/Notifications并运行报告单测；不调用生产任务或邮件。当前未取得该workflow的Run ID，故不宣称测试已执行。与策略层最终验收SHA `5e4029607ee504352e0f5e48199f7cf2f4587c5d`比较，本轮报告层变更未触及采集层、分析层、策略层及研究层业务代码。报告层当前最新已知代码提交为 `9818ee3ab06d76f98dd9e09114cb9300ff92f536`；后续台账更新提交不改变该代码状态判断。
