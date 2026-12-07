@@ -39,13 +39,27 @@ def _summarize(values: Sequence[float]) -> dict[str, Any]:
         lo, hi = math.floor(pos), math.ceil(pos)
         return ordered[lo] if lo == hi else ordered[lo] * (hi-pos) + ordered[hi] * (pos-lo)
     gross_loss = abs(sum(losses))
+    mean_value = sum(values) / n
+    variance = sum((value - mean_value) ** 2 for value in values) / n
+    longest_wins = longest_losses = current_wins = current_losses = 0
+    for value in values:
+        current_wins = current_wins + 1 if value > 0 else 0
+        current_losses = current_losses + 1 if value < 0 else 0
+        longest_wins = max(longest_wins, current_wins)
+        longest_losses = max(longest_losses, current_losses)
     return {
         "count": n, "win_count": len(wins), "loss_count": len(losses),
         "flat_count": n-len(wins)-len(losses),
         "win_rate_pct": len(wins)/n*100,
-        "mean_pct": sum(values)/n, "median_pct": median(values),
+        "mean_pct": mean_value, "median_pct": median(values),
+        "mean_win_pct": sum(wins)/len(wins) if wins else None,
+        "mean_loss_pct": sum(losses)/len(losses) if losses else None,
+        "payoff_ratio": (sum(wins)/len(wins)) / abs(sum(losses)/len(losses))
+                        if wins and losses else None,
         "profit_factor": sum(wins)/gross_loss if gross_loss else None,
-        "expected_return_pct": sum(values)/n,
+        "expected_return_pct": mean_value, "volatility_pct": math.sqrt(variance),
+        "longest_consecutive_wins": longest_wins,
+        "longest_consecutive_losses": longest_losses,
         "compound_sequence_return_pct": (nav-1)*100,
         "max_drawdown_pct": max_dd, "p05_pct": quantile(.05), "p95_pct": quantile(.95),
     }
@@ -97,13 +111,24 @@ def evaluate_performance(events: Iterable[Mapping[str, Any]], *,
             opportunity_values.append(vals[0])
     blocked = sum(r.get(maturity_field) in {"DATA_BLOCKED", "BLOCKED"} for r in rows)
     in_progress = sum(r.get(maturity_field) == "IN_PROGRESS" for r in rows)
+    execution_rows = [r for r in rows if r.get("fill_status") in {"FILLED", "PARTIAL_FILL", "NO_FILL"}]
+    filled = sum(r.get("fill_status") == "FILLED" for r in execution_rows)
+    partial = sum(r.get("fill_status") == "PARTIAL_FILL" for r in execution_rows)
+    holding = [_finite(r.get("holding_days")) for r in rows]
+    holding = [x for x in holding if x is not None]
     return {
         "schema_version": 1, "return_field": return_field,
         "signal_event_view": _summarize(values),
         "independent_opportunity_view": _summarize(opportunity_values),
         "cohort_accounting": {"total_events": len(rows), "matured_events": len(matured),
                               "in_progress_events": in_progress, "blocked_events": blocked,
-                              "excluded_or_unclassified": len(rows)-len(matured)-in_progress-blocked},
+                              "excluded_or_unclassified": len(rows)-len(matured)-in_progress-blocked,
+                              "independent_opportunity_count": len(opportunities)},
+        "execution": {"evaluated_orders": len(execution_rows), "filled": filled,
+                      "partial_fills": partial,
+                      "no_fill": sum(r.get("fill_status") == "NO_FILL" for r in execution_rows),
+                      "fill_rate_pct": filled / len(execution_rows) * 100 if execution_rows else None},
+        "holding_period": {"count": len(holding), "mean_days": sum(holding)/len(holding) if holding else None},
         "warning": "Event-sequence compounding is descriptive, not portfolio NAV.",
     }
 
