@@ -3,3 +3,4 @@ Second isolated E2E attempt: include daily-history and board-level failure diagn
 Fourth isolated E2E attempt: verify five-day history exclusions, membership snapshot completeness, report generation and test archive.
 Fifth isolated E2E attempt: stage immutable source snapshots into a run-scoped test-data root; send the report to the original configured recipients; verify SMTP acceptance, inline charts, CSVs, and remote archive readback SHA256.
 [diagnose] Read-only inspection of failed 14:40 test and production report artifacts; no SMTP send or archive write.
+[diagnose] Include largest report/archive file sizes to isolate GitHub write timeout.
