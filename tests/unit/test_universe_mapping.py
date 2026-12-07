@@ -1,6 +1,11 @@
+import sys
+import types
 import unittest
 
-from ashare.universe.rules import board_for
+# Board mapping is deterministic and has no live data dependency.
+sys.modules.setdefault("baostock", types.ModuleType("baostock"))
+
+from ashare.universe.refresh import board_for
 
 
 class BoardMappingTests(unittest.TestCase):
