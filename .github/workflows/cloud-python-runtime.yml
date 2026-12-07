@@ -50,7 +50,7 @@ jobs:
           esac
           VERIFY_DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID"
           mkdir -p "$VERIFY_DIR/started"
-          printf '%s\\n' "$RUNNER_NAME" > "$VERIFY_DIR/started/${{ matrix.slot }}.txt"
+          printf '%s' "$RUNNER_NAME" > "$VERIFY_DIR/started/${{ matrix.slot }}.txt"
           for attempt in $(seq 1 180); do
             if [[ -f "$VERIFY_DIR/started/runner-a.txt" && -f "$VERIFY_DIR/started/runner-b.txt" ]]; then
               A="$(cat "$VERIFY_DIR/started/runner-a.txt")"
