@@ -1,10 +1,8 @@
-"""Read-only forward outcome tracking and maturity classification."""
+"""Read-only forward outcome tracking, maturity and MFE/MAE classification."""
 from __future__ import annotations
 
 import math
 from typing import Any, Iterable, Mapping, Sequence
-
-from ashare.research.events.sampling import event_key
 
 DEFAULT_HORIZONS = (1, 3, 5, 10)
 
@@ -37,10 +35,10 @@ def track_recommendation_outcomes(
     trading_dates: Sequence[str], *,
     horizons: Sequence[int] = DEFAULT_HORIZONS,
 ) -> list[dict[str, Any]]:
-    """Attach price-path facts to frozen events using only supplied persisted bars.
+    """Attach price-path facts to frozen events using exact persisted trading dates.
 
-    bars_by_board_code[board][code][date] -> normalized daily bar.
-    Missing bars are explicit blockers; this function never fetches or repairs data.
+    bars_by_board_code[board][code][date] -> normalized daily bar. A missing
+    session is DATA_BLOCKED, never silently skipped to the next available bar.
     """
     date_index = {str(day): i for i, day in enumerate(trading_dates)}
     results: list[dict[str, Any]] = []
@@ -60,36 +58,54 @@ def track_recommendation_outcomes(
             results.append({**event, "outcome_status": "DATA_BLOCKED",
                             "outcome_reason": "missing_or_invalid_signal_bar"})
             continue
-        future = []
-        for date in trading_dates[i + 1:]:
-            bar = bars.get(str(date))
-            if bar is not None:
-                future.append((str(date), bar))
-        record = {**event, "signal_close": close, "signal_bar_date": day}
+        record = {**event, "signal_close": close, "signal_bar_date": day,
+                  "outcome_source": "persisted_daily_bars_read_only",
+                  "price_path_is_not_realized_pnl": True}
         for horizon in horizons:
             h = int(horizon)
             if h <= 0:
                 raise ValueError("horizons must be positive")
-            maturity = classify_maturity(signal_index=i, last_available_index=len(trading_dates)-1,
-                                          horizon=h)
-            selected = future[h-1] if len(future) >= h else None
-            if selected is None:
-                record[f"maturity_{h}d"] = maturity
+            end_index = i + h
+            if end_index >= len(trading_dates):
+                record[f"maturity_{h}d"] = "IN_PROGRESS"
                 record[f"close_return_{h}d_pct"] = None
+                record[f"mfe_{h}d_pct"] = None
+                record[f"mae_{h}d_pct"] = None
                 record[f"outcome_date_{h}d"] = None
                 continue
-            outcome_date, outcome_bar = selected
-            exit_close = _number(outcome_bar, "close")
-            record[f"maturity_{h}d"] = "MATURED" if exit_close and exit_close > 0 else "DATA_BLOCKED"
-            record[f"close_return_{h}d_pct"] = (exit_close / close - 1) * 100 if exit_close and exit_close > 0 else None
-            record[f"outcome_date_{h}d"] = outcome_date
+            window_dates = [str(x) for x in trading_dates[i + 1:end_index + 1]]
+            window_bars = [(date, bars.get(date)) for date in window_dates]
+            if any(bar is None for _, bar in window_bars):
+                record[f"maturity_{h}d"] = "DATA_BLOCKED"
+                record[f"outcome_reason_{h}d"] = "missing_daily_bar_within_horizon"
+                record[f"close_return_{h}d_pct"] = None
+                record[f"mfe_{h}d_pct"] = None
+                record[f"mae_{h}d_pct"] = None
+                record[f"outcome_date_{h}d"] = None
+                continue
+            highs = [_number(bar, "high") for _, bar in window_bars]
+            lows = [_number(bar, "low") for _, bar in window_bars]
+            closes = [_number(bar, "close") for _, bar in window_bars]
+            if any(x is None or x <= 0 for x in highs + lows + closes):
+                record[f"maturity_{h}d"] = "DATA_BLOCKED"
+                record[f"outcome_reason_{h}d"] = "invalid_daily_bar_within_horizon"
+                record[f"close_return_{h}d_pct"] = None
+                record[f"mfe_{h}d_pct"] = None
+                record[f"mae_{h}d_pct"] = None
+                record[f"outcome_date_{h}d"] = None
+                continue
+            record[f"maturity_{h}d"] = "MATURED"
+            record[f"close_return_{h}d_pct"] = (closes[-1] / close - 1) * 100
+            record[f"mfe_{h}d_pct"] = (max(highs) / close - 1) * 100
+            record[f"mae_{h}d_pct"] = (min(lows) / close - 1) * 100
+            record[f"mfe_date_{h}d"] = window_bars[highs.index(max(highs))][0]
+            record[f"mae_date_{h}d"] = window_bars[lows.index(min(lows))][0]
+            record[f"outcome_date_{h}d"] = window_dates[-1]
+        statuses = [record.get(f"maturity_{int(h)}d") for h in horizons]
         record["outcome_status"] = (
-            "MATURED" if all(record.get(f"maturity_{int(h)}d") == "MATURED" for h in horizons)
-            else "IN_PROGRESS" if any(record.get(f"maturity_{int(h)}d") == "IN_PROGRESS" for h in horizons)
-            else "DATA_BLOCKED"
+            "DATA_BLOCKED" if "DATA_BLOCKED" in statuses else
+            "IN_PROGRESS" if "IN_PROGRESS" in statuses else "MATURED"
         )
-        record["outcome_source"] = "persisted_daily_bars_read_only"
-        record["price_path_is_not_realized_pnl"] = True
         results.append(record)
     return results
 
