@@ -72,6 +72,51 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
                 parameters={"vol_min": 1.1},
             )
 
+    def test_snapshot_records_decision_and_occurrence_identity_quality(self):
+        snapshot = self.snapshot()
+        self.assertEqual(snapshot["decision_date"], "2026-12-01")
+        self.assertEqual(snapshot["event_identity_quality"], "DATE_LEVEL_ONLY")
+        self.assertEqual(snapshot["decision_price_status"], "AVAILABLE")
+        self.assertEqual(snapshot["opportunity_grouping_policy"],
+                         "STOCK_STRATEGY_EPISODE_GAP_V1_PENDING_PHASE_4")
+        self.assertTrue(snapshot["lineage_missing_fields"])
+        self.assertTrue(snapshot["context_missing_fields"])
+
+    def test_auction_adapter_preserves_source_signal_date_and_decision_date(self):
+        result = {
+            "result_contract": "strategy_result_v1", "strategy_id": "auction_next_day",
+            "strategy_version": "0.1.0", "trade_date": "2026-12-02",
+            "stock_code": "600000", "passed": True, "candidate": True,
+            "payload": {"code": "600000", "signal_date": "2026-12-01",
+                        "decision_price": 10.2, "recommendation_type": "NEXT_DAY"},
+            "score": 88, "score_details": {},
+        }
+        snapshot = snapshot_from_strategy_result(
+            result, board="main_sh", recommendation_type="NEXT_DAY",
+            parameters={}, decision_timestamp="2026-12-02T09:26:00+08:00",
+            event_occurrence_id="auction-run-42",
+            lineage={"source_run_id": "42"},
+        )
+        self.assertEqual(snapshot["signal_date"], "2026-12-01")
+        self.assertEqual(snapshot["decision_date"], "2026-12-02")
+        self.assertEqual(snapshot["decision_timestamp"], "2026-12-02T09:26:00+08:00")
+        self.assertEqual(snapshot["event_identity_quality"], "EXPLICIT_OCCURRENCE_ID")
+        self.assertEqual(snapshot["decision_price_status"], "AVAILABLE")
+
+    def test_event_identity_distinguishes_intraday_occurrences(self):
+        base = {
+            "code": "600000", "board": "main_sh", "signal_date": "2026-12-01",
+            "recommendation_type": "INTRADAY",
+        }
+        kwargs = {"strategy": {"strategy_id": "intraday_1440", "version": "1.0"},
+                  "parameters": {"x": 1}}
+        first = build_recommendation_snapshot(
+            {**base, "signal_timestamp": "2026-12-01T14:40:00+08:00"}, **kwargs)
+        second = build_recommendation_snapshot(
+            {**base, "signal_timestamp": "2026-12-01T14:45:00+08:00"}, **kwargs)
+        self.assertNotEqual(first["event_id"], second["event_id"])
+        self.assertEqual(first["opportunity_series_id"], second["opportunity_series_id"])
+
     def test_outcome_tracking_exact_sessions_maturity_and_missing_bars(self):
         dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
         event = {"event_id": "e1", "board": "main_sh", "code": "600000",
