@@ -1710,3 +1710,14 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 
 ### 跨对话恢复指引
 新对话必须先读取 `docs/MASTER_LEDGER.md` 本节（9.106）和 `docs/STRATEGY_LAYER_REFACTOR.md`，再核对 `refactor/ashare-business-system` 最新HEAD；从阶段1未完成处继续。若分支HEAD变化，先重新核对差异，不得沿用旧SHA猜测。所有触及采集层/分析层的需求一律先暂停并向用户二次确认。
+
+
+## 9.107 策略层阶段1调用链与测试盘点进展（2026-12-07，北京时间）
+
+- 当前策略专项文档已补充跨层调用链、报告消费字段、研究层调用观察和现有测试文件清单：`docs/STRATEGY_LAYER_REFACTOR.md` 第7节。
+- 已确认14:40、15:30和09:26当前调用方分别位于 `ashare/orchestration/afternoon_1440_task.py`、`ashare/orchestration/daily_close_task.py`、`ashare/orchestration/auction_analysis_task.py`；这些属于跨层编排，不迁入策略层。策略层改造应通过接口供编排调用。
+- 已确认报告层消费当前策略字段；报告/图表/邮件代码留在 `ashare/reporting/`。
+- 已确认研究回测/优化入口位于 `ashare/research/backtest/daily_v3.py`、`ashare/research/optimization/daily_v3.py`；阶段6只建立调用适配，研究计算仍留研究层。
+- 已发现策略相关测试位于 `tests/unit/`，尚未运行。具体文件清单见策略专项文档7.4。
+- 阶段1继续为 `IN_PROGRESS`；尚未完成函数级输入输出清单、参数加载器/配置引用盘点、全部调用者及逐文件迁移映射。阶段2—8未启动。
+- 本轮只更新文档；没有修改任何 `ashare/collectors/`、`ashare/analysis/`、`ashare/reporting/`、`ashare/research/`、`ashare/orchestration/` 业务代码、配置或工作流；没有运行测试/回测或触发任务。
