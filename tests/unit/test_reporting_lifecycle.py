@@ -1,8 +1,10 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
-from ashare.reporting.lifecycle import validate_report, write_manifest
+from unittest.mock import patch
+from ashare.reporting.lifecycle import validate_report, write_manifest, archive_report
 
 class ReportingLifecycleTests(unittest.TestCase):
     def test_missing_artifact_fails_quality_gate(self):
