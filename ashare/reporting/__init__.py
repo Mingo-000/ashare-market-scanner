@@ -1,1 +1,1 @@
-"""Reusable report delivery primitives."""
+"""Business report composition, rendering and artifact generation."""
