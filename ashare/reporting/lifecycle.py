@@ -91,6 +91,17 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
 
+def record_archive_status(output_dir: Path, status: str, error: str | None = None) -> None:
+    path = Path(output_dir) / "manifest.json"
+    if not path.is_file(): return
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    archive = dict(manifest.get("archive") or {})
+    archive.update({"branch": "reports", "status": status})
+    if error: archive["error"] = str(error)[:1000]
+    manifest["archive"] = archive
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+
+
 def finalize_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
                     required_files: Sequence[str]) -> dict[str, Any]:
     quality = validate_report(report_type, report, output_dir, required_files)
