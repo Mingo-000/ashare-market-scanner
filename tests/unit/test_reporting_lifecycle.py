@@ -29,6 +29,17 @@ class ReportingLifecycleTests(unittest.TestCase):
             self.assertEqual(manifest["archive"]["branch"], "reports")
             self.assertNotIn("SMTP_PASSWORD", json.dumps(manifest))
 
+    def test_passing_test_report_manifest_is_not_marked_formal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "report.md").write_text("# isolated test", encoding="utf-8")
+            quality = {"status": "PASS", "artifacts": [{"path": "report.md", "sha256": "abc"}]}
+            path = write_manifest("test", {"trade_date": "2026-12-07"}, root, quality,
+                                  run_id="test-run-1", code_sha="deadbeef")
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "TEST")
+        self.assertEqual(manifest["archive"]["branch"], "reports")
+
     def test_archive_without_write_token_is_explicitly_blocked(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
