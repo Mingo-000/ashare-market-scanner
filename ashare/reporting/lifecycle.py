@@ -77,7 +77,7 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
         "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
         "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or (Path(__file__).resolve().parents[2].name if re.fullmatch(r"[0-9a-f]{40}", Path(__file__).resolve().parents[2].name) else os.getenv("GITHUB_SHA")),
         "input_versions": dict(input_versions or {"data_version": report.get("data_version"),
-            "snapshot_version": report.get("snapshot_version") or report.get("market_context", {}).get("snapshot_version"), "source": report.get("data_source")}),
+            "snapshot_version": report.get("snapshot_version") or (report.get("market_context") or {}).get("snapshot_version"), "source": report.get("data_source")}),
         "strategy_version": report.get("strategy_version"), "parameter_version": report.get("parameter_version"),
         "strategy_parameters_sha256": hashlib.sha256(json.dumps(params, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest() if params is not None else None,
         "quality": dict(quality), "files": quality.get("artifacts", []),
@@ -125,7 +125,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
     elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
     elif report_type in {"replay", "optimization"}:
-        if not experiment_id: raise ValueError("experiment_id is required")
+        if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
         relative = f"research/{report_type}/{experiment_id}/{run_id}"
     else: relative = f"test/{run_id}"
     files = sorted(p for p in root.rglob("*") if p.is_file())
