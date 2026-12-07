@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ashare.reporting.lifecycle import _archive_payload, archive_report, validate_report, write_manifest
+from ashare.reporting.lifecycle import _archive_payload, _select_archive_files, archive_report, validate_report, write_manifest
 
 
 class ReportingLifecycleTests(unittest.TestCase):
@@ -53,6 +53,56 @@ class ReportingLifecycleTests(unittest.TestCase):
             self.assertEqual(metadata["original_size_bytes"], len(original))
             self.assertEqual(metadata["compressed_size_bytes"], len(payload))
             self.assertEqual(path.read_bytes(), original)
+
+    def test_1440_candidates_below_80_do_not_require_a_chart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = {
+                "trade_date": "2026-12-07",
+                "overall_status": "PASS",
+                "market_context": {"status": "PASS"},
+                "boards": [{
+                    "board": "main_sh", "status": "PASS",
+                    "candidates": [{"code": "600001", "score_total": 79, "chart_file": ""}],
+                }],
+            }
+            result = validate_report("daily_1440", report, Path(temp), [])
+        self.assertEqual(result["status"], "PASS")
+
+    def test_1440_candidates_at_80_still_require_a_chart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = {
+                "trade_date": "2026-12-07",
+                "overall_status": "PASS",
+                "market_context": {"status": "PASS"},
+                "boards": [{
+                    "board": "main_sh", "status": "PASS",
+                    "candidates": [{"code": "600001", "score_total": 80, "chart_file": ""}],
+                }],
+            }
+            result = validate_report("daily_1440", report, Path(temp), [])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("missing_candidate_chart:main_sh:600001:", result["errors"])
+
+    def test_daily_1440_github_archive_excludes_chart_images(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "report.json").write_text("{}", encoding="utf-8")
+            (root / "charts").mkdir()
+            (root / "charts" / "600001.png").write_bytes(b"chart")
+            selected, excluded = _select_archive_files("daily_1440", root)
+        self.assertEqual([p.name for p in selected], ["report.json"])
+        self.assertEqual(excluded, ["charts/600001.png"])
+
+    def test_other_archive_types_keep_chart_images(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "report.json").write_text("{}", encoding="utf-8")
+            (root / "charts").mkdir()
+            (root / "charts" / "600001.png").write_bytes(b"chart")
+            selected, excluded = _select_archive_files("daily_close", root)
+        self.assertEqual({p.relative_to(root).as_posix() for p in selected},
+                         {"report.json", "charts/600001.png"})
+        self.assertEqual(excluded, [])
 
     def test_archive_without_write_token_is_explicitly_blocked(self):
         with tempfile.TemporaryDirectory() as temp:
