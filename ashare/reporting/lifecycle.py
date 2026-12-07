@@ -135,7 +135,11 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     root = Path(report_dir); manifest_path = root / "manifest.json"
     if not manifest_path.is_file(): raise FileNotFoundError("manifest.json is required")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("quality", {}).get("status") != "PASS": return {"status": "NOT_ARCHIVED_QUALITY_FAILED"}
+    if manifest.get("quality", {}).get("status") != "PASS":
+        manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
+                               "status": "BLOCKED_QUALITY_FAILED"}
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        return {"status": "BLOCKED_QUALITY_FAILED"}
     year = trade_date[:4]
     if report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
