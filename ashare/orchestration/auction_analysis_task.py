@@ -281,7 +281,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             from ashare.notifications.auction import notify_auction_report
             notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
     else:
-        notification_status = "BLOCKED_QUALITY_FAILED"
+        notification_status = "BLOCKED_INPUT_OR_QUALITY_GATE"
     report_artifacts.pop("email_draft", None)
     report_artifacts["notification_status"] = notification_status
     write_json_report(Path(report_artifacts["json_report"]), report_artifacts)
@@ -312,7 +312,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args = parser.parse_args(argv)
     result = run_auction_analysis(args.trade_date)
-    return 0 if result["status"] in ("AVAILABLE", "PARTIAL") else 2
+    notification = str(result.get("notification", ""))
+    delivered = notification.startswith("SMTP_ACCEPTED") or notification == "NOT_SENT_SIMULATION"
+    return 0 if result["status"] == "AVAILABLE" and delivered else 2
 
 
 if __name__ == "__main__":
