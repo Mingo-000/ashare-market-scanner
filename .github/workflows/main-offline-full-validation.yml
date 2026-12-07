@@ -55,7 +55,7 @@ jobs:
       - name: Verify active workflows do not reference legacy business branches
         run: |
           set -euo pipefail
-          if grep -RInE 'refactor/ashare-business-system|refactor/quant-research-architecture|task/afternoon-1440-strategy|test/star-60session-100pct|test/ths-source-failover' .github/workflows; then
+          if grep -RInE 'refactor/ashare-business-system|refactor/quant-research-architecture|task/afternoon-1440-strategy|test/star-60session-100pct|test/ths-source-failover' .github/workflows --exclude=main-offline-full-validation.yml; then
             echo "::error::A main workflow still references a legacy business branch"
             exit 1
           fi
