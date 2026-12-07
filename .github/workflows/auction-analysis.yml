@@ -36,12 +36,6 @@ jobs:
       ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
-      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAIL_TO: ${{ secrets.EMAIL_TO }}
     defaults:
       run:
         shell: bash
@@ -75,6 +69,12 @@ jobs:
       ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
     defaults:
       run:
         shell: bash
