@@ -130,3 +130,13 @@
 - 当前市场环境由新浪独立工作流负责：成分股基准单独入口；09:26/14:40行情独立入口；15:30行情仍由四板块收盘workflow中的独立job调用。
 - 成分股weekly模式在未验证原生变更feed前明确阻断；不安排自动全量重扫，不以本地diff伪装原生增量。
 - 本轮清理只作用于`refactor/ashare-business-system`开发分支；不代表已合并main，也不改变main/data分支及其workflow状态。
+
+
+## 2026-12-07 main-only分支治理核验
+
+- 正式执行分支：`main`，当前保留14个GitHub Actions workflow文件。
+- 报告存档分支：`reports`，不保留业务workflow。
+- 其余26个分支：22个分支共删除443个 `.yml/.yaml` workflow文件；4个分支原本无workflow。复核后所有非main分支均无workflow文件。
+- 本次只删除workflow文件；不删除分支、提交历史、数据、历史输出、报告、代码或非workflow辅助文件。
+- 14:40/15:30报告workflow已配置归档写权限及token；15:30显式注入SMTP Secrets。
+- 报告层测试workflow仍仅由repository_dispatch触发；截至本次记录没有测试Run。

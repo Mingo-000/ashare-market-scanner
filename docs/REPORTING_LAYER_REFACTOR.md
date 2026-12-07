@@ -207,3 +207,11 @@ ashare/
 - 原第1节“不得修改main”、第7节旧分支部署状态，以及第9节中“main尚未批准修改”的记录，均为本次授权前的历史状态；与本节冲突时，以本节及用户2026-12-07最新确认的main-only决策为准。
 - `ashare/reporting/lifecycle.py` manifest日期派生和正则转义缺陷已在main修复。
 - 测试和首份reports归档尚未实际执行；不得将代码/权限配置提交等同于测试通过或归档成功。
+
+
+### 10.1 非主分支工作流清理与测试状态
+
+- 已核对仓库28个分支。main保留14个workflow；reports无workflow；其他26个分支中22个分支共删除443个workflow YAML文件，4个分支原本没有workflow。复核后全部非main分支workflow数量为0。
+- 只删除workflow YAML，不删除任何分支、提交历史、代码、数据、历史输出或报告资产。
+- 报告层测试workflow已进入main并保持repository_dispatch only；当前没有测试Run，故尚不能标记测试通过。未以push或workflow_dispatch临时改变触发规则。
+- 首份报告尚未实际归档到reports分支。
