@@ -55,12 +55,15 @@ jobs:
       - name: Compile reporting, notification and 14:40 orchestration packages
         run: |
           python -m compileall -q ashare/reporting ashare/notifications
-          python -m py_compile ashare/orchestration/afternoon_1440_task.py
+          python -m py_compile ashare/orchestration/afternoon_1440_task.py ashare/orchestration/auction_analysis_task.py ashare/orchestration/daily_close_task.py
       - name: Run reporting architecture and regression tests
         run: |
           python -m unittest \
             tests.unit.test_reporting_auction \
             tests.unit.test_reporting_charts \
+            tests.unit.test_auction_analysis_orchestration \
+            tests.unit.test_auction_task_orchestration \
+            tests.unit.test_daily_close_orchestration \
             tests.unit.test_notifications_mime \
             tests.unit.test_afternoon_1440_reporting \
             tests.unit.test_reporting_lifecycle \
