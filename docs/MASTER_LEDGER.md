@@ -2504,3 +2504,14 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 未触发V2历史回放、V3参数优化、生产采集/扫描/竞价/邮件；未修改Collector、Analysis、Strategy或Reporting接口；未修改正式策略参数；未迁移/清理云端或GitHub数据资产。
 - 本阶段静态代码、调用边界、工作流触发器、数据版本和实验异常机制已完成检查及对应修复；完整离线测试尚待最新HEAD的有效Run通过后才能最终关闭。
 
+## 9.127 main全量离线验证Run定位与Reporting阻断（2026-12-07，北京时间）
+
+- 手动验证Run `47755290182` 已结束，结论FAILURE；bootstrap job SUCCESS，validate job在compileall步骤失败，unittest步骤SKIPPED。
+- Run日志确认main-only workflow静态分支引用审计步骤SUCCESS，且job级临时路径使用`github.workspace`后，workflow可正常创建Job并进入执行。因此此前Run `47751835969` 无Job记录的问题已通过修正排除。
+- 本次失败的精确位置为`ashare/reporting/auction.py:99`：`f"local-{trade_date}-{datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%H%M%S")}"`导致Python 3.11语法错误`SyntaxError: f-string: unmatched '('`。这是Reporting层既有代码问题，不是Research模块编译错误。
+- R-07已由用户明确决定暂不修改Reporting代码/接口，因此本轮不修复该文件，不通过排除该文件或缩小全量编译范围来伪造全仓库通过。
+- Run `47755290182` 使用代码SHA `1615b8830b0d6f4a57f80676834838a3d3b4e1f6`，早于最后的测试文件语法清理提交`3093d882b23665f01bc08b0eed5133228b341f5d`；该Run不是最新main的最终测试证据。
+- 当前阶段静态核查、Research代码修复、数据/实验追溯增强、文档同步及workflow触发器核对已完成；全仓库离线测试尚未通过，Research新增单测也因compileall提前失败而未执行。
+- 若要继续取得可执行验收证据，需用户在以下边界中明确选择：授权修复Reporting这一行语法错误（将越过R-07当前暂缓边界）；或批准新增独立、手动触发、只编译Research及其直接依赖并运行Research测试的workflow。未获确认前不触碰Reporting，也不新增workflow。
+- 本轮没有触发V2/V3真实研究、生产采集/扫描/竞价/邮件、数据迁移或资产清理。
+
