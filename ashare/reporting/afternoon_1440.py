@@ -2,6 +2,7 @@
 
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.templates.afternoon_1440 import render_email as render_afternoon_email
+from ashare.reporting.lifecycle import save_email_draft
 
 
 def save_screening_csvs(report, out_dir):
@@ -90,4 +91,4 @@ def save_candidate_chart(stock, rec, trade_date, history, out_dir):
 
 
 def build_email_draft(report, csv_paths, out_dir):
-    return render_afternoon_email(report, out_dir, csv_paths)
+    return save_email_draft(render_afternoon_email(report, out_dir, csv_paths), out_dir)
