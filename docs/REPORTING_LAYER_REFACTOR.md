@@ -135,3 +135,56 @@ ashare/
 - 删除 `ashare/reporting/mime.py`、`ashare/reporting/smtp.py` 和旧路径测试文件，避免跨层兼容入口。
 - 更新报告层测试工作流中的测试模块路径。
 - 尚未执行单元测试；不得标记迁移验收通过。
+
+
+## 9. 本轮一次性实现记录（2026-12-07，北京时间）
+
+### 已实施的代码职责
+- 14:40邮件草稿/正文模板迁入 `ashare/reporting/templates/afternoon_1440.py`；`ashare/reporting/afternoon_1440.py` 负责生成草稿、图表内嵌选择和CSV附件选择。
+- 15:30邮件草稿/正文模板迁入 `ashare/reporting/templates/daily_close.py`；`ashare/reporting/daily_close.py` 负责生成草稿、图表和报告Markdown。
+- 14:40/15:30 Notifications只保留SMTP凭据检查、MIME封装和发送；邮件正文、HTML、图表选择和附件选择不再位于Notifications。
+- 09:26报告通过 `ashare/reporting/auction.py` 生成HTML、全池CSV、JSON摘要、邮件正文快照和manifest；`auction_analysis_task.py` 只把已完成的分析/策略结果交给Reporting，并将报告放入独立 `auction-report/<trade_date>/<run_id>/` 目录，不覆盖原分析目录的manifest。
+- MIME/SMTP继续只在 `ashare/notifications/mime.py`、`ashare/notifications/smtp.py`；不保留Reporting兼容入口。
+
+### 结果读取、质量检查和manifest
+- 新增 `ashare/reporting/lifecycle.py`，归入既定六模块中的结果读取/适配、产物校验、manifest/归档职责，不新增业务模块。
+- 校验必需文件、JSON可解析、文本可读、交易日期/研究窗口、上游状态、市场环境完整性、板块状态、候选/全市场/竞价池CSV数量一致性及候选图表存在性。
+- 质量未通过的报告写入 `DIAGNOSTIC_NOT_FORMAL` manifest，归档器拒绝写入正式目录。
+- manifest记录报告类型、交易日期/研究窗口、决策时点、北京时间、run_id、实际代码SHA、输入数据/快照版本、策略/参数版本字段、策略参数SHA256、质量结果、产物相对路径/大小/SHA256、通知状态及归档状态。
+- 邮件正文保存为 `email_body.html` 和 `email_body.txt`；不保存SMTP密码、token或收件人配置。
+
+### 历史报告重生成
+- 新增 `ashare/reporting/rebuild.py`，仅使用已保存结果和报告附件重建，不重新运行采集、分析、策略、回测或优化。
+- 已支持：`daily_1440`、`daily_close`、`auction`、`replay`、`optimization`。
+- 重生成写入独立输出目录，不覆盖原始报告目录；生成后重新执行质量检查并生成新manifest。
+- 研究回放/优化仅重新渲染已有结构化结果及附件，不改变研究样本边界、参数排名或计算结果。
+- CLI支持在明确指定 `--archive` 时将重生成结果追加到reports分支；研究报告需额外提供安全的 `--experiment-id`。
+
+### GitHub归档器
+- `lifecycle.archive_report` 已实现向 `reports` 分支追加归档，目录遵循 `docs/REPORT_ARCHIVE.md`。
+- 归档路径按报告类型和run_id分开；同一路径已存在时拒绝覆盖。
+- 先提交报告产物，再以第二个追加commit更新manifest，使manifest本身包含产物提交SHA；归档失败不会掩盖报告生成结果。
+- 缺少写权限token时，manifest明确标记 `BLOCKED_MISSING_WRITE_TOKEN`；质量不通过时标记 `BLOCKED_QUALITY_FAILED`。只有GitHub分支更新成功才返回 `ARCHIVED`。
+- **当前没有首份报告实际归档到reports分支。** 归档器代码已实现，但生产工作流权限尚未接通。
+
+### 测试与架构检查
+- 新增固定样本测试：`test_reporting_email_templates.py`、`test_reporting_lifecycle.py`、`test_reporting_rebuild.py`；原竞价和MIME测试保留。
+- `.github/workflows/reporting-layer-tests.yml` 仍只使用 `repository_dispatch: reporting-layer-tests`，未改为push或workflow_dispatch。
+- **测试尚未执行**：该工作流目前只提交在重构分支；GitHub Actions默认分支的同名路径返回404，因此无法按repository_dispatch触发。未伪报测试通过。
+- 本轮未启动任何生产采集、扫描、竞价通知、正式邮件、研究回测或参数优化。
+
+### 当前工作流阻塞（需要用户确认后处理）
+- main分支 `four-board-afternoon-scan.yml` 当前为 `permissions: contents: read`；虽然已注入SMTP secrets，但没有reports分支写权限。
+- main分支 `four-board-daily-close-analysis.yml` 当前为 `permissions: contents: read`，且workflow未显式传入SMTP_HOST/PORT/USER/PASSWORD/EMAIL_TO；除非Runner另有全局环境配置，否则15:30通知会返回缺少凭据。
+- 归档需要运行任务的GitHub token具备contents:write；测试工作流需要默认分支存在同一repository_dispatch工作流文件。以上涉及main分支workflow定义，本轮没有擅自修改main。
+- 在用户批准前，代码只会明确报告归档阻塞，不会尝试改用PAT、改动main、启用其他触发方式或启动生产任务。
+
+### 验收状态
+- 六模块职责边界：IMPLEMENTED。
+- 14:40/15:30模板拆分：IMPLEMENTED，尚未通过目标Runner测试。
+- 09:26 Reporting接入：IMPLEMENTED，尚未通过目标Runner测试。
+- 结果质量检查/manifest：IMPLEMENTED，尚未通过目标Runner测试。
+- 历史报告重生成：IMPLEMENTED（五类），尚未通过目标Runner测试。
+- GitHub归档器：IMPLEMENTED；生产工作流写权限/测试默认分支入口BLOCKED。
+- 实际GitHub报告归档：NOT YET VERIFIED。
+- 本专项整体：IMPLEMENTED_PENDING_TEST_AND_WORKFLOW_PERMISSION_APPROVAL。
