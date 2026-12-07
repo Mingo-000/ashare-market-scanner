@@ -5,6 +5,8 @@
 - Business branch: refactor/ashare-business-system
 - Date: 2026-12-07 (Beijing time)
 
+> **Current execution override (2026-12-07, Beijing time):** main is the sole production business-code and workflow source. The Business branch: refactor/ashare-business-system line above records the original design baseline only; it is not a current source-of-truth instruction. Current implementation and tests live on main. Any need to read or execute code from an old branch requires prior user confirmation.
+
 ## 1. Mission and positioning
 
 The research layer is the system's model research, experimentation, historical validation, and controlled-promotion center. It is not a second production strategy engine and is not merely a backtest script collection.
