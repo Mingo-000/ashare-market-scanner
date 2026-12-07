@@ -14,7 +14,7 @@ class MarketContextAnalysisTests(unittest.TestCase):
             snapshot = base / "members" / "snapshots" / "2026-12-05_baseline"
             snapshot.mkdir(parents=True)
             (snapshot / "manifest.json").write_text(
-                json.dumps({"snapshot_id": snapshot.name}), encoding="utf-8"
+                json.dumps({"snapshot_id": snapshot.name, "status": "PASS"}), encoding="utf-8"
             )
             with (snapshot / "sector_master.csv").open("w", newline="", encoding="utf-8-sig") as handle:
                 writer = csv.DictWriter(handle, fieldnames=[
