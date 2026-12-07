@@ -61,7 +61,7 @@ class ResearchFoundationTests(unittest.TestCase):
 
     def test_walk_forward_windows_are_chronological(self):
         from ashare.research.evaluation.robustness import walk_forward_windows
-        dates=[f"d{i}" for i in range(20)]
+        dates=[f"d{i:02d}" for i in range(20)]
         windows=walk_forward_windows(dates,train_size=5,validation_size=3,test_size=2,embargo=1)
         self.assertTrue(windows)
         self.assertLess(windows[0]["train"][-1],windows[0]["validation"][0])
