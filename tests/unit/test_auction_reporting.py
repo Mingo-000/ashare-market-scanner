@@ -39,7 +39,7 @@ class AuctionReportingTests(unittest.TestCase):
                 saved = list(csv.DictReader(handle))
             self.assertEqual([row["code"] for row in saved], ["600001", "600002"])
             body = Path(report["report_body"]).read_text(encoding="utf-8")
-            self.assertIn("没有生成可执行买入推荐", body)
+            self.assertIn("本次未生成可执行买入推荐", body)
             self.assertIn("尚未配置", body)
 
 
