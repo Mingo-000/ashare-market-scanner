@@ -179,6 +179,19 @@ def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None =
 ARCHIVE_COMPRESS_THRESHOLD_BYTES = 8 * 1024 * 1024
 
 
+def _select_archive_files(report_type: str, root: Path) -> tuple[list[Path], list[str]]:
+    all_files = sorted(p for p in Path(root).rglob("*") if p.is_file())
+    excluded = [
+        p.relative_to(root).as_posix() for p in all_files
+        if report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts"
+    ]
+    selected = [
+        p for p in all_files
+        if not (report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts")
+    ]
+    return selected, excluded
+
+
 def _archive_payload(path: Path, relative_path: str) -> tuple[str, bytes, dict[str, Any] | None]:
     """Return an archive-only gzip representation when it materially reduces size."""
     raw = path.read_bytes()
@@ -227,15 +240,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
         if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
         relative = f"research/{report_type}/{experiment_id}/{run_id}"
     else: relative = f"test/{run_id}"
-    all_files = sorted(p for p in root.rglob("*") if p.is_file())
-    excluded_chart_files = [
-        p.relative_to(root).as_posix() for p in all_files
-        if report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts"
-    ]
-    files = [
-        p for p in all_files
-        if not (report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts")
-    ]
+    files, excluded_chart_files = _select_archive_files(report_type, root)
     if not files: raise RuntimeError("empty report directory after archive exclusions")
     archive_manifest = dict(manifest)
     archive_manifest["files"] = [
