@@ -316,9 +316,7 @@ def main():
     })
     write_json_report(OUT/"run_summary.json",summary)
     final_quality=finalize_report("daily_1440",report,OUT,required_files)
-    if archive.get("status") == "ARCHIVED":
-        record_archive_status(OUT,"ARCHIVED",details=archive)
-    elif archive.get("status") not in {None,"BLOCKED_QUALITY_FAILED"}:
+    if archive.get("status"):
         record_archive_status(OUT,archive.get("status","FAILED"),archive.get("error"),archive)
 
     print("RUN_SUMMARY_FILE="+str(OUT/"run_summary.json"),flush=True)
