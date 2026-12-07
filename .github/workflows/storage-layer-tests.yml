@@ -6,6 +6,7 @@ on:
     paths:
       - "ashare/storage/**"
       - "tests/unit/test_storage_*.py"
+      - "tests/unit/test_runner_audit.py"
       - "docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md"
       - ".github/workflows/_cloud-code-bootstrap.yml"
       - ".github/workflows/storage-layer-tests.yml"
