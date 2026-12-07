@@ -80,8 +80,8 @@ jobs:
             "$ENV_DIR/bin/python" -c "import sys,requests,pandas,matplotlib,baostock,akshare; assert sys.version_info[:2] == (3,11)"
             echo "PERSISTENT_ENVIRONMENT=ALREADY_PRESENT_AND_VALID"
           else
-            STAGE="$BASE/.py311-cloud-v1-stage-$GITHUB_RUN_ID"
-            rm -rf "$STAGE"
+            STAGE="$BASE/.py311-cloud-v1-stage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            if [[ -e "$STAGE" ]]; then echo "::error::Stage path already exists; preserving it for inspection: $STAGE"; exit 24; fi
             python -m venv "$STAGE"
             "$STAGE/bin/python" -m pip install --disable-pip-version-check -r requirements-cloud.txt
             "$STAGE/bin/python" -m pip check
@@ -141,10 +141,12 @@ jobs:
           test "$A" != "$B"
           case "$A" in tencent-cloud-runner|tencent-cloud-runner-2) ;; *) exit 23 ;; esac
           case "$B" in tencent-cloud-runner|tencent-cloud-runner-2) ;; *) exit 23 ;; esac
-          for NAME in tencent-cloud-runner tencent-cloud-runner-2; do
-            ENV_DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/$NAME/py311-cloud-v1"
+          ENV_A="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/tencent-cloud-runner/py311-cloud-v1"
+          ENV_B="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/tencent-cloud-runner-2/py311-cloud-v1"
+          for ENV_DIR in "$ENV_A" "$ENV_B"; do
             test -f "$ENV_DIR/runtime-manifest.json"
             test -f "$ENV_DIR/requirements-installed.txt"
             du -sh "$ENV_DIR"
           done
+          cmp -s "$ENV_A/requirements-installed.txt" "$ENV_B/requirements-installed.txt" || { echo "::error::Installed package versions differ between Runners"; exit 25; }
           echo "BOTH_INDEPENDENT_RUNNER_ENVIRONMENTS_VERIFIED=true"
