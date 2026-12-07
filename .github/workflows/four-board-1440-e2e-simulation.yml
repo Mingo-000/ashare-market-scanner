@@ -25,6 +25,7 @@ jobs:
       code_ref: main
 
   e2e:
+    if: ${{ !contains(github.event.head_commit.message || '', '[diagnose]') }}
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
@@ -263,4 +264,106 @@ jobs:
           print("ARCHIVE_CONTENT_COMMIT_SHA=" + manifest["archive"]["commit_sha"])
           print("E2E_1440_TEST_MARKET_CONTEXT=" + json.dumps(report["market_context"]["summary"], ensure_ascii=False))
           print("E2E_1440_TEST_BOARDS=" + json.dumps([{k:b.get(k) for k in ("board","universe_count","valid_target_bars","coverage","candidate_count")} for b in report["boards"]], ensure_ascii=False))
+          PY
+
+  diagnose:
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[diagnose]') }}
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 15
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Inspect failed 14:40 reports and MIME size without sending
+        run: |
+          python - <<'PY'
+          import json, os, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+          from ashare.reporting.templates.afternoon_1440 import render_email
+          from ashare.notifications.mime import build_related_message
+
+          asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
+          cases = [
+              ("isolated", asset_root / "runtime/test-results/four-board-afternoon-scan/test-47792070619"),
+              ("production", asset_root / "runtime/results/four-board-afternoon-scan/47793220022"),
+          ]
+          for label, root in cases:
+              print(f"===== CASE {label} =====")
+              if not root.is_dir():
+                  print("RESULT_ROOT_MISSING=" + str(root))
+                  continue
+              manifest_path = root / "manifest.json"
+              report_path = root / "four_board_afternoon_report.json"
+              summary_path = root / "run_summary.json"
+              print("RESULT_ROOT=" + str(root))
+              if not manifest_path.is_file() or not report_path.is_file():
+                  print("REQUIRED_REPORT_FILES_MISSING")
+                  continue
+              manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
+              print("EMAIL_STATUS=" + str(report.get("email_status")))
+              print("REPORT_QUALITY_STATUS=" + str((manifest.get("quality") or {}).get("status")))
+              print("ARCHIVE_STATUS=" + json.dumps(manifest.get("archive", {}), ensure_ascii=False))
+              print("CANDIDATE_TOTAL=" + str(report.get("candidate_total")))
+              print("BOARDS=" + json.dumps([{k:b.get(k) for k in ("board","status","universe_count","valid_target_bars","coverage","candidate_count")} for b in report.get("boards", [])], ensure_ascii=False))
+              files = manifest.get("files", [])
+              print("MANIFEST_FILE_COUNT=" + str(len(files)))
+              print("MANIFEST_TOTAL_BYTES=" + str(sum(int(x.get("size_bytes", 0) or 0) for x in files)))
+              print("RUN_EXECUTION_START=" + str(summary.get("execution_started_at_bj")))
+              print("RUN_EXECUTION_END=" + str(summary.get("execution_completed_at_bj")))
+
+              csv_paths = [root / "全市场逐股筛选结果.csv", root / "候选股票明细.csv"]
+              draft = render_email(report, root, csv_paths)
+              recipients = [x.strip() for x in os.environ["EMAIL_TO"].split(",") if x.strip()]
+              message = build_related_message(
+                  subject=draft["subject"], sender=os.environ["SMTP_USER"], recipients=recipients,
+                  plain_text=draft["plain_text"], html_text=draft["html_text"],
+                  inline_images=draft.get("inline_images", ()), attachments=draft.get("attachments", ()))
+              chart_sizes = sorted(
+                  [(Path(root / c["chart_file"]).name, (root / c["chart_file"]).stat().st_size)
+                   for b in report.get("boards", []) for c in b.get("candidates", [])
+                   if c.get("chart_file") and (root / c["chart_file"]).is_file()],
+                  key=lambda x: x[1], reverse=True)
+              image_bytes = sum(len(item[2]) for item in draft.get("inline_images", ()))
+              csv_bytes = sum(len(item[1]) for item in draft.get("attachments", ()))
+              print("MIME_TOTAL_BYTES=" + str(len(message.as_bytes())))
+              print("MIME_INLINE_IMAGE_COUNT=" + str(len(draft.get("inline_images", ()))))
+              print("MIME_INLINE_IMAGE_BYTES=" + str(image_bytes))
+              print("MIME_CSV_ATTACHMENT_COUNT=" + str(len(draft.get("attachments", ()))))
+              print("MIME_CSV_ATTACHMENT_BYTES=" + str(csv_bytes))
+              print("CHART_FILES_COUNT=" + str(len(chart_sizes)))
+              print("CHART_FILES_TOTAL_BYTES=" + str(sum(x[1] for x in chart_sizes)))
+              print("CHART_FILES_LARGEST_10=" + json.dumps(chart_sizes[:10], ensure_ascii=False))
+              print("CSV_FILES=" + json.dumps([(p.name, p.stat().st_size if p.is_file() else None) for p in csv_paths], ensure_ascii=False))
+
+              archive_path = (manifest.get("archive") or {}).get("path")
+              if archive_path:
+                  encoded = urllib.parse.quote(archive_path, safe="/")
+                  request = urllib.request.Request(
+                      f"https://api.github.com/repos/Mingo-000/ashare-market-scanner/contents/{encoded}?ref=reports",
+                      headers={"Accept":"application/vnd.github+json","Authorization":f"Bearer {os.environ['ASHARE_GITHUB_ARCHIVE_TOKEN']}",
+                               "X-GitHub-Api-Version":"2022-11-28"})
+                  try:
+                      with urllib.request.urlopen(request, timeout=30):
+                          print("ARCHIVE_REMOTE_PATH_EXISTS=True")
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          print("ARCHIVE_REMOTE_PATH_EXISTS=False")
+                      else:
+                          raise
+          print("DIAGNOSTIC_ONLY_NO_EMAIL_SENT=True")
           PY
