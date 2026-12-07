@@ -10,6 +10,8 @@ on:
       - "ashare/reporting/**"
       - "ashare/notifications/**"
       - "ashare/orchestration/afternoon_1440_task.py"
+      - "ashare/orchestration/auction_analysis_task.py"
+      - "ashare/orchestration/daily_close_task.py"
       - "tests/unit/test_reporting_*.py"
       - "tests/unit/test_notifications_*.py"
   repository_dispatch:
