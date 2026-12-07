@@ -86,11 +86,21 @@ def build_auction_report(
     )
     body_path.write_text(body, encoding="utf-8")
     report["json_report"] = str(json_path)
+    build_auction_email_draft(report)
+    from ashare.reporting.lifecycle import finalize_report, archive_report
+    quality = finalize_report("auction", report, output_dir, [
+        "auction_full_pool_analysis.csv", "auction_analysis_report.json",
+        "auction_report_body.html", "email_body.html", "email_body.txt",
+    ])
+    report["report_quality"] = quality
+    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now().strftime('%H%M%S')}"
+    report["archive_status"] = archive_report("auction", trade_date, run_id, output_dir)["status"]
     return report
 
 def build_auction_email_draft(report):
     """Create the 09:26 email draft; Notifications handles transport only."""
     from pathlib import Path
+    from ashare.reporting.lifecycle import save_email_draft
     body_path = Path(report["report_body"])
     csv_path = Path(report["full_pool_csv"])
     date = str(report.get("trade_date", ""))
@@ -100,6 +110,7 @@ def build_auction_email_draft(report):
         f"股票池：{report.get('pool_count', 0)}只；买入推荐：{report.get('recommendation_count', 0)}只。\n"
         f"市场环境数据状态：{market_status}。\n全量逐股分析见CSV附件。"
     )
-    return {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
+    draft = {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
         "html_text": body_path.read_text(encoding="utf-8"),
         "attachments": [(csv_path.name, csv_path.read_bytes(), "csv")]}
+    return save_email_draft(draft, body_path.parent)
