@@ -12,6 +12,8 @@ from ashare.notifications.daily_close import send_email as send_close_email
 from ashare.reporting.daily_close import (
     make_chart as build_close_chart,
     save_csv as write_close_csv,
+    build_email_draft as build_close_email_draft,
+    write_report_markdown,
 )
 from ashare.analysis.daily_close import analyze_daily_close
 from ashare.analysis.contracts import DataVersion, DailyCloseInput
@@ -40,10 +42,11 @@ def save_csv(path, rows):
 
 
 def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, market_context=None):
-    return send_close_email(
+    draft = build_close_email_draft(
         date, candidates, boards, all_rows, candidate_csv, all_csv,
         BOARDS, MAIN, OUT, market_context=market_context,
     )
+    return send_close_email(draft)
 
 
 def main():
@@ -119,12 +122,14 @@ def main():
       "collection_policy":"Five independent collection jobs completed before this analysis task.",
       "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     write_json_report(OUT/"four_board_daily_close_report.json",report)
+    write_report_markdown(report, OUT)
     if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
         report["email_status"]="NOT_SENT_SIMULATION"
     else:
         try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
         except Exception as e: report["email_status"]="ERROR:"+repr(e)
     write_json_report(OUT/"four_board_daily_close_report.json",report)
+    write_report_markdown(report, OUT)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
     if (not report["email_status"].startswith("SMTP_ACCEPTED")
             and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
