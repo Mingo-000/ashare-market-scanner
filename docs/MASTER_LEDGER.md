@@ -1634,3 +1634,33 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 当前分支代码提交（本节追加前）：`8e25e21661785d3cd90177064e575fcbeff15c34`。本节提交后SHA以GitHub分支最新HEAD为准。
 
 - 后续简化：应用户“不需要很多测试验证”的要求，14:40生产工作流的离线单元测试步骤已移除，仅保留真实运行模块的定向编译检查；竞价工作流也只做接口编译检查，不读取真实竞价数据作验证。
+
+## 9.105 工作流部署分支纠正与主执行入口归位（2026-12-07，北京时间）
+
+### 用户确认的最终分工
+- `main` 是唯一GitHub Actions工作流入口/调度分支：保存生产工作流YAML、定时/手动触发定义，以及必要的云端Runner启动基础设施。
+- `refactor/ashare-business-system` 是唯一业务代码来源：工作流必须通过 `main` 上的 `_cloud-code-bootstrap.yml` 拉取该分支的代码，固定执行 `ashare/` 下的业务实现。
+- 不将本轮业务代码合并到 `main`；不从 `main` 检出或执行Python业务程序。
+- 工作流定义放在 `main` 不代表恢复旧业务程序；`main` 只负责入口和调度。
+
+### 本次纠正的实际变更
+- 已将以下4个生产工作流定义部署到 `main`：
+  1. `.github/workflows/four-board-daily-close.yml`：四板日线采集完成后执行 `auction-pool` 冻结池生成任务。
+  2. `.github/workflows/four-board-afternoon-scan.yml`：14:40扫描与报告工作流。
+  3. `.github/workflows/auction-analysis.yml`：09:26竞价采集后，独立执行竞价分析。
+  4. `.github/workflows/four-board-daily-close-analysis.yml`：15:30收盘数据的独立分析与报告工作流。
+- 四个工作流均显式调用 `./.github/workflows/_cloud-code-bootstrap.yml`，并传入 `code_ref: refactor/ashare-business-system`；main现有bootstrap已核实会解析该分支实际SHA、下载该SHA代码，并将业务工作目录交给后续任务。
+- 15:30采集工作流采用本轮重构分支中的最新版本，保留市场上下文采集、股票池刷新、四板日线矩阵和日线完成后的 `auction-pool` job。
+- 上述4个工作流定义已从 `refactor/ashare-business-system` 删除，避免生产工作流入口在两个分支重复维护。其他研究/测试工作流未在本次范围内迁移或删除。
+- 未修改main上的Python业务代码、主台账以外的业务程序或原始数据；未合并业务分支。
+
+### 提交记录
+- main工作流部署提交：`ce84442c411dad32a1a7bb904cc7bcdbe4c4c7ce`
+- main提交链接：https://github.com/Mingo-000/ashare-market-scanner/commit/ce84442c411dad32a1a7bb904cc7bcdbe4c4c7ce
+- 重构分支移除重复生产工作流定义后的提交：`cc70c8614f88979be4f66512d5ad26b1c2d17674`
+- 当前业务代码仍来自 `refactor/ashare-business-system`；本次没有修改该分支的业务模块。
+
+### 状态及边界
+- 状态：工作流定义已部署到main；工作流未触发，未启动云端采集、竞价分析、14:40扫描、15:30分析或邮件任务。
+- 仅完成GitHub文件和bootstrap调用关系的静态核对；不代表工作流运行时验证通过。
+- 本节覆盖并纠正9.104中“本轮工作流定义仅提交在重构分支、尚未修改main”的部署状态描述；业务代码仍只在重构分支。
