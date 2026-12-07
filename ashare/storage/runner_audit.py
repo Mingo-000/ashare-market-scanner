@@ -53,41 +53,82 @@ def _runner_registration(root: Path) -> dict[str, object]:
     return details
 
 
+def _inspect_snapshot(item: Path) -> dict[str, object]:
+    usage = directory_usage(item)
+    pack_files = list(item.rglob("*.pack"))
+    pack_bytes = 0
+    for pack in pack_files:
+        try:
+            pack_bytes += pack.stat().st_size
+        except OSError:
+            pass
+    git_roots = []
+    if (item / ".git").is_dir():
+        git_roots.append(item)
+    if (item / "repo" / ".git").is_dir():
+        git_roots.append(item / "repo")
+    git_details = []
+    root_candidate_bytes = 0
+    for git_root in git_roots:
+        head = _run(["git", "-C", str(git_root), "rev-parse", "HEAD"], timeout=8)
+        status = _run(["git", "-C", str(git_root), "status", "--porcelain", "--untracked-files=no"], timeout=12)
+        head_sha = str(head.get("stdout", "")).strip()
+        tracked_changes = len([line for line in str(status.get("stdout", "")).splitlines() if line.strip()])
+        git_dir_usage = directory_usage(git_root / ".git")
+        has_runner_entry = (git_root / "ashare" / "orchestration" / "runner.py").is_file()
+        verified_root_candidate = (
+            git_root == item and head.get("returncode") == 0
+            and head_sha == item.name and status.get("returncode") == 0
+            and tracked_changes == 0 and has_runner_entry
+        )
+        if verified_root_candidate:
+            root_candidate_bytes += int(git_dir_usage["bytes"])
+        git_details.append({
+            "repo_path": str(git_root.relative_to(item)) or ".",
+            "head_sha": head_sha,
+            "head_matches_snapshot_name": head_sha == item.name,
+            "tracked_changes": tracked_changes,
+            "status_check_returncode": status.get("returncode"),
+            "contains_runner_entrypoint": has_runner_entry,
+            "git_metadata_bytes": git_dir_usage["bytes"],
+            "verified_root_metadata_candidate": verified_root_candidate,
+        })
+    marker = item / ".source_sha"
+    source_sha = marker.read_text(encoding="utf-8-sig").strip() if marker.is_file() else ""
+    return {
+        "name": item.name, "bytes": usage["bytes"], "files": usage["files"],
+        "has_git_metadata": bool(git_roots), "pack_file_count": len(pack_files),
+        "pack_bytes": pack_bytes, "source_sha": source_sha,
+        "git_repositories": git_details,
+        "verified_root_git_metadata_candidate_bytes": root_candidate_bytes,
+    }
+
+
 def _code_snapshot_inventory(code_root: Path) -> dict[str, object]:
     if not code_root.is_dir():
         return {"exists": False, "snapshot_directories": 0, "with_git_metadata": 0,
-                "pack_file_count": 0, "pack_bytes": 0, "source_sha_markers": 0, "largest": []}
+                "pack_file_count": 0, "pack_bytes": 0, "source_sha_markers": 0,
+                "verified_root_git_snapshots": 0, "potential_metadata_bytes": 0, "largest": []}
     snapshots = [item for item in code_root.iterdir()
                  if item.is_dir() and not item.name.startswith(".stage-")]
     rows = []
-    git_count = pack_count = pack_bytes = marker_count = 0
     for item in snapshots:
-        usage = directory_usage(item)
-        pack_files = list(item.rglob("*.pack"))
-        this_pack_bytes = 0
-        for pack in pack_files:
-            try:
-                this_pack_bytes += pack.stat().st_size
-            except OSError:
-                pass
-        has_git = (item / ".git").is_dir() or (item / "repo" / ".git").is_dir()
-        marker = item / ".source_sha"
-        source_sha = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
-        git_count += int(has_git)
-        pack_count += len(pack_files)
-        pack_bytes += this_pack_bytes
-        marker_count += int(bool(source_sha))
-        rows.append({"name": item.name, "bytes": usage["bytes"], "files": usage["files"],
-                     "has_git_metadata": has_git, "pack_file_count": len(pack_files),
-                     "pack_bytes": this_pack_bytes, "source_sha": source_sha})
+        rows.append(_inspect_snapshot(item))
     rows.sort(key=lambda row: int(row["bytes"]), reverse=True)
     return {
-        "exists": True, "snapshot_directories": len(snapshots),
-        "with_git_metadata": git_count, "pack_file_count": pack_count,
-        "pack_bytes": pack_bytes, "source_sha_markers": marker_count,
+        "exists": True,
+        "snapshot_directories": len(snapshots),
+        "with_git_metadata": sum(bool(row["has_git_metadata"]) for row in rows),
+        "pack_file_count": sum(int(row["pack_file_count"]) for row in rows),
+        "pack_bytes": sum(int(row["pack_bytes"]) for row in rows),
+        "source_sha_markers": sum(bool(row["source_sha"]) for row in rows),
+        "verified_root_git_snapshots": sum(
+            any(bool(repo.get("verified_root_metadata_candidate")) for repo in row["git_repositories"])
+            for row in rows
+        ),
+        "potential_metadata_bytes": sum(int(row["verified_root_git_metadata_candidate_bytes"]) for row in rows),
         "largest": rows[:12],
     }
-
 
 def collect_audit() -> dict[str, object]:
     root = cloud_asset_root()
