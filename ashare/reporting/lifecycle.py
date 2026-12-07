@@ -35,7 +35,12 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             elif path.suffix.lower() in {".md", ".html"}: data.decode("utf-8")
         except Exception as exc: errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
     date = str(report.get("trade_date", ""))
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date): errors.append("invalid_or_missing_trade_date")
+    if report_type in {"daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        errors.append("invalid_or_missing_trade_date")
+    if report_type in {"replay", "optimization"} and not (
+        isinstance(report.get("data_window"), list) and len(report["data_window"]) == 2
+    ):
+        errors.append("invalid_or_missing_data_window")
     if report_type == "daily_1440":
         path = root / "候选股票明细.csv"
         if path.is_file():
