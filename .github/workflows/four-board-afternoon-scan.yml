@@ -52,6 +52,41 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
+      - name: Normalize and validate requested Beijing trade date
+        id: normalize-trade-date
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+
+          raw = os.environ.get("TRADE_DATE", "").strip()
+          if not raw:
+              print("TRADE_DATE=default-today")
+              raise SystemExit(0)
+
+          try:
+              parsed = date.fromisoformat(raw)
+          except ValueError:
+              parsed = None
+              for fmt in ("%m/%d", "%m-%d"):
+                  try:
+                      value = datetime.strptime(raw, fmt)
+                      parsed = date(datetime.now(ZoneInfo("Asia/Shanghai")).year, value.month, value.day)
+                      break
+                  except ValueError:
+                      continue
+              if parsed is None:
+                  raise SystemExit("Invalid trade_date. Use YYYY-MM-DD, or M/D for the current year.")
+
+          if parsed > datetime.now(ZoneInfo("Asia/Shanghai")).date():
+              raise SystemExit(f"Future trade_date is not allowed: {parsed.isoformat()}")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"TRADE_DATE={parsed.isoformat()}\\n")
+          print(f"Normalized TRADE_DATE={parsed.isoformat()}")
+          PY
       - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
         run: |
           python -c "import requests, pandas, matplotlib"
