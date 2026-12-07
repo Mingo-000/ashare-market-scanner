@@ -362,3 +362,14 @@
 
 
 - Provision workflow的Runner并发身份标记格式已修正为纯Runner名称文本，提交：32c915102d0302a41d80811c170dd3ad9a47579f。
+
+
+### 13.8 Run 2结果及当前步骤环境变量修复（2026-12-07，北京时间）
+
+- 用户触发Run 47784043158（main SHA 2ab032c62e23b88f40f0b2ce954ad4628ca7e976）。Bootstrap成功；两个Runner matrix Job确实分别分配到tencent-cloud-runner-2（runner-b）与tencent-cloud-runner（runner-a）。
+- 两个Runner均已在自己的路径成功创建独立Python 3.11.18环境，五项核心依赖全部安装成功，pip check均输出“No broken requirements found.”；两边依赖版本完全一致：requests 2.34.2、pandas 3.1.2、matplotlib 3.11.2、baostock 0.9.4、akshare 1.20.74。
+- 两边失败在验证步骤写入Runner验证记录时，日志均显示ASHARE_PYTHON_ENV: unbound variable。根因：脚本仅写GITHUB_ENV/GITHUB_PATH文件，GitHub只会在后续步骤加载，不会改变当前shell进程环境。
+- 已修复 scripts/activate_cloud_python.sh：除写入GITHUB_ENV/GITHUB_PATH外，当前进程立即export ASHARE_PYTHON_ENV，并将本机venv/bin前置到当前PATH，确保当前步骤及后续步骤都使用对应Runner自己的Python。
+- 修复提交：f6663396a8b5c74de881da6a4b2564b86b4781bb。
+- 本次Run未执行verify-runner-coverage及main-offline-regression；因此双环境最终门禁、环境磁盘大小、全量compileall和unittest尚未完成验收。
+- **当前状态：两套环境已安装且核心依赖/pip check通过；等待在最新main SHA f6663396a8b5c74de881da6a4b2564b86b4781bb重新触发Cloud Python Runtime Provision and Verify，验证激活步骤、双Runner覆盖、版本一致性和完整离线回归。**
