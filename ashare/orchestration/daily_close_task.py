@@ -29,9 +29,16 @@ P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 MAIN=("main_sh","main_sz")
 
-def load_board(board):
+def load_board(board, trade_date):
     universe=load_board_universe(board)
-    daily=load_board_daily_bars(board)
+    daily=load_board_daily_bars(board, end_date=trade_date)
+    if daily.empty:
+        raise RuntimeError(f"{board}: no persisted daily bars through {trade_date}")
+    latest = daily["date"].max().strftime("%Y-%m-%d")
+    if latest != trade_date:
+        raise RuntimeError(f"{board}: latest daily bar is {latest}, expected {trade_date}")
+    if universe.empty:
+        raise RuntimeError(f"{board}: stock universe is empty")
     return universe,{str(k):g.reset_index(drop=True) for k,g in daily.groupby('code')}
 
 def make_chart(rec, history):
@@ -54,21 +61,26 @@ def send_email(draft):
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
-    # Collection is executed by the five independent collection jobs.
-    # This task consumes the already persisted 15:30 snapshots and daily bars.
+    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
     market_context = analyze_market_context(date, "1530")
+    market_status = str(market_context.get("status", "MISSING"))
     market_context_summary = {
-        "status": market_context["status"],
-        "snapshot_version": market_context["snapshot_version"],
-        "summary": market_context["summary"],
+        "status": market_status,
+        "snapshot_version": market_context.get("snapshot_version"),
+        "summary": market_context.get("summary", {}),
         "missing_files": market_context.get("missing_files", []),
     }
+    if market_status not in ("AVAILABLE", "PASS"):
+        raise RuntimeError(f"15:30 market-context quality gate failed: {market_context_summary}")
+
     all_rows=[]; candidates=[]; limit_up_rows=[]; board_data={}
+    histories_by_board={}
     for board in BOARDS:
         print("LOAD",board,flush=True)
         try:
-            universe,histories=load_board(board)
-            board_data[board]={"universe":len(universe),"history":histories,"status":"OK"}
+            universe,histories=load_board(board,date)
+            histories_by_board[board]=histories
+            board_data[board]={"universe":len(universe),"history_count":len(histories),"status":"PASS"}
             if board in MAIN:
                 for _,s in universe.iterrows():
                     code=str(s["code"])
@@ -103,53 +115,67 @@ def main():
                         if rec["pattern_A"] or rec["pattern_B"]: candidates.append(rec)
                     all_rows.append(row)
         except Exception as e:
-            board_data[board]={"universe":0,"history":{},"status":"FAILED","error":repr(e)}
+            board_data[board]={"universe":0,"history_count":0,"status":"FAILED","error":repr(e)}
             print("BOARD_FAILED",board,repr(e),flush=True)
+
+    failed_boards = {board: item for board,item in board_data.items() if item.get("status") != "PASS"}
+    if len(board_data) != len(BOARDS) or failed_boards:
+        raise RuntimeError(f"15:30 four-board data quality gate failed: {failed_boards or board_data}")
+
     for row in all_rows:
         attach_stock_context(row, market_context)
     for row in candidates:
         attach_stock_context(row, market_context)
     for row in limit_up_rows:
         attach_stock_context(row, market_context)
-    # Candidate table is strictly the intersection; no four-board candidates leak into email.
     candidate_csv=OUT/"沪深主板AB与收盘涨停交集.csv"
     all_csv=OUT/"沪深主板全市场逐股筛选结果.csv"
     save_csv(candidate_csv,candidates); save_csv(all_csv,all_rows)
-    # Keep the compact candidate file for the next trading day's 09:25 auction workflow.
     save_csv(OUT/"close_candidates.csv",candidates)
     save_csv(OUT/"limit_up_candidates.csv",limit_up_rows)
-    report={"trade_date":date,"selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:25竞价分析；不设置日常覆盖率门槛",
+    report={"trade_date":date,"run_id":run_id,
+      "selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
-      "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
-      "market_context":market_context_summary,
-      "collection_policy":"Five independent collection jobs completed before this analysis task.",
-      "email_status":"PENDING","strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
+      "board_status":board_data,"market_context":market_context_summary,
+      "collection_policy":"All four board daily datasets and 15:30 market context must be present for this trade date before analysis.",
+      "email_status":"PENDING_QUALITY_GATE","archive_status":"PENDING_QUALITY_GATE",
+      "strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
+    OUT.mkdir(parents=True,exist_ok=True)
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report, OUT)
     email_draft = build_email_draft(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
-    if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
-        report["email_status"]="NOT_SENT_SIMULATION"
-    else:
-        try: report["email_status"]=send_email(email_draft)
-        except Exception as e: report["email_status"]="ERROR:"+repr(e)
-    write_json_report(OUT/"four_board_daily_close_report.json",report)
-    write_report_markdown(report, OUT)
-    print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
     quality = finalize_report("daily_close", report, OUT, [
         "four_board_daily_close_report.json", "report.md",
         "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
         "close_candidates.csv", "limit_up_candidates.csv", "email_body.html", "email_body.txt",
     ])
-    print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
-    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
-    try:
-        archive = archive_report("daily_close", date, run_id, OUT)
-    except Exception as archive_error:
-        record_archive_status(OUT, "FAILED", repr(archive_error))
-        archive = {"status": "FAILED", "error": repr(archive_error)}
-    print("REPORT_ARCHIVE_STATUS=" + archive["status"], flush=True)
-    if (not report["email_status"].startswith("SMTP_ACCEPTED")
-            and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
+    report["report_quality_status"] = quality["status"]
+    notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
+    if quality["status"] != "PASS":
+        report["email_status"] = "BLOCKED_QUALITY_FAILED"
+        report["archive_status"] = "BLOCKED_QUALITY_FAILED"
+    else:
+        if notifications_disabled:
+            report["email_status"] = "NOT_SENT_SIMULATION"
+        else:
+            try:
+                report["email_status"] = send_email(email_draft)
+            except Exception as exc:
+                report["email_status"] = "ERROR:" + repr(exc)
+        try:
+            archive = archive_report("daily_close", date, run_id, OUT)
+            report["archive_status"] = archive["status"]
+        except Exception as archive_error:
+            record_archive_status(OUT, "FAILED", repr(archive_error))
+            report["archive_status"] = "FAILED"
+    write_json_report(OUT/"four_board_daily_close_report.json",report)
+    write_report_markdown(report, OUT)
+    print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
+    if quality["status"] != "PASS":
+        raise SystemExit("Report quality gate failed; notification and formal archive blocked")
+    if not notifications_disabled and not report["email_status"].startswith("SMTP_ACCEPTED"):
         raise SystemExit("Email not accepted: "+report["email_status"])
+    if report["archive_status"] != "ARCHIVED":
+        raise SystemExit("Report archive not verified: "+str(report["archive_status"]))
 
 if __name__=="__main__": main()
