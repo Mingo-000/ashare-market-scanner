@@ -199,4 +199,4 @@ The following correctness fixes and additional fixtures were committed after the
 | EVT-06 | Snapshot tampering and duplicate persistence | Content hash validation and exclusive write-once persistence remain enforced |
 | EVT-07 | Legacy snapshot identity | Integrity validation remains compatible with pre-extension identity fields |
 
-Current code adds unit coverage for EVT-01, EVT-02, EVT-03 and EVT-05. EVT-04 is covered by the explicit status field but needs an additional invalid-price fixture. EVT-06 retains the existing tamper/duplicate test. EVT-07 requires a legacy fixture before the contract can be considered fully compatible. All newly changed tests remain pending a Runner execution on the exact latest main SHA.
+Current code adds unit coverage for EVT-01, EVT-02, EVT-03, EVT-04, EVT-05 and EVT-07. EVT-04 verifies zero/non-positive decision prices are stored as missing rather than usable references. EVT-06 retains the existing tamper/duplicate test. EVT-07 reconstructs a pre-extension identity and verifies write-once persistence still accepts its valid legacy hash. All newly changed tests remain pending a Runner execution on the exact latest main SHA.
