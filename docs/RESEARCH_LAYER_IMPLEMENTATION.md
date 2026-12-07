@@ -186,3 +186,12 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - Read-only cloud daily-bar/universe/market-context validation: PASS_WITH_WARNINGS, critical_findings=0. Warnings are limited to no persisted 09:26, 14:40 and 15:30 market-context snapshots being available to that validation. This is not a research unit-test failure and no data was changed.
 - The Run used the Tencent Cloud self-hosted Runner and validated the exact code SHA above. The test output included the imported ResearchFoundationTests suite and the research/strategy integration tests.
 - This verifies the existing workflow's defined test suite; it is not a claim that every test file in the repository or every live historical replay/optimization scenario was executed.
+
+
+### 10.6 Additional research utilities
+
+- Factor diagnostics now include tie-aware Spearman rank correlation as well as quantile buckets.
+- Strategy Lab can execute a supplied in-memory prototype over research rows and returns results explicitly marked research-only; it has no production registration, persistence or order path.
+- Regime studies can compute sector-level mean/median return and constituent relative strength only after point-in-time membership validation succeeds.
+- Portfolio research includes equal-weight NAV/drawdown plus board/strategy/stock exposure weights, maximum single-stock concentration and cross-strategy stock overlap.
+- These are deterministic research utilities, not live trading or production monitoring services. Their results require suitable point-in-time input data and must retain the documented data/execution caveats.
