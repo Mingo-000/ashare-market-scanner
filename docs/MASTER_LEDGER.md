@@ -50,7 +50,7 @@
 - Run #44失败不是删除旧分支导致main代码缺失。主要是迁移后测试仍引用旧模块/旧接口、错误的mock路径和测试数据夹具；另有报告重建调用参数顺序的真实缺陷及过期断言。
 - 已按当前main架构修复：14:40测试不再引用已移交Reporting的数据图表采集函数；Reporting/Notifications测试改用邮件草稿接口；竞价池mock改为当前preparation模块；09:26编排测试改为采集专责边界；股票池调度测试改为当前入口并使用离线BaoStock stub；SMTP和board_for测试改为当前模块；竞价报告断言更新为现行文案。
 - 修复了真实生产缺陷：`ashare/reporting/rebuild.py`调用15:30 `build_email_draft`时参数顺序错误，现按当前Reporting函数签名传参。修正报告重建测试的临时目录断言位置。
-- 修复提交包含：`c60e549`、`51a3380`、`4eeda39`、`26be189`、`50d4f92`、`f593f13`、`2364e95`、`1c92cf1`、`98e7f61`、`0f2a792`、`a738566`、`94a7396`、`08dc039`、`596b9c4`、`6682ba2`、`e5e1cd8`。另修复`ashare/universe/refresh.py`对已迁移采集模块的错误导入，并恢复离线测试对该CLI facade的导入验证。
+- 修复提交包含：`c60e549`、`51a3380`、`4eeda39`、`26be189`、`50d4f92`、`f593f13`、`2364e95`、`1c92cf1`、`98e7f61`、`0f2a792`、`a738566`、`94a7396`、`08dc039`、`596b9c4`、`6682ba2`、`e5e1cd8`、`b0f1969`。原14:40日线API旧测试改为验证Reporting从持久化日线生成图表、排除未来K线，保持图表功能覆盖而非删减测试。另修复`ashare/universe/refresh.py`对已迁移采集模块的错误导入，并恢复离线测试对该CLI facade的导入验证。
 - Bootstrap现校验触发ref必须为`refs/heads/main`，并使用本次workflow事件的不可变`github.sha`下载代码，不再运行中查询main分支最新HEAD；修复可避免工作流启动与实际测试代码SHA漂移。
 - 最新业务代码修复提交：`6682ba2f33ccbab6f2c41f20799bbf29b20cff3b`；后续测试校验提交：`e5e1cd8a732f8fda730e85f51af2e39d33e1e309`。其后为台账同步提交。所有改动均提交main；未恢复旧分支，未启动生产任务。
 - **待办：**从GitHub Actions的Main Offline Full-System Validation工作流手动选择`main`触发新Run。通过标准仍是旧分支引用检查、全仓compileall、完整unittest全部通过、隔离目录清理成功；未通过前不得宣称完整验收完成。
