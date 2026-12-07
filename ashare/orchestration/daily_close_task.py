@@ -173,6 +173,11 @@ def main():
                 report["email_status"] = send_email(email_draft)
             except Exception as exc:
                 report["email_status"] = "ERROR:" + repr(exc)
+        manifest_path = OUT / "manifest.json"
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["notification_status"] = report["email_status"]
+            write_json_report(manifest_path, manifest)
         try:
             archive = archive_report("daily_close", date, run_id, OUT)
             report["archive_status"] = archive["status"]
