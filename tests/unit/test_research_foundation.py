@@ -207,4 +207,10 @@ class ResearchFoundationTests(unittest.TestCase):
                 cancelled_record = json.loads((cancelled["output_dir"] / "completion.json").read_text(encoding="utf-8"))
                 self.assertEqual(cancelled_record["status"], "CANCELLED")
 
+
+    def test_v3_entrypoint_has_required_research_lifecycle_dependencies(self):
+        from ashare.research.optimization import daily_v3
+        for name in ("prepare_dataset", "start_experiment", "finalize_experiment", "fail_experiment", "get_strategy"):
+            self.assertTrue(callable(getattr(daily_v3, name)), name)
+
 if __name__ == "__main__": unittest.main()
