@@ -2,7 +2,7 @@ import unittest
 from email.mime.text import MIMEText
 from unittest.mock import MagicMock, patch
 
-from ashare.reporting.smtp import send_mime_message
+from ashare.notifications.smtp import send_mime_message
 
 
 class SMTPTransportTests(unittest.TestCase):
@@ -10,9 +10,9 @@ class SMTPTransportTests(unittest.TestCase):
         self.message = MIMEText("offline test", "plain", "utf-8")
         self.recipients = ["a@example.com", "b@example.com"]
 
-    @patch("ashare.reporting.smtp.ssl.create_default_context")
-    @patch("ashare.reporting.smtp.smtplib.SMTP_SSL")
-    @patch("ashare.reporting.smtp.smtplib.SMTP")
+    @patch("ashare.notifications.smtp.ssl.create_default_context")
+    @patch("ashare.notifications.smtp.smtplib.SMTP_SSL")
+    @patch("ashare.notifications.smtp.smtplib.SMTP")
     def test_port_465_uses_implicit_tls(self, smtp_plain, smtp_ssl, make_context):
         client = MagicMock()
         smtp_ssl.return_value.__enter__.return_value = client
@@ -33,8 +33,8 @@ class SMTPTransportTests(unittest.TestCase):
         client.ehlo.assert_not_called()
         client.starttls.assert_not_called()
 
-    @patch("ashare.reporting.smtp.ssl.create_default_context")
-    @patch("ashare.reporting.smtp.smtplib.SMTP")
+    @patch("ashare.notifications.smtp.ssl.create_default_context")
+    @patch("ashare.notifications.smtp.smtplib.SMTP")
     def test_other_ports_use_starttls(self, smtp_plain, make_context):
         client = MagicMock()
         smtp_plain.return_value.__enter__.return_value = client
