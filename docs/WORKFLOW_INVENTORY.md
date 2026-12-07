@@ -18,19 +18,21 @@
 | `four-board-afternoon-scan.yml` | 工作日14:40；手动 | 依次采集市场环境、四板块14:35–14:40 K线，再分析、评分、报告、质量门禁、邮件与归档 |
 | `four-board-daily-close-analysis.yml` | 手动；工作日17:10 | 15:30收盘分析与报告 |
 | `four-board-daily-close.yml` | 手动；工作日15:30 | 四板块收盘日线采集编排 |
-| `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |\n| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用`requirements-test.txt`安装requests/pandas/matplotlib；main离线全量编译及单元测试，不安装AKShare、不运行生产任务 |
+| `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |
+| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用`requirements-test.txt`安装requests/pandas/matplotlib；main离线全量编译及单元测试，不安装AKShare、不运行生产任务 |
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
 | `market-indices-sina.yml` | 工作日09:26、15:30；手动 | 市场指数/时点快照；14:40由主流程顺序采集 |
-| `reporting-layer-tests.yml` | repository_dispatch: reporting-layer-tests | 报告层定向测试入口 |
+| `reporting-layer-tests.yml` | workflow_dispatch；报告层代码/测试路径push；repository_dispatch: reporting-layer-tests | 报告层定向测试、隔离reports归档及SHA256回读验证 |
+| `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch；confirm_send默认no，选择yes才发送一封测试邮件 | 独立SMTP投递测试，不运行生产报告任务 |
 | `sina-sector-history-backfill.yml` | 仅手动 | 历史板块日线回补 |
 | `storage-layer-tests.yml` | 限定路径push | 存储层测试及Runner只读审计 |
 | `universe-initialize-cloud.yml` | 仅手动 | 一次性云端股票池初始化 |
 
 ## main-only核验
 
-- 当前共16个YAML：1个可复用Bootstrap、15个可调用workflow。
-- 13个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
+- 当前共18个YAML：1个可复用Bootstrap、17个可调用workflow。
+- 15个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap固定业务代码来源为main，拒绝非main `code_ref`；同时校验调用workflow的触发ref必须是`refs/heads/main`，并按本次事件的`github.sha`取代码快照，避免运行中main前进造成SHA漂移。
 - 离线全量验证workflow中出现的旧分支名称是静态检查的搜索模式，且该检查排除自身文件；不是业务运行依赖。
@@ -43,3 +45,10 @@
 - 每次Run必须记录代码SHA、Run ID、Job状态、实际产物和副作用。
 - 离线全量测试：Run #43因AKShare/lxml依赖解析失败未进入测试；Run #44在282项测试中出现2项失败、15项错误。已按当前main架构修正过期测试入口/接口、mock路径、报告重建参数顺序及临时目录断言，并修复Bootstrap事件SHA锁定。最新main修复尚待新Run验证。
 
+
+
+## 报告层验收更新（2026-12-07，北京时间）
+
+- reporting-layer-tests.yml 已具备workflow_dispatch、限定路径push和既有repository_dispatch三种入口；Run 47774699744最终SUCCESS，10/10定向单测通过，compileall通过。
+- 同一Run已真实写入reports分支 test/reporting-test-47774699744/，回读Manifest与report.md，核对内容commit、回执commit和产物SHA256一致；详情见REPORTING_LAYER_REFACTOR.md第11节及reports分支docs/REPORT_ARCHIVE.md。
+- reporting-smtp-delivery-test.yml仅手动运行，confirm_send默认no；尚未获准发送真实测试邮件，不会自动发送。
