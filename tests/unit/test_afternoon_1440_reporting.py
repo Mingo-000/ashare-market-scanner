@@ -12,6 +12,9 @@ from email.parser import BytesParser
 
 from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports, build_email_draft, save_candidate_chart
 from ashare.notifications.afternoon_1440 import send_email
+from ashare.reporting.templates.afternoon_1440 import _optimize_inline_chart
+from PIL import Image, ImageDraw
+from io import BytesIO
 
 
 class Afternoon1440ReportingTests(unittest.TestCase):
@@ -120,6 +123,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
             status = send_email(draft)
         self.assertEqual(status, "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:0")
         self.assertEqual(send.call_count, 1)
+        self.assertEqual(send.call_args.kwargs["timeout"], 120)
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
         parts = message.get_payload()
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
@@ -128,6 +132,19 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertEqual([p.get_filename() for p in parts[1:]], [
             "全市场逐股筛选结果.csv", "候选股票明细.csv"
         ])
+
+    def test_inline_chart_is_downsampled_and_palette_optimized(self):
+        image = Image.new("RGB", (1885, 1160), "white")
+        draw = ImageDraw.Draw(image)
+        for x in range(0, 1885, 12):
+            draw.line((x, 120, x, 900), fill=(220, 0, 0) if x % 24 else (0, 150, 40), width=2)
+        source = BytesIO()
+        image.save(source, format="PNG")
+        optimized = _optimize_inline_chart(source.getvalue())
+        with Image.open(BytesIO(optimized)) as result:
+            self.assertEqual(result.format, "PNG")
+            self.assertEqual(result.width, 1400)
+            self.assertLessEqual(len(optimized), len(source.getvalue()))
 
     def test_missing_secrets_does_not_attempt_smtp(self):
         report = self.sample_report()

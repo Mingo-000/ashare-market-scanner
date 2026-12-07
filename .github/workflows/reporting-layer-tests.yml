@@ -59,6 +59,7 @@ jobs:
             tests.unit.test_reporting_auction \
             tests.unit.test_reporting_charts \
             tests.unit.test_notifications_mime \
+            tests.unit.test_afternoon_1440_reporting \
             tests.unit.test_reporting_lifecycle \
             tests.unit.test_reporting_email_templates \
             tests.unit.test_reporting_rebuild -v
@@ -66,6 +67,7 @@ jobs:
         run: |
           python - <<'PY'
           import base64
+          import gzip
           import hashlib
           import json
           import os
@@ -103,6 +105,8 @@ jobs:
               ]) + "\n"
               report_bytes = report_text.encode("utf-8")
               (root / "report.md").write_bytes(report_bytes)
+              large_report_bytes = b'{"payload":"' + (b"archive-compression-check," * 500000) + b'"}'
+              (root / "large_report.json").write_bytes(large_report_bytes)
               report = {"trade_date": trade_date, "notification_status": "NOT_SENT"}
               quality = validate_report("test", report, root, ["report.md"])
               if quality["status"] != "PASS":
@@ -128,6 +132,19 @@ jobs:
               if manifest["archive"]["path"] != archive_path:
                   raise SystemExit("remote manifest archive path mismatch")
 
+              remote_compressed = get_json(
+                  f"/repos/Mingo-000/ashare-market-scanner/contents/{archive_path}/large_report.json.gz?ref=reports"
+              )
+              compressed_bytes = base64.b64decode(remote_compressed["content"])
+              restored_bytes = gzip.decompress(compressed_bytes)
+              if hashlib.sha256(restored_bytes).hexdigest() != hashlib.sha256(large_report_bytes).hexdigest():
+                  raise SystemExit("compressed archive artifact failed gzip/SHA256 readback")
+              compression_record = next(
+                  (item for item in manifest["archive"].get("compressed_files", [])
+                   if item["original_path"] == "large_report.json"), None)
+              if not compression_record or compression_record["archived_path"] != "large_report.json.gz":
+                  raise SystemExit("remote manifest is missing the large-artifact compression mapping")
+
               remote_report = get_json(
                   f"/repos/Mingo-000/ashare-market-scanner/contents/{archive_path}/report.md?ref=reports"
               )
@@ -151,6 +168,9 @@ jobs:
                   "content_commit_sha": result["commit_sha"],
                   "receipt_commit_sha": result["receipt_commit_sha"],
                   "report_sha256": actual_sha,
+                  "compressed_artifact_sha256_verified": True,
+                  "compressed_artifact_original_bytes": len(large_report_bytes),
+                  "compressed_artifact_stored_bytes": len(compressed_bytes),
                   "manifest_sha256_verified": True,
                   "manifest_status": manifest["status"],
                   "notification_status": "NOT_SENT",

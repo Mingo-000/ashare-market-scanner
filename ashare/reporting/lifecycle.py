@@ -1,6 +1,6 @@
 """Report quality, provenance manifest and append-only GitHub archive support."""
 from __future__ import annotations
-import base64, csv, hashlib, json, os, re, urllib.error, urllib.request
+import base64, csv, gzip, hashlib, json, os, re, urllib.error, urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -163,10 +163,34 @@ def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None =
         "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
         "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "ashare-report-archive"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as response: raw = response.read()
+        with urllib.request.urlopen(req, timeout=120) as response: raw = response.read()
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"GitHub archive API failed: HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')}") from exc
     return json.loads(raw.decode("utf-8")) if raw else {}
+
+
+ARCHIVE_COMPRESS_THRESHOLD_BYTES = 8 * 1024 * 1024
+
+
+def _archive_payload(path: Path, relative_path: str) -> tuple[str, bytes, dict[str, Any] | None]:
+    """Return an archive-only gzip representation when it materially reduces size."""
+    raw = path.read_bytes()
+    if path.name == "manifest.json" or len(raw) < ARCHIVE_COMPRESS_THRESHOLD_BYTES:
+        return relative_path, raw, None
+    compressed = gzip.compress(raw, compresslevel=6, mtime=0)
+    if len(compressed) >= int(len(raw) * 0.9):
+        return relative_path, raw, None
+    archived_path = relative_path + ".gz"
+    metadata = {
+        "original_path": relative_path,
+        "archived_path": archived_path,
+        "encoding": "gzip",
+        "original_size_bytes": len(raw),
+        "compressed_size_bytes": len(compressed),
+        "original_sha256": hashlib.sha256(raw).hexdigest(),
+        "compressed_sha256": hashlib.sha256(compressed).hexdigest(),
+    }
+    return archived_path, compressed, metadata
 
 def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: Path, *,
                    experiment_id: str | None = None, token: str | None = None,
@@ -204,23 +228,44 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     except RuntimeError as exc:
         if "HTTP 404" not in str(exc): raise
     else:
-        raise FileExistsError(f"archive path already exists: {relative}")
+        try:
+            remote_manifest_payload = _api(
+                token, "GET", f"/repos/{repository}/contents/{prefix}manifest.json?ref=reports")
+            remote_manifest = json.loads(base64.b64decode(remote_manifest_payload["content"]).decode("utf-8"))
+        except Exception as exc:
+            raise FileExistsError(f"archive path already exists but its receipt cannot be verified: {relative}") from exc
+        local_hashes = {item.get("path"): item.get("sha256") for item in manifest.get("files", [])}
+        remote_hashes = {item.get("path"): item.get("sha256") for item in remote_manifest.get("files", [])}
+        remote_archive = remote_manifest.get("archive") or {}
+        if (remote_manifest.get("run_id") == run_id
+                and remote_archive.get("status") == "ARCHIVED"
+                and local_hashes == remote_hashes):
+            return {"status": "ARCHIVED", "branch": "reports",
+                    "commit_sha": remote_archive.get("commit_sha"), "receipt_commit_sha": None,
+                    "path": relative, "idempotent_recovery": True}
+        raise FileExistsError(f"archive path already exists with a different or incomplete receipt: {relative}")
     ref = _api(token, "GET", f"/repos/{repository}/git/ref/heads/reports")
     parent = ref["object"]["sha"]
     base = _api(token, "GET", f"/repos/{repository}/git/commits/{parent}")
     entries = []
+    compressed_files = []
     for path in files:
+        local_relative = path.relative_to(root).as_posix()
+        archived_relative, payload, compression = _archive_payload(path, local_relative)
         blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
-            "content": base64.b64encode(path.read_bytes()).decode("ascii"), "encoding": "base64"})
-        entries.append({"path": prefix + path.relative_to(root).as_posix(),
+            "content": base64.b64encode(payload).decode("ascii"), "encoding": "base64"})
+        entries.append({"path": prefix + archived_relative,
                         "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        if compression:
+            compressed_files.append(compression)
     tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
         "base_tree": base["tree"]["sha"], "tree": entries})
     content_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
         "message": f"Archive {report_type} report {trade_date} run {run_id}",
         "tree": tree["sha"], "parents": [parent]})
     manifest["archive"] = {"branch": "reports", "commit_sha": content_commit["sha"],
-                           "path": relative, "status": "ARCHIVED"}
+                           "path": relative, "status": "ARCHIVED",
+                           "compressed_files": compressed_files}
     manifest_blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
         "content": base64.b64encode((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii"),
         "encoding": "base64"})
@@ -231,7 +276,14 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     receipt_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
         "message": f"Record archive receipt for {report_type} {trade_date} run {run_id}",
         "tree": manifest_tree["sha"], "parents": [content_commit["sha"]]})
-    _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports",
-         {"sha": receipt_commit["sha"], "force": False})
+    try:
+        _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports",
+             {"sha": receipt_commit["sha"], "force": False})
+    except Exception:
+        # A timeout may occur after GitHub accepted the ref update. Verify before
+        # reporting failure or allowing a duplicate archive attempt.
+        latest_ref = _api(token, "GET", f"/repos/{repository}/git/ref/heads/reports")
+        if latest_ref.get("object", {}).get("sha") != receipt_commit["sha"]:
+            raise
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {"status": "ARCHIVED", "branch": "reports", "commit_sha": content_commit["sha"], "receipt_commit_sha": receipt_commit["sha"], "path": relative}

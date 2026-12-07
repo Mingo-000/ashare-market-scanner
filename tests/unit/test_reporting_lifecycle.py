@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ashare.reporting.lifecycle import archive_report, validate_report, write_manifest
+from ashare.reporting.lifecycle import _archive_payload, archive_report, validate_report, write_manifest
 
 
 class ReportingLifecycleTests(unittest.TestCase):
@@ -39,6 +39,20 @@ class ReportingLifecycleTests(unittest.TestCase):
             manifest = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(manifest["status"], "TEST")
         self.assertEqual(manifest["archive"]["branch"], "reports")
+
+    def test_large_json_is_gzipped_for_archive_without_changing_local_file(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "large_report.json"
+            original = b'{"rows":"' + (b"repeated-report-row," * 600000) + b'"}'
+            path.write_bytes(original)
+            archived_path, payload, metadata = _archive_payload(path, path.name)
+            self.assertEqual(archived_path, "large_report.json.gz")
+            self.assertEqual(gzip.decompress(payload), original)
+            self.assertEqual(metadata["original_size_bytes"], len(original))
+            self.assertEqual(metadata["compressed_size_bytes"], len(payload))
+            self.assertEqual(path.read_bytes(), original)
 
     def test_archive_without_write_token_is_explicitly_blocked(self):
         with tempfile.TemporaryDirectory() as temp:

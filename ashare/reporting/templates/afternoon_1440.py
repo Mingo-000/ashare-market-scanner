@@ -1,8 +1,24 @@
 """14:40 email presentation template; no strategy or candidate qualification."""
 from __future__ import annotations
 from html import escape
+from io import BytesIO
+
+from PIL import Image
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int = 128) -> bytes:
+    """Reduce inline email chart size while preserving the original archived PNG."""
+    with Image.open(BytesIO(payload)) as source:
+        image = source.convert("RGB")
+        if image.width > max_width:
+            height = max(1, round(image.height * max_width / image.width))
+            image = image.resize((max_width, height), Image.Resampling.LANCZOS)
+        image = image.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        output = BytesIO()
+        image.save(output, format="PNG", optimize=True)
+        return output.getvalue()
+
 
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
     date = str(report["trade_date"])
@@ -42,7 +58,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             if path and path.is_file():
                 cid = f"daily-{board['board']}-{code}"
                 html.append(f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 22px'>")
-                inline_images.append((cid, path.name, path.read_bytes(), None))
+                inline_images.append((cid, path.name, _optimize_inline_chart(path.read_bytes()), "png"))
             else:
                 html.append(f"<p>日线图生成失败：{escape(str(c.get('chart_error', '未生成图表')))}</p>")
     html.append("<p>CSV附件：全市场逐股筛选结果.csv；候选股票明细.csv。</p></body></html>")

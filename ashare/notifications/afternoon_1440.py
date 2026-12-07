@@ -14,7 +14,7 @@ def send_email(draft):
         inline_images=draft.get("inline_images", ()), attachments=draft.get("attachments", ()))
     send_mime_message(message, host=os.environ["SMTP_HOST"], port=int(os.environ["SMTP_PORT"]),
         username=os.environ["SMTP_USER"], password=os.environ["SMTP_PASSWORD"],
-        recipients=recipients, timeout=25)
+        recipients=recipients, timeout=120)
     return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(draft.get('inline_images', ())) }"
 
 __all__ = ["send_email"]
