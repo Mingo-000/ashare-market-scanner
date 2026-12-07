@@ -283,3 +283,13 @@ Important integration finding:
 - No schedule/workflow, historical backfill, shadow run, full replay, optimization or production task has been created or triggered.
 
 Verification state: \`IMPLEMENTED_NOT_TESTED\`. No tests were run by request. The exact test matrix and deferred limitations are documented in \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
+
+## 17. Phase 1 event-contract audit update (2026-12-08)
+
+The first implementation pass inspected the current main Strategy API and all three real orchestration callers. The current `strategy_result_v1` envelope carries strategy/version, parameter version/hash, trade date, stock code, candidate state and score fields; its rank is currently null. The 15:30 and 14:40 callers unwrap the Strategy result before final report assembly, and the 14:40 caller sorts qualified candidates later. The auction caller merges auction analysis and strategy output; its source signal date may be the previous session while the decision date is the current 09:26 session.
+
+Research-owned event snapshots now preserve source `signal_date` separately from `decision_date`, support an explicit decision timestamp and occurrence ID, disclose whether identity is exact-timestamp, explicit-occurrence or date-level fallback, and carry a stable stock/board/strategy/track opportunity-series key. The series key is not an independent opportunity/episode ID; episode grouping remains a separately versioned rule. Missing decision price, score profile, point-in-time context and lineage are explicitly marked rather than inferred.
+
+The Research adapter now preserves `payload.signal_date` when present and records `result.trade_date` as the decision date. Existing event and snapshot hashes are validated; legacy identity validation remains compatible with snapshots created before the identity extension.
+
+**Important limits:** this does not connect snapshot persistence to production callers. Automatic capture remains `NOT_WIRED` pending separate explicit approval for the three orchestration files. No source/production layer, workflow, collector, Analysis contract, Strategy contract, Reporting, notification or data asset was modified. No historical snapshot coverage or live point-in-time context completeness is claimed. The new contract remains pending Runner verification; Phase 1 is not yet accepted.
