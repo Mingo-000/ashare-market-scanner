@@ -1,9 +1,5 @@
 name: Four Board - 14:40 Tail-End Five-Minute Strategy Scan
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/four-board-afternoon-scan.yml'
   workflow_dispatch:
   schedule:
     - cron: "46 6 * * 1-5"
