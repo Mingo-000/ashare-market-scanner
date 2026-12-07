@@ -2042,3 +2042,16 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - reports分支实际归档：NOT VERIFIED。
 - 报告层整体：IMPLEMENTED_PENDING_TEST_AND_WORKFLOW_PERMISSION_APPROVAL。
 - 专项详情见 `docs/REPORTING_LAYER_REFACTOR.md`；归档规则及当前状态见reports分支 `docs/REPORT_ARCHIVE.md`。
+
+
+## 9.115 报告层最终代码补强与验收边界更新（2026-12-07，北京时间）
+
+- 09:26编排现已调用Reporting报告构建器；报告写入独立 `auction-report/<trade_date>/<run_id>/`，不覆盖原 `auction-analysis` 的分析manifest。
+- 竞价报告接收市场环境状态、0926快照版本、输入完整性状态和缺失源；质量门禁要求输入完整且市场上下文可用，否则报告标记为非正式并禁止归档。
+- 14:40/15:30在通知模拟模式下仍生成邮件正文快照，确保离线报告和历史重生成具备完整输入。
+- 质量门禁已覆盖上游状态、市场环境状态、板块状态、全市场/候选/涨停池/竞价全池CSV数量及候选图表存在性。
+- 回放报告重生成使用原始报告快照提取准确数据窗口和事件计数，再与结构化候选CSV复核；缺少快照或数量不匹配时拒绝猜测。
+- 归档失败、质量失败、缺少写token分别记录到manifest；同一run_id路径不覆盖。
+- 最新架构diff基线使用研究层最新提交 `439185cd22`；至报告层当前实现，Collectors、Analysis、Strategies、Research、Storage、data均无本轮diff。并行研究层提交保留，未回滚或覆盖。
+- reports分支当前只更新归档规范文档，根目录尚无正式报告目录/首份报告；不得称为归档已验收。
+- 当前阻塞保持：main缺少默认分支测试workflow文件；14:40/15:30主工作流仅contents:read；15:30主工作流未显式传SMTP secrets。需要用户批准最小workflow变更后，才能在目标Runner执行测试并完成远端归档验收。
