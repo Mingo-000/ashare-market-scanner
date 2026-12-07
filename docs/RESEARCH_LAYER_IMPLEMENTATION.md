@@ -253,3 +253,49 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - Structured proposals must include evidence lineage, sample maturity/size, baseline/candidate deltas, execution/cost assumptions, walk-forward/OOS and stress results, limitations and an explicit recommendation state. The Research promotion gate ends at human review; Strategy changes require separate authorization.
 - Implementation sequence: (1) recommendation event contract; (2) outcome tracking/maturity; (3) execution/exit model; (4) evaluation/attribution; (5) drift, candidate and shadow comparison; (6) feedback governance and scheduling. Do not create a scheduled workflow before the data/event contract and earlier phases are accepted.
 - This is an approved design direction, not a claim that recommendation snapshots, historical outcome tracking, live drift monitoring, shadow execution or scheduled feedback jobs are implemented. No new workflow, backfill, replay, optimization or production task was triggered by recording this design.
+
+
+## 13. Strategy Performance & Feedback code framework (2026-12-07)
+
+### 13.1 Implemented Research-owned code contracts — NOT TESTED
+
+| Responsibility | Code | Current framework capability |
+|---|---|---|
+| Recommendation event contract | \`events/recommendations.py\` | Deterministic event identity; immutable snapshot payload; strategy/parameter/score hashes; adapter for current \`strategy_result_v1\`; exclusive write-once event files under \`research_root/recommendation_events/events\` |
+| Event cohorts | \`events/sampling.py\` | Existing deterministic event IDs and signal-date cohorts retained |
+| Outcome tracking | \`events/outcomes.py\` | Read-only date-indexed 1/3/5/10-session close returns, MFE/MAE, maturity and explicit missing-bar blocking |
+| Execution model | \`replay/execution.py\` | Existing daily fill proxy, T+1, one-price limit-lock, participation cap and configurable cost assumptions |
+| Exit policies | \`replay/exit_policies.py\` | Versioned stop/target/trailing/MA/time exits; conservative same-bar stop-first or AMBIGUOUS handling |
+| Performance evaluation | \`evaluation/performance.py\` | Separate signal-event and independent-opportunity summaries; win/loss, mean/median, payoff, profit factor, expected return, volatility, drawdown, tail quantiles, streaks, fill and holding-period summaries |
+| Attribution/benchmarks | \`evaluation/attribution.py\` | Descriptive grouping and matched-date market/sector relative-return comparison; no causal failure labels |
+| Formal/Candidate/Shadow | \`experiments/tracks.py\` | Track descriptors with hashes and paired same-key Formal/Candidate comparison |
+| Drift and proposals | \`monitoring/drift.py\`, \`monitoring/feedback_cycle.py\` | Evidence-only drift comparison, structured feedback proposal and review gate; no production mutation |
+| Cadence and observation gate | \`monitoring/cadence.py\` | Pure Beijing-date due planner and provisional 20-day/100-event process gate; does not schedule or launch work |
+| Governance | \`governance/promotion_gate.py\` | Existing gate remains capped at BLOCKED / READY_FOR_HUMAN_REVIEW; no activation |
+
+Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer, point-in-time regime studies, factor scoring, portfolio ledger, experiment registry and artifact hashing remain the shared foundation. No parallel Research system was created.
+
+### 13.2 Actual Strategy output and integration boundary
+
+- Current Strategy output envelope is \`strategy_result_v1\`, defined by \`ashare/strategies/outputs.py\`. The Research adapter validates that envelope and accepts only \`passed=true\` and \`candidate=true\`.
+- Current orchestration callers were located: \`ashare/orchestration/daily_close_task.py\`, \`ashare/orchestration/afternoon_1440_task.py\`, and \`ashare/orchestration/auction_analysis_task.py\`. They call the Strategy engine and unwrap results for existing report builders.
+- The snapshot adapter is implemented, but **automatic capture is NOT WIRED** into those callers. Doing so changes the orchestration/production call path and is outside the Research-only permission boundary. It requires separate explicit authorization identifying the exact caller files and whether capture may persist a copy into the Research root.
+- No historical recommendation archive has been verified as complete. Existing historical candidate reports, if later used, must be marked reconstructed/proxy unless the original decision-time strategy, parameters, rank, timestamp and context can be proven.
+- R-07 remains unchanged: no Reporting modification. No Collector, Analysis, Strategy, orchestration, notification, workflow, storage-policy or production-data code was modified.
+
+### 13.3 Current limitations and deliberately deferred wiring
+
+- Daily-bar MFE/MAE and exit fills are price-path/proxy evidence, not intraday executable fills. Corporate actions, suspension/delisting and price-adjustment semantics still require validation against actual data contracts.
+- Point-in-time industry/concept membership and market/sector benchmark availability remain prerequisites for valid historical attribution.
+- Formal/Candidate/Shadow descriptors and paired comparison utilities are implemented; no shadow strategy has been activated or run.
+- Cadence is a pure planner only. No scheduled/manual workflow, backfill, long replay, optimizer run, notification or production task was created or triggered.
+- The framework does not yet write to or consume a live production event stream. The future caller integration must preserve the exact Strategy result, effective parameters, rank, decision timestamp/price and point-in-time context.
+
+### 13.4 Verification status
+
+- Code framework: \`IMPLEMENTED_NOT_TESTED\`.
+- Test plan: \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
+- Tests executed in this implementation: **NONE**, as requested.
+- Workflow runs started by this implementation: **NONE**.
+- Historical backfill / replay / optimization / production scan / email: **NONE**.
+- The test plan enumerates event identity and immutability, outcome maturity and MFE/MAE, T+1/limits/costs/exits, statistical metrics and denominators, attribution/benchmarks, paired tracks, cadence/governance, isolation and existing Research regression.
