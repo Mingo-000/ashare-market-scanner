@@ -43,7 +43,7 @@
 - workflow enabled/active不等于正在运行。
 - 手动workflow不因存在而自动执行；不得擅自触发生产采集、扫描、竞价、正式邮件、回测或优化。
 - 每次Run必须记录代码SHA、Run ID、Job状态、实际产物和副作用。
-- 离线全量测试：Run #43因AKShare/lxml依赖解析失败未进入测试；Run #44在282项测试中出现2项失败、15项错误。已按当前main架构修正过期测试入口/接口、mock路径、报告重建参数顺序及临时目录断言，并修复Bootstrap事件SHA锁定。最新main修复尚待新Run验证。
+- Main Offline Full-System Validation Run #47（47763850224）在执行SHA d9988043b7c2947c7a4e45094da12ae78df04218上289/289项测试通过，compileall、main-only审计和清理步骤通过；Bootstrap实际下载SHA与事件SHA一致。Run #47之后的Reporting归档路径修复已由独立报告层Run 47774699744针对性覆盖（10/10通过）；完整289项全量测试尚未在该后续代码SHA重新运行。详情见MASTER_LEDGER.md第11节。
 
 
 
