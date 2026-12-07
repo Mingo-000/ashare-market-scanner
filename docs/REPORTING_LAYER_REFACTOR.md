@@ -1,7 +1,7 @@
 # 报告层重构专项台账
 
 最后更新：2026-12-07（北京时间）
-执行分支：refactor/ashare-business-system
+执行分支：main
 权威总入口：docs/MASTER_LEDGER.md
 
 ## 1. 目标与硬边界
@@ -197,3 +197,13 @@ ashare/
 - 历史回放重生成从原报告快照解析准确数据窗口和事件数量，并与候选CSV重新核对；如果缺少原始报告快照或数量不匹配，拒绝猜测窗口/数量。
 - 归档manifest现在优先记录质量阻断，再记录缺少写token；远端API失败/重复run路径由编排层记录为FAILED，不覆盖已有归档。
 - 报告层最新代码HEAD核对后，基于研究层最新提交 `439185cd22` 的diff不包含Collectors、Analysis、Strategies、Research、Storage或data路径修改。
+
+
+## 10. 主分支统一执行与报告归档接入（2026-12-07）
+
+- 用户已确认：正式代码和业务工作流统一由 `main` 承担；`reports` 为报告及附件归档专用分支；其他分支删除GitHub Actions workflow文件，但保留分支、提交历史及其既有数据/输出资产。
+- 报告层最新代码已迁移到 `main`；报告层测试工作流现位于默认分支，触发方式仍为 `repository_dispatch: reporting-layer-tests`。
+- 14:40和15:30工作流现有 `contents: write` 权限，并注入 `ASHARE_GITHUB_ARCHIVE_TOKEN`；15:30显式注入已有SMTP Secrets。归档器实际提交仍需测试报告归档验收。
+- 原第1节“不得修改main”、第7节旧分支部署状态，以及第9节中“main尚未批准修改”的记录，均为本次授权前的历史状态；与本节冲突时，以本节及用户2026-12-07最新确认的main-only决策为准。
+- `ashare/reporting/lifecycle.py` manifest日期派生和正则转义缺陷已在main修复。
+- 测试和首份reports归档尚未实际执行；不得将代码/权限配置提交等同于测试通过或归档成功。

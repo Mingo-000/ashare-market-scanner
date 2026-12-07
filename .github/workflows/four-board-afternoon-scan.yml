@@ -12,7 +12,7 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
-      code_ref: refactor/ashare-business-system
+      code_ref: main
   scan:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
