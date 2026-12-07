@@ -2055,3 +2055,21 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 最新架构diff基线使用研究层最新提交 `439185cd22`；至报告层当前实现，Collectors、Analysis、Strategies、Research、Storage、data均无本轮diff。并行研究层提交保留，未回滚或覆盖。
 - reports分支当前只更新归档规范文档，根目录尚无正式报告目录/首份报告；不得称为归档已验收。
 - 当前阻塞保持：main缺少默认分支测试workflow文件；14:40/15:30主工作流仅contents:read；15:30主工作流未显式传SMTP secrets。需要用户批准最小workflow变更后，才能在目标Runner执行测试并完成远端归档验收。
+
+
+## 9.116 THS历史板块数据一次性定点清理（2026-12-07，北京时间）
+
+### 用户一次性授权
+- 用户明确授权本次定位并删除THS历史数据；该授权仅适用于本次明确识别的THS历史数据，不扩展为其他数据资产或后续清理的长期授权。
+- 本次仅处理GitHub `data` 分支中确认属于THS来源的历史板块日线和历史成分关系数据；不修改采集/分析业务代码、工作流或其他数据源。
+
+### 定位与删除结果
+- 原历史清单记录的旧分支 `test/ths-source-failover` 已不存在；重新在当前 `data` 分支HEAD `9d54f6b235643c0de608dbd4d8ac90e98f1e7216` 的Git tree中定位到实际THS资产。
+- 删除路径：`data/market_context/ths_source_failover/akshare_ths/daily/` 下465份CSV（90行业、375概念；历史清单记录区间2026-06-01至2026-12-02、126个交易日、58,590条记录）。
+- 删除路径：`data/market_context/ths_source_failover/zzshare/membership/` 下216份JSON（90行业、126概念；样本记录日期为2026-12-02）。
+- 共删除681个THS历史数据文件。通过单次Git tree/commit更新data分支，提交SHA：`9883a69878e86b147f2bd0d8099e13407f3a201a`。
+- 删除后重新读取data分支HEAD并核验：上述两个数据目录文件数均为0；THS旧采集诊断报告 `akshare_only_board_list.json`、`akshare_only_final_report.json` 保留；未修改data分支其他路径。
+
+### 未执行与边界
+- 当前连接能力不提供腾讯云Shell/SSH或云端文件系统浏览；因此本次只完成GitHub `data` 分支已定位数据的删除，**不能据此宣称腾讯云资产目录中的THS副本也已删除**。云端是否另有副本仍待具备云端只读目录清单能力后核实。
+- 未删除任何四板块个股日线、Sina成员/行情数据、诊断报告、代码、工作流、Git历史或其他分支资产；未运行采集、资金流或成分股更新任务。
