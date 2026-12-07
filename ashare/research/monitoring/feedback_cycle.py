@@ -13,7 +13,9 @@ from typing import Any, Iterable, Mapping
 from ashare.storage.paths import research_root
 
 from ashare.research.evaluation.attribution import attribute_performance
-from ashare.research.evaluation.performance import evaluate_performance
+from ashare.research.evaluation.performance import (
+    evaluate_performance, evaluate_fixed_horizons, summarize_signal_potential,
+)
 from ashare.research.governance.promotion_gate import evaluate_promotion_readiness
 from ashare.research.monitoring.drift import compare_metric_windows, build_change_proposal
 
@@ -28,13 +30,17 @@ def build_performance_feedback(*, events: Iterable[Mapping[str, Any]],
                                approvals: tuple[str, ...] = ()) -> dict[str, Any]:
     rows = [dict(x) for x in events]
     performance = evaluate_performance(rows, return_field=return_field)
+    fixed_horizons = evaluate_fixed_horizons(rows)
+    signal_potential = summarize_signal_potential(rows)
     attribution = attribute_performance(rows, return_field=return_field)
     drift = compare_metric_windows(baseline_values or [], current_values or [],
                                    tolerance=drift_tolerance)
     proposal_evidence = dict(evidence)
     proposal_evidence.update({
         "performance_summary_sha256": hashlib.sha256(
-            json.dumps(performance, sort_keys=True, default=str).encode()).hexdigest(),
+            json.dumps({"overall": performance, "fixed_horizons": fixed_horizons,
+                        "signal_potential": signal_potential},
+                       sort_keys=True, default=str).encode()).hexdigest(),
         "attribution_summary_sha256": hashlib.sha256(
             json.dumps(attribution, sort_keys=True, default=str).encode()).hexdigest(),
         "drift_evidence": drift,
@@ -54,6 +60,7 @@ def build_performance_feedback(*, events: Iterable[Mapping[str, Any]],
     ).hexdigest()
     return {
         "schema_version": 1, "performance": performance,
+        "fixed_horizons": fixed_horizons, "signal_potential": signal_potential,
         "attribution": attribution, "drift": drift,
         "proposal": proposal,
         "governance": {
