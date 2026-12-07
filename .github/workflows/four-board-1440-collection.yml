@@ -7,15 +7,12 @@ on:
         description: "Trading date (Beijing time)"
         required: false
         type: string
-  schedule:
-    # Run one minute after the 14:35-14:40 bar has closed.
-    - cron: "41 6 * * 1-5"
 
 permissions:
   contents: read
 
 concurrency:
-  group: four-board-1440-kline-collection
+  group: four-board-1440-pipeline
   cancel-in-progress: false
 
 jobs:

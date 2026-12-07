@@ -3,7 +3,6 @@ name: Market Indices - Sina 09:26, 14:40 and 15:30
 on:
   schedule:
     - cron: "26 1 * * 1-5"
-    - cron: "40 6 * * 1-5"
     - cron: "30 7 * * 1-5"
   workflow_dispatch:
     inputs:

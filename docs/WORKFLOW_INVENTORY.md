@@ -14,14 +14,14 @@
 | `auction-analysis.yml` | 手动；工作日09:30 | 竞价采集与分析入口 |
 | `cloud-migration.yml` | 手动；仅修改本文件时push | 一次性云端资产迁移；脚本直接定义在main workflow内，未触发 |
 | `cloud-migration-resume.yml` | 仅修改本文件时push | 一次性迁移续传；使用固定历史Run ID，未触发，执行前必须重新核对迁移现场 |
-| `four-board-1440-collection.yml` | 手动；工作日14:41 | 14:40目标bar采集 |
-| `four-board-afternoon-scan.yml` | 手动；工作日14:46 | 14:40策略扫描与报告 |
+| `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
+| `four-board-afternoon-scan.yml` | 工作日14:40；手动 | 依次采集市场环境、四板块14:35–14:40 K线，再分析、评分、报告、质量门禁、邮件与归档 |
 | `four-board-daily-close-analysis.yml` | 手动；工作日17:10 | 15:30收盘分析与报告 |
 | `four-board-daily-close.yml` | 手动；工作日15:30 | 四板块收盘日线采集编排 |
-| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用`requirements-test.txt`安装requests/pandas/matplotlib；main离线全量编译及单元测试，不安装AKShare、不运行生产任务 |
+| `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |\n| `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用`requirements-test.txt`安装requests/pandas/matplotlib；main离线全量编译及单元测试，不安装AKShare、不运行生产任务 |
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
-| `market-indices-sina.yml` | 工作日09:26、14:40、15:30；手动 | 市场指数/时点快照 |
+| `market-indices-sina.yml` | 工作日09:26、15:30；手动 | 市场指数/时点快照；14:40由主流程顺序采集 |
 | `reporting-layer-tests.yml` | repository_dispatch: reporting-layer-tests | 报告层定向测试入口 |
 | `sina-sector-history-backfill.yml` | 仅手动 | 历史板块日线回补 |
 | `storage-layer-tests.yml` | 限定路径push | 存储层测试及Runner只读审计 |

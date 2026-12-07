@@ -1,0 +1,108 @@
+name: Four Board 14:40 End-to-End Simulation
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tests/e2e_triggers/14-40-pipeline.txt"
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Trading date in Beijing time; blank means today"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: four-board-1440-pipeline
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  e2e:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      TARGET_TIME: "14:40"
+      ASHARE_TASK: afternoon-scan
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-results
+      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-research
+      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-diagnostics
+      ASHARE_RUN_ID: test-${{ github.run_id }}
+      ASHARE_REPORT_ARCHIVE_MODE: test
+      ASHARE_DISABLE_NOTIFICATIONS: "1"
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      EMAIL_TO: ""
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install scan dependencies only when unavailable
+        run: |
+          python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
+      - name: Compile pipeline and run focused regression tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access -v
+      - name: Collect 14:40 market context snapshot
+        run: |
+          if python -m ashare.orchestration.runner --task market-context-1440; then
+            echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
+          else
+            echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; continue to produce diagnostic report"
+          fi
+      - name: Collect and freeze four-board 14:35-14:40 K-line snapshots
+        run: python -m ashare.orchestration.runner --task market-kline-1440
+      - name: Analyze frozen snapshots and generate test report
+        run: python -m ashare.orchestration.runner --task afternoon-1440
+      - name: Verify end-to-end report, timestamps, coverage and test archive
+        run: |
+          python - <<'PY'
+          import json
+          from ashare.storage.paths import results_root
+          root = results_root("four-board-afternoon-scan")
+          report = json.loads((root / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          summary = json.loads((root / "run_summary.json").read_text(encoding="utf-8"))
+          assert report["decision_time"] == "14:40", report.get("decision_time")
+          assert report["overall_status"] == "PASS", report.get("overall_status")
+          assert len(report["boards"]) == 4
+          assert all(b["status"] == "PASS" and b["coverage"] == 1.0 for b in report["boards"])
+          assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
+          assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
+          assert manifest["archive"]["status"] == "ARCHIVED", manifest.get("archive")
+          assert manifest["archive"]["path"].startswith("test/daily_1440/")
+          assert summary["decision_time"] == "14:40"
+          assert summary["execution_started_at_bj"] and summary["execution_completed_at_bj"]
+          for name in ("全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt"):
+              assert (root / name).is_file(), name
+          print("E2E_1440_TEST_STATUS=PASS")
+          print("E2E_1440_TEST_DECISION_TIME=14:40")
+          print("E2E_1440_TEST_EXECUTION_START_BJ=" + summary["execution_started_at_bj"])
+          print("E2E_1440_TEST_EXECUTION_END_BJ=" + summary["execution_completed_at_bj"])
+          print("E2E_1440_TEST_ARCHIVE=" + manifest["archive"]["path"])
+          print("E2E_1440_TEST_BOARDS=" + json.dumps([{k:b.get(k) for k in ("board","universe_count","valid_target_bars","coverage","candidate_count")} for b in report["boards"]], ensure_ascii=False))
+          PY

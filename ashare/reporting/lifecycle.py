@@ -186,7 +186,8 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     year = trade_date[:4]
-    if report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
+    if report_type == "daily_1440" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/daily_1440/{year}/{trade_date}/{run_id}"
+    elif report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
     elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
     elif report_type in {"replay", "optimization"}:
