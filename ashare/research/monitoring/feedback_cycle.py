@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Any, Iterable, Mapping
+
+from ashare.storage.paths import research_root
 
 from ashare.research.evaluation.attribution import attribute_performance
 from ashare.research.evaluation.performance import evaluate_performance
@@ -45,6 +48,10 @@ def build_performance_feedback(*, events: Iterable[Mapping[str, Any]],
     )
     proposal["status"] = gate["status"]
     proposal["gate"] = gate
+    proposal["proposal_id"] = hashlib.sha256(
+        json.dumps({"evidence": proposal_evidence, "change": dict(proposed_change or {"recommendation": "NO_CHANGE"})},
+                   sort_keys=True, ensure_ascii=False, default=str).encode()
+    ).hexdigest()
     return {
         "schema_version": 1, "performance": performance,
         "attribution": attribution, "drift": drift,
@@ -55,3 +62,18 @@ def build_performance_feedback(*, events: Iterable[Mapping[str, Any]],
             "strategy_layer_write_allowed": False,
         },
     }
+
+
+def save_feedback_proposal(proposal: Mapping[str, Any], *, store_id: str = "feedback_proposals") -> Path:
+    """Persist one immutable proposal file; duplicate IDs never overwrite."""
+    proposal_id = str(proposal.get("proposal_id") or "")
+    if len(proposal_id) != 64 or any(ch not in "0123456789abcdef" for ch in proposal_id.lower()):
+        raise ValueError("proposal_id must be a SHA256 hex digest")
+    root = research_root(store_id) / "proposals"
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / f"{proposal_id}.json"
+    payload = json.dumps(dict(proposal), ensure_ascii=False, sort_keys=True, indent=2, default=str)
+    with target.open("x", encoding="utf-8") as stream:
+        stream.write(payload + "\n")
+        stream.flush()
+    return target
