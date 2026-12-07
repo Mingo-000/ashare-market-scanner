@@ -144,7 +144,7 @@
 | `ashare/orchestration/afternoon_1440_task.py` | 通过标准策略执行器调用14:40策略，再将旧字段payload交给既有报告层 | 编排层 |
 | `ashare/orchestration/daily_close_task.py` | 通过标准策略执行器调用15:30策略，再将旧字段payload交给既有报告层 | 编排层 |
 | `tests/unit/test_strategy_layer_architecture.py` | 注册、参数版本、输入契约、输出契约、执行器单元测试 | 测试 |
-| `.github/workflows/strategy-layer-tests.yml` | 独立策略单元/回归测试工作流（GitHub-hosted runner，不读取云端数据） | 测试工作流 |
+| `.github/workflows/strategy-layer-tests.yml` | 独立策略单元/回归测试工作流（云Runner，仅运行单元/回归测试，不读取云端数据，临时缓存执行后清理） | 测试工作流 |
 
 ### 8.2 八阶段状态
 
