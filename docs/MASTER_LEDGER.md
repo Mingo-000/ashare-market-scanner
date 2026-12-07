@@ -243,14 +243,14 @@
 
 - 已新增 .github/workflows/reporting-smtp-delivery-test.yml。仅workflow_dispatch手动触发；confirm_send默认为no，只有选择yes才会向EMAIL_TO Secrets中配置的收件人发送一封无附件、无行情数据的SMTP测试邮件。
 - 未将SMTP凭据写入代码、日志或Manifest。
-- **实际SMTP测试邮件尚未发送。** 用户此前要求实际发送需单独明确授权；本轮代码/归档工作授权不视为发送授权。当前GitHub连接没有workflow_dispatch调用能力，需用户明确同意后在GitHub Actions手动运行该workflow并选择confirm_send=yes。
+- **SMTP测试邮件已实际发送并由用户确认QQ收件箱收到。** Run 47776963095，执行SHA 50e87924d5b8071ee2de07631d73838c2f7134f7；日志记录SMTP_ACCEPTED，收件人数1、附件0。该测试不含行情数据，不是正式报告；SMTP服务端接受约1秒，整个workflow约2分钟，耗时不能全部归因于Python初始化。
 
 ### 11.4 报告层当前状态
 
 - 报告层模块结构、定向单测和隔离reports归档链路：VERIFIED。
 - 正式14:40/15:30报告归档生产运行：未触发，未验证；不得将测试归档结果等同于生产日报归档验收。
-- SMTP真实投递：PENDING_EXPLICIT_USER_AUTHORIZATION_AND_MANUAL_DISPATCH。
-- 当前报告层状态：CORE_REPORTING_AND_ARCHIVE_INTEGRATION_VERIFIED; SMTP_DELIVERY_PENDING。
+- 独立SMTP测试投递：Run 47776963095成功，且用户确认QQ收件箱收到；仅验证测试邮件链路，不代表正式14:40/15:30报告生产投递已验收。
+- 当前报告层状态：CORE_REPORTING_AND_ARCHIVE_INTEGRATION_VERIFIED; SMTP_TEST_DELIVERY_VERIFIED; FORMAL_REPORT_DELIVERY_PENDING。
 - 本轮未启动生产采集、策略扫描、竞价、正式日报、正式邮件、历史回补或研究回测/优化。
 
 ### 11.5 全量离线测试记录校正
