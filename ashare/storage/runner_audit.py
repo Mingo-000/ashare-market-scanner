@@ -137,7 +137,7 @@ def _candidate_metadata_files(rows: list[dict[str, object]]) -> tuple[dict[tuple
     inode_records: dict[tuple[int, int], dict] = {}
     candidate_paths: dict[str, list] = defaultdict(list)
     for row in rows:
-        if not row.get("verified_root_git_metadata_candidate"):
+        if int(row.get("verified_root_git_metadata_candidate_bytes", 0)) <= 0:
             continue
         root = Path(str(row["path"])) / ".git"
         for base, dirs, names in os.walk(root, followlinks=False):
@@ -290,8 +290,15 @@ def _snapshot_inode_audit(code_root: Path, asset_root: Path,
     per_candidate = {}
     for row in candidates:
         keys = set(by_candidate.get(row["name"], []))
-        row_reclaim = sum(int(inode_records[k]["allocated_bytes"])
-                          for k in keys if k in reclaimable_inode_keys)
+        row_reclaim = sum(
+            int(inode_records[k]["allocated_bytes"]) for k in keys
+            if k in reclaimable_inode_keys
+            and all(any(link == str(Path(row["path"]) / ".git")
+                            or link.startswith(str(Path(row["path"]) / ".git") + os.sep)
+                            for link in inode_records[k].get("all_asset_root_links", []))
+                    for _ in [0])
+            and len(inode_records[k].get("candidate_paths", [])) == 1
+        )
         row["candidate_git_metadata_inode_count"] = len(keys)
         row["candidate_git_metadata_allocated_path_bytes"] = sum(
             int(inode_records[k]["allocated_bytes"]) for k in keys
