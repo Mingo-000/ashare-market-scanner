@@ -32,7 +32,7 @@
 
 ## main-only核验
 
-- 当前共18个YAML：1个可复用Bootstrap、17个可调用workflow。
+- 当前共19个YAML：1个可复用Bootstrap、18个可调用workflow。
 - 16个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap固定业务代码来源为main，拒绝非main `code_ref`；同时校验调用workflow的触发ref必须是`refs/heads/main`，并按本次事件的`github.sha`取代码快照，避免运行中main前进造成SHA漂移。
