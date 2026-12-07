@@ -99,6 +99,21 @@ jobs:
           echo "TEST_DATA_ROOT=$test_root"
           echo "STAGED_INPUT_SIZE_KB=$required_kb"
           find "$test_root" -type f | wc -l | awk '{print "STAGED_INPUT_FILE_COUNT=" $1}'
+      - name: Verify original SMTP configuration is available
+        run: |
+          python - <<'PY'
+          import os
+          required = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_TO")
+          missing = [key for key in required if not os.getenv(key)]
+          if missing:
+              raise SystemExit("SMTP configuration missing required secrets: " + ",".join(missing))
+          recipients = [item.strip() for item in os.environ["EMAIL_TO"].split(",") if item.strip()]
+          if not recipients:
+              raise SystemExit("EMAIL_TO contains no recipients")
+          int(os.environ["SMTP_PORT"])
+          print("SMTP_CONFIGURATION_READY=True")
+          print("SMTP_RECIPIENT_COUNT=" + str(len(recipients)))
+          PY
       - name: Preflight persisted daily history for all four boards
         run: |
           python - <<'PY'
