@@ -99,7 +99,8 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), patch(
             "ashare.notifications.afternoon_1440.send_mime_message"
         ) as send:
-            status = send_email(report, paths, self.out)
+            draft = build_email_draft(report, paths, self.out)
+            status = send_email(draft)
         self.assertTrue(status.startswith("NOT_SENT_MISSING_SECRETS:"))
         send.assert_not_called()
 
