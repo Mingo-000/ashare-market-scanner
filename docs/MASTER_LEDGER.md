@@ -500,3 +500,15 @@
 - 为避免重复采集日线、覆盖当前股票池或触发15:30收盘分析/正式邮件/正式归档，新增独立手动workflow `.github/workflows/historical-auction-pool-rebuild.yml`，只调用既有 `auction-pool` 任务，使用云端常备Python；无SMTP、无归档写入、无日线采集。
 - workflow提交：`eec7c1fd87f118da244061645e8aa1857c7606bb`；workflow inventory同步提交：`4c2124e6ee3415c411d83c2566fd032fe7e5679c`。
 - **待执行：** 当前GitHub连接未提供Actions workflow_dispatch触发能力，需用户在Actions中手动启动该workflow，`trade_date=2026-12-04`。启动后再核对Run日志和云端目标文件；成功前不得宣称涨停池已生成。生产Cron继续暂停。
+
+
+## 19. 历史日期任务兼容调整（2026-12-08，北京时间）
+
+- 用户确认：09:26日期输入留空默认当天；14:40不增加额外功能；15:30历史任务复用已有canonical股票池，不刷新当前股票池；生产Cron继续暂停。
+- 09:26：.github/workflows/auction-analysis.yml 已有可选 trade_date 字符串输入，留空时由采集器默认北京时间当天。当前主数据源AKShare stock_zh_a_hist_pre_min_em 是当日竞价接口，ashare/collectors/auction.py 明确限制 trade_date 必须等于北京时间当天。未删除该限制、未切换新浪、未伪造历史竞价记录。**因此日期输入控件已存在，但任意历史日期的真实竞价数据采集仍不支持；需要具备历史竞价数据能力的原数据源接口/供应商后，才能安全开放历史采集。**
+- 14:40：按用户确认“不用增加”，本轮不修改14:40采集、快照复用或分析代码，也不触发14:40 workflow。
+- 15:30：更新 .github/workflows/four-board-daily-close.yml，移除会刷新当前股票池的 universe-refresh Job；daily-boards 直接依赖Bootstrap并复用云端已有canonical股票池。保留历史 trade_date 传递、四板块日线采集、涨停池冻结、市场环境采集、收盘分析、报告、邮件和归档依赖顺序。完整业务入口仍需选择 collection_mode=all。
+- Workflow inventory已同步说明15:30复用股票池、不执行刷新。
+- 修改提交：15:30 workflow d80f4ed7c2dbab9b88f982353575deaed7999efc；workflow inventory b0683c64fc35010eede87f44f394ed0f4606c956。
+- 静态核对：股票池刷新Job已不存在；四板块日线仍依赖Bootstrap；涨停池仍依赖日线完成；收盘分析仍依赖市场环境和涨停池；历史日期仍传入采集与分析；workflow无schedule触发器。
+- 未触发任何workflow、云端采集、正式邮件或归档；未恢复Cron。当前连接没有可用的Actions workflow_dispatch调用工具，因此尚无Runner测试Run、双Runner结果或端到端验收Run ID。不得将代码提交或静态核对标记为业务验收完成。
