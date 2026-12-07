@@ -96,6 +96,18 @@ class ReportFileTests(unittest.TestCase):
                 path.read_text(encoding="utf-8"),
                 '{\n  "状态": "完成",\n  "数量": 2\n}',
             )
+    def test_json_serializes_datetime_values_as_iso8601(self):
+        from datetime import datetime, timezone
+        import json
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dates.json"
+            value = datetime(2026, 12, 7, 14, 40, tzinfo=timezone.utc)
+            write_json_report(path, {"snapshot_time": value, "nested": [{"time": value}]})
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["snapshot_time"], "2026-12-07T14:40:00+00:00")
+            self.assertEqual(payload["nested"][0]["time"], "2026-12-07T14:40:00+00:00")
+
 
 
 if __name__ == "__main__":
