@@ -1,0 +1,179 @@
+name: Historical Three-Timepoint Input Preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Historical trading date (Beijing time)"
+        required: true
+        default: "2026-12-07"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ashare-historical-input-preflight
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  read-only-preflight:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      TRADE_DATE: ${{ inputs.trade_date }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: filesystem
+      ASHARE_STORAGE_REQUIRE_MOUNT: "false"
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+
+      - name: Verify historical inputs for 09:26, 14:40 and 15:30 without writing
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from collections import Counter
+          import pandas as pd
+
+          from ashare.storage.paths import data_root
+          from ashare.analysis.market_context import analyze_market_context
+          from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
+          from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot
+          from ashare.analysis.data_access.intraday_snapshots import load_intraday_collection_manifest
+
+          trade_date = os.environ["TRADE_DATE"]
+          root = data_root()
+          asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
+          results_root = Path(os.environ["ASHARE_RESULTS_ROOT"])
+          boards = ("main_sh", "main_sz", "chinext", "star")
+          output = {"trade_date": trade_date, "data_root": str(root), "mode": "READ_ONLY_PREFLIGHT"}
+
+          # 09:26: locate exact-day auction results and the exact prior-session pool.
+          auction_dir = root / "auction_daily"
+          final_path = auction_dir / f"{trade_date}_final.csv"
+          final_rows = []
+          signal_dates = set()
+          if final_path.is_file():
+              frame = pd.read_csv(final_path, dtype={"code": str}, encoding="utf-8-sig").fillna("")
+              final_rows = frame.to_dict("records")
+              signal_dates = {str(x.get("signal_date", ""))[:10] for x in final_rows if x.get("signal_date")}
+          if len(signal_dates) > 1:
+              signal_date = "CONFLICT:" + ",".join(sorted(signal_dates))
+          elif signal_dates:
+              signal_date = next(iter(signal_dates))
+          else:
+              prior_dates = []
+              for board in ("main_sh", "main_sz"):
+                  try:
+                      bars = load_board_daily_bars(board, end_date=trade_date)
+                      dates = pd.to_datetime(bars["date"], errors="coerce")
+                      prior = dates[dates < pd.Timestamp(trade_date)]
+                      prior_dates.append(prior.max().strftime("%Y-%m-%d") if not prior.empty else None)
+                  except Exception:
+                      prior_dates.append(None)
+              signal_date = prior_dates[0] if len(set(prior_dates)) == 1 else None
+          pool_path = auction_dir / f"{signal_date}_pool.csv" if signal_date and not str(signal_date).startswith("CONFLICT:") else None
+          status_counts = dict(Counter(str(x.get("row_status", "")) for x in final_rows))
+          auction_context = analyze_market_context(trade_date, "0926")
+          prior_ab = []
+          close_results = results_root / "four-board-daily-close"
+          if signal_date and close_results.is_dir():
+              for report_path in close_results.glob("*/four_board_daily_close_report.json"):
+                  try:
+                      report = json.loads(report_path.read_text(encoding="utf-8"))
+                      if str(report.get("trade_date", "")) == signal_date:
+                          candidate = report_path.parent / "close_candidates.csv"
+                          prior_ab.append({"report": str(report_path), "candidate_file": str(candidate), "candidate_exists": candidate.is_file()})
+                  except Exception:
+                      pass
+          output["0926"] = {
+              "auction_final_exists": final_path.is_file(),
+              "auction_final_rows": len(final_rows),
+              "auction_row_status_counts": status_counts,
+              "signal_date": signal_date,
+              "prior_limit_up_pool_exists": bool(pool_path and pool_path.is_file()),
+              "prior_limit_up_pool_path": str(pool_path) if pool_path else None,
+              "prior_ab_candidate_matches": prior_ab,
+              "market_context_status": auction_context.get("status"),
+              "market_context_missing_files": auction_context.get("missing_files", []),
+          }
+
+          # 14:40: validate every persisted run manifest and its four immutable board snapshots.
+          intraday_root = root / "market_snapshots" / "intraday_1440" / trade_date
+          intraday_results = []
+          if intraday_root.is_dir():
+              for manifest_path in sorted(intraday_root.glob("*.json")):
+                  run_id = manifest_path.stem
+                  item = {"run_id": run_id, "manifest": str(manifest_path), "boards": {}}
+                  try:
+                      manifest, _ = load_intraday_collection_manifest(trade_date, run_id, "14:40", root)
+                      item["manifest_status"] = manifest.get("status")
+                      for board in boards:
+                          try:
+                              snap = load_intraday_board_snapshot(board, trade_date, run_id, "14:40", root)
+                              item["boards"][board] = {
+                                  "status": snap["status"], "universe_count": snap["universe_count"],
+                                  "valid_target_bars": snap["valid_target_bars"], "coverage": snap["coverage"],
+                                  "sha256": snap["collection_sha256"],
+                              }
+                          except Exception as exc:
+                              item["boards"][board] = {"status": "ERROR", "error": repr(exc)}
+                  except Exception as exc:
+                      item["manifest_status"] = "ERROR"
+                      item["error"] = repr(exc)
+                  intraday_results.append(item)
+          afternoon_context = analyze_market_context(trade_date, "1440")
+          output["1440"] = {
+              "manifest_directory_exists": intraday_root.is_dir(),
+              "matching_manifest_count": len(intraday_results),
+              "runs": intraday_results,
+              "market_context_status": afternoon_context.get("status"),
+              "market_context_missing_files": afternoon_context.get("missing_files", []),
+          }
+
+          # 15:30: read exact-date four-board daily bars and current universe coverage.
+          close_context = analyze_market_context(trade_date, "1530")
+          close_boards = {}
+          for board in boards:
+              try:
+                  universe = load_board_universe(board)
+                  bars = load_board_daily_bars(board, end_date=trade_date)
+                  if bars.empty:
+                      close_boards[board] = {"status": "MISSING_DAILY_BARS", "universe_count": len(universe), "rows": 0}
+                      continue
+                  dates = pd.to_datetime(bars["date"], errors="coerce")
+                  exact = bars.loc[dates.eq(pd.Timestamp(trade_date))]
+                  covered = int(exact["code"].astype(str).nunique()) if "code" in exact else 0
+                  close_boards[board] = {
+                      "status": "AVAILABLE" if covered >= len(universe) and len(universe) > 0 else "PARTIAL",
+                      "universe_count": len(universe), "daily_rows_through_date": len(bars),
+                      "exact_date_rows": len(exact), "exact_date_stock_coverage": covered,
+                      "latest_bar_date": dates.max().strftime("%Y-%m-%d") if dates.notna().any() else None,
+                  }
+              except Exception as exc:
+                  close_boards[board] = {"status": "ERROR", "error": repr(exc)}
+          output["1530"] = {
+              "boards": close_boards,
+              "market_context_status": close_context.get("status"),
+              "market_context_missing_files": close_context.get("missing_files", []),
+          }
+
+          print("HISTORICAL_INPUT_PREFLIGHT=" + json.dumps(output, ensure_ascii=False, indent=2, default=str), flush=True)
+          print("PREFLIGHT_ONLY_NO_FILES_WRITTEN_NO_EMAIL_NO_ARCHIVE=True", flush=True)
+          PY
