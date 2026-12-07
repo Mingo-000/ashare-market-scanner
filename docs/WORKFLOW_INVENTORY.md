@@ -192,10 +192,10 @@
 | `universe-initialize-cloud.yml` | 仅手动 | active；一次性云端股票池初始化 |
 
 ### 8.1 失败Run定位
-- main离线全量验证Run `47751835969` 的状态为failure，但GitHub未返回任何job记录或job日志；因此不能将其描述为Python测试失败。
-- 文件检查发现该workflow在job级 `env` 使用了 `${{ runner.temp }}`。Runner context不适用于该位置，可能导致workflow在创建job前即被拒绝。
-- 已将隔离测试目录统一改为 `${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}`，并保留Run级目录清理步骤。触发器仍为手动，不增加push或schedule。
-- 当前连接器不提供workflow_dispatch写操作；本轮没有假称已重新触发。需要在GitHub Actions中手动运行一次以取得新的有效job日志。
+- 原Run `47751835969` 无Job记录，原因定位为job级 `env` 使用了不适用的 `${{ runner.temp }}` 上下文；已改为 `${{ github.workspace }}` 下的Run独立临时目录，手动触发约束不变。
+- 修复后Run `47755290182` 成功完成bootstrap和旧分支引用审计，但 `compileall` 在 `ashare/reporting/auction.py:99` 失败：双引号f-string内部又使用双引号 `ZoneInfo("Asia/Shanghai")`，产生 `SyntaxError: f-string: unmatched '('`。unittest步骤因此被跳过。
+- 该语法错误属于Reporting层；R-07当前明确暂缓Reporting修改，因此本轮没有改该文件。Run使用SHA `1615b8830b0d6f4a57f80676834838a3d3b4e1f6`，早于最后的测试文件语法清理提交，不是最新main的最终验收证据。
+- 当前完整离线验证workflow本身已能正常创建Job；但在Reporting错误修复或获准建立隔离Research测试入口前，不能取得全仓库绿色验收。触发器仍为手动，没有增加push或schedule。
 
 ### 8.2 边界
 - 本轮只读核对触发器和enabled状态；未启用/禁用任何workflow，未修改生产schedule。
