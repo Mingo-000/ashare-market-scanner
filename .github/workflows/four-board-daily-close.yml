@@ -173,7 +173,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, market-context, auction-pool]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all' }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
