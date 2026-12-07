@@ -40,8 +40,8 @@
   ],
   "archive": {
     "branch": "reports",
-    "commit_sha": null,
-    "path": null,
-    "status": "PENDING"
+    "commit_sha": "b9224fcc85813a0681bf2f009ad5f95ad43c699f",
+    "path": "test/reporting-test-47775268712",
+    "status": "ARCHIVED"
   }
 }
