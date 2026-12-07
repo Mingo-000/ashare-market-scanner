@@ -1,0 +1,119 @@
+"""Immutable point-in-time recommendation event contract (Research-owned).
+
+This API accepts an already-produced recommendation payload. It does not call
+or alter the production Strategy layer. Persistence is append-only.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
+from zoneinfo import ZoneInfo
+
+from ashare.storage.paths import research_root
+
+BEIJING = ZoneInfo("Asia/Shanghai")
+REQUIRED = ("code", "board", "signal_date", "recommendation_type")
+
+
+def _canonical(value: Mapping[str, Any]) -> bytes:
+    return json.dumps(dict(value), sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":"), default=str).encode("utf-8")
+
+
+def _finite_or_none(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def build_recommendation_snapshot(
+    recommendation: Mapping[str, Any], *,
+    strategy: Mapping[str, Any], parameters: Mapping[str, Any],
+    score_profile: Mapping[str, Any] | None = None,
+    context: Mapping[str, Any] | None = None,
+    lineage: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a stable event snapshot; missing historical facts stay explicitly missing."""
+    source = dict(recommendation)
+    missing = [key for key in REQUIRED if source.get(key) in (None, "")]
+    if missing:
+        raise ValueError(f"recommendation snapshot missing required fields: {missing}")
+    strategy_payload = dict(strategy)
+    parameter_payload = dict(parameters)
+    score_payload = dict(score_profile or {})
+    strategy_hash = hashlib.sha256(_canonical(strategy_payload)).hexdigest()
+    parameter_hash = hashlib.sha256(_canonical(parameter_payload)).hexdigest()
+    score_hash = hashlib.sha256(_canonical(score_payload)).hexdigest()
+    identity = {
+        "code": str(source["code"]), "board": str(source["board"]),
+        "signal_date": str(source["signal_date"]),
+        "signal_timestamp": str(source.get("signal_timestamp") or ""),
+        "recommendation_type": str(source["recommendation_type"]),
+        "strategy_id": str(strategy_payload.get("strategy_id") or strategy_payload.get("id") or "UNKNOWN"),
+        "strategy_version": str(strategy_payload.get("version") or "UNKNOWN"),
+    }
+    event_id = hashlib.sha256(_canonical(identity)).hexdigest()
+    created = datetime.now(timezone.utc).astimezone(BEIJING).isoformat(timespec="seconds")
+    snapshot = {
+        "schema_version": 1, "event_id": event_id, **identity,
+        "name": source.get("name"),
+        "decision_price": _finite_or_none(source.get("decision_price")),
+        "decision_price_definition": source.get("decision_price_definition"),
+        "decision_price_source": source.get("decision_price_source"),
+        "decision_price_timestamp": source.get("decision_price_timestamp"),
+        "assumed_entry_price": _finite_or_none(source.get("assumed_entry_price")),
+        "hard_filter_result": source.get("hard_filter_result"),
+        "triggered_conditions": list(source.get("triggered_conditions") or []),
+        "rejected_conditions": list(source.get("rejected_conditions") or []),
+        "score_components": dict(source.get("score_components") or {}),
+        "score": _finite_or_none(source.get("score")),
+        "rank": source.get("rank"), "top_n": source.get("top_n"),
+        "strategy": strategy_payload, "strategy_sha256": strategy_hash,
+        "parameters": parameter_payload, "parameter_sha256": parameter_hash,
+        "score_profile": score_payload, "score_profile_sha256": score_hash,
+        "context": dict(context or {}), "lineage": dict(lineage or {}),
+        "data_readiness": source.get("data_readiness", "UNKNOWN"),
+        "snapshot_kind": source.get("snapshot_kind", "FORMAL_CAPTURE"),
+        "historical_reconstruction": bool(source.get("historical_reconstruction", False)),
+        "created_at_beijing": created,
+    }
+    snapshot["snapshot_sha256"] = hashlib.sha256(_canonical(snapshot)).hexdigest()
+    return snapshot
+
+
+def append_recommendation_snapshot(snapshot: Mapping[str, Any], *, store_id: str = "recommendation_events") -> Path:
+    """Append one immutable JSONL record; duplicate event IDs are rejected."""
+    root = research_root(store_id)
+    target = root / "recommendations.jsonl"
+    event_id = str(snapshot.get("event_id") or "")
+    if not event_id:
+        raise ValueError("event_id is required")
+    if target.exists():
+        with target.open("r", encoding="utf-8") as stream:
+            for line in stream:
+                if line.strip() and json.loads(line).get("event_id") == event_id:
+                    raise FileExistsError(f"recommendation event already recorded: {event_id}")
+    with target.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(dict(snapshot), ensure_ascii=False, sort_keys=True, default=str) + "\n")
+        stream.flush()
+    return target
+
+
+def load_recommendation_snapshots(path: str | Path) -> list[dict[str, Any]]:
+    """Read snapshots only; never repairs or rewrites the source."""
+    rows = []
+    with Path(path).open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"invalid snapshot JSON at line {line_number}") from exc
+    return rows
