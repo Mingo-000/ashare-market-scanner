@@ -92,8 +92,26 @@ def build_recommendation_snapshot(
     return snapshot
 
 
+def _validate_snapshot_integrity(snapshot: Mapping[str, Any]) -> None:
+    identity_fields = (
+        "code", "board", "signal_date", "signal_timestamp", "recommendation_type",
+        "strategy_id", "strategy_version", "track", "parameter_sha256",
+        "score_profile_sha256",
+    )
+    identity = {key: snapshot.get(key) for key in identity_fields}
+    expected_event_id = hashlib.sha256(_canonical(identity)).hexdigest()
+    if snapshot.get("event_id") != expected_event_id:
+        raise ValueError("snapshot event_id does not match its identity fields")
+    unsigned = dict(snapshot)
+    supplied_hash = unsigned.pop("snapshot_sha256", None)
+    expected_hash = hashlib.sha256(_canonical(unsigned)).hexdigest()
+    if supplied_hash != expected_hash:
+        raise ValueError("snapshot_sha256 does not match snapshot content")
+
+
 def append_recommendation_snapshot(snapshot: Mapping[str, Any], *, store_id: str = "recommendation_events") -> Path:
-    """Persist one immutable event JSON file; duplicate IDs are rejected."""
+    """Persist one integrity-checked immutable event JSON file; duplicate IDs are rejected."""
+    _validate_snapshot_integrity(snapshot)
     root = research_root(store_id) / "events"
     root.mkdir(parents=True, exist_ok=True)
     event_id = str(snapshot.get("event_id") or "")
