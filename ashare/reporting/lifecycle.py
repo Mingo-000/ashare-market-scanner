@@ -1,0 +1,234 @@
+"""Report quality, provenance manifest and append-only GitHub archive support."""
+from __future__ import annotations
+import base64, csv, hashlib, json, os, re, urllib.error, urllib.request
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+from zoneinfo import ZoneInfo
+BJ = ZoneInfo("Asia/Shanghai")
+API = "https://api.github.com"
+
+def save_email_draft(draft: Mapping[str, Any], output_dir: Path) -> dict[str, Any]:
+    """Persist email body snapshots without recipients or credentials."""
+    root = Path(output_dir)
+    (root / "email_body.html").write_text(str(draft["html_text"]), encoding="utf-8")
+    (root / "email_body.txt").write_text(str(draft["plain_text"]), encoding="utf-8")
+    return dict(draft)
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""): digest.update(chunk)
+    return digest.hexdigest()
+
+def _csv_data_rows(path: Path) -> int:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    return 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
+
+def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
+                    required_files: Sequence[str]) -> dict[str, Any]:
+    root, errors = Path(output_dir), []
+    for name in required_files:
+        path = root / name
+        if not path.is_file():
+            errors.append(f"missing_required_file:{name}")
+            continue
+        try:
+            data = path.read_bytes()
+            if path.suffix.lower() == ".json": json.loads(data.decode("utf-8"))
+            elif path.suffix.lower() in {".md", ".html"}: data.decode("utf-8")
+        except Exception as exc:
+            errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
+    date = str(report.get("trade_date", ""))
+    if report_type in {"daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        errors.append("invalid_or_missing_trade_date")
+    if report_type in {"replay", "optimization"} and not (
+        isinstance(report.get("data_window"), list) and len(report["data_window"]) == 2
+    ):
+        errors.append("invalid_or_missing_data_window")
+
+    if report_type == "daily_1440":
+        if report.get("overall_status") != "PASS":
+            errors.append(f"upstream_report_status_not_pass:{report.get('overall_status')}")
+        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        for board in report.get("boards", []):
+            if board.get("status") != "PASS":
+                errors.append(f"board_status_not_pass:{board.get('board')}:{board.get('status')}")
+        candidate_path = root / "候选股票明细.csv"
+        all_path = root / "全市场逐股筛选结果.csv"
+        if candidate_path.is_file():
+            actual = _csv_data_rows(candidate_path)
+            expected = sum(len(b.get("candidates", [])) for b in report.get("boards", []))
+            if actual != expected: errors.append(f"candidate_csv_count_mismatch:{actual}!={expected}")
+        if all_path.is_file():
+            actual = _csv_data_rows(all_path)
+            expected = int(report.get("csv_universe_rows", -1))
+            if actual != expected: errors.append(f"all_market_csv_count_mismatch:{actual}!={expected}")
+        for board in report.get("boards", []):
+            for candidate in board.get("candidates", []):
+                chart = candidate.get("chart_file")
+                if not chart or not (root / chart).is_file():
+                    errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
+
+    elif report_type == "daily_close":
+        if any(v.get("status") != "OK" for v in report.get("board_status", {}).values()):
+            errors.append("one_or_more_board_inputs_not_ok")
+        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        checks = [
+            ("沪深主板AB与收盘涨停交集.csv", int(report.get("candidate_count", -1)), "candidate"),
+            ("close_candidates.csv", int(report.get("candidate_count", -1)), "close_pool"),
+            ("limit_up_candidates.csv", int(report.get("limit_up_pool_count", -1)), "limit_up_pool"),
+            ("沪深主板全市场逐股筛选结果.csv", int(report.get("main_board_universe_rows", -1)), "all_market"),
+        ]
+        for name, expected, label in checks:
+            path = root / name
+            if path.is_file():
+                actual = _csv_data_rows(path)
+                if actual != expected: errors.append(f"{label}_csv_count_mismatch:{actual}!={expected}")
+        for candidate in report.get("candidates", []):
+            chart = root / f"close_{candidate.get('board')}_{candidate.get('code')}.png"
+            if not chart.is_file(): errors.append(f"missing_candidate_chart:{chart.name}")
+
+    elif report_type == "auction":
+        context = report.get("market_context") or {}
+        if context.get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        if context.get("input_completeness_status") != "AVAILABLE":
+            errors.append("auction_input_completeness_not_available")
+        path = root / "auction_full_pool_analysis.csv"
+        if path.is_file():
+            actual = _csv_data_rows(path)
+            expected = int(report.get("pool_count", -1))
+            if actual != expected: errors.append(f"auction_pool_csv_count_mismatch:{actual}!={expected}")
+
+    artifacts = []
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path.name != "manifest.json":
+            artifacts.append({"path": path.relative_to(root).as_posix(),
+                "size_bytes": path.stat().st_size, "sha256": _sha256(path)})
+    return {"status": "PASS" if not errors else "FAIL", "report_type": report_type,
+        "checked_at_bj": datetime.now(BJ).isoformat(timespec="seconds"), "errors": errors,
+        "artifact_count": len(artifacts), "artifacts": artifacts}
+
+def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path,
+                   quality: Mapping[str, Any], *, run_id: str | None = None,
+                   code_sha: str | None = None, input_versions: Mapping[str, Any] | None = None) -> Path:
+    root = Path(output_dir)
+    run_id = str(run_id or os.getenv("ASHARE_RUN_ID") or f"local-{datetime.now(BJ).strftime('%Y%m%dT%H%M%S%z')}")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
+    trade_date = str(report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]) or "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
+    params = report.get("strategy_parameters")
+    manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
+        "status": "FORMAL" if quality.get("status") == "PASS" else "DIAGNOSTIC_NOT_FORMAL",
+        "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"),
+        "decision_time": report.get("decision_time") or report.get("target_bar_end_time") or report.get("target_interval"),
+        "notification_status": report.get("email_status") or report.get("notification_status"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
+        "run_id": run_id, "code_sha": code_sha or os.getenv("ASHARE_CODE_SHA") or (Path(__file__).resolve().parents[2].name if re.fullmatch(r"[0-9a-f]{40}", Path(__file__).resolve().parents[2].name) else os.getenv("GITHUB_SHA")),
+        "input_versions": dict(input_versions or {"data_version": report.get("data_version"),
+            "snapshot_version": report.get("snapshot_version") or (report.get("market_context") or {}).get("snapshot_version"), "source": report.get("data_source")}),
+        "strategy_version": report.get("strategy_version"), "parameter_version": report.get("parameter_version"),
+        "strategy_parameters_sha256": hashlib.sha256(json.dumps(params, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest() if params is not None else None,
+        "quality": dict(quality), "files": quality.get("artifacts", []),
+        "archive": {"branch": "reports", "commit_sha": None, "path": None, "status": "PENDING"}}
+    path = root / "manifest.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+def record_archive_status(output_dir: Path, status: str, error: str | None = None) -> None:
+    path = Path(output_dir) / "manifest.json"
+    if not path.is_file(): return
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    archive = dict(manifest.get("archive") or {})
+    archive.update({"branch": "reports", "status": status})
+    if error: archive["error"] = str(error)[:1000]
+    manifest["archive"] = archive
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def finalize_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
+                    required_files: Sequence[str]) -> dict[str, Any]:
+    quality = validate_report(report_type, report, output_dir, required_files)
+    write_manifest(report_type, report, output_dir, quality)
+    return quality
+
+def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(API + path, data=body, method=method, headers={
+        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "ashare-report-archive"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response: raw = response.read()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"GitHub archive API failed: HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')}") from exc
+    return json.loads(raw.decode("utf-8")) if raw else {}
+
+def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: Path, *,
+                   experiment_id: str | None = None, token: str | None = None,
+                   repository: str = "Mingo-000/ashare-market-scanner") -> dict[str, Any]:
+    root = Path(report_dir); manifest_path = root / "manifest.json"
+    if not manifest_path.is_file(): raise FileNotFoundError("manifest.json is required")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("quality", {}).get("status") != "PASS":
+        manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
+                               "status": "BLOCKED_QUALITY_FAILED"}
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"status": "BLOCKED_QUALITY_FAILED"}
+    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
+    if not token:
+        manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
+                               "status": "BLOCKED_MISSING_WRITE_TOKEN"}
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"status": "BLOCKED_MISSING_WRITE_TOKEN"}
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
+    year = trade_date[:4]
+    if report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
+    elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
+    elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
+    elif report_type in {"replay", "optimization"}:
+        if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
+        relative = f"research/{report_type}/{experiment_id}/{run_id}"
+    else: relative = f"test/{run_id}"
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    if not files: raise RuntimeError("empty report directory")
+    prefix = f"reports/{relative}/"
+    try:
+        _api(token, "GET", f"/repos/{repository}/contents/{prefix.rstrip('/')}?ref=reports")
+    except RuntimeError as exc:
+        if "HTTP 404" not in str(exc): raise
+    else:
+        raise FileExistsError(f"archive path already exists: {relative}")
+    ref = _api(token, "GET", f"/repos/{repository}/git/ref/heads/reports")
+    parent = ref["object"]["sha"]
+    base = _api(token, "GET", f"/repos/{repository}/git/commits/{parent}")
+    entries = []
+    for path in files:
+        blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
+            "content": base64.b64encode(path.read_bytes()).decode("ascii"), "encoding": "base64"})
+        entries.append({"path": prefix + path.relative_to(root).as_posix(),
+                        "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
+        "base_tree": base["tree"]["sha"], "tree": entries})
+    content_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
+        "message": f"Archive {report_type} report {trade_date} run {run_id}",
+        "tree": tree["sha"], "parents": [parent]})
+    manifest["archive"] = {"branch": "reports", "commit_sha": content_commit["sha"],
+                           "path": relative, "status": "ARCHIVED"}
+    manifest_blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
+        "content": base64.b64encode((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii"),
+        "encoding": "base64"})
+    content_data = _api(token, "GET", f"/repos/{repository}/git/commits/{content_commit['sha']}")
+    manifest_tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
+        "base_tree": content_data["tree"]["sha"],
+        "tree": [{"path": prefix + "manifest.json", "mode": "100644", "type": "blob", "sha": manifest_blob["sha"]}]})
+    receipt_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
+        "message": f"Record archive receipt for {report_type} {trade_date} run {run_id}",
+        "tree": manifest_tree["sha"], "parents": [content_commit["sha"]]})
+    _api(token, "PATCH", f"/repos/{repository}/git/refs/heads/reports",
+         {"sha": receipt_commit["sha"], "force": False})
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"status": "ARCHIVED", "branch": "reports", "commit_sha": content_commit["sha"], "receipt_commit_sha": receipt_commit["sha"], "path": relative}

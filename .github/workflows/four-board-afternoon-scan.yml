@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: "46 6 * * 1-5"
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: four-board-1440-strategy-scan
   cancel-in-progress: false
@@ -26,6 +26,7 @@ jobs:
       ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
       ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
       SMTP_USER: ${{ secrets.SMTP_USER }}

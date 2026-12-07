@@ -1,0 +1,181 @@
+"""Tencent collection for the 14:40 scan and its embedded daily charts.
+
+This module owns external requests, raw-row parsing and the existing normalized
+return contracts. Strategy selection and report presentation remain elsewhere.
+"""
+from datetime import datetime
+
+import pandas as pd
+import requests
+
+from ashare.providers.tencent import (
+    DAILY_KLINE_TIMEOUT,
+    DAILY_KLINE_URL,
+    HEADERS,
+    KLINE_URL,
+    TIMEOUT,
+)
+
+
+def parse_time(value):
+    raw = str(value).strip()
+    for fmt in (
+        "%Y%m%d%H%M",
+        "%Y%m%d %H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+    ):
+        try:
+            return datetime.strptime(raw, fmt)
+        except ValueError:
+            pass
+    raise ValueError(f"unsupported timestamp {raw!r}")
+
+
+def fetch(stock, trade_date):
+    """Fetch and normalize Tencent intraday bars using the legacy contract."""
+    symbol = ("sh" if stock["sec_code"].startswith("sh.") else "sz") + stock["code"]
+    response = requests.get(
+        KLINE_URL,
+        params={"param": f"{symbol},m5,,,640"},
+        headers=HEADERS,
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    node = (response.json().get("data", {}).get(symbol, {}) or {})
+    raw_rows = node.get("m5", []) or []
+    bars = []
+    bad = 0
+    for row in raw_rows:
+        try:
+            if not isinstance(row, (list, tuple)) or len(row) < 6:
+                raise ValueError("short row")
+            bars.append(
+                {
+                    "dt": parse_time(row[0]),
+                    "open": float(row[1]),
+                    "close": float(row[2]),
+                    "high": float(row[3]),
+                    "low": float(row[4]),
+                    "volume": float(row[5]),
+                }
+            )
+        except Exception:
+            bad += 1
+    bars.sort(key=lambda item: item["dt"])
+    return stock, bars, {"raw": len(raw_rows), "parsed": len(bars), "bad": bad}
+
+
+
+def load_universe(board: str) -> list[dict]:
+    """Load the canonical four-board universe used by the 14:40 collection."""
+    import pandas as pd
+    from ashare.storage.paths import universe_path
+
+    path = universe_path(board)
+    frame = pd.read_csv(path, dtype=str, encoding="utf-8-sig").fillna("")
+    frame = frame[frame["board"].eq(board)].drop_duplicates("code")
+    stocks = []
+    for _, row in frame.iterrows():
+        sec_code = str(row["code"]).strip()
+        code = sec_code.split(".")[-1]
+        if code and code.isdigit():
+            stocks.append({
+                "code": code, "name": str(row["name"]).strip(),
+                "sec_code": sec_code, "board": board,
+            })
+    if len(stocks) < 100:
+        raise RuntimeError(f"{board}: universe unexpectedly small ({len(stocks)})")
+    return sorted(stocks, key=lambda item: item["code"])
+
+
+def collect_board(
+    board: str,
+    trade_date: str,
+    target_time: str = "14:40",
+    max_workers: int = 12,
+) -> dict:
+    """Collect, normalize, audit and persist one board's target five-minute bars."""
+    import concurrent.futures
+    import json
+    import time
+    from ashare.storage.paths import data_root
+
+    started = time.monotonic()
+    stocks = load_universe(board)
+    results, errors = [], []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(fetch, stock, trade_date): stock for stock in stocks}
+        for future in concurrent.futures.as_completed(futures):
+            stock = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                errors.append({"code": stock["code"], "error": repr(exc)[:160]})
+
+    valid = sum(
+        sum(
+            bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+            for bar in bars
+        ) == 1
+        for _, bars, _ in results
+    )
+    raw = sum(stats["raw"] for _, _, stats in results)
+    parsed = sum(stats["parsed"] for _, _, stats in results)
+    bad = sum(stats["bad"] for _, _, stats in results)
+
+    artifact_dir = data_root() / "boards" / board / "intraday_5m" / trade_date
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    run_stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
+    artifact = artifact_dir / f"{board}_{run_stamp}.json"
+    payload = {
+        "trade_date": trade_date,
+        "target_time": target_time,
+        "board": board,
+        "source": "tencent_native_5m_kline",
+        "universe_count": len(stocks),
+        "valid_target_bars": valid,
+        "raw_rows": raw,
+        "parsed_rows": parsed,
+        "bad_rows": bad,
+        "request_errors": errors,
+        "collected_at": datetime.now().astimezone().isoformat(),
+        "elapsed_seconds": round(time.monotonic() - started, 2),
+        "target_interval": "14:35-14:40",
+        "target_bar_end_time": target_time,
+        "stocks": [
+            {
+                "stock": stock,
+                "bars": [{**bar, "dt": bar["dt"].isoformat()} for bar in bars],
+                "target_bar": next(
+                    (
+                        {**bar, "dt": bar["dt"].isoformat()}
+                        for bar in bars
+                        if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+                    ),
+                    None,
+                ),
+                "target_close": next(
+                    (
+                        bar["close"]
+                        for bar in bars
+                        if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+                    ),
+                    None,
+                ),
+                "parse_stats": stats,
+            }
+            for stock, bars, stats in results
+        ],
+    }
+    temporary = artifact.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(artifact)
+
+    return {
+        "stocks": stocks, "results": results, "errors": errors,
+        "valid_target_bars": valid, "raw_rows": raw,
+        "parsed_rows": parsed, "bad_rows": bad,
+        "collection_file": str(artifact),
+        "elapsed_seconds": round(time.monotonic() - started, 2),
+    }

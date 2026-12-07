@@ -1,0 +1,101 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from ashare.collectors.daily_backfill import backfill_stock_history
+
+
+STOCKS = [
+    ("sh.600001", "沪市样本"),
+    ("sz.000001", "深市样本"),
+    ("sz.300001", "创业板样本"),
+    ("sh.688001", "科创板样本"),
+]
+
+
+class FakeQuery:
+    def __init__(self, fields, rows):
+        self.fields = fields.split(",") if isinstance(fields, str) else list(fields)
+        self.rows = rows
+        self.index = -1
+        self.error_code = "0"
+        self.error_msg = ""
+
+    def next(self):
+        self.index += 1
+        return self.index < len(self.rows)
+
+    def get_row_data(self):
+        return [self.rows[self.index].get(field, "") for field in self.fields]
+
+
+class FakeBaoStock:
+    def __init__(self, missing_codes=()):
+        self.missing_codes = set(missing_codes)
+        self.logout_count = 0
+
+    def login(self):
+        return SimpleNamespace(error_code="0", error_msg="")
+
+    def logout(self):
+        self.logout_count += 1
+
+    def query_all_stock(self, day):
+        rows = [
+            {"code": code, "code_name": name, "tradeStatus": "1"}
+            for code, name in STOCKS
+        ]
+        return FakeQuery(["code", "code_name", "tradeStatus"], rows)
+
+    def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
+        if code in self.missing_codes:
+            rows = []
+        else:
+            rows = [{
+                "date": start, "code": code,
+                "open": "10", "high": "11", "low": "9", "close": "10.5",
+                "volume": "1000", "amount": "10500", "tradestatus": "1", "isST": "0",
+            }]
+        return FakeQuery(fields, rows)
+
+
+class DailyBackfillPersistenceTests(unittest.TestCase):
+    def test_only_complete_four_board_date_is_persisted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            api = FakeBaoStock()
+            audit = {"stock_daily": {}}
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
+                result = backfill_stock_history(["2026-12-04"], audit, api=api)
+
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["complete_dates"], 4)
+            for board in ("main_sh", "main_sz", "chinext", "star"):
+                path = root / "boards" / board / "daily" / "2026-12-04.csv"
+                self.assertTrue(path.is_file(), board)
+                self.assertIn("2026-12-04", path.read_text(encoding="utf-8-sig"))
+            self.assertEqual(api.logout_count, 1)
+
+    def test_incomplete_date_is_not_written_and_existing_date_is_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            existing = root / "boards" / "main_sh" / "daily" / "2026-12-04.csv"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("original-data\n", encoding="utf-8")
+            api = FakeBaoStock(missing_codes={"sz.300001"})
+            audit = {"stock_daily": {}}
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
+                result = backfill_stock_history(["2026-12-04"], audit, api=api)
+
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(existing.read_text(encoding="utf-8"), "original-data\n")
+            self.assertTrue((root / "boards" / "main_sz" / "daily" / "2026-12-04.csv").is_file())
+            self.assertFalse((root / "boards" / "chinext" / "daily" / "2026-12-04.csv").exists())
+            self.assertTrue((root / "boards" / "star" / "daily" / "2026-12-04.csv").is_file())
+            self.assertEqual(api.logout_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

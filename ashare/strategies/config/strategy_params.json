@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "strategies": {
+    "intraday_1440": {
+      "enabled": true,
+      "active_version": "1.0.0",
+      "versions": {
+        "1.0.0": {
+          "parameters": {
+            "yesterday_volume_ratio_max": 0.85,
+            "ma5_deviation_min": 0,
+            "ma5_deviation_max": 6,
+            "close_position_a_min": 0.6,
+            "close_position_b_min": 0.7,
+            "upper_shadow_ratio_max": 0.45,
+            "b_range_max_pct": 12,
+            "lower_shadow_ratio_min": 0,
+            "today_vs_prevday_min": 1.1,
+            "today_vs_prevday_max": 3.5
+          }
+        }
+      }
+    },
+    "daily_close": {
+      "enabled": true,
+      "active_version": "1.0.0",
+      "versions": {
+        "1.0.0": {
+          "parameters": {
+            "yesterday_volume_ratio_max": 0.85,
+            "ma5_deviation_min": 0,
+            "ma5_deviation_max": 6,
+            "close_position_a_min": 0.6,
+            "close_position_b_min": 0.7,
+            "upper_shadow_ratio_max": 0.45,
+            "b_range_max_pct": 12,
+            "lower_shadow_ratio_min": 0,
+            "today_vs_prevday_min": 1.1,
+            "today_vs_prevday_max": 3.5
+          }
+        }
+      }
+    },
+    "daily_replay": {
+      "enabled": true,
+      "active_version": "1.0.0",
+      "versions": {
+        "1.0.0": {
+          "parameters": {
+            "today_vs_prevday_min": 1.1,
+            "today_vs_prevday_max": 3.5,
+            "previous_volume_shrink_max": 0.85,
+            "ma5_deviation_min": 0,
+            "ma5_deviation_max": 6,
+            "upper_shadow_ratio_max": 0.45,
+            "close_position_a_min": 0.6,
+            "close_position_b_min": 0.7,
+            "b_range_max_pct": 12
+          }
+        }
+      }
+    }
+  }
+}

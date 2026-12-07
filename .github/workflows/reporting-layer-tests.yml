@@ -1,0 +1,51 @@
+name: Reporting Layer Unit and Contract Tests
+
+on:
+  repository_dispatch:
+    types:
+      - reporting-layer-tests
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  reporting-tests:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPYCACHEPREFIX: /tmp/ashare-reporting-tests/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: /tmp/ashare-reporting-tests/${{ github.run_id }}/pip-cache
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare temporary test cache
+        run: mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR"
+      - name: Ensure reporting test dependencies are available
+        run: |
+          python -c "import pandas, matplotlib" 2>/dev/null || python -m pip install "pandas>=2.1,<3" "matplotlib>=3.8,<4"
+      - name: Compile reporting and notification packages
+        run: python -m compileall -q ashare/reporting ashare/notifications
+      - name: Run reporting architecture and regression tests
+        run: |
+          python -m unittest \
+            tests.unit.test_reporting_auction \
+            tests.unit.test_reporting_charts \
+            tests.unit.test_notifications_mime \
+            tests.unit.test_reporting_lifecycle \
+            tests.unit.test_reporting_email_templates \
+            tests.unit.test_reporting_rebuild -v
+      - name: Remove temporary test cache
+        if: always()
+        run: rm -rf "/tmp/ashare-reporting-tests/${{ github.run_id }}"

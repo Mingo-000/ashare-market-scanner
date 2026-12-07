@@ -11,7 +11,7 @@ on:
     - cron: "10 9 * * 1-5"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: four-board-daily-close-analysis
@@ -33,6 +33,12 @@ jobs:
       ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
       ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
     defaults:
       run:
         shell: bash
