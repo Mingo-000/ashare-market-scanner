@@ -272,8 +272,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         },
     )
     quality_status = (report_artifacts.get("report_quality") or {}).get("status")
+    delivery_eligible = quality_status == "PASS" and overall_status == "AVAILABLE"
     notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
-    if quality_status == "PASS":
+    if delivery_eligible:
         if notifications_disabled:
             notification_status = "NOT_SENT_SIMULATION"
         else:
@@ -287,7 +288,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
     from ashare.reporting.lifecycle import archive_report, record_archive_status
     try:
-        archive_result = archive_report("auction", trade_date, run_id, report_out) if quality_status == "PASS" else {"status": "BLOCKED_QUALITY_FAILED"}
+        archive_result = archive_report("auction", trade_date, run_id, report_out) if delivery_eligible else {"status": "BLOCKED_INPUT_OR_QUALITY_GATE"}
         report_artifacts["archive_status"] = archive_result["status"]
     except Exception as archive_error:
         record_archive_status(report_out, "FAILED", repr(archive_error))
