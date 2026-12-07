@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Second-round daily A-share replay using completed daily bars only."""
-import csv, json, math
+import csv, json, math, uuid
 from collections import defaultdict
 
 from ashare.analysis.contracts import DataVersion, HistoricalReplayInput
@@ -107,7 +107,7 @@ def classify_day(row,hist,board):
     return to_report_payload(result)
 
 def main():
-    out=research_root("hybrid-55day-v2-"+__import__("uuid").uuid4().hex)
+    out=research_root("hybrid-55day-v2-"+uuid.uuid4().hex)
     board_data,dates,source_audit=load_data()
     warmup=5
     signal_dates=dates[warmup:]
