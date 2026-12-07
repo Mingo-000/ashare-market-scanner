@@ -23,7 +23,11 @@ class ResearchFoundationTests(unittest.TestCase):
         self.assertFalse(status["source_mutated"])
     def test_experiment_terminal_record_is_write_once(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("ashare.research.experiments.registry.research_root", side_effect=lambda run_id: Path(tmp)/run_id):
+            def isolated_root(run_id):
+                path = Path(tmp) / run_id
+                path.mkdir(parents=True, exist_ok=True)
+                return path
+            with patch("ashare.research.experiments.registry.research_root", side_effect=isolated_root):
                 run=start_experiment("unit", metadata={})
                 finalize_experiment(run, status="SUCCEEDED", metrics={"n":1})
                 with self.assertRaises(FileExistsError): finalize_experiment(run, status="SUCCEEDED")
