@@ -14,6 +14,9 @@ on:
       - "ashare/orchestration/daily_close_task.py"
       - "tests/unit/test_reporting_*.py"
       - "tests/unit/test_notifications_*.py"
+      - "tests/unit/test_auction_analysis_orchestration.py"
+      - "tests/unit/test_auction_task_orchestration.py"
+      - "tests/unit/test_daily_close_orchestration.py"
   repository_dispatch:
     types:
       - reporting-layer-tests
