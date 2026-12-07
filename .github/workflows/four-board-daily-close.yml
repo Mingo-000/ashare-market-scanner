@@ -16,11 +16,9 @@ on:
         description: "Trading date (Beijing time)"
         required: false
         type: string
-  schedule:
-    - cron: "30 7 * * 1-5"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: four-board-daily-close
@@ -172,3 +170,41 @@ jobs:
           else
             python -m ashare.orchestration.runner --task auction-pool
           fi
+
+  close-analysis:
+    needs: [bootstrap, market-context, auction-pool]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify analysis and report dependencies
+        run: python -c "import pandas, matplotlib"
+      - name: Compile and run focused 15:30 regression tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/orchestration/daily_close_task.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/lifecycle.py
+      - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
+        run: python -m ashare.orchestration.runner --task daily-close-analysis ${{ inputs.trade_date && format('--trade-date {0}', inputs.trade_date) || '' }}
