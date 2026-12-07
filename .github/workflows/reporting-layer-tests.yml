@@ -9,6 +9,7 @@ on:
       - ".github/workflows/reporting-layer-tests.yml"
       - "ashare/reporting/**"
       - "ashare/notifications/**"
+      - "ashare/orchestration/afternoon_1440_task.py"
       - "tests/unit/test_reporting_*.py"
       - "tests/unit/test_notifications_*.py"
   repository_dispatch:
@@ -51,8 +52,10 @@ jobs:
       - name: Verify persistent cloud dependencies (reporting test dependencies are available)
         run: |
           python -c "import pandas, matplotlib"
-      - name: Compile reporting and notification packages
-        run: python -m compileall -q ashare/reporting ashare/notifications
+      - name: Compile reporting, notification and 14:40 orchestration packages
+        run: |
+          python -m compileall -q ashare/reporting ashare/notifications
+          python -m py_compile ashare/orchestration/afternoon_1440_task.py
       - name: Run reporting architecture and regression tests
         run: |
           python -m unittest \
