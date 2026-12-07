@@ -55,6 +55,7 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             "strategy_version": "1.0", "trade_date": "2026-12-01",
             "stock_code": "600000", "passed": True, "candidate": True,
             "payload": {"code": "600000", "pattern_A": True},
+            "parameter_sha256": "deliberately-different-hash",
             "score": 90, "score_details": {"score_shape": 30},
         }
         snapshot = snapshot_from_strategy_result(
@@ -63,6 +64,7 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
         )
         self.assertEqual(snapshot["code"], "600000")
         self.assertEqual(snapshot["strategy"]["strategy_id"], "daily_close")
+        self.assertEqual(snapshot["parameter_hash_consistency"], "MISMATCH")
         result["candidate"] = False
         with self.assertRaises(ValueError):
             snapshot_from_strategy_result(
@@ -84,6 +86,12 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
         self.assertAlmostEqual(result["close_return_1d_pct"], 5.0)
         self.assertAlmostEqual(result["mfe_1d_pct"], 10.0)
         self.assertEqual(result["maturity_4d"], "IN_PROGRESS")
+        event_with_decision_price = {**event, "decision_price": 12.0}
+        one_day = track_recommendation_outcomes(
+            [event_with_decision_price], bars, dates, horizons=(1,),
+        )[0]
+        self.assertEqual(one_day["outcome_reference_price_source"], "frozen_decision_price")
+        self.assertAlmostEqual(one_day["mfe_1d_pct"], (11 / 12 - 1) * 100)
         del bars["main_sh"]["600000"][dates[2]]
         result = track_recommendation_outcomes([event], bars, dates, horizons=(2,))[0]
         self.assertEqual(result["maturity_2d"], "DATA_BLOCKED")
