@@ -2271,3 +2271,10 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 清理后已逐分支复核：所有非main分支的 `.github/workflows/*.yml/.yaml` 数量均为0；main保留14个workflow文件；reports分支无workflow文件。
 - 报告层测试workflow已在main，触发器保持repository_dispatch only；本轮没有创建测试Run，因此测试状态仍为待执行。未触发任何生产工作流。
 - 首份报告尚未归档至reports；不能将归档器配置或分支文档更新等同于实际归档成功。
+
+
+## 9.118 reports归档分支workflow清理补充（2026-12-07，北京时间）
+
+- 复核发现：`reports`分支最初从main创建时继承了12个业务workflow文件。此前主分支清理统计未包含该归档分支；本轮已按“reports仅用于报告存档”原则，将这12个继承workflow全部删除。
+- 清理后复核：`reports`分支workflow数量为0，仅保留归档规范及报告归档内容；不会在reports分支执行采集、分析、扫描、邮件或研究任务。
+- 最终状态：main保留14个workflow；reports保留0个workflow；其余26个分支均保留0个workflow。分支、提交历史及数据/报告资产均保留。

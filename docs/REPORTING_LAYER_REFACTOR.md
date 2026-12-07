@@ -215,3 +215,8 @@ ashare/
 - 只删除workflow YAML，不删除任何分支、提交历史、代码、数据、历史输出或报告资产。
 - 报告层测试workflow已进入main并保持repository_dispatch only；当前没有测试Run，故尚不能标记测试通过。未以push或workflow_dispatch临时改变触发规则。
 - 首份报告尚未实际归档到reports分支。
+
+
+### 10.2 reports归档分支workflow清理补充
+- reports分支最初创建时继承了12个main workflow文件；本轮已全部删除。
+- 复核后reports分支不包含任何GitHub Actions workflow，只保留报告归档规范和报告产物。

@@ -140,3 +140,8 @@
 - 本次只删除workflow文件；不删除分支、提交历史、数据、历史输出、报告、代码或非workflow辅助文件。
 - 14:40/15:30报告workflow已配置归档写权限及token；15:30显式注入SMTP Secrets。
 - 报告层测试workflow仍仅由repository_dispatch触发；截至本次记录没有测试Run。
+
+
+### reports分支补充核验（2026-12-07）
+- reports分支创建时继承main的12个workflow文件；本轮已删除这12个workflow，确保reports只承担报告归档。
+- 当前reports分支workflow数量为0。main保留14个workflow；其他所有分支workflow数量均为0。
