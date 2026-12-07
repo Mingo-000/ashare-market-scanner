@@ -44,7 +44,8 @@ jobs:
             tests.unit.test_reporting_charts \
             tests.unit.test_notifications_mime \
             tests.unit.test_reporting_lifecycle \
-            tests.unit.test_reporting_email_templates -v
+            tests.unit.test_reporting_email_templates \
+            tests.unit.test_reporting_rebuild -v
       - name: Remove temporary test cache
         if: always()
         run: rm -rf "/tmp/ashare-reporting-tests/${{ github.run_id }}"
