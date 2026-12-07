@@ -7,7 +7,7 @@
 
 | 工作项 | 状态 | 当前证据 / 下一步 |
 |---|---|---|
-| main-only代码与workflow | 静态核验完成，动态验收待测试 | main共16个workflow；14个通过Bootstrap固定使用main，2个迁移workflow为main内自包含脚本 |
+| main-only代码与workflow | 静态核验完成，动态验收待测试 | main共16个workflow；13个通过Bootstrap固定使用main，2个迁移workflow为main内自包含脚本 |
 | main离线全量测试 | BLOCKED，待重跑 | [Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)在依赖安装阶段失败；已改为独立requirements-test.txt，需从[测试工作流入口](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/main-offline-full-validation.yml)重新手动触发 |
 | 旧分支清理 | VERIFIED_EXECUTION | 已复核GitHub全部分支，仅剩data、main、reports；第二页无其他分支 |
 | 台账整合 | IMPLEMENTED，待最终复核 | 旧版详细记录已归档，当前文档改为精简看板 |
