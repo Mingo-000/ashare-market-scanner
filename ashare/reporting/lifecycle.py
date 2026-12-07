@@ -122,8 +122,10 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     trade_date = str(report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]) or "")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
+    quality_status = quality.get("status")
+    manifest_status = ("TEST" if report_type == "test" else "FORMAL") if quality_status == "PASS" else "DIAGNOSTIC_NOT_FORMAL"
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
-        "status": "FORMAL" if quality.get("status") == "PASS" else "DIAGNOSTIC_NOT_FORMAL",
+        "status": manifest_status,
         "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"),
         "decision_time": report.get("decision_time") or report.get("target_bar_end_time") or report.get("target_interval"),
         "notification_status": report.get("email_status") or report.get("notification_status"), "generated_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
