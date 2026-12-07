@@ -18,6 +18,7 @@ from ashare.analysis.contracts import AuctionInput, DataVersion
 from ashare.analysis.auction import analyze_auction_input
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
+from ashare.reporting.auction import build_auction_report
 from ashare.storage.paths import data_root, results_root
 from ashare.strategies.engine import execute_strategy
 from ashare.strategies.outputs import to_report_payloads
@@ -256,12 +257,21 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "source_files": report["source_files"], "missing_sources": final_missing_sources,
     }
     write_json_report(manifest_path, manifest)
+    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
+    os.environ.setdefault("ASHARE_RUN_ID", run_id)
+    report_out = results_root("auction-report") / trade_date / run_id
+    report_artifacts = build_auction_report(
+        trade_date, combined, report_out,
+        market_context=analysis.get("market_context_summary", {}),
+    )
     result = {
         "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
         "record_count": len(final_records), "analyzed_count": len(combined),
         "market_context_status": market_status, "missing_sources": final_missing_sources,
         "json_file": str(json_path), "csv_file": str(csv_path), "manifest_file": str(manifest_path),
         "notification": "NOT_SENT", "backtest": "NOT_RUN_BY_DESIGN",
+        "report_dir": str(report_out), "report_quality": report_artifacts.get("report_quality", {}).get("status"),
+        "archive_status": report_artifacts.get("archive_status"),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return result
