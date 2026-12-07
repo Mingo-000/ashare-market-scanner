@@ -50,6 +50,9 @@ def build_recommendation_snapshot(
     strategy_hash = hashlib.sha256(_canonical(strategy_payload)).hexdigest()
     parameter_hash = hashlib.sha256(_canonical(parameter_payload)).hexdigest()
     score_hash = hashlib.sha256(_canonical(score_payload)).hexdigest()
+    track = str(source.get("track", "FORMAL")).upper()
+    if track not in {"FORMAL", "CANDIDATE", "SHADOW"}:
+        raise ValueError("track must be FORMAL, CANDIDATE or SHADOW")
     identity = {
         "code": str(source["code"]), "board": str(source["board"]),
         "signal_date": str(source["signal_date"]),
@@ -57,6 +60,8 @@ def build_recommendation_snapshot(
         "recommendation_type": str(source["recommendation_type"]),
         "strategy_id": str(strategy_payload.get("strategy_id") or strategy_payload.get("id") or "UNKNOWN"),
         "strategy_version": str(strategy_payload.get("version") or "UNKNOWN"),
+        "track": track, "parameter_sha256": parameter_hash,
+        "score_profile_sha256": score_hash,
     }
     event_id = hashlib.sha256(_canonical(identity)).hexdigest()
     created = datetime.now(timezone.utc).astimezone(BEIJING).isoformat(timespec="seconds")
@@ -74,7 +79,7 @@ def build_recommendation_snapshot(
         "score_components": dict(source.get("score_components") or {}),
         "score": _finite_or_none(source.get("score")),
         "rank": source.get("rank"), "top_n": source.get("top_n"),
-        "strategy": strategy_payload, "strategy_sha256": strategy_hash,
+        "strategy": strategy_payload, "strategy_sha256": strategy_hash, "track": track,
         "parameters": parameter_payload, "parameter_sha256": parameter_hash,
         "score_profile": score_payload, "score_profile_sha256": score_hash,
         "context": dict(context or {}), "lineage": dict(lineage or {}),
@@ -126,6 +131,7 @@ def snapshot_from_strategy_result(
     score_profile: Mapping[str, Any] | None = None,
     context: Mapping[str, Any] | None = None,
     lineage: Mapping[str, Any] | None = None,
+    track: str = "FORMAL",
 ) -> dict[str, Any]:
     """Adapt the current strategy_result_v1 envelope without changing Strategies.
 
@@ -144,7 +150,7 @@ def snapshot_from_strategy_result(
         "code": result.get("stock_code") or payload.get("code"),
         "board": board,
         "signal_date": result.get("trade_date"),
-        "recommendation_type": recommendation_type,
+        "recommendation_type": recommendation_type, "track": track,
         "score": result.get("score"),
         "score_components": result.get("score_details") or {},
         "rank": result.get("rank"),
