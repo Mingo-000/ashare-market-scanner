@@ -92,3 +92,11 @@ reports/
 - 首次归档测试发现路径重复添加reports/的问题，已修复归档器。首次失败Run留下的错误嵌套测试目录已通过追加清理commit移除，未重写历史。
 - 修复后Run [47774652307](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774652307) 及最终Run [47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744) 均完成正确根路径归档验证。
 - **验收结论：**reports分支隔离测试归档的写入、目录、Manifest、两阶段commit、远端回读和产物SHA256验证通过。正式14:40/15:30生产报告仍未运行归档验收；不得将测试归档视为首份正式交易报告。
+
+
+### Manifest测试状态语义后续修订（2026-12-07）
+
+- 最初成功的测试归档Run 47774699744，其report_type=test但顶层Manifest status为FORMAL；该状态是修订前实现，目录、commit和产物SHA256均已验证，但状态语义存在歧义。
+- main后续已修复：质量通过的report_type=test应写为status=TEST；正式业务报告仍为FORMAL。
+- 新的测试归档Run及远端Manifest断言尚在等待执行/验收。修订前的历史测试目录保留为追加式历史记录，不覆盖或重写。
+- 在新Run确认Manifest顶层status=TEST并完成远端回读前，不将本项状态语义补强标记为验收通过。
