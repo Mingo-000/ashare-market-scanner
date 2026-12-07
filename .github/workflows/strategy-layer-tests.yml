@@ -42,6 +42,9 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Prepare temporary test cache
         run: mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR"
       - name: Ensure unit-test dependency is available
