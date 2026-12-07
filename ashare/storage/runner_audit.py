@@ -28,7 +28,7 @@ def directory_usage(path: Path) -> dict[str, int | str | bool]:
 
 def _run(command: list[str], timeout: int = 12) -> dict[str, object]:
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
         return {"returncode": result.returncode, "stdout": result.stdout.strip(),
                 "stderr": result.stderr.strip()[:1000]}
     except Exception as exc:
