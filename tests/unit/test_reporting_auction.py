@@ -1,0 +1,32 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from ashare.reporting.auction import build_auction_report
+
+
+class AuctionReportingTests(unittest.TestCase):
+    def test_unconfigured_strategy_report_does_not_reintroduce_three_percent_gate(self):
+        rows = [{
+            "code": "600001",
+            "name": "测试股票",
+            "auction_change_pct": 4.2,
+            "buy_decision": "NOT_EVALUATED_RULES_UNCONFIRMED",
+            "ab_pattern_strategy_status": "PENDING_RULES",
+            "ordinary_limit_up_strategy_status": "PENDING_RULES",
+            "score_status": "NOT_CONFIGURED",
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            result = build_auction_report("2026-12-07", rows, Path(temp))
+            body = Path(result["report_body"]).read_text(encoding="utf-8")
+
+        self.assertEqual(result["strategy_rules_status"], "NOT_CONFIGURED")
+        self.assertEqual(result["recommendation_count"], 0)
+        self.assertNotIn("3%", body)
+        self.assertIn("连续特征", body)
+        self.assertIn("不设置固定涨幅门槛", body)
+        self.assertIn("尚未配置并验收", body)
+
+
+if __name__ == "__main__":
+    unittest.main()
