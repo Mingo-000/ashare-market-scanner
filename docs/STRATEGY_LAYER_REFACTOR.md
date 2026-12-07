@@ -85,3 +85,38 @@
 ## 6. 下一步
 
 继续阶段1：盘点 `ashare/strategies/` 全部函数和配置引用；检索全仓库调用者及测试；核实现有报告输入和研究层接口；产出逐文件迁移映射（保留/拆分/迁移/删除/新增）及受保护路径清单。阶段1验收前不进入阶段2，不改业务代码。
+
+
+## 7. 第一轮调用链与测试盘点补充（2026-12-07，北京时间）
+
+### 7.1 当前调用链观察
+- `ashare/orchestration/afternoon_1440_task.py` 直接组合读取日线数据、调用14:40采集器、调用分析层特征函数、调用策略函数、调用市场上下文分析、调用报告/图表及邮件。它是跨层编排，不应迁入策略层；策略层重构应通过明确接口被编排层调用，不能将采集/分析/报告职责带入策略模块。
+- `ashare/orchestration/daily_close_task.py` 直接组合分析层日线特征、`ashare.strategies.daily_close.evaluate_daily_close`、报告和通知；跨层编排应继续与纯策略规则分离。
+- `ashare/orchestration/auction_analysis_task.py` 调用分析层 `analyze_auction_input` 后调用策略层 `evaluate_auction_input`，再把结果交给报告层文件输出；当前是最清晰的“分析→策略→报告”调用样例。其前序A/B候选读取来自15:30结果文件，路径契约需作为阶段2输入审计对象，不得因此改动分析层。
+- 以上编排文件是调用方/集成层，不是策略实现归属。阶段1需保留其职责，形成接口适配方案；如需改动编排层以接入统一注册/接口，须在阶段1迁移映射中明确列出并限定差异，不得触及采集/分析代码。
+
+### 7.2 报告层消费观察
+- `ashare/reporting/afternoon_1440.py` 当前消费14:40策略记录中的 `final_candidate`、`types`、评分分项、评分总分、K线/量价特征和图表字段。
+- `ashare/reporting/auction.py` 当前读取 `buy_decision`、`ab_pattern_strategy_status`、`ordinary_limit_up_strategy_status` 等竞价结果字段；目前无买入推荐是因为策略规则仍未配置，不应由报告层推断买入。
+- `ashare/reporting/daily_close.py` 消费15:30收盘候选/涨停交集结果；需要继续核对字段及调用者。
+- 报告层模块留在 `ashare/reporting/`；策略层只需提供标准结果结构和兼容适配，不迁移图表、Markdown、CSV、邮件代码。
+
+### 7.3 研究层调用观察
+- `ashare/research/backtest/daily_v3.py` 属于研究回测入口；其内部使用分析层特征及策略评分/规则组件，后续需确认策略规则与研究实验标签的边界。
+- `ashare/research/optimization/daily_v3.py` 读取分析层日线特征、调用回测标签并使用 `score_optimizer_event` 和研究配置档；研究参数/实验评分不能混同为正式策略参数。
+- 阶段6应由策略层提供调用适配/参数快照，回测和优化计算继续留在研究层。
+
+### 7.4 测试覆盖现状
+- 现有策略相关单元测试位于 `tests/unit/`，没有单独的 `ashare/strategies/tests/` 测试目录；当前已发现：`test_afternoon_scoring.py`、`test_afternoon_scoring_adapter.py`、`test_auction_strategy.py`、`test_daily_close_evaluate.py`、`test_daily_replay_contract.py`、`test_replay_daily_ab_integration.py`、`test_optimizer_ab_integration.py`、`test_strategy_input_contracts.py`。
+- 部分策略输入契约类型定义在 `ashare/analysis/contracts.py`，属于分析层受保护文件；本轮只读使用，不迁移、不修改。
+- 尚未运行这些测试；文件存在只代表已有测试代码，不代表本轮策略层已验证。
+
+### 7.5 阶段1剩余工作
+1. 逐个读取全部策略模块，列出函数级输入/输出、参数来源和规则硬条件。
+2. 盘点 `load_strategy_params` 的实现、所有配置读取者及全仓库策略调用者。
+3. 读取全部相关测试，确认现有断言保护了哪些规则；测试只读盘点，不运行。
+4. 核对竞价策略专项契约 `docs/AUCTION_0925_STRATEGY_CONTRACT.md`，确认PENDING_RULES边界。
+5. 形成逐文件迁移映射：保留、拆分、迁移、废弃或新增；每项注明调用方和验收方式。
+6. 完成受保护路径diff基线检查，确保本轮没有任何采集层/分析层修改。
+
+在上述项目完成前，阶段1仍为IN_PROGRESS，不开始阶段2，也不改业务代码。
