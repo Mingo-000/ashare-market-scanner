@@ -17,6 +17,8 @@ from ashare.storage.paths import research_root
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 REQUIRED = ("code", "board", "signal_date", "recommendation_type")
+LINEAGE_EXPECTED = ("code_sha", "dataset_manifest_id", "analysis_contract_version", "source_run_id")
+CONTEXT_EXPECTED = ("market_regime", "board_context", "industry_membership", "concept_membership")
 
 
 def _canonical(value: Mapping[str, Any]) -> bytes:
@@ -53,22 +55,42 @@ def build_recommendation_snapshot(
     track = str(source.get("track", "FORMAL")).upper()
     if track not in {"FORMAL", "CANDIDATE", "SHADOW"}:
         raise ValueError("track must be FORMAL, CANDIDATE or SHADOW")
+    signal_timestamp = str(source.get("signal_timestamp") or "")
+    explicit_occurrence_id = str(source.get("event_occurrence_id") or "")
+    occurrence_id = explicit_occurrence_id or signal_timestamp or f"{source['signal_date']}:DATE_LEVEL"
+    identity_quality = (
+        "EXACT_SIGNAL_TIMESTAMP" if signal_timestamp else
+        "EXPLICIT_OCCURRENCE_ID" if explicit_occurrence_id else "DATE_LEVEL_ONLY"
+    )
+    strategy_id = str(strategy_payload.get("strategy_id") or strategy_payload.get("id") or "UNKNOWN")
+    strategy_version = str(strategy_payload.get("version") or "UNKNOWN")
+    decision_date = str(source.get("decision_date") or source.get("trade_date") or source["signal_date"])
     identity = {
         "code": str(source["code"]), "board": str(source["board"]),
-        "signal_date": str(source["signal_date"]),
-        "signal_timestamp": str(source.get("signal_timestamp") or ""),
+        "signal_date": str(source["signal_date"]), "decision_date": decision_date,
+        "signal_timestamp": signal_timestamp, "event_occurrence_id": occurrence_id,
         "recommendation_type": str(source["recommendation_type"]),
-        "strategy_id": str(strategy_payload.get("strategy_id") or strategy_payload.get("id") or "UNKNOWN"),
-        "strategy_version": str(strategy_payload.get("version") or "UNKNOWN"),
+        "strategy_id": strategy_id, "strategy_version": strategy_version,
         "track": track, "parameter_sha256": parameter_hash,
         "score_profile_sha256": score_hash,
     }
     event_id = hashlib.sha256(_canonical(identity)).hexdigest()
+    opportunity_series_id = hashlib.sha256(_canonical({
+        "code": str(source["code"]), "board": str(source["board"]),
+        "strategy_id": strategy_id, "track": track,
+    })).hexdigest()
     created = datetime.now(timezone.utc).astimezone(BEIJING).isoformat(timespec="seconds")
     snapshot = {
         "schema_version": 1, "event_id": event_id, **identity,
         "name": source.get("name"),
+        "decision_date": decision_date,
+        "decision_timestamp": source.get("decision_timestamp"),
+        "event_occurrence_id": occurrence_id,
+        "event_identity_quality": identity_quality,
+        "opportunity_series_id": opportunity_series_id,
+        "opportunity_grouping_policy": "STOCK_STRATEGY_EPISODE_GAP_V1_PENDING_PHASE_4",
         "decision_price": _finite_or_none(source.get("decision_price")),
+        "decision_price_status": "AVAILABLE" if (_finite_or_none(source.get("decision_price")) or 0) > 0 else "MISSING",
         "decision_price_definition": source.get("decision_price_definition"),
         "decision_price_source": source.get("decision_price_source"),
         "decision_price_timestamp": source.get("decision_price_timestamp"),
@@ -88,6 +110,9 @@ def build_recommendation_snapshot(
         ),
         "score_profile": score_payload, "score_profile_sha256": score_hash,
         "context": dict(context or {}), "lineage": dict(lineage or {}),
+        "context_missing_fields": [key for key in CONTEXT_EXPECTED if key not in (context or {})],
+        "lineage_missing_fields": [key for key in LINEAGE_EXPECTED if key not in (lineage or {})],
+        "score_profile_status": "AVAILABLE" if score_payload else "MISSING",
         "data_readiness": source.get("data_readiness", "UNKNOWN"),
         "snapshot_kind": source.get("snapshot_kind", "FORMAL_CAPTURE"),
         "historical_reconstruction": bool(source.get("historical_reconstruction", False)),
@@ -98,11 +123,16 @@ def build_recommendation_snapshot(
 
 
 def _validate_snapshot_integrity(snapshot: Mapping[str, Any]) -> None:
-    identity_fields = (
+    identity_fields = [
         "code", "board", "signal_date", "signal_timestamp", "recommendation_type",
         "strategy_id", "strategy_version", "track", "parameter_sha256",
         "score_profile_sha256",
-    )
+    ]
+    # Preserve integrity verification for pre-extension snapshots while including
+    # the richer decision/occurrence identity fields in newly built snapshots.
+    for key in ("decision_date", "event_occurrence_id"):
+        if key in snapshot:
+            identity_fields.append(key)
     identity = {key: snapshot.get(key) for key in identity_fields}
     expected_event_id = hashlib.sha256(_canonical(identity)).hexdigest()
     if snapshot.get("event_id") != expected_event_id:
@@ -161,6 +191,8 @@ def snapshot_from_strategy_result(
     decision_price_source: str | None = None,
     rank: int | None = None,
     top_n: int | None = None,
+    decision_timestamp: str | None = None,
+    event_occurrence_id: str | None = None,
 ) -> dict[str, Any]:
     """Adapt the current strategy_result_v1 envelope without changing Strategies.
 
@@ -178,8 +210,11 @@ def snapshot_from_strategy_result(
         **dict(payload),
         "code": result.get("stock_code") or payload.get("code"),
         "board": board,
-        "signal_date": result.get("trade_date"),
-        "signal_timestamp": signal_timestamp,
+        "signal_date": payload.get("signal_date") or payload.get("source_signal_date") or result.get("trade_date"),
+        "decision_date": result.get("trade_date"),
+        "signal_timestamp": signal_timestamp or payload.get("signal_timestamp"),
+        "decision_timestamp": decision_timestamp or payload.get("decision_timestamp"),
+        "event_occurrence_id": event_occurrence_id or payload.get("event_occurrence_id"),
         "decision_price": decision_price if decision_price is not None else payload.get("decision_price"),
         "decision_price_definition": decision_price_definition or payload.get("decision_price_definition"),
         "decision_price_source": decision_price_source or payload.get("decision_price_source"),
