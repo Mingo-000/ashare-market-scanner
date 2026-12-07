@@ -1,0 +1,47 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "test",
+  "status": "TEST",
+  "trade_date": "2026-12-07",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "NOT_SENT",
+  "generated_at_bj": "2026-12-07T16:01:55+08:00",
+  "run_id": "reporting-test-47775909602",
+  "code_sha": "e9c87aba1c7cd6e0fcc651f4e2c87f3b186bde1f",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": null,
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": null,
+  "quality": {
+    "status": "PASS",
+    "report_type": "test",
+    "checked_at_bj": "2026-12-07T16:01:55+08:00",
+    "errors": [],
+    "artifact_count": 1,
+    "artifacts": [
+      {
+        "path": "report.md",
+        "size_bytes": 168,
+        "sha256": "d8422847ef3504bd32491d7895f021ee758f28e265318f2c6e70aa95db7a8abb"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "report.md",
+      "size_bytes": 168,
+      "sha256": "d8422847ef3504bd32491d7895f021ee758f28e265318f2c6e70aa95db7a8abb"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  }
+}
