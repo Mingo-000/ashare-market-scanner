@@ -8,6 +8,7 @@ from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
+from ashare.reporting.lifecycle import finalize_report, archive_report
 from ashare.notifications.daily_close import send_email as send_close_email
 from ashare.reporting.daily_close import (
     make_chart as build_close_chart,
@@ -120,7 +121,7 @@ def main():
       "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},
       "market_context":market_context_summary,
       "collection_policy":"Five independent collection jobs completed before this analysis task.",
-      "email_status":"PENDING","candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
+      "email_status":"PENDING","strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report, OUT)
     if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
@@ -131,6 +132,15 @@ def main():
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report, OUT)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
+    quality = finalize_report("daily_close", report, OUT, [
+        "four_board_daily_close_report.json", "report.md",
+        "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
+        "close_candidates.csv", "limit_up_candidates.csv",
+    ])
+    print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
+    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
+    archive = archive_report("daily_close", date, run_id, OUT)
+    print("REPORT_ARCHIVE_STATUS=" + archive["status"], flush=True)
     if (not report["email_status"].startswith("SMTP_ACCEPTED")
             and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
         raise SystemExit("Email not accepted: "+report["email_status"])
