@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 from typing import Any, Iterable, Mapping, Sequence
 
 DEFAULT_HORIZONS = (1, 3, 5, 10)
@@ -44,7 +45,18 @@ def track_recommendation_outcomes(
     bars_by_board_code[board][code][date] -> normalized daily bar. A missing
     session is DATA_BLOCKED, never silently skipped to the next available bar.
     """
-    date_index = {str(day): i for i, day in enumerate(trading_dates)}
+    normalized_dates = [str(day) for day in trading_dates]
+    parsed_dates = [date.fromisoformat(day) for day in normalized_dates]
+    if len(set(normalized_dates)) != len(normalized_dates):
+        raise ValueError("trading_dates must not contain duplicates")
+    if parsed_dates != sorted(parsed_dates):
+        raise ValueError("trading_dates must be in strictly increasing order")
+    normalized_horizons = [int(h) for h in horizons]
+    if not normalized_horizons or any(isinstance(h, bool) or h <= 0 for h in horizons):
+        raise ValueError("horizons must contain positive integers")
+    if len(set(normalized_horizons)) != len(normalized_horizons):
+        raise ValueError("horizons must not contain duplicates")
+    date_index = {day: i for i, day in enumerate(normalized_dates)}
     results: list[dict[str, Any]] = []
     for source in snapshots:
         event = dict(source)
@@ -79,7 +91,9 @@ def track_recommendation_outcomes(
                 continue
             window_dates = [str(x) for x in trading_dates[i + 1:end_index + 1]]
             window_bars = [(date, bars.get(date)) for date in window_dates]
-            special = str(event.get("special_status") or "").upper()
+            special = str(event.get("special_status") or "").strip().upper()
+            if special in {"NONE", "AVAILABLE", "OK", "NORMAL"}:
+                special = ""
             for _, bar in window_bars:
                 if bar is None:
                     continue
@@ -124,7 +138,7 @@ def track_recommendation_outcomes(
             record[f"mfe_date_{h}d"] = window_bars[highs.index(max(highs))][0]
             record[f"mae_date_{h}d"] = window_bars[lows.index(min(lows))][0]
             record[f"outcome_date_{h}d"] = window_dates[-1]
-        statuses = [record.get(f"maturity_{int(h)}d") for h in horizons]
+        statuses = [record.get(f"maturity_{int(h)}d") for h in normalized_horizons]
         record["outcome_status"] = (
             "DATA_BLOCKED" if "DATA_BLOCKED" in statuses else
             "SPECIAL_OUTCOME" if "SPECIAL_OUTCOME" in statuses else
