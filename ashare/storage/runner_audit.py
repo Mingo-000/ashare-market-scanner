@@ -93,12 +93,41 @@ def main() -> int:
     with output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
-    summary = {"report_path": str(output), "disk_used_percent": report["disk_root"]["used_percent"],
-               "runner_services": len(report["runner_services"]["services"]),
-               "runner_processes": len(report["runner_processes"]),
-               "runner_installations": len(report["runner_installations"]),
-               "asset_root_is_mount": report["asset_root"]["is_mount"],
-               "deletions_performed": 0, "services_changed": 0}
+    service_summary = []
+    for item in report["runner_services"]["services"]:
+        props = {}
+        for line in str(item["details"].get("stdout", "")).splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                if key in {"ActiveState", "SubState", "FragmentPath", "ExecStart"}:
+                    props[key] = value
+        service_summary.append({"name": item["name"], **props})
+    runner_summary = []
+    for item in report["runner_installations"]:
+        runner_summary.append({
+            "root": item["root"],
+            "total_bytes": item["total"]["bytes"],
+            "total_files": item["total"]["files"],
+            "components": {name: {"bytes": value["bytes"], "files": value["files"]}
+                           for name, value in item["components"].items()},
+        })
+    asset_summary = {
+        name: {"bytes": value["bytes"], "files": value["files"], "exists": value["exists"]}
+        for name, value in report["asset_root"]["directories"].items()
+    }
+    summary = {
+        "report_path": str(output),
+        "disk_root": report["disk_root"],
+        "asset_root": report["asset_root"]["path"],
+        "asset_root_is_mount": report["asset_root"]["is_mount"],
+        "archives": report["asset_root"]["archives"],
+        "runner_services": service_summary,
+        "runner_processes": report["runner_processes"],
+        "runner_installations": runner_summary,
+        "asset_directories": asset_summary,
+        "deletions_performed": 0,
+        "services_changed": 0,
+    }
     print("RUNNER_STORAGE_AUDIT=" + json.dumps(summary, ensure_ascii=False), flush=True)
     return 0
 
