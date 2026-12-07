@@ -262,7 +262,12 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     report_out = results_root("auction-report") / trade_date / run_id
     report_artifacts = build_auction_report(
         trade_date, combined, report_out,
-        market_context=analysis.get("market_context_summary", {}),
+        market_context={
+            "status": market_status,
+            "summary": analysis.get("market_context_summary", {}),
+            "input_completeness_status": version.completeness_status,
+            "missing_sources": final_missing_sources,
+        },
     )
     result = {
         "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
