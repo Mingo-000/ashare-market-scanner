@@ -1,5 +1,8 @@
 > **总入口：先读 [主台账](docs/MASTER_LEDGER.md)。** 本文件是项目详细状态看板；主台账规定不可违反的长期规则、操作纪律和文档阅读顺序。每次开始任务前必须先核对主台账，再查阅本文件及对应专项台账。若文档冲突，暂停操作并按用户最新明确确认的约定核对，不得自行选择。
 
+> **Current-state override (2026-12-07, Beijing time):** This file contains historical project snapshots and old workflow/branch references. Current business code and active workflows are sourced only from `main`; old refactor/test branch instructions and legacy hybrid workflow names are not current execution guidance. For current workflow triggers see `docs/WORKFLOW_INVENTORY.md` Section 8; for research implementation and acceptance see `docs/RESEARCH_LAYER_IMPLEMENTATION.md` Section 12. Historical data and output assets remain preserved.
+
+
 # 操作通知约定（2026-12-04）
 
 - **CONFIRMED_REQUIREMENT:** 每次启动任何项目任务（包括 GitHub Actions 工作流、数据采集、回测、策略优化、独立测试等），启动后立即向用户发送对应的可点击链接。
