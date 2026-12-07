@@ -4,7 +4,7 @@
 - Scope: Research-owned code only.
 - Canonical code branch: \`main\`.
 - Test environment when later authorized: isolated temporary workspace; no production data writes, no formal notifications, no production workflow.
-- This plan is a verification checklist, not evidence that the tests passed.
+- This plan is a verification checklist. The only completed Runner result so far is Run #44 against earlier code SHA `ada93eb4dd3a26bc2b7934ada7033418ce60f927`; it is not validation of the current HEAD.
 
 ## 1. Recommendation event contract
 
@@ -136,3 +136,33 @@
 6. Small historical outcome sample and coverage audit.
 7. Execution/exit edge-case fixtures.
 8. Full historical replay, candidate optimization, and scheduled tracking only after separate scope, data readiness and resource approval.
+
+
+## 10. Observed Runner result and current retest requirement
+
+### Run #44 — historical evidence, not current-HEAD sign-off
+
+- Run: [47760688278](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47760688278)
+- Code SHA: \`ada93eb4dd3a26bc2b7934ada7033418ce60f927\`
+- Bootstrap / exact SHA preparation: PASS.
+- Offline dependency installation: PASS.
+- Legacy workflow branch-reference audit: PASS.
+- \`python -m compileall -q ashare tests\`: PASS.
+- Full unittest discovery: **282 tests; 2 failures and 15 errors**.
+- All 12 tests in \`tests/unit/test_strategy_performance_feedback.py\` passed on that SHA.
+- Existing Research foundation tests also passed on that SHA.
+- The observed suite failures/errors were in pre-existing Collector, Reporting, Auction-pool/notification and test-module import areas; none of the Research feedback tests failed. These failures still prevent a whole-repository green result and must not be hidden.
+
+### Changes after Run #44
+
+The following correctness fixes and additional fixtures were committed after the Run #44 SHA, so they remain unverified by Runner:
+- Snapshot persistence now validates event identity and content hashes.
+- Decision-time price is used as the outcome reference when present; close-price fallback is explicitly labelled.
+- Trading calendars and horizons are validated.
+- Exit simulation no longer reports a premature time exit when the required holding horizon is incomplete; it handles suspended/delisted/corporate-action bars explicitly.
+- Daily fill simulation blocks suspended, delisted and corporate-action bars.
+- Cadence now requires exchange-calendar week/month/quarter-end flags rather than treating every day as a monthly due date.
+- Formal/Candidate paired comparison excludes immature or non-finite returns.
+- Tests were extended for the above behaviors.
+
+**Required next action:** trigger the manual-only Main Offline Full-System Validation workflow against the latest \`main\` HEAD and retain its new Run ID and logs. Do not start production workflows, long historical replay or optimization as part of this validation.
