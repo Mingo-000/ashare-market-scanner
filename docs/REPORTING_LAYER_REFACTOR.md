@@ -99,6 +99,7 @@ ashare/
 - ashare/reporting/auction.py 改为调用模板，并根据策略输出状态区分规则未配置与已配置无信号。
 - 修正竞价报告旧文案中“3%竞价涨幅门槛”的错误描述；模板明确竞价涨幅为连续特征，不设置固定涨幅门槛。
 - 新增 tests/unit/test_reporting_auction.py 固定样本测试。
+- 新增 .github/workflows/reporting-layer-tests.yml，使用既有云端 self-hosted Runner bootstrap，执行报告层定向单元测试；本轮未发现对应commit的Actions Run，因此测试尚未执行/验收。
 
 ### 待完成
 1. 确认MIME封装和SMTP传输归属；建议迁至Notifications，Reporting只生成邮件草稿。
