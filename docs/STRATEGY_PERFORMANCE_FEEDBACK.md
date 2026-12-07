@@ -261,3 +261,25 @@ Each phase requires file-level scope, tests and documented acceptance. A green u
 - Research output remains in the established research root, in unique, traceable experiment/proposal paths.
 - Preserve the user's established cloud-first asset policy: runtime datasets and results remain in the cloud asset store; GitHub holds code and necessary versioned documentation, not routine runtime result dumps.
 - Any change to collection source/frequency/fields, Analysis feature contracts, Strategy API or production parameters requires the corresponding separate explicit user approval.
+
+
+## 16. Code framework implementation mapping (2026-12-07)
+
+The first Research-owned code framework has been added to the canonical \`main\` branch. Implementation details and current limitations are tracked in \`docs/RESEARCH_LAYER_IMPLEMENTATION.md\` Section 13; the required verification matrix is \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
+
+Implemented code contracts:
+- \`events/recommendations.py\`: immutable recommendation snapshot builder, deterministic event/hash identity, current \`strategy_result_v1\` adapter, write-once per-event persistence.
+- \`events/outcomes.py\`: exact trading-calendar outcome tracking, 1/3/5/10-session close returns, MFE/MAE, maturity and missing-bar blocking.
+- \`replay/execution.py\` and \`replay/exit_policies.py\`: existing daily fill/cost proxy plus versioned exit policy simulation and conservative same-bar ambiguity.
+- \`evaluation/performance.py\` and \`evaluation/attribution.py\`: event/opportunity metrics, risk/streak/fill summaries, descriptive attribution and matched benchmark comparisons.
+- \`experiments/tracks.py\`: Formal/Candidate/Shadow version descriptors and paired comparison.
+- \`monitoring/drift.py\`, \`monitoring/cadence.py\`, \`monitoring/feedback_cycle.py\`: evidence-only drift, pure cadence planner, structured proposal orchestration.
+- Existing dataset manifests, readiness diagnostics, Strategy API adapter, walk-forward, point-in-time studies, portfolio ledger, experiment registry, artifact hashes and human promotion gate remain the common foundation.
+
+Important integration finding:
+- The formal Strategy API emits \`strategy_result_v1\`. Production callers were identified in \`ashare/orchestration/daily_close_task.py\`, \`ashare/orchestration/afternoon_1440_task.py\` and \`ashare/orchestration/auction_analysis_task.py\`.
+- Research can adapt the result envelope, but automatic snapshot capture has not been connected to these callers. That connection changes orchestration/production behavior and requires separate explicit authorization. No cross-layer file was modified.
+- Historical recommendation snapshots and point-in-time context coverage have not been proven complete. Reconstructed candidates must remain labelled as reconstructed/proxy.
+- No schedule/workflow, historical backfill, shadow run, full replay, optimization or production task has been created or triggered.
+
+Verification state: \`IMPLEMENTED_NOT_TESTED\`. No tests were run by request. The exact test matrix and deferred limitations are documented in \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
