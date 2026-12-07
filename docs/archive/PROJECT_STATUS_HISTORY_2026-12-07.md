@@ -1,3 +1,5 @@
+> **ARCHIVED / 历史归档：** 本文件仅用于追溯旧记录。所有现行规则、状态和操作指令均以 `docs/MASTER_LEDGER.md` 及其索引的当前专项文档为准。不得将本文件中的旧分支、旧workflow、旧触发器或旧执行步骤当作当前指令。
+
 > **总入口：先读 [主台账](docs/MASTER_LEDGER.md)。** 本文件是项目详细状态看板；主台账规定不可违反的长期规则、操作纪律和文档阅读顺序。每次开始任务前必须先核对主台账，再查阅本文件及对应专项台账。若文档冲突，暂停操作并按用户最新明确确认的约定核对，不得自行选择。
 
 > **Current-state override (2026-12-07, Beijing time):** This file contains historical project snapshots and old workflow/branch references. Current business code and active workflows are sourced only from `main`; old refactor/test branch instructions and legacy hybrid workflow names are not current execution guidance. For current workflow triggers see `docs/WORKFLOW_INVENTORY.md` Section 8; for research implementation and acceptance see `docs/RESEARCH_LAYER_IMPLEMENTATION.md` Section 12. Historical data and output assets remain preserved.
