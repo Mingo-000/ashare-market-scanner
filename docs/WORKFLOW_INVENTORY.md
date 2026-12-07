@@ -30,7 +30,7 @@
 ## main-only核验
 
 - 当前共16个YAML：1个可复用Bootstrap、15个可调用workflow。
-- 14个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
+- 13个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap在运行时固定请求main分支并校验输入；任何非main `code_ref` 会立即失败。
 - 离线全量验证workflow中出现的旧分支名称是静态检查的搜索模式，且该检查排除自身文件；不是业务运行依赖。
