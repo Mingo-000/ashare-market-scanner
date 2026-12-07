@@ -247,7 +247,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         req_elapsed=time.monotonic()-request_start
         # No historical-universe audit: collect current active board universe only.
         # Empty/failed responses remain visible as zero-data stocks in the final report.
-                 missing_by_stock={}
+        missing_by_stock={}
         expected_by_stock={}
         result_by_code={x["code"]:x for x in results}
         expected_sessions=0
