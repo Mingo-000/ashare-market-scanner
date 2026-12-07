@@ -391,3 +391,15 @@
   - `66ac3178f247392dad31002e7ff5f42e1893911b`：只修正 `tests/unit/test_market_context_analysis.py` 测试夹具，在模拟完整成员快照manifest中补上 `status: PASS`；没有放宽或修改生产侧完整性判断。
 - 离线回归使用本次Run独立临时data/results/research/diagnostics目录；SMTP与邮件收件人配置为空，归档写入凭据为空。临时验证目录清理步骤成功。未触发正式采集、扫描、竞价、回测、优化或正式邮件；未改动原始行情、历史快照、生产结果、旧共享Python环境或其他持久资产。
 - **专项状态：VERIFIED_EXECUTION。** 常备Python双Runner环境、动态库激活、依赖验证、15个常规workflow静态接入审计、全仓compileall及main离线全量单测均已取得云端执行证据。后续如变更运行时依赖或激活脚本，须重新执行本workflow验收。
+
+
+## 14. 14:40深市异常、14:46入口及邮件/归档失败修复（2026-12-07，北京时间）
+
+- 历史深市无候选问题：Run [47771505553](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47771505553) 四板块K线采集均100%且请求错误为0；深市分析整板失败并输出0候选。根因是个别股票前序日线不足5日，旧分析路径未逐股排除，导致板块任务整体中断。后续分析代码已将其按单股 `insufficient_prior_daily_history` 排除，不再中断整板。
+- 修复后正式运行 [47793220022](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47793220022)：沪主板1633/1633、深主板1420/1420、创业板1370/1370、科创板607/607，四板块覆盖100%，请求错误0；候选数分别39、20、6、1，合计66。
+- 14:46独立定时入口已从正式定时链路移除，统一由 `.github/workflows/four-board-afternoon-scan.yml` 工作日14:40单一入口负责。当前 `four-board-1440-collection.yml` 仅保留手动诊断/补采，无schedule/cron。
+- Run 47793220022 的邮件状态为 `SMTPServerDisconnected('Server not connected')`，归档为 `URLError(TimeoutError('The write operation timed out'))`。只读诊断发现原MIME邮件17,302,622 bytes，含66张内嵌PNG（8,335,719 bytes）及2个CSV附件（4,437,610 bytes）；报告JSON为91,009,309 bytes，全部归档文件合计约103.8MB。诊断未发送邮件、未写正式归档。
+- 修复提交 [e7caa8d07c8582e3fafce0b63f9fad2aeaf55a0a](https://github.com/Mingo-000/ashare-market-scanner/commit/e7caa8d07c8582e3fafce0b63f9fad2aeaf55a0a)：邮件仅对内嵌副本做1400px/128色PNG优化，不改本地原始图表；SMTP超时由25秒提高到120秒，按服务端SIZE能力检查大小，遇到连接状态不明时不盲目自动重发；归档对超过8MiB且gzip确有收益的文件生成归档专用.gz副本，原始本地文件不变，manifest记录原/压缩路径及双SHA256；GitHub API超时提高到120秒；增加相同Run、相同文件哈希的归档幂等恢复，并在ref更新超时后回读确认。
+- 报告层验证Run [47798236301](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47798236301) 使用SHA e7caa8d...，全部成功：编译通过，18项测试全部通过；隔离归档集成测试将13,000,014字节JSON压缩为31,609字节，reports/test路径写入、manifest和gzip解压回读SHA256全部通过。测试归档为 `test/reporting-test-47798236301/`，不是正式报告。
+- 生产报告只读诊断Run [47798572701](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47798572701) 使用优化后的代码重建MIME但没有发送邮件：66张图仍全部内嵌；MIME总大小由17,302,622降至9,243,571 bytes（减少约46.6%）；内嵌图像由8,335,719降至2,369,917 bytes；两个CSV附件保持原样。此结果证明邮件载荷明显缩小，但不等于SMTP已接受正式邮件。
+- **当前状态：代码修复已提交；报告层18项测试和隔离归档远端回读通过；生产报告邮件载荷诊断通过。正式SMTP接受、正式报告归档及正式归档回读仍须下一次真实14:40工作流执行验证。** 不得把本次测试归档或只读诊断标记为正式交付成功。

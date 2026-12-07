@@ -59,3 +59,27 @@
 - 成分快照的97.855%覆盖率来源于分析层未识别 `COMPLETE_COUNT_DISCREPANCY` 状态。成分采集器只有在完整分页成功后才提交PASS快照；因此该状态属于“已采集完整但独立计数端点不一致”，现计入已覆盖，同时单独输出差异数量，并要求快照manifest自身状态为PASS。
 - Runner没有字体安装权限；不再尝试sudo安装系统字体，图表标题及坐标轴改用ASCII，避免中文缺字警告；报告正文和股票名称仍保留中文。
 - 第三轮E2E将验证：四板块100%目标K线覆盖、逐股五日历史不足排除、成分快照manifest PASS与覆盖率100%、报告质量PASS、邮件模拟状态、测试归档及实际执行起止时间。
+
+
+## 2026-12-07邮件与归档故障定位及修复
+
+正式Run [47793220022](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47793220022) 的采集、分析、报告质量门禁均通过，失败集中在邮件和归档：
+- SMTP返回 `SMTPServerDisconnected('Server not connected')`。只读重建原邮件MIME为17,302,622 bytes，包含66张图和两个CSV附件。
+- reports归档返回写入超时。只读检查发现 `four_board_afternoon_report.json` 约91MB，整个报告目录约103.8MB；单个大JSON经GitHub Git Blobs API Base64封装后产生更大的请求体，是归档写入超时的重要风险点。
+
+修复提交：`e7caa8d07c8582e3fafce0b63f9fad2aeaf55a0a`。
+- 邮件内嵌图像副本压缩为最大宽度1400px、128色PNG；原始图表文件保持不变。
+- SMTP传输超时调整为120秒；读取服务端SIZE能力，超限时提前失败；连接断开时明确记录投递状态未知，不自动重发以避免重复邮件。
+- 归档中超过8MiB且压缩有效的文件以gzip形式写入reports，manifest记录原始文件SHA256、压缩文件SHA256、大小及映射；云端本地原始报告不改动。
+- GitHub API请求超时调整为120秒；ref更新异常后读取远端ref确认是否已提交；同Run同内容的已完成归档可幂等识别，避免盲目重复写入。
+
+验证：
+- [Run 47798236301](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47798236301)：编译成功，18项报告/通知测试全部通过；13,000,014字节JSON压缩为31,609字节，reports/test隔离归档写入及gzip解压/SHA256回读通过。
+- [Run 47798572701](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47798572701)：只读重建原正式报告邮件，不发送邮件；66张图仍全部内嵌，MIME由17,302,622降至9,243,571 bytes，两个CSV附件保持原样。
+- 上述测试不代表正式SMTP投递或正式报告归档已完成。正式验收仍需下一次真实14:40工作流完成SMTP_ACCEPTED、正式reports路径提交及远端回读SHA256。
+
+## 深市历史日线异常复核
+
+较早Run [47771505553](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47771505553) 的深市主板K线采集覆盖率100%、请求错误0，但分析板块失败且候选数0。根因是少数股票前序日线不足5个交易日，旧代码把单股数据不足升级成整板失败。后续已改为逐股排除；修复后Run [47793220022](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47793220022) 深市主板1420/1420有效，候选20只。
+
+14:46独立定时入口已从正式链路移除；正式入口只有工作日14:40的 `four-board-afternoon-scan.yml`。独立K线采集workflow保留为手动诊断/补采，不含schedule/cron。
