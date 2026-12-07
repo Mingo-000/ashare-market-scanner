@@ -106,11 +106,11 @@
 审计起始代码基准：`68d69fc94c9d98d2a5e6cffcebe2792cd3682d1c`。审计期间main继续前进，复核时最新HEAD为`f22ffc7e3222e1c1344aa4fc0555addaa492061c`；`ashare/storage/runner_audit.py`仍为blob SHA `5612c329a122b269113d1537e9c497bea2f9f70a`，本次发现的inode审计缺口仍存在。
 
 - 用户提供的旧基准 `31e5b146bfeb9be47e8fcb36dfcfef4c987dca6f` 已不是main最新HEAD。
-- 既有只读审计 Run `47753211373`（代码SHA `decb60543e14bf54af41162b0b89c7573442362f`）成功，18项存储测试通过；报告显示代码快照86个、含Git元数据77个、pack文件78个、初步候选58个。
-- 58个候选根级`.git`目录的路径累计大小约1,661,128,157 bytes（约1.66GB）。该数字不是物理可回收空间。
+- 最新已核验的既有只读审计 Run `47753797614`（代码SHA `016a3debf9ce46a04236ec40085a63af3af6aead`）成功，20项存储测试通过；报告显示代码快照88个、含Git元数据77个、pack文件78个、初步候选58个。
+- 58个候选根级`.git`目录的路径累计大小为1,661,128,157 bytes（约1.66GB）。该数字不是物理可回收空间。
 - 两套Runner安装均被发现；Run日志记录Runner 1与Runner 2的Listener进程，Runner 2当时另有Worker。不得据此停用任一Runner。
 - 当前main工作流清单为16个；14个调用共享Bootstrap并指定`code_ref: main`，另有2个自包含云迁移工作流。GitHub活动Run查询当时未发现运行中任务。
-- **审计未完成/阻塞：**现有`ashare/storage/runner_audit.py`未采集`st_dev/st_ino/st_nlink`，未完成跨目录硬链接及活动进程工作目录关联核验；日志仅展示最大的12个候选目录，未输出完整58项清单。该Run也未上传Artifact，完整JSON仅保存在云端diagnostics。
+- **审计未完成/阻塞：**Run `47753797614`的`ashare/storage/runner_audit.py`未采集`st_dev/st_ino/st_nlink`，未完成跨目录硬链接及活动进程工作目录关联核验；日志仅展示最大的12个候选目录，未输出完整58项清单。该Run也未上传Artifact，完整JSON仅保存在云端diagnostics。
 - 因此，真实可回收物理空间、逐目录风险及可安全处置清单均为`UNKNOWN / NOT VERIFIED`。不得将1.66GB作为清理收益，不得删除或改动任何快照、Git元数据、Runner或缓存。
 - 阶段一状态：`BLOCKED_PENDING_COMPLETE_READ_ONLY_INODE_AUDIT`。后续须先补齐只读审计能力并在云端执行，输出58项逐目录清单、inode/硬链接归属、活动引用及按实际分配块计算的可回收空间；完成后再更新本节。未经用户单独授权，不进入任何清理操作。
 - 本次未执行数据迁移、云硬盘/COS配置、正式业务任务或破坏性操作。
