@@ -12,7 +12,7 @@ class ReportingRebuildTests(unittest.TestCase):
             root = Path(temp); source = root / "source"; output = root / "rebuilt"
             source.mkdir()
             report = {"trade_date": "2026-12-07", "candidate_total": 0,
-                "overall_status": "PASS", "email_status": "NOT_SENT_SIMULATION",
+                "overall_status": "PASS", "email_status": "NOT_SENT_SIMULATION", "csv_universe_rows": 0,
                 "limit_up_total": 0, "ab_candidate_total": 0, "overlap_total": 0,
                 "market_context": {"status": "PASS", "summary": {}}, "boards": []}
             (source / "four_board_afternoon_report.json").write_text(
@@ -28,7 +28,7 @@ class ReportingRebuildTests(unittest.TestCase):
             root = Path(temp); source = root / "source"; output = root / "rebuilt"
             source.mkdir()
             report = {"trade_date": "2026-12-07", "candidate_count": 0,
-                "limit_up_pool_count": 0, "market_context": {"status": "PASS", "summary": {}},
+                "limit_up_pool_count": 0, "main_board_universe_rows": 0, "board_status": {"main_sh": {"status": "OK"}, "main_sz": {"status": "OK"}}, "market_context": {"status": "PASS", "summary": {}},
                 "candidates": []}
             (source / "four_board_daily_close_report.json").write_text(
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
