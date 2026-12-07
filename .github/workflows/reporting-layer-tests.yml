@@ -120,6 +120,8 @@ jobs:
                   f"/repos/Mingo-000/ashare-market-scanner/contents/{archive_path}/manifest.json?ref=reports"
               )
               manifest = json.loads(base64.b64decode(remote_manifest["content"]).decode("utf-8"))
+              if manifest["status"] != "TEST":
+                  raise SystemExit("isolated test archive manifest status must be TEST, not FORMAL")
               if manifest["archive"]["status"] != "ARCHIVED":
                   raise SystemExit("remote manifest archive status is not ARCHIVED")
               if manifest["archive"]["commit_sha"] != result["commit_sha"]:
@@ -151,6 +153,7 @@ jobs:
                   "receipt_commit_sha": result["receipt_commit_sha"],
                   "report_sha256": actual_sha,
                   "manifest_sha256_verified": True,
+                  "manifest_status": manifest["status"],
                   "notification_status": "NOT_SENT",
               }, ensure_ascii=False, indent=2))
           PY
