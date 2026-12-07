@@ -295,6 +295,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     from ashare.reporting.lifecycle import archive_report, record_archive_status
     try:
         archive_result = archive_report("auction", trade_date, run_id, report_out) if delivery_eligible else {"status": "BLOCKED_INPUT_OR_QUALITY_GATE"}
+        if not delivery_eligible:
+            record_archive_status(report_out, "BLOCKED_INPUT_OR_QUALITY_GATE")
         report_artifacts["archive_status"] = archive_result["status"]
     except Exception as archive_error:
         record_archive_status(report_out, "FAILED", repr(archive_error))
