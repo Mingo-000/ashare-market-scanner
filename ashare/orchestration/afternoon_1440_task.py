@@ -277,8 +277,9 @@ def main():
     quality=finalize_report("daily_1440",report,OUT,required_files)
 
     email_status=report["email_status"]
-    archive={"status":"BLOCKED_QUALITY_FAILED"}
-    if quality["status"]=="PASS":
+    archive={"status":"BLOCKED_INPUT_OR_QUALITY_FAILED"}
+    delivery_gate_pass = quality["status"] == "PASS" and report["overall_status"] == "PASS"
+    if delivery_gate_pass:
         def deliver_email():
             if notifications_disabled:
                 return "NOT_SENT_SIMULATION"
@@ -299,8 +300,8 @@ def main():
             email_status=email_future.result()
             archive=archive_future.result()
     else:
-        email_status="BLOCKED_QUALITY_FAILED"
-        record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
+        email_status="BLOCKED_INPUT_OR_QUALITY_FAILED"
+        record_archive_status(OUT,"BLOCKED_INPUT_OR_QUALITY_FAILED")
 
     report["email_status"]=email_status
     report["archive_status"]=archive.get("status","FAILED")
@@ -324,8 +325,8 @@ def main():
     print("CONSOLIDATED_EMAIL_STATUS="+email_status,flush=True)
     print("REPORT_QUALITY_STATUS="+final_quality["status"],flush=True)
     print("REPORT_ARCHIVE_STATUS="+archive.get("status","FAILED"),flush=True)
-    if final_quality["status"]!="PASS":
-        raise SystemExit("Formal 14:40 delivery blocked: final report quality gate failed")
+    if final_quality["status"]!="PASS" or report["overall_status"]!="PASS":
+        raise SystemExit("Formal 14:40 delivery blocked: input completeness or final report quality gate failed")
     if archive.get("status")!="ARCHIVED":
         raise SystemExit("Report archive failed after independent email dispatch; preserve report and retry archive only")
     if not notifications_disabled and not email_status.startswith("SMTP_ACCEPTED"):
