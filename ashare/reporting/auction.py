@@ -89,7 +89,7 @@ def build_auction_report(
     )
     body_path.write_text(body, encoding="utf-8")
     report["json_report"] = str(json_path)
-    build_auction_email_draft(report)
+    email_draft = build_auction_email_draft(report)
     from ashare.reporting.lifecycle import finalize_report
     quality = finalize_report("auction", report, output_dir, [
         "auction_full_pool_analysis.csv", "auction_analysis_report.json",
@@ -97,7 +97,7 @@ def build_auction_report(
     ])
     report["report_quality"] = quality
     report["archive_status"] = "PENDING_NOTIFICATION_AND_ARCHIVE"
-    report["email_draft"] = build_auction_email_draft(report)
+    report["email_draft"] = email_draft
     return report
 
 def build_auction_email_draft(report):
