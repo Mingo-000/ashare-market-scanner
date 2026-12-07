@@ -323,6 +323,8 @@ jobs:
               files = manifest.get("files", [])
               print("MANIFEST_FILE_COUNT=" + str(len(files)))
               print("MANIFEST_TOTAL_BYTES=" + str(sum(int(x.get("size_bytes", 0) or 0) for x in files)))
+              largest = sorted([(x.get("path"), int(x.get("size_bytes", 0) or 0)) for x in files], key=lambda x: x[1], reverse=True)
+              print("MANIFEST_LARGEST_15_FILES=" + json.dumps(largest[:15], ensure_ascii=False))
               print("RUN_EXECUTION_START=" + str(summary.get("execution_started_at_bj")))
               print("RUN_EXECUTION_END=" + str(summary.get("execution_completed_at_bj")))
 
