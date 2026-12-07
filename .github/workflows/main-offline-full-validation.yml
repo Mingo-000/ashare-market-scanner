@@ -48,10 +48,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR" "$ASHARE_DATA_ROOT" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
-      - name: Install project and chart-test dependencies
+      - name: Install offline test dependencies only
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -r requirements.txt "matplotlib>=3.8,<4"
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-test.txt
       - name: Verify active workflows do not reference legacy business branches
         run: |
           set -euo pipefail
