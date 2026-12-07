@@ -66,7 +66,7 @@ class RunnerAuditTests(unittest.TestCase):
             _locate_inode_links(root, inode_records)
             record = next(iter(inode_records.values()))
             self.assertEqual(record["st_nlink"], 2)
-            self.assertEqual(record["observed_asset_root_link_count"], 2)
+            self.assertEqual(len(record["all_asset_root_links"]), 2)
 
     def test_process_reference_scanner_returns_all_requested_roots(self):
         result = _active_process_references(["/path/that/does/not/exist"])
