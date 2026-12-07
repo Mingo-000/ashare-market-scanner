@@ -166,3 +166,13 @@ The following correctness fixes and additional fixtures were committed after the
 - Tests were extended for the above behaviors.
 
 **Required next action:** trigger the manual-only Main Offline Full-System Validation workflow against the latest \`main\` HEAD and retain its new Run ID and logs. Do not start production workflows, long historical replay or optimization as part of this validation.
+
+
+## 11. Main full-suite retest after interface-alignment fix (2026-12-07)
+
+- Run #45: [47762525221](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47762525221), executed on `main` at SHA `494129394fefc2d25639e174ac5ef1307df8f4f6`.
+- Bootstrap, legacy-branch audit and compileall passed. Full unittest discovery ran 288 tests: 287 passed and one errored.
+- The sole error was `tests/unit/test_afternoon_1440_reporting.py::test_missing_secrets_does_not_attempt_smtp`, which called the obsolete three-argument notification API. The current Notifications contract is `send_email(draft)`; report rendering and draft construction belong to Reporting.
+- Fixed the test to call `build_email_draft(report, paths, self.out)` and pass the resulting draft to `send_email(draft)`. It still asserts that missing SMTP secrets prevent any call to `send_mime_message`.
+- Fix commit: `47d6e0eba148200fcc61a0ca9283b12f9e6bd7f8`, on `main`.
+- **Status: FIX COMMITTED, RUNNER VERIFICATION PENDING.** Do not mark the complete suite green until the Main Offline Full-System Validation workflow passes on a commit containing this fix.
