@@ -1,0 +1,97 @@
+name: Reporting SMTP Delivery Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_send:
+        description: "Set to yes only when you explicitly authorize sending one SMTP test email to EMAIL_TO"
+        required: true
+        type: choice
+        options:
+          - no
+          - yes
+        default: no
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reporting-smtp-delivery-test
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  smtp-test:
+    if: ${{ inputs.confirm_send == 'yes' }}
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 10
+    env:
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate SMTP configuration and send one explicit test email
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          from ashare.notifications.mime import build_related_message
+          from ashare.notifications.smtp import send_mime_message
+
+          required = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_TO")
+          missing = [name for name in required if not os.getenv(name)]
+          if missing:
+              raise SystemExit("SMTP test blocked; missing secrets: " + ",".join(missing))
+
+          recipients = [item.strip() for item in os.environ["EMAIL_TO"].split(",") if item.strip()]
+          if not recipients:
+              raise SystemExit("SMTP test blocked; EMAIL_TO has no recipients")
+
+          run_id = os.environ["GITHUB_RUN_ID"]
+          now = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+          plain = (
+              "This is an authorized SMTP delivery-path test for the A-share reporting system.\n"
+              f"Run ID: {run_id}\n"
+              f"Beijing time: {now}\n"
+              "This is not a trading report. No market data or attachments are included.\n"
+          )
+          html = (
+              "<html><body><h3>A-share reporting SMTP delivery test</h3>"
+              f"<p>Run ID: {run_id}</p><p>Beijing time: {now}</p>"
+              "<p>This is not a trading report. No market data or attachments are included.</p>"
+              "</body></html>"
+          )
+          message = build_related_message(
+              subject=f"A股报告系统 SMTP 投递链路测试（非正式报告） - {run_id}",
+              sender=os.environ["SMTP_USER"],
+              recipients=recipients,
+              plain_text=plain,
+              html_text=html,
+          )
+          send_mime_message(
+              message,
+              host=os.environ["SMTP_HOST"],
+              port=int(os.environ["SMTP_PORT"]),
+              username=os.environ["SMTP_USER"],
+              password=os.environ["SMTP_PASSWORD"],
+              recipients=recipients,
+              timeout=25,
+          )
+          print(f"SMTP_ACCEPTED: run_id={run_id}; recipient_count={len(recipients)}; attachments=0")
+          PY
