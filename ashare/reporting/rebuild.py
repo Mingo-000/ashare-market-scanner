@@ -66,7 +66,7 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
             encoding="utf-8-sig").fillna("").to_dict("records")
         report = build_auction_report(summary["trade_date"], rows, target, summary.get("market_context"))
         return {"status": "REBUILT", "report_type": report_type,
-                "quality": report.get("report_quality")}
+                "quality": report.get("report_quality"), "archive_status": report.get("archive_status")}
 
     if report_type == "replay":
         from ashare.reporting.replay import render_replay_markdown
@@ -126,11 +126,13 @@ def main(argv=None):
     parser.add_argument("--experiment-id", help="Required when archiving replay/optimization reports")
     args = parser.parse_args(argv)
     result = rebuild_report(args.type, args.source, args.output)
-    if args.archive:
+    if args.archive and args.type != "auction":
         from ashare.reporting.lifecycle import archive_report
         manifest = json.loads((args.output / "manifest.json").read_text(encoding="utf-8"))
         result["archive"] = archive_report(args.type, str(manifest["trade_date"]),
             str(manifest["run_id"]), args.output, experiment_id=args.experiment_id)
+    elif args.archive and args.type == "auction":
+        result["archive"] = {"status": result.get("archive_status", "handled_by_auction_report_builder")}
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__": main()
