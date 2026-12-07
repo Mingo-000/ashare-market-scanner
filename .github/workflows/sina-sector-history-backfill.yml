@@ -1,0 +1,74 @@
+name: Sina Sector Historical Daily Backfill (2026-06-01 to 2026-12-04)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sina-sector-history-20260601-20261204
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
+
+  collect:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 360
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      HISTORY_START_DATE: "2026-06-01"
+      HISTORY_END_DATE: "2026-12-04"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install only Sina HTTP dependency when unavailable
+        run: |
+          python -c "import requests" 2>/dev/null || python -m pip install requests
+
+      - name: Compile and run offline collector tests
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            ashare/collectors/market_context_sina.py \
+            ashare/collectors/sina_sector_history.py \
+            ashare/storage/paths.py
+          python -m unittest tests.unit.test_sina_sector_history -v
+
+      - name: Collect full Sina industry and concept daily history
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from ashare.collectors.sina_sector_history import SinaSectorHistoryCollector
+
+          start = os.environ["HISTORY_START_DATE"]
+          end = os.environ["HISTORY_END_DATE"]
+          result = SinaSectorHistoryCollector().collect_range(
+              start_date=start,
+              end_date=end,
+          )
+          print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
+          print(f"FINAL_STATUS={result.get('status')}", flush=True)
+          print(f"DIAGNOSTIC_REPORT={result.get('report_path', '')}", flush=True)
+          if result.get("status") != "PASS":
+              sys.exit(2)
+          PY
