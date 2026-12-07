@@ -34,6 +34,7 @@ for distribution in ("requests", "pandas", "matplotlib", "baostock", "akshare"):
 PY
 
 export ASHARE_PYTHON_ENV="$PYTHON_ENV"
+export PATH="$PYTHON_ENV/bin:$PATH"
 echo "$PYTHON_ENV/bin" >> "$GITHUB_PATH"
 echo "ASHARE_PYTHON_ENV=$PYTHON_ENV" >> "$GITHUB_ENV"
 echo "Persistent cloud Python activated: $PYTHON_ENV"
