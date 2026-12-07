@@ -1,1 +1,0 @@
-# Isolated reporting archive integration test\n\n- run_id: reporting-test-47774252729\n- trade_date: 2026-12-07\n- purpose: verify reports branch write, manifest and SHA256\n
