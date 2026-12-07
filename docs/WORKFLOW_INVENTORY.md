@@ -25,7 +25,7 @@
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
 | `market-indices-sina.yml` | 工作日09:26、15:30；手动 | 市场指数/时点快照；14:40由主流程顺序采集 |
 | `reporting-layer-tests.yml` | workflow_dispatch；报告层代码/测试路径push；repository_dispatch: reporting-layer-tests | 报告层定向测试、隔离reports归档及SHA256回读验证 |
-| `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch；confirm_send默认no，选择yes才发送一封测试邮件 | 独立SMTP投递测试，不运行生产报告任务 |
+| `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch | 独立SMTP投递测试；运行时发送一封测试邮件，不运行生产报告任务 |
 | `sina-sector-history-backfill.yml` | 仅手动 | 历史板块日线回补 |
 | `storage-layer-tests.yml` | 限定路径push | 存储层测试及Runner只读审计 |
 | `universe-initialize-cloud.yml` | 仅手动 | 一次性云端股票池初始化 |
@@ -52,7 +52,7 @@
 
 - reporting-layer-tests.yml 已具备workflow_dispatch、限定路径push和既有repository_dispatch三种入口；Run 47774699744最终SUCCESS，10/10定向单测通过，compileall通过。
 - 同一Run已真实写入reports分支 test/reporting-test-47774699744/，回读Manifest与report.md，核对内容commit、回执commit和产物SHA256一致；详情见REPORTING_LAYER_REFACTOR.md第11节及reports分支docs/REPORT_ARCHIVE.md。
-- reporting-smtp-delivery-test.yml仅手动运行，confirm_send默认no；尚未获准发送真实测试邮件，不会自动发送。
+| `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch | 独立SMTP投递测试；运行时发送一封测试邮件，不运行生产报告任务 |
 
 
 - 后续Manifest语义补强提交：lifecycle.py将质量通过的report_type=test顶层状态改为TEST；对应单元测试和工作流远端断言已提交。Run 47775871160仍在Bootstrap阶段，Run 47775909602等待执行；该补强尚未验收，详见MASTER_LEDGER.md第12节。
