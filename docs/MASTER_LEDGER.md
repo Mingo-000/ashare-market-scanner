@@ -2521,3 +2521,44 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 该提交在f-string内部嵌入`datetime.now(ZoneInfo("Asia/Shanghai"))`和`strftime("%H%M%S")`，外层f-string同样使用双引号，导致Python 3.11无法解析。
 - 此问题发生在Reporting层，不属于本轮Research代码变更。按R-07用户决定，未修改该文件；修复需要单独授权，或通过独立Research测试workflow绕过对整个Reporting目录的全量编译依赖，但不得缩小现有全系统验证范围并声称全仓库通过。
 
+
+
+## 9.129 Strategy Performance & Feedback代码框架搭建记录（2026-12-07，北京时间）
+
+状态：**\`IMPLEMENTED_NOT_TESTED\`**。本节记录本轮代码框架，不能解释为已接入生产推荐流、已完成历史回溯或已验证策略有效性。
+
+### 本轮代码落点（main）
+
+- \`ashare/research/events/recommendations.py\`：不可变推荐事件快照、确定性事件ID/哈希、\`strategy_result_v1\`适配、按事件ID独立文件独占创建，防止覆盖。
+- \`ashare/research/events/outcomes.py\`：只读日线结果跟踪；按交易日历精确对齐1/3/5/10日结果；MFE/MAE；成熟/观察中/数据阻塞分类；不跳过缺失日线。
+- \`ashare/research/replay/execution.py\`：复用既有日线成交代理、T+1、涨跌停一字板、参与率和费用模型。
+- \`ashare/research/replay/exit_policies.py\`：版本化止盈、止损、移动止盈、MA和时间退出；同日止盈止损同时触发时保守止损优先或标记歧义。
+- \`ashare/research/evaluation/performance.py\`：信号事件/独立机会分开统计；胜率、均值/中位数、盈亏、Profit Factor、期望收益、波动、回撤、尾部分位数、连赢连亏、成交和持有期摘要。
+- \`ashare/research/evaluation/attribution.py\`：市场环境/板块/行业概念/流动性/信号等描述性归因；匹配日期的市场及行业相对收益比较。
+- \`ashare/research/experiments/tracks.py\`：Formal/Candidate/Shadow版本描述、哈希和同键配对比较。
+- \`ashare/research/monitoring/cadence.py\`：北京时间周期到期判断及候选观察流程门槛；纯函数，不创建或启动任务。
+- \`ashare/research/monitoring/feedback_cycle.py\`：汇总表现、归因、漂移和结构化反馈提案；仅能到人工审查门禁。
+- 复用现有\`datasets\`、\`diagnostics\`、\`formal_adapter\`、\`walk_forward\`、\`regime_studies\`、\`portfolio\`、\`experiments/registry\`、\`experiments/artifacts\`、\`governance/promotion_gate\`等，不复制正式策略规则。
+
+### 实际生产接口核对与未接入事项
+
+- 正式策略标准输出为\`strategy_result_v1\`，由\`ashare/strategies/outputs.py\`定义。
+- 已定位调用方：\`ashare/orchestration/daily_close_task.py\`、\`ashare/orchestration/afternoon_1440_task.py\`、\`ashare/orchestration/auction_analysis_task.py\`。
+- Research侧适配器已完成，但**尚未把自动快照捕获接入以上生产编排调用方**。该接入会修改编排/生产调用路径，超出Research只读边界，须另行明确授权具体文件和行为后再做。
+- 历史推荐快照是否存在、是否完整尚未核实；旧候选报告不得直接冒充真实历史推荐，必须标注重建/代理。
+- 尚未启动影子策略；尚未创建定时/手动研究workflow；未启动历史回补、全量回测、优化、生产扫描或邮件。
+
+### 文档和测试清单
+
+- 详细设计更新：\`docs/STRATEGY_PERFORMANCE_FEEDBACK.md\`第16节。
+- 实施进度更新：\`docs/RESEARCH_LAYER_IMPLEMENTATION.md\`第13节。
+- 具体测试矩阵：\`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`，覆盖事件契约、成熟度/MFE/MAE、执行/退出、指标分母、归因/基准、候选影子配对、漂移/周期/治理、隔离和现有Research回归。
+- 本轮按用户要求**没有运行任何测试**；未创建或触发GitHub Actions Run；未访问/修改云端数据和研究资产。
+- 当前代码仅标记\`IMPLEMENTED_NOT_TESTED\`。完整离线验证还受既有Reporting语法错误阻断；本轮未越过R-07边界修改Reporting，也未通过缩小全仓库验证范围伪称全量通过。
+
+### 后续必须按序处理
+
+1. 用户另行授权生产编排快照捕获接入（如需自动记录每次正式推荐）；否则仅支持研究侧手动/离线输入。
+2. 先执行测试计划中的静态编译、合成单测和Research回归；不得触发长回放或生产任务。
+3. 核验真实推荐快照、复权/停牌/退市及点时板块数据契约。
+4. 通过小样本只读跟踪验收后，才讨论历史回补、影子运行和周期工作流；每项按既有授权规则执行。
