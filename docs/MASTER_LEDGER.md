@@ -2214,3 +2214,33 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - Portfolio新增板块/策略/个股敞口权重、单股最大集中度和跨策略个股重叠统计。
 - 新增对应单元测试4项；与原有106项合计，后续当前HEAD验证目标为110项。
 - 本补充只改Research模块、Research测试和研究文档；不涉及其他层和任何数据资产。
+
+
+## 9.121 研究层扩展模块最终测试验收（2026-12-07，北京时间）
+
+### 最新代码与PR
+- 最新研究层代码SHA：0883a495e897c01b96ef085675dc495db094ed31。
+- PR #18：Draft/Open，base=main，未合并。
+- 本节仅记录验收证据；不改变已验证代码。
+
+### 当前HEAD云端验收
+- Run：47743561979 — Analysis Layer Unit Tests and Cloud Data Validation。
+- 链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47743561979
+- Run状态：SUCCESS；执行SHA与研究层代码SHA一致。
+- compileall：PASS。
+- 单元/回归测试：110 tests，OK。
+- 只读云端日线/股票池/市场上下文检查：PASS_WITH_WARNINGS，critical_findings=0。
+- 警告：没有持久化的09:26、14:40、15:30市场上下文快照。该警告不影响110项代码测试通过，但说明当前云端快照数据不完整；本轮没有修改数据。
+
+### 补充Strategy Layer验收
+- Run：47742754444 — Strategy Layer Unit and Contract Tests。
+- 链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47742754444
+- 状态：SUCCESS，63 tests，OK；验证SHA为3eea2dcf5abc779081f314e9525dc2580e80a461。
+- 该Run早于最后4项研究工具补充；最终Research工具以当前HEAD Run 47743561979的110项测试为准。
+
+### 最终范围与边界
+- 本轮研究层新增事件cohort、执行/成本模型、走步与成本压力评估、因子秩相关、原型隔离执行、point-in-time板块相对强度、组合敞口/集中度/跨策略重叠、漂移与治理工具。
+- V2/V3实验入口、数据集manifest/readiness和产物版本链路已接入；V3资格判断经正式Strategy API。
+- 本轮未执行真实历史回放/参数优化，不触发采集、生产扫描、邮件、云端清理或数据迁移。
+- 研究层代码与当前定义的测试套件已通过；仓库中未被现有工作流调用的其他测试文件、真实历史结果质量和真实成交可执行性不在本次测试结论内。
+- R-04原始文件审计、R-05历史行业/概念point-in-time数据、R-06采集源/字段/频率扩展、R-07报告结构化输出边界仍需另行确认；未修改这些受保护层。

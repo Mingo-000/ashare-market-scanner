@@ -195,3 +195,11 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - Regime studies can compute sector-level mean/median return and constituent relative strength only after point-in-time membership validation succeeds.
 - Portfolio research includes equal-weight NAV/drawdown plus board/strategy/stock exposure weights, maximum single-stock concentration and cross-strategy stock overlap.
 - These are deterministic research utilities, not live trading or production monitoring services. Their results require suitable point-in-time input data and must retain the documented data/execution caveats.
+
+
+### 10.7 Final expanded verification
+
+- Latest research code SHA: 0883a495e897c01b96ef085675dc495db094ed31.
+- Current-head cloud Run 47743561979 completed SUCCESS: compileall PASS; 110 unit/regression tests OK; read-only cloud validation PASS_WITH_WARNINGS with zero critical findings.
+- Additional Strategy Layer workflow Run 47742754444 completed SUCCESS with 63 tests OK on SHA 3eea2dcf5abc779081f314e9525dc2580e80a461. The current-head Analysis workflow above is the acceptance evidence for the expanded Research utilities.
+- Cloud validation warnings remain limited to missing persisted 09:26, 14:40 and 15:30 market-context snapshots. No data was modified.
