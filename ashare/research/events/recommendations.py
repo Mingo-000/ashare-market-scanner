@@ -89,26 +89,27 @@ def build_recommendation_snapshot(
 
 def append_recommendation_snapshot(snapshot: Mapping[str, Any], *, store_id: str = "recommendation_events") -> Path:
     """Append one immutable JSONL record; duplicate event IDs are rejected."""
-    root = research_root(store_id)
-    target = root / "recommendations.jsonl"
+    root = research_root(store_id) / "events"
+    root.mkdir(parents=True, exist_ok=True)
     event_id = str(snapshot.get("event_id") or "")
-    if not event_id:
-        raise ValueError("event_id is required")
-    if target.exists():
-        with target.open("r", encoding="utf-8") as stream:
-            for line in stream:
-                if line.strip() and json.loads(line).get("event_id") == event_id:
-                    raise FileExistsError(f"recommendation event already recorded: {event_id}")
-    with target.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(dict(snapshot), ensure_ascii=False, sort_keys=True, default=str) + "\n")
+    if not event_id or any(ch not in "0123456789abcdef" for ch in event_id.lower()):
+        raise ValueError("event_id must be a hexadecimal digest")
+    target = root / f"{event_id}.json"
+    payload = json.dumps(dict(snapshot), ensure_ascii=False, sort_keys=True, indent=2, default=str)
+    # Exclusive creation makes duplicate writes fail closed, including concurrent writers.
+    with target.open("x", encoding="utf-8") as stream:
+        stream.write(payload + "\n")
         stream.flush()
     return target
 
 
 def load_recommendation_snapshots(path: str | Path) -> list[dict[str, Any]]:
     """Read snapshots only; never repairs or rewrites the source."""
+    source = Path(path)
+    if source.is_dir():
+        return [json.loads(item.read_text(encoding="utf-8")) for item in sorted(source.glob("*.json"))]
     rows = []
-    with Path(path).open("r", encoding="utf-8") as stream:
+    with source.open("r", encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             if not line.strip():
                 continue
