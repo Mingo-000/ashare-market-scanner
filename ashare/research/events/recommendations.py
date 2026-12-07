@@ -33,6 +33,10 @@ def _finite_or_none(value: Any) -> float | None:
         return None
     return number if math.isfinite(number) else None
 
+def _positive_or_none(value: Any) -> float | None:
+    number = _finite_or_none(value)
+    return number if number is not None and number > 0 else None
+
 
 def build_recommendation_snapshot(
     recommendation: Mapping[str, Any], *,
@@ -89,12 +93,12 @@ def build_recommendation_snapshot(
         "event_identity_quality": identity_quality,
         "opportunity_series_id": opportunity_series_id,
         "opportunity_grouping_policy": "STOCK_STRATEGY_EPISODE_GAP_V1_PENDING_PHASE_4",
-        "decision_price": _finite_or_none(source.get("decision_price")),
-        "decision_price_status": "AVAILABLE" if (_finite_or_none(source.get("decision_price")) or 0) > 0 else "MISSING",
+        "decision_price": _positive_or_none(source.get("decision_price")),
+        "decision_price_status": "AVAILABLE" if _positive_or_none(source.get("decision_price")) is not None else "MISSING",
         "decision_price_definition": source.get("decision_price_definition"),
         "decision_price_source": source.get("decision_price_source"),
         "decision_price_timestamp": source.get("decision_price_timestamp"),
-        "assumed_entry_price": _finite_or_none(source.get("assumed_entry_price")),
+        "assumed_entry_price": _positive_or_none(source.get("assumed_entry_price")),
         "hard_filter_result": source.get("hard_filter_result"),
         "triggered_conditions": list(source.get("triggered_conditions") or []),
         "rejected_conditions": list(source.get("rejected_conditions") or []),
