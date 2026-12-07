@@ -72,10 +72,16 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
         from ashare.reporting.replay import render_replay_markdown
         summary = json.loads((source / "hybrid_daily_v2_summary.json").read_text(encoding="utf-8"))
         _copy_matching(source, target, "hybrid_daily_v2_*")
-        audit = summary.get("input_data_audit", {})
-        first_dates = [v.get("first_file_date") for v in audit.values() if v.get("first_file_date")]
-        last_dates = [v.get("last_file_date") for v in audit.values() if v.get("last_file_date")]
-        dates = [min(first_dates), max(last_dates)]
+        source_markdown = source / "hybrid_daily_v2_report.md"
+        if not source_markdown.is_file():
+            raise FileNotFoundError("Exact replay date window/counts require the saved original report markdown")
+        import re
+        original = source_markdown.read_text(encoding="utf-8")
+        window = re.search(r"数据窗口：([0-9]{4}-[0-9]{2}-[0-9]{2}) 至 ([0-9]{4}-[0-9]{2}-[0-9]{2})", original)
+        counts = re.search(r"候选事件：([0-9]+)；当日收盘参考可买：([0-9]+)；涨停次日观察：([0-9]+)；次日开盘假设可买：([0-9]+)", original)
+        if not window or not counts:
+            raise ValueError("Saved replay report is missing exact date-window/count provenance")
+        dates = [window.group(1), window.group(2)]
         signal_dates = summary["signal_dates"]
         events_path = source / "hybrid_daily_v2_candidates.csv"
         with events_path.open(encoding="utf-8-sig", newline="") as stream:
@@ -85,6 +91,9 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
         obs_n = sum(row.get("trade_path") == "limit_up_next_day_open" for row in events)
         buy_n = sum(row.get("trade_path") == "limit_up_next_day_open" and
                     str(row.get("next_day_buy_eligible", "")).lower() in {"true", "1", "yes"} for row in events)
+        expected_counts = [int(counts.group(i)) for i in range(1, 5)]
+        if [total, close_n, obs_n, buy_n] != expected_counts:
+            raise ValueError("Replay CSV event counts do not match the saved report snapshot")
         markdown = render_replay_markdown(dates, signal_dates, total, close_n, obs_n, buy_n, summary["performance"])
         (target / "hybrid_daily_v2_report.md").write_text(markdown, encoding="utf-8")
         manifest_input = {"trade_date": dates[-1], "data_window": dates,
