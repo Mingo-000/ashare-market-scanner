@@ -75,6 +75,25 @@ def track_recommendation_outcomes(
                 continue
             window_dates = [str(x) for x in trading_dates[i + 1:end_index + 1]]
             window_bars = [(date, bars.get(date)) for date in window_dates]
+            special = str(event.get("special_status") or "").upper()
+            for _, bar in window_bars:
+                if bar is None:
+                    continue
+                status = str(bar.get("status") or "").upper()
+                if bar.get("is_suspended") or status in {"SUSPENDED", "HALTED"}:
+                    special = special or "SUSPENDED"
+                elif bar.get("is_delisted") or status == "DELISTED":
+                    special = special or "DELISTED"
+                elif bar.get("corporate_action"):
+                    special = special or "CORPORATE_ACTION_REVIEW_REQUIRED"
+            if special:
+                record[f"maturity_{h}d"] = "SPECIAL_OUTCOME"
+                record[f"outcome_reason_{h}d"] = special
+                record[f"close_return_{h}d_pct"] = None
+                record[f"mfe_{h}d_pct"] = None
+                record[f"mae_{h}d_pct"] = None
+                record[f"outcome_date_{h}d"] = None
+                continue
             if any(bar is None for _, bar in window_bars):
                 record[f"maturity_{h}d"] = "DATA_BLOCKED"
                 record[f"outcome_reason_{h}d"] = "missing_daily_bar_within_horizon"
@@ -104,6 +123,7 @@ def track_recommendation_outcomes(
         statuses = [record.get(f"maturity_{int(h)}d") for h in horizons]
         record["outcome_status"] = (
             "DATA_BLOCKED" if "DATA_BLOCKED" in statuses else
+            "SPECIAL_OUTCOME" if "SPECIAL_OUTCOME" in statuses else
             "IN_PROGRESS" if "IN_PROGRESS" in statuses else "MATURED"
         )
         results.append(record)
