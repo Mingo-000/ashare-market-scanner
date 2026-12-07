@@ -150,3 +150,81 @@ jobs:
           done
           cmp -s "$ENV_A/requirements-installed.txt" "$ENV_B/requirements-installed.txt" || { echo "::error::Installed package versions differ between Runners"; exit 25; }
           echo "BOTH_INDEPENDENT_RUNNER_ENVIRONMENTS_VERIFIED=true"
+
+  main-offline-regression:
+    needs: [bootstrap, verify-runner-coverage]
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/pip-cache
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/data
+      ASHARE_RESULTS_ROOT: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/results
+      ASHARE_RESEARCH_ROOT: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/research
+      ASHARE_DIAGNOSTICS_ROOT: ${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}/diagnostics
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ""
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      EMAIL_TO: ""
+      EMAIL_FROM: ""
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent Runner-local Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Prepare isolated offline test directories
+        run: |
+          set -euo pipefail
+          mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR" "$ASHARE_DATA_ROOT" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
+      - name: Verify installed runtime imports
+        run: python -c "import requests, pandas, matplotlib, baostock, akshare"
+      - name: Audit all standard business and test workflows use persistent Python
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          expected = {
+              "auction-analysis.yml",
+              "four-board-1440-collection.yml",
+              "four-board-1440-e2e-simulation.yml",
+              "four-board-afternoon-scan.yml",
+              "four-board-daily-close-analysis.yml",
+              "four-board-daily-close.yml",
+              "main-offline-full-validation.yml",
+              "market-constituents-sina-baseline.yml",
+              "market-constituents-sina-weekly.yml",
+              "market-indices-sina.yml",
+              "reporting-layer-tests.yml",
+              "reporting-smtp-delivery-test.yml",
+              "sina-sector-history-backfill.yml",
+              "storage-layer-tests.yml",
+              "universe-initialize-cloud.yml",
+          }
+          root = Path(".github/workflows")
+          for name in sorted(expected):
+              path = root / name
+              if not path.is_file():
+                  raise SystemExit(f"missing expected workflow: {path}")
+              content = path.read_text(encoding="utf-8")
+              if "scripts/activate_cloud_python.sh" not in content:
+                  raise SystemExit(f"persistent Python activation missing: {name}")
+              if "actions/setup-python@" in content:
+                  raise SystemExit(f"setup-python must not run in standard workflow: {name}")
+              if re.search(r"\bpip(?:3)?\s+install\b|python\s+-m\s+pip\s+install", content):
+                  raise SystemExit(f"pip install must not run in standard workflow: {name}")
+          print(f"STANDARD_WORKFLOW_RUNTIME_AUDIT=PASS ({len(expected)}/{len(expected)})")
+          PY
+      - name: Compile all application and test modules
+        run: python -m compileall -q ashare tests
+      - name: Run complete offline unittest suite
+        run: python -m unittest discover -s tests -p 'test*.py' -v
+      - name: Remove isolated temporary validation data and caches
+        if: always()
+        run: rm -rf "${{ github.workspace }}/.ashare-python-runtime-validation/${{ github.run_id }}"
