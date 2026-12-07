@@ -161,3 +161,39 @@ def bootstrap_mean_interval(values: Sequence[float], *, confidence: float = .95,
             "confidence": confidence, "resamples": resamples,
             "seed": seed, "method": "iid_bootstrap_proxy",
             "warning": "Use stock/sector/time clustered resampling for dependent events."}
+
+
+
+def evaluate_fixed_horizons(events: Iterable[Mapping[str, Any]], *,
+                            horizons: Sequence[int] = (1, 3, 5, 10),
+                            group_gap_days: int = 5) -> dict[str, Any]:
+    """Evaluate each fixed horizon using its own maturity field and denominator."""
+    rows = [dict(x) for x in events]
+    return {
+        f"{int(h)}d": evaluate_performance(
+            rows, return_field=f"close_return_{int(h)}d_pct",
+            maturity_field=f"maturity_{int(h)}d", group_gap_days=group_gap_days,
+        )
+        for h in horizons
+    }
+
+
+def summarize_signal_potential(events: Iterable[Mapping[str, Any]], *,
+                               horizons: Sequence[int] = (1, 3, 5, 10)) -> dict[str, Any]:
+    """Summarize MFE/MAE price-path potential; these are not realized returns."""
+    rows = [dict(x) for x in events]
+    result: dict[str, Any] = {"event_count": len(rows), "horizons": {},
+                              "scope": "signal_potential_not_realized_pnl"}
+    for horizon in horizons:
+        h = int(horizon)
+        valid = [r for r in rows if r.get(f"maturity_{h}d") == "MATURED"]
+        mfe = [v for r in valid if (v := _finite(r.get(f"mfe_{h}d_pct"))) is not None]
+        mae = [v for r in valid if (v := _finite(r.get(f"mae_{h}d_pct"))) is not None]
+        result["horizons"][f"{h}d"] = {
+            "matured_events": len(valid),
+            "mfe_count": len(mfe), "mfe_mean_pct": sum(mfe)/len(mfe) if mfe else None,
+            "mfe_median_pct": median(mfe) if mfe else None,
+            "mae_count": len(mae), "mae_mean_pct": sum(mae)/len(mae) if mae else None,
+            "mae_median_pct": median(mae) if mae else None,
+        }
+    return result
