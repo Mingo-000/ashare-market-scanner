@@ -1,6 +1,6 @@
 name: Main Offline Full-System Validation
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
