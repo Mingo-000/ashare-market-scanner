@@ -218,8 +218,10 @@ class ResearchFoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".source_sha").write_text("exact-bootstrap-sha", encoding="utf-8")
-            with patch("ashare.research.experiments.registry.REPO_ROOT", root), \\
-                 patch.dict("os.environ", {"GITHUB_SHA": "workflow-trigger-sha"}, clear=False):
+            with patch("ashare.research.experiments.registry.REPO_ROOT", root):
+                with patch.dict("os.environ", {"GITHUB_SHA": "workflow-trigger-sha"}, clear=False):
+                    from ashare.research.experiments.registry import _repository_commit_sha
+                    self.assertEqual(_repository_commit_sha(), "exact-bootstrap-sha")
                 from ashare.research.experiments.registry import _repository_commit_sha
                 self.assertEqual(_repository_commit_sha(), "exact-bootstrap-sha")
 
