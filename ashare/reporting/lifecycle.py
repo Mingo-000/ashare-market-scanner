@@ -145,7 +145,7 @@ def record_archive_status(output_dir: Path, status: str, error: str | None = Non
     archive.update({"branch": "reports", "status": status})
     if error: archive["error"] = str(error)[:1000]
     manifest["archive"] = archive
-    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def finalize_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
@@ -168,24 +168,22 @@ def _api(token: str, method: str, path: str, payload: Mapping[str, Any] | None =
 def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: Path, *,
                    experiment_id: str | None = None, token: str | None = None,
                    repository: str = "Mingo-000/ashare-market-scanner") -> dict[str, Any]:
-    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
-    if not token:
-        manifest_path = Path(report_dir) / "manifest.json"
-        if manifest_path.is_file():
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
-                                   "status": "BLOCKED_MISSING_WRITE_TOKEN"}
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        return {"status": "BLOCKED_MISSING_WRITE_TOKEN"}
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
     root = Path(report_dir); manifest_path = root / "manifest.json"
     if not manifest_path.is_file(): raise FileNotFoundError("manifest.json is required")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("quality", {}).get("status") != "PASS":
         manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
                                "status": "BLOCKED_QUALITY_FAILED"}
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return {"status": "BLOCKED_QUALITY_FAILED"}
+    token = token or os.getenv("ASHARE_GITHUB_ARCHIVE_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
+    if not token:
+        manifest["archive"] = {"branch": "reports", "commit_sha": None, "path": None,
+                               "status": "BLOCKED_MISSING_WRITE_TOKEN"}
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"status": "BLOCKED_MISSING_WRITE_TOKEN"}
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     year = trade_date[:4]
     if report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
