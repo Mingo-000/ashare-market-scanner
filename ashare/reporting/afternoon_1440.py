@@ -81,7 +81,7 @@ def save_candidate_chart(stock, rec, trade_date, history, out_dir):
     for n in (5,10,20,60):
         ax.plot(xs,d[f"ma{n}"],linewidth=0.9,label=f"MA{n}")
     ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="选股日")
-    ax.set_title(f'{rec["code"]} {rec["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
+    ax.set_title(f'{stock["code"]} {stock["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
     ax.set_ylabel("价格"); ax.grid(True,alpha=.18); ax.legend(loc="upper left",ncol=5,fontsize=8)
     volax.set_ylabel("成交量"); step=max(1,len(d)//9)
     volax.set_xticks(xs[::step]); volax.set_xticklabels([x.strftime("%m-%d") for x in d["date"].iloc[::step]],rotation=0)
