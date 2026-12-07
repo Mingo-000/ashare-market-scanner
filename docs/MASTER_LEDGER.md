@@ -476,7 +476,7 @@
 - 已完整复读 `docs/STRATEGY_PERFORMANCE_FEEDBACK.md`、`docs/RESEARCH_LAYER_ARCHITECTURE.md`、`docs/RESEARCH_LAYER_IMPLEMENTATION.md` 和专项测试计划。
 - 已检查 `strategy_result_v1`、Strategy Engine/Registry/Parameters/Scoring，以及三个实际调用方：`daily_close_task.py`、`afternoon_1440_task.py`、`auction_analysis_task.py`。当前结果Envelope的rank仍为null；14:40在解包后另行排序；竞价信号日期可能与09:26决策日期不同；三个调用方均未接入Research快照持久化。
 - Research-only代码增强：`ashare/research/events/recommendations.py` 增加独立signal_date/decision_date、decision_timestamp与occurrence identity、身份精度标签、opportunity_series_id，以及价格/上下文/lineage缺失状态；适配器保留竞价源signal_date。没有把series key冒充独立交易机会episode。
-- 新增三项专项单测；同步更新设计文档、实施文档和测试矩阵。文件级提交：`4f50f9ca5fab08be44d00a048813702a1437f763`（Research事件契约）、`6c1aaea1323e4de3ed17feba7499bd780ebbe51b`（事件契约测试）、`f93f1d028c1b1b84cb44abf0cf2335970a52f82f`（实施文档）、`72b2f1104135d02a166ded4bd556f6cd379476ac`（专项设计文档）、`d52aa675076477417ff7768e6ca362a0d0216c9b`（测试矩阵）。
+- 新增五项事件契约专项单测（含日期/决策语义、事件发生标识、机会序列键、无效价格及旧快照兼容）；同步更新设计文档、实施文档和测试矩阵。文件级提交：`4f50f9ca5fab08be44d00a048813702a1437f763`（Research事件契约）、`6c1aaea1323e4de3ed17feba7499bd780ebbe51b`（事件契约测试）、`f93f1d028c1b1b84cb44abf0cf2335970a52f82f`（实施文档）、`72b2f1104135d02a166ded4bd556f6cd379476ac`（专项设计文档）、`d52aa675076477417ff7768e6ca362a0d0216c9b`（测试矩阵）。
 - **当前状态：`PHASE_1_RESEARCH_CONTRACT_IMPLEMENTED_PENDING_RUNNER_TEST`；Phase 1整体尚未验收完成。** 当前改动未在Runner执行测试。历史快照覆盖、云端点时数据覆盖和实际价格语义尚未完成只读核验。
 - 三个生产调用方的自动快照接入属于编排/生产边界，未修改；必须另行提交精确接入点、参数/时间/价格/上下文来源及失败隔离方案，并取得用户二次确认。未创建Research workflow或Cron，未触发生产采集、扫描、邮件、历史回补、回测、Shadow或优化。
 - 下一步：先在精确最新main SHA执行Research专项测试及离线全量回归并保留Run证据；补齐无效价格与旧快照兼容测试；再提交三个调用方的独立接入审批方案。Phase 1通过前不得进入Phase 2。
