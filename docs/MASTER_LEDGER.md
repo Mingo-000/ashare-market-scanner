@@ -543,3 +543,13 @@
 - 14:40日内补采、分析/评分/图表/报告、SMTP接受、归档回读，本次Run验收通过。此为北京时间12月8日07:00对12月7日14:40数据的历史补采，不是12月7日14:40准点运行。
 - 新旧数据规则：旧Run `47793220022` 与新Run `47939841289` 分别保留独立immutable Manifest；四板块SHA不同，说明本次新建了新快照。当前代码/本次日志没有跨Run逐行比较并复用旧快照的证据，因此“内容一致时自动复用旧数据”尚未验收。未删除、未覆盖旧Run快照。
 - 15:30每日股票池更新：当前main工作流静态核对显示`universe-refresh`位于`daily-boards`之前；本次Run不是15:30工作流，故股票池更新Job尚无本轮实际Runner验收。生产Cron仍保持暂停；09:26竞价仍按用户要求不测试。
+
+
+## 21. 15:30历史补采失败修复与重跑准备（2026-12-08，北京时间）
+
+- 15:30历史补采Run [47945109480](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47945109480)（Run #7，目标日期2026-12-07）失败。日志确认两个独立缺陷：①工作流将`12/7`原样传入市场环境与日线采集，导致BaoStock交易日历收到非法日期，市场环境审计路径也因斜杠被拆成子目录；②`ashare/collectors/daily.py`第250行`missing_by_stock={}`多缩进，造成`IndentationError`，四板块均在导入阶段退出。`universe-refresh`正确跳过；`auction-pool`及`close-analysis`因前置失败跳过。没有四板块日线、涨停池、收盘分析、正式邮件或归档成功证据。
+- 修复：`daily.py`第250行缩进归位（提交`0bee80f53ee35a48ef221a51b6393bcffbe198fa`）；`collection_task.py`新增北京时间交易日期规范化，支持`YYYY-MM-DD`、当前年份`M/D`及`M-D`，拒绝非法/未来日期（提交`e50cf62acca2e3a4828357aa1cbd7f28d0a78d80`）；`runner.py`在所有任务分派前统一规范化CLI参数或`TRADE_DATE`环境变量，确保15:30市场环境、四板块日线、涨停池和收盘分析接收同一ISO日期（提交`ab83409e2210ece06e153c7844aaec549ebf2a40`）。
+- 新增日期规范化单测：短日期转ISO、ISO保持不变、非法日期和未来日期拒绝（测试文件提交`baddd164130185e8d9436b7f50111b7935566a02`，测试清理提交`ea06db56b3a5b6264ade4953df2ae026f77ae8f7`）。
+- `.github/workflows/four-board-daily-close.yml`在市场环境采集前增加`market_context_sina.py`、`collection_task.py`、`runner.py`编译及市场环境/日期单测；在每个板块日线写入前增加`daily.py`、编排模块编译和日线导入测试。任一预检失败都会阻断对应采集，避免再次出现运行到业务阶段才暴露语法错误。Workflow提交`464fad6295ec275f9793858a7a9aad648558e1cf`；`docs/WORKFLOW_INVENTORY.md`同步提交`8deb7ede0b875549719d64aa7180c7583e48c5d7`。
+- 当前代码与文档已提交`main`。本次没有执行测试Run或15:30业务Run；尚无新的编译/单测Runner结果，也没有新的采集、报告、邮件、归档验收Run ID。需要从GitHub Actions手动触发`Four Board - 15:30 Independent Collection (1+4)`，参数`collection_mode=all`、`trade_date=2026-12-07`。该Run按正常正式业务链路执行，质量门禁通过后会发送正式邮件并归档。
+- 生产Cron继续暂停；09:26竞价不测试；历史日期继续复用既有canonical股票池，不刷新当前股票池。未恢复调度，未执行本次重跑，未确认或声称正式业务闭环完成。
