@@ -113,17 +113,56 @@
 
 ## 7. 旧代码快照空间优化审计（阶段一）
 
-审计基准时间：2026-12-07（北京时间）
-审计起始代码基准：`68d69fc94c9d98d2a5e6cffcebe2792cd3682d1c`。审计期间main继续前进，复核时最新HEAD为`f22ffc7e3222e1c1344aa4fc0555addaa492061c`；`ashare/storage/runner_audit.py`仍为blob SHA `5612c329a122b269113d1537e9c497bea2f9f70a`，本次发现的inode审计缺口仍存在。
+最终只读审计时间：2026-12-07 14:12:23（北京时间）
+审计执行Run：[47761819616](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47761819616)，结论`success`。
+审计执行代码SHA：`8c6047d6141fa752c6de235ae8755fb3be2569a5`。
+台账更新时观察到main最新HEAD：`4eeda394603d250d179e09cf661c3548ee532ee0`；审计程序、测试、工作流在该HEAD仍存在，分别核验blob：`4488e080b80064f443ff8a209b149f74a0bdcfd3`、`69154612bbd33e47e8f7389baa4b5ea21ba7eb93`、`a84d6fc443158de00e4a70ab654bb7e5a2280809`。
 
-- 用户提供的旧基准 `31e5b146bfeb9be47e8fcb36dfcfef4c987dca6f` 已不是main最新HEAD。
-- 最新已核验的既有只读审计 Run `47753797614`（代码SHA `016a3debf9ce46a04236ec40085a63af3af6aead`）成功，20项存储测试通过；报告显示代码快照88个、含Git元数据77个、pack文件78个、初步候选58个。
-- 58个候选根级`.git`目录的路径累计大小为1,661,128,157 bytes（约1.66GB）。该数字不是物理可回收空间。
-- 两套Runner安装均被发现；Run日志记录Runner 1与Runner 2的Listener进程，Runner 2当时另有Worker。不得据此停用任一Runner。
-- 当前main工作流清单为16个；14个调用共享Bootstrap并指定`code_ref: main`，另有2个自包含云迁移工作流。GitHub活动Run查询当时未发现运行中任务。
-- **审计未完成/阻塞：**Run `47753797614`的`ashare/storage/runner_audit.py`未采集`st_dev/st_ino/st_nlink`，未完成跨目录硬链接及活动进程工作目录关联核验；日志仅展示最大的12个候选目录，未输出完整58项清单。该Run也未上传Artifact，完整JSON仅保存在云端diagnostics。
-- 因此，真实可回收物理空间、逐目录风险及可安全处置清单均为`UNKNOWN / NOT VERIFIED`。不得将1.66GB作为清理收益，不得删除或改动任何快照、Git元数据、Runner或缓存。
-- 阶段一状态：`BLOCKED_PENDING_COMPLETE_READ_ONLY_INODE_AUDIT`。后续须先补齐只读审计能力并在云端执行，输出58项逐目录清单、inode/硬链接归属、活动引用及按实际分配块计算的可回收空间；完成后再更新本节。未经用户单独授权，不进入任何清理操作。
-- 本次未执行数据迁移、云硬盘/COS配置、正式业务任务或破坏性操作。
-- 审计期间main新增研究/策略相关提交，未改变本次审计脚本；本次不将起始SHA误报为最终HEAD。后续深度审计必须以实际执行时重新读取的HEAD为准。
+### 7.1 完成状态
+
+- 阶段一五项未完成内容已完成：58个候选目录完整清单、inode属性、跨目录硬链接、活动进程引用、真实分配块估算及逐目录风险报告均已由云端只读Run执行。
+- 审计程序已增强：逐文件记录`st_dev/st_ino/st_nlink/st_size/st_blocks`；扫描整个云端资产根目录定位候选inode的全部硬链接；读取`/proc`中的进程cwd/exe/fd，识别候选快照活动引用；输出全部快照及58个候选目录的完整JSON。
+- 存储测试共23项，全部通过（Run 47761819616，`Ran 23 tests`）。
+- 初次完整测试发现硬链接测试断言字段错误，已修复；最终Run 47761819616通过全部23项测试并完成只读审计。不得引用前一次失败Run 47761450072作为最终验收。
+
+### 7.2 云端审计结果
+
+完整报告（云端权威诊断文件，不回传GitHub）：
+`/var/lib/ashare-cloud-assets/runtime/diagnostics/runner-storage-audit-47761819616/runner-storage-audit.json`
+
+| 指标 | 最终结果 |
+|---|---:|
+| 代码快照目录总数 | 94 |
+| 通过原候选规则的根级Git元数据目录 | 58 |
+| 58个候选根级`.git`逻辑字节 | 1,661,128,157 bytes |
+| 候选元数据实际分配文件块 | 1,665,933,312 bytes（约1.55 GiB） |
+| 候选元数据文件inode数 | 1,566 |
+| 存在硬链接的候选inode | 0 |
+| 候选目录外共享链接 | 0 |
+| 资产根目录之外未解析链接 | 0 |
+| 有活动进程引用的候选目录 | 0 |
+| 因活动引用阻止回收的inode | 0 |
+| 文件数据块可回收估算（仅限58个根级`.git`元数据） | 1,665,933,312 bytes |
+
+核算口径：按唯一`(st_dev, st_ino)`去重，物理分配量使用`st_blocks × 512`；只有当资产根目录观察到的链接数等于`st_nlink`、全部链接均位于58个候选根级`.git`目录内、且没有活动进程引用时，才计入可回收估算。此次1566个候选inode均满足条件，且均无硬链接；未发现资产根目录之外未解析链接。
+
+**解释限制：**1,665,933,312 bytes是理论上移除这58个根级`.git`元数据目录后可释放的文件数据块，不代表删除整个58个代码快照目录的空间，也不包含文件系统内部元数据开销。所有快照源代码文件仍然保留。
+
+### 7.3 逐目录清单与风险
+
+58个候选目录逐项包含：SHA目录名、绝对路径、逻辑元数据字节、实际分配字节、候选inode数、硬链接风险数、外部/共享链接数、活动进程引用数及风险分类。完整58项及每个文件的inode明细均保存在上述云端JSON的`code_snapshots.all_snapshots`、`code_snapshots.inode_audit.inode_records`和`per_candidate`字段中。
+
+最终58项均为：活动进程引用0、硬链接风险inode 0、外部/共享链接inode 0；分类为`NO_ACTIVE_OR_EXTERNAL_LINK_OBSERVED_REVIEW_REQUIRED`。这表示本次扫描未发现运行引用或硬链接阻碍，不代表自动获得删除许可。
+
+### 7.4 Runner、工作流与保护边界
+
+- 两套Runner服务均为`ActiveState=active`、`SubState=running`；两个Listener均存在，审计时另观察到Runner 1的Worker。没有停用、重启或修改Runner。
+- GitHub Actions审计Run结束时成功；本次审计程序只读云端资产并写入新的diagnostics报告目录。
+- 没有删除、移动、覆盖任何现存快照、Git元数据、缓存、原始数据、正式结果或归档；`deletions_performed=0`、`services_changed=0`。
+- 没有配置COS、购买或挂载独立云硬盘，也没有迁移数据。
+- **阶段一状态：`VERIFIED_EXECUTION`。**五项只读审计工作全部完成。
+
+### 7.5 后续门禁
+
+本节只完成审计，不授权清理。尽管理论文件数据块可回收量约1.55 GiB，58个快照的`.git`元数据仍受现行存储规范保护。任何删除Git元数据、快照或其他资产的操作，必须另行提交逐项路径、影响范围、回滚方案并取得用户单独授权；在授权前全部原样保留。
 
