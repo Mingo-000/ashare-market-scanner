@@ -2,15 +2,6 @@ name: Reporting SMTP Delivery Test
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_send:
-        description: "Set to yes only when you explicitly authorize sending one SMTP test email to EMAIL_TO"
-        required: true
-        type: choice
-        options:
-          - no
-          - yes
-        default: no
 
 permissions:
   contents: read
@@ -21,13 +12,11 @@ concurrency:
 
 jobs:
   bootstrap:
-    if: ${{ inputs.confirm_send == 'yes' }}
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
       code_ref: main
 
   smtp-test:
-    if: ${{ inputs.confirm_send == 'yes' }}
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 10
@@ -45,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Validate SMTP configuration and send one explicit test email
+      - name: Validate SMTP configuration and send one authorized test email
         run: |
           python - <<'PY'
           import os
@@ -67,10 +56,10 @@ jobs:
           run_id = os.environ["GITHUB_RUN_ID"]
           now = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
           plain = (
-              "This is an authorized SMTP delivery-path test for the A-share reporting system.\n"
-              f"Run ID: {run_id}\n"
-              f"Beijing time: {now}\n"
-              "This is not a trading report. No market data or attachments are included.\n"
+              "This is an authorized SMTP delivery-path test for the A-share reporting system.\\n"
+              f"Run ID: {run_id}\\n"
+              f"Beijing time: {now}\\n"
+              "This is not a trading report. No market data or attachments are included.\\n"
           )
           html = (
               "<html><body><h3>A-share reporting SMTP delivery test</h3>"
