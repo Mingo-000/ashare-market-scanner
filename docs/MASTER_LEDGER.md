@@ -2320,3 +2320,41 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - PR #18（refactor/ashare-business-system）已合并并关闭；旧refactor分支仍保留历史引用。其当前相对main仅有workflow清理差异，且代码主体已在main。旧分支不再是运行时来源。
 - 旧开发/测试分支的workflow YAML已清理，bootstrap拒绝非main代码源；但分支删除及分支保护规则修改当前连接器不支持。并且多条旧分支含有main没有的原始数据、历史输出、图表、报告或迁移manifest，必须保留资产可追溯性，不可批量删除。
 - 当前结论：main-only代码源和自动工作流隔离已实施；全量离线测试待手动运行；旧分支物理删除/只读锁定未完成；PR #17独有功能迁移待用户二次确认。
+
+
+## 9.124 存储整改第一轮验收与云端Runner实测（2026-12-07，北京时间）
+
+### 已提交的实现
+- 资产根目录配置：`ashare/storage/paths.py`；默认根路径保持`/var/lib/ashare-cloud-assets`。
+- 生命周期分类：`ashare/storage/lifecycle.py`；只分类、不删除；正式资产与未知资产默认保护。
+- Runner审计：`ashare/storage/runner_audit.py`；只读读取服务、进程、安装目录、工具缓存和代码快照，不修改服务或文件。
+- 云端存储规范：`docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md`；架构总览同步更新`docs/ARCHITECTURE_TARGET.md`。
+- 主业务工作流的存储根路径已改为Repository Variables配置，默认值不变：`auction-analysis.yml`、`four-board-1440-collection.yml`、`four-board-afternoon-scan.yml`、`four-board-daily-close-analysis.yml`、`four-board-daily-close.yml`、`market-constituents-sina-baseline.yml`、`market-constituents-sina-weekly.yml`、`market-indices-sina.yml`、`sina-sector-history-backfill.yml`、`universe-initialize-cloud.yml`及`_cloud-code-bootstrap.yml`。
+- 上述主业务工作流设置`PYTHONDONTWRITEBYTECODE=1`与`PIP_NO_CACHE_DIR=1`，防止新增pyc和pip下载缓存持续堆积。
+- bootstrap增加后端与挂载点前置检查：当前只允许filesystem；未来启用挂载检查时，未挂载会在创建结果目录前停止。
+- `ashare/diagnostics/market_source_comparison.py`改为通过统一`diagnostics_root()`输出，避免硬编码系统盘路径。
+- `auction-analysis.yml`移除本轮环境变量合并产生的重复`PYTHONDONTWRITEBYTECODE`键。
+
+### 自动化测试
+- 存储测试工作流：`Storage Layer Tests and Read-Only Runner Audit`。
+- Run `47751837558`：18项存储路径、生命周期和审计单元测试全部通过；Runner只读审计成功。
+- Run `47752158855`：18项测试全部通过；详细Runner审计成功。
+- Run `47752512639`：18项测试全部通过；详细Runner审计成功。
+- Run `47753211373`：增加Git快照HEAD/工作区只读核验后的审计，状态PENDING，待结果；未因此暂停或修改任何业务任务。
+
+### 云端只读审计结果（Run 47752773220）
+- 系统盘：总容量约42.16GB，已用约25.04GB，可用约15.27GB，使用率59.40%；当前资产根目录仍在系统盘挂载体系内（`is_mount=false`）。
+- 正式资产：`current`约3.59GB；`runtime/results`约50MB；`runtime/simulations`约472MB；`runtime/research`当前为空。
+- 运行资产：`runtime/code`约8.59GB；`runtime/diagnostics`约689MB。
+- 代码快照：84个目录，其中77个含Git元数据、78个pack文件，pack总量约2.24GB；另有7个已采用`.source_sha`标记的轻量快照。旧快照存在明显的Git元数据堆积可能，但在逐目录验证HEAD、工作区状态和引用关系前，不得清理。
+- Runner服务：`tencent-cloud-runner`与`tencent-cloud-runner-2`两个systemd服务均显示active/running，两个Listener进程均存在；本次工作进程在不同Run中分别被两套Runner接收，不能把其中一套简单视为闲置。
+- Runner安装目录：`/opt/actions-runner`约2.07GB，其中`_work/_tool`约736MB、`externals`约599MB、`bin`约85MB；`/opt/actions-runner-2`约1.65GB，其中`_work/_tool`约565MB、`externals`约599MB、`bin`约85MB。
+- 迁移压缩包`ashare-cloud-assets-47330405782.tar.gz`仍约1.44GB；未读取内容、未删除、未移动。
+- 所有审计均为只读，`deletions_performed=0`，`services_changed=0`。
+
+### 当前结论与未完成事项
+- 第二步的路径统一、生命周期规则、未来挂载配置、缓存增长抑制已实施；旧代码快照和其他缓存尚未清理。
+- 第四步已完成Runner实测和不增加新缓存的代码侧优化；由于两套Runner均在运行且均被工作流使用，停用任何一套会影响并发/排队能力，暂不擅自停用。
+- 代码快照旧Git元数据核验仍待Run `47753211373`；即使核验通过，也只形成可清理候选清单，仍需用户单独授权才可删除Git元数据。
+- 第五步已完成云硬盘挂载路径预留和COS未实现后端保护；当前没有新增云硬盘、没有配置COS、没有切换Repository Variables、没有迁移任何资产。
+- 任何后续清理、Runner停用、正式存储根切换、云硬盘/COS迁移，均须另行明确授权。
