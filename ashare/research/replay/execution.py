@@ -21,12 +21,22 @@ def assess_daily_fill(signal_date: str, entry_date: str, row: Mapping[str, Any] 
     if side not in {"BUY", "SELL"}: raise ValueError("side must be BUY or SELL")
     if quantity <= 0: raise ValueError("quantity must be positive")
     if row is None: return {"status":"NO_FILL","reason":"missing_execution_bar","fill_price":None,"quantity":0.0,"model":asdict(model)}
+    status = str(row.get("status") or "").strip().upper()
+    def flag(value):
+        return value is True or str(value).strip().lower() in {"1", "true", "yes", "y"}
+    if flag(row.get("is_suspended")) or status in {"SUSPENDED", "HALTED"}:
+        return {"status":"NO_FILL","reason":"suspended_or_halted","fill_price":None,"quantity":0.0,"model":asdict(model)}
+    if flag(row.get("is_delisted")) or status == "DELISTED":
+        return {"status":"NO_FILL","reason":"delisted","fill_price":None,"quantity":0.0,"model":asdict(model)}
+    if flag(row.get("corporate_action")):
+        return {"status":"NO_FILL","reason":"corporate_action_review_required","fill_price":None,"quantity":0.0,"model":asdict(model)}
     def number(k):
         try:
             v=float(row.get(k)); return v if v == v and abs(v) != float("inf") else None
         except (TypeError,ValueError): return None
     op,hi,lo,cl,vol=(number(k) for k in ("open","high","low","close","volume"))
-    if any(v is None for v in (op,hi,lo,cl,vol)) or min(op,hi,lo,cl) <= 0 or vol < 0 or hi < lo:
+    if (any(v is None for v in (op,hi,lo,cl,vol)) or min(op,hi,lo,cl) <= 0
+            or vol < 0 or hi < lo or hi < max(op, cl) or lo > min(op, cl)):
         return {"status":"NO_FILL","reason":"invalid_or_suspended_bar","fill_price":None,"quantity":0.0,"model":asdict(model)}
     if t_plus_one and side == "SELL" and entry_date == signal_date:
         return {"status":"NO_FILL","reason":"T_PLUS_ONE_RESTRICTION","fill_price":None,"quantity":0.0,"model":asdict(model)}
