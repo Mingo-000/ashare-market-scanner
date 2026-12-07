@@ -300,3 +300,12 @@ Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer,
 - Important correctness fixes (snapshot hash validation, decision-price reference, calendar validation, exit maturity/special-bar handling, cadence period-end flags and paired-track maturity checks) were committed after Run #44. They have not yet been tested on current HEAD.
 - Current retest target is the latest main commit after those fixes; see the test plan Section 10. The manual-only validation workflow must be triggered again.
 - No historical backfill, full replay, optimization, Shadow run, production scan, formal email or scheduled research job has been started.
+
+
+### 13.5 Repository-wide regression follow-up (2026-12-07)
+
+- Main Offline Full-System Validation Run #45 ([47762525221](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47762525221)) executed on main SHA `494129394fefc2d25639e174ac5ef1307df8f4f6`: 288 tests, 287 passed, one error. The 12 Strategy Performance & Feedback tests passed.
+- The only remaining error was an outdated test invocation in `tests/unit/test_afternoon_1440_reporting.py`; the test passed a report, CSV paths and output directory directly to Notifications instead of constructing a Reporting email draft.
+- Corrected the test to use `build_email_draft(report, paths, self.out)` followed by `send_email(draft)`, preserving the missing-secrets/no-SMTP assertion.
+- Fix is committed on main as `47d6e0eba148200fcc61a0ca9283b12f9e6bd7f8`. This is a test-only correction; no production notification, orchestration, Strategy or Research runtime behavior was changed.
+- The fix has not yet been executed by the Runner. Repository-wide verification remains pending until a new Main Offline Full-System Validation run passes on a commit containing this fix.
