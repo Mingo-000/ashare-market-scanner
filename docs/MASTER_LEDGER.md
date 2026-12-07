@@ -44,20 +44,20 @@
 ## 4. 当前验收与待办
 
 ### A. main离线全量验证
-- 状态：`IN_PROGRESS`。
+- 状态：`TODO_OR_BLOCKED`（依赖隔离修复已提交，待用户重新手动触发）。
 - Run [47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)，#43，手动触发。
 - 代码提交：`1355adc2dc4da0d46184321049bbc621cbfd8d2b`。
 - 已验证：Bootstrap成功，云端Runner完成main代码准备和SHA校验；Python 3.11初始化及隔离临时目录创建成功。
 - Run #43最终失败于依赖安装；pip为满足`requirements.txt`中的`akshare>=1.18.0`反复回溯版本，但Runner环境没有可用的`lxml`分发包，报`ResolutionImpossible`。旧分支引用检查、compileall和unittest均被跳过；always清理步骤成功。
 - 离线单测不调用实时AKShare采集；AKShare仅在竞价collector实际请求时延迟导入。现已新增`requirements-test.txt`，仅安装离线测试需要的requests、pandas和matplotlib，避免将生产采集依赖带入离线测试环境。
-- 修复后的workflow尚待用户手动重新触发。验收标准仍为分支引用检查通过、`python -m compileall -q ashare tests`通过、`python -m unittest discover -s tests -p 'test*.py' -v`全部通过、always清理步骤完成。不得缩小编译或测试范围伪称全量通过。
+- 修复提交：`requirements-test.txt` commit `a1a283d1a19ddc5294800179c2670667f8f2e608`；workflow依赖安装步骤 commit `108da59c68e81c9a265c0b465f9ebb0c3bc7b43a`。修复后的workflow尚待用户手动重新触发。验收标准仍为分支引用检查通过、`python -m compileall -q ashare tests`通过、`python -m unittest discover -s tests -p 'test*.py' -v`全部通过、always清理步骤完成。不得缩小编译或测试范围伪称全量通过。
 - 该workflow仅手动触发，不执行生产任务、不发送正式邮件。
 
 ### B. main-only架构核验
 - 静态核验：`main` 当前16个workflow文件；14个调用共享Bootstrap并指定 `code_ref: main`；2个云端迁移workflow在main的YAML内执行自包含脚本，没有从旧业务分支获取代码。
 - Bootstrap固定 `main` 并拒绝非main输入。
 - 全量验证workflow中的旧分支字符串是静态审计匹配规则，审计步骤排除自身，不是运行依赖。
-- 尚需结合Run #43结果完成最终验收，并将当前workflow清单、文档入口和分支清理状态统一。
+- main-only代码来源与workflow引用静态核验已完成；动态全量编译/单测尚未通过，最终验收待修复后的手动Run完成。旧分支清理状态在用户删除并复核后单独关闭。
 
 ### C. 旧分支清理
 - 状态：`WAITING_FOR_USER_ACTION`。
