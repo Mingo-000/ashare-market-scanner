@@ -68,6 +68,9 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             if actual != expected: errors.append(f"all_market_csv_count_mismatch:{actual}!={expected}")
         for board in report.get("boards", []):
             for candidate in board.get("candidates", []):
+                score = candidate.get("score_total")
+                if score is not None and float(score) < 80:
+                    continue
                 chart = candidate.get("chart_file")
                 if not chart or not (root / chart).is_file():
                     errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
@@ -140,12 +143,16 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
 
-def record_archive_status(output_dir: Path, status: str, error: str | None = None) -> None:
+def record_archive_status(output_dir: Path, status: str, error: str | None = None,
+                          details: Mapping[str, Any] | None = None) -> None:
     path = Path(output_dir) / "manifest.json"
     if not path.is_file(): return
     manifest = json.loads(path.read_text(encoding="utf-8"))
     archive = dict(manifest.get("archive") or {})
     archive.update({"branch": "reports", "status": status})
+    if details:
+        archive.update({key: value for key, value in details.items()
+                        if key not in {"status", "error"} and value is not None})
     if error: archive["error"] = str(error)[:1000]
     manifest["archive"] = archive
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -220,8 +227,21 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
         if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
         relative = f"research/{report_type}/{experiment_id}/{run_id}"
     else: relative = f"test/{run_id}"
-    files = sorted(p for p in root.rglob("*") if p.is_file())
-    if not files: raise RuntimeError("empty report directory")
+    all_files = sorted(p for p in root.rglob("*") if p.is_file())
+    excluded_chart_files = [
+        p.relative_to(root).as_posix() for p in all_files
+        if report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts"
+    ]
+    files = [
+        p for p in all_files
+        if not (report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts")
+    ]
+    if not files: raise RuntimeError("empty report directory after archive exclusions")
+    archive_manifest = dict(manifest)
+    archive_manifest["files"] = [
+        item for item in manifest.get("files", [])
+        if not (report_type == "daily_1440" and str(item.get("path", "")).startswith("charts/"))
+    ]
     prefix = f"{relative}/"
     try:
         _api(token, "GET", f"/repos/{repository}/contents/{prefix.rstrip('/')}?ref=reports")
@@ -234,7 +254,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
             remote_manifest = json.loads(base64.b64decode(remote_manifest_payload["content"]).decode("utf-8"))
         except Exception as exc:
             raise FileExistsError(f"archive path already exists but its receipt cannot be verified: {relative}") from exc
-        local_hashes = {item.get("path"): item.get("sha256") for item in manifest.get("files", [])}
+        local_hashes = {item.get("path"): item.get("sha256") for item in archive_manifest.get("files", [])}
         remote_hashes = {item.get("path"): item.get("sha256") for item in remote_manifest.get("files", [])}
         remote_archive = remote_manifest.get("archive") or {}
         if (remote_manifest.get("run_id") == run_id
@@ -263,11 +283,12 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     content_commit = _api(token, "POST", f"/repos/{repository}/git/commits", {
         "message": f"Archive {report_type} report {trade_date} run {run_id}",
         "tree": tree["sha"], "parents": [parent]})
-    manifest["archive"] = {"branch": "reports", "commit_sha": content_commit["sha"],
+    archive_manifest["archive"] = {"branch": "reports", "commit_sha": content_commit["sha"],
                            "path": relative, "status": "ARCHIVED",
-                           "compressed_files": compressed_files}
+                           "compressed_files": compressed_files,
+                           "excluded_chart_files": excluded_chart_files}
     manifest_blob = _api(token, "POST", f"/repos/{repository}/git/blobs", {
-        "content": base64.b64encode((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii"),
+        "content": base64.b64encode((json.dumps(archive_manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")).decode("ascii"),
         "encoding": "base64"})
     content_data = _api(token, "GET", f"/repos/{repository}/git/commits/{content_commit['sha']}")
     manifest_tree = _api(token, "POST", f"/repos/{repository}/git/trees", {
