@@ -44,23 +44,24 @@
 ## 4. 当前验收与待办
 
 ### A. main离线全量验证
-- 状态：`TODO_OR_BLOCKED`（依赖隔离及Reporting单行语法修复已提交，待用户重新手动触发）。
-- Run [47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)，#43，手动触发。
-- 代码提交：`1355adc2dc4da0d46184321049bbc621cbfd8d2b`。
-- 已验证：Bootstrap成功，云端Runner完成main代码准备和SHA校验；Python 3.11初始化及隔离临时目录创建成功。
-- Run #43最终失败于依赖安装；pip为满足`requirements.txt`中的`akshare>=1.18.0`反复回溯版本，但Runner环境没有可用的`lxml`分发包，报`ResolutionImpossible`。旧分支引用检查、compileall和unittest均被跳过；always清理步骤成功。
-- 离线单测不调用实时AKShare采集；AKShare仅在竞价collector实际请求时延迟导入。现已新增`requirements-test.txt`，仅安装离线测试需要的requests、pandas和matplotlib，避免将生产采集依赖带入离线测试环境。
-- 依赖修复提交：`requirements-test.txt` commit `a1a283d1a19ddc5294800179c2670667f8f2e608`；workflow依赖安装步骤 commit `108da59c68e81c9a265c0b465f9ebb0c3bc7b43a`。
-- 重新检查当前main发现下一处已知编译阻断仍存在：`ashare/reporting/auction.py:99` 的f-string嵌套双引号在Python 3.11下产生SyntaxError。此前用户对Reporting的R-07决定为暂不修改；用户于2026-12-07明确授权仅修复该行语法错误；修复仅调整f-string内引号，不改变Reporting职责、接口或业务行为。完整全仓编译必须包含该文件，不能排除Reporting或缩小范围。
-- 因此状态为单行修复已提交，待用户手动重跑完整workflow；验收标准仍为分支引用检查、全仓compileall、完整unittest全部通过及always清理步骤完成。
-- 该workflow仅手动触发，不执行生产任务、不发送正式邮件。
-
+- 状态：`IMPLEMENTED_PENDING_NEW_RUN`；Run #44不是通过结果，最新修复尚未在云端重新执行。
+- Run #43：[47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因生产依赖AKShare/lxml安装失败，未进入compileall和unittest。
+- Run #44：[47760688278](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47760688278)，执行SHA `828ed4a29e71055be1331fcc452ffa6a67166a29`；Bootstrap、测试依赖、旧分支引用检查、全仓compileall及清理步骤通过；282项单测中2项失败、15项错误。
+- Run #44失败不是删除旧分支导致main代码缺失。主要是迁移后测试仍引用旧模块/旧接口、错误的mock路径和测试数据夹具；另有报告重建调用参数顺序的真实缺陷及过期断言。
+- 已按当前main架构修复：14:40测试不再引用已移交Reporting的数据图表采集函数；Reporting/Notifications测试改用邮件草稿接口；竞价池mock改为当前preparation模块；09:26编排测试改为采集专责边界；股票池调度测试改为当前入口并使用离线BaoStock stub；SMTP和board_for测试改为当前模块；竞价报告断言更新为现行文案。
+- 修复了真实生产缺陷：`ashare/reporting/rebuild.py`调用15:30 `build_email_draft`时参数顺序错误，现按当前Reporting函数签名传参。修正报告重建测试的临时目录断言位置。
+- 修复提交包含：`c60e549`、`51a3380`、`4eeda39`、`26be189`、`50d4f92`、`f593f13`、`2364e95`、`1c92cf1`、`98e7f61`、`0f2a792`、`a738566`、`94a7396`、`08dc039`、`596b9c4`。
+- Bootstrap现校验触发ref必须为`refs/heads/main`，并使用本次workflow事件的不可变`github.sha`下载代码，不再运行中查询main分支最新HEAD；修复可避免工作流启动与实际测试代码SHA漂移。
+- 最新main HEAD：`596b9c45660774fff0c74f0b65a0fc6458ea841f`。所有改动均提交main；未恢复旧分支，未启动生产任务。
+- **待办：**从GitHub Actions的Main Offline Full-System Validation工作流手动选择`main`触发新Run。通过标准仍是旧分支引用检查、全仓compileall、完整unittest全部通过、隔离目录清理成功；未通过前不得宣称完整验收完成。
+- 该workflow只执行离线验证，不采集行情、不扫描、不运行竞价、不发送正式邮件。
+ 
 ### B. main-only架构核验
-- 静态核验：`main` 当前16个workflow文件；13个调用共享Bootstrap并指定 `code_ref: main`；2个云端迁移workflow在main的YAML内执行自包含脚本，没有从旧业务分支获取代码。
-- Bootstrap固定 `main` 并拒绝非main输入。
-- 全量验证workflow中的旧分支字符串是静态审计匹配规则，审计步骤排除自身，不是运行依赖。
-- main-only代码来源与workflow引用静态核验已完成；动态全量编译/单测尚未通过，最终验收待修复后的手动Run完成。旧分支清理状态在用户删除并复核后单独关闭。
-
+- 静态核验：`main`当前16个workflow文件；13个调用共享Bootstrap并显式传入`code_ref: main`；2个云端迁移workflow为main内自包含脚本，不从其他分支获取业务代码。
+- Bootstrap固定业务代码来源为main，拒绝非main输入；现进一步要求调用workflow必须由`refs/heads/main`触发，并使用事件SHA固定快照。
+- 全量验证workflow中的旧分支字符串仅为静态审计搜索模式，审计步骤排除自身文件，不是运行依赖。
+- 当前main-only静态架构检查已完成；动态全量测试等待最新main SHA的新Run验收。旧分支清理状态另见C节。
+ 
 ### C. 旧分支清理
 - 状态：`VERIFIED_EXECUTION`。
 - 用户已在GitHub网页端完成删除；助手重新读取全部分支并翻页核验，当前仅剩 `data`、`main`、`reports` 三个分支，第二页为空。
