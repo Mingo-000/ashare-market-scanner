@@ -94,3 +94,10 @@ if __name__ == "__main__":
 
 # Included in the canonical cloud validation command via this research integration module.
 from tests.unit.test_research_foundation import ResearchFoundationTests
+
+
+class ResearchWalkForwardOrderTests(unittest.TestCase):
+    def test_walk_forward_rejects_unsorted_dates(self):
+        from ashare.research.evaluation.robustness import walk_forward_windows
+        with self.assertRaises(ValueError):
+            walk_forward_windows(["d02","d01","d03"],train_size=1,validation_size=1,test_size=1)
