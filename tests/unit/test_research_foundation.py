@@ -213,4 +213,14 @@ class ResearchFoundationTests(unittest.TestCase):
         for name in ("prepare_dataset", "start_experiment", "finalize_experiment", "fail_experiment", "get_strategy"):
             self.assertTrue(callable(getattr(daily_v3, name)), name)
 
+
+    def test_experiment_records_exact_bootstrap_source_sha_before_workflow_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".source_sha").write_text("exact-bootstrap-sha", encoding="utf-8")
+            with patch("ashare.research.experiments.registry.REPO_ROOT", root), \\
+                 patch.dict("os.environ", {"GITHUB_SHA": "workflow-trigger-sha"}, clear=False):
+                from ashare.research.experiments.registry import _repository_commit_sha
+                self.assertEqual(_repository_commit_sha(), "exact-bootstrap-sha")
+
 if __name__ == "__main__": unittest.main()
