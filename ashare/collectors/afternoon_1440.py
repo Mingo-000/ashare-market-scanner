@@ -4,6 +4,9 @@ This module owns external requests, raw-row parsing and the existing normalized
 return contracts. Strategy selection and report presentation remain elsewhere.
 """
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+BJ = ZoneInfo('Asia/Shanghai')
 
 import pandas as pd
 import requests
@@ -139,7 +142,7 @@ def collect_board(
         "parsed_rows": parsed,
         "bad_rows": bad,
         "request_errors": errors,
-        "collected_at": datetime.now().astimezone().isoformat(),
+        "collected_at": datetime.now(BJ).isoformat(timespec="seconds"),
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "target_interval": "14:35-14:40",
         "target_bar_end_time": target_time,

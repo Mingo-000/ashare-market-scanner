@@ -1,0 +1,66 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path, load_intraday_board_snapshot
+
+class IntradaySnapshotAccessTests(unittest.TestCase):
+    def _fixture(self, root):
+        run_id, trade_date = "test-run-1", "2026-12-07"
+        relative = Path("boards/main_sh/intraday_5m") / trade_date / "main_sh.json"
+        artifact = root / relative
+        artifact.parent.mkdir(parents=True)
+        payload = {
+            "board": "main_sh", "trade_date": trade_date, "target_time": "14:40",
+            "universe_count": 1, "valid_target_bars": 1, "raw_rows": 2,
+            "parsed_rows": 2, "bad_rows": 0, "request_errors": [],
+            "collected_at": "2026-12-07T14:41:00+08:00",
+            "stocks": [{"stock": {"code": "600001", "name": "测试股份", "sec_code": "sh.600001", "board": "main_sh"},
+                        "bars": [{"dt": "2026-12-07T14:40:00", "open": 10.0, "close": 10.2, "high": 10.3, "low": 9.9, "volume": 12.0}],
+                        "parse_stats": {"raw": 2, "parsed": 2, "bad": 0}}],
+        }
+        artifact.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        manifest = {"schema_version": "ashare_intraday_collection_manifest_v1",
+                    "trade_date": trade_date, "run_id": run_id, "target_time": "14:40",
+                    "status": "PASS", "boards": [{"board": "main_sh", "status": "PASS",
+                    "universe_count": 1, "valid_target_bars": 1, "coverage": 1.0,
+                    "collection_file": relative.as_posix(), "sha256": digest,
+                    "collected_at_bj": "2026-12-07T14:41:00+08:00"}]}
+        path = collection_manifest_path(trade_date, run_id, root)
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return trade_date, run_id, artifact, path
+
+    def test_loads_exact_frozen_board_snapshot_and_restores_datetime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, artifact, manifest = self._fixture(root)
+            result = load_intraday_board_snapshot("main_sh", trade_date, run_id, root=root)
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["collection_file"], str(artifact))
+            self.assertEqual(result["collection_manifest_file"], str(manifest))
+            self.assertEqual(result["results"][0][1][0]["dt"], datetime(2026, 12, 7, 14, 40))
+            self.assertEqual(result["stocks"][0]["code"], "600001")
+
+    def test_rejects_modified_collection_artifact_by_sha256(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, artifact, _ = self._fixture(root)
+            artifact.write_text(artifact.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
+                load_intraday_board_snapshot("main_sh", trade_date, run_id, root=root)
+
+    def test_rejects_wrong_board_or_missing_run_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, _, _ = self._fixture(root)
+            with self.assertRaisesRegex(ValueError, "Unsupported board"):
+                load_intraday_board_snapshot("unknown", trade_date, run_id, root=root)
+            with self.assertRaises(FileNotFoundError):
+                load_intraday_board_snapshot("main_sh", trade_date, "different-run", root=root)
+
+if __name__ == "__main__":
+    unittest.main()

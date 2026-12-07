@@ -1,0 +1,92 @@
+"""Validated read-only access to immutable 14:40 K-line collection snapshots."""
+from __future__ import annotations
+import hashlib
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from ashare.storage.paths import data_root
+
+BOARDS = ("main_sh", "main_sz", "chinext", "star")
+
+def collection_manifest_path(trade_date: str, run_id: str, root: Path | None = None) -> Path:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(trade_date)):
+        raise ValueError(f"Invalid trade_date: {trade_date!r}")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", str(run_id)):
+        raise ValueError(f"Invalid collection run_id: {run_id!r}")
+    base = Path(root) if root is not None else data_root()
+    return base / "market_snapshots" / "intraday_1440" / trade_date / f"{run_id}.json"
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time: str = "14:40", root: Path | None = None):
+    base = Path(root) if root is not None else data_root()
+    path = collection_manifest_path(trade_date, run_id, base)
+    if not path.is_file():
+        raise FileNotFoundError(f"14:40 collection manifest is missing: {path}")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    expected = {"schema_version": "ashare_intraday_collection_manifest_v1",
+                "trade_date": trade_date, "run_id": run_id, "target_time": target_time}
+    for key, value in expected.items():
+        if manifest.get(key) != value:
+            raise ValueError(f"Collection manifest {key} mismatch: {manifest.get(key)!r} != {value!r}")
+    return manifest, path
+
+def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str = "14:40", root: Path | None = None) -> dict[str, Any]:
+    if board not in BOARDS:
+        raise ValueError(f"Unsupported board: {board!r}")
+    base = Path(root) if root is not None else data_root()
+    manifest, manifest_path = load_intraday_collection_manifest(trade_date, run_id, target_time, base)
+    entry = next((item for item in manifest.get("boards", []) if item.get("board") == board), None)
+    if entry is None:
+        raise FileNotFoundError(f"Board {board} is absent from collection manifest {manifest_path}")
+    relative = entry.get("collection_file")
+    if not relative:
+        raise FileNotFoundError(f"Board {board} has no persisted collection file")
+    artifact = (base / relative).resolve()
+    base_resolved = base.resolve()
+    if artifact != base_resolved and base_resolved not in artifact.parents:
+        raise ValueError("Collection artifact path escapes the canonical data root")
+    if not artifact.is_file():
+        raise FileNotFoundError(f"Persisted {board} collection file is missing: {artifact}")
+    actual_hash = _sha256(artifact)
+    if actual_hash != entry.get("sha256"):
+        raise ValueError(f"Persisted {board} collection SHA256 mismatch")
+    payload = json.loads(artifact.read_text(encoding="utf-8"))
+    for key, value in (("board", board), ("trade_date", trade_date), ("target_time", target_time)):
+        if payload.get(key) != value:
+            raise ValueError(f"Persisted {board} collection {key} mismatch")
+    stocks, results = [], []
+    for item in payload.get("stocks", []):
+        stock = item.get("stock") or {}
+        bars = []
+        for bar in item.get("bars", []):
+            normalized = dict(bar)
+            normalized["dt"] = datetime.fromisoformat(str(bar["dt"]))
+            bars.append(normalized)
+        stocks.append(stock)
+        results.append((stock, bars, dict(item.get("parse_stats") or {})))
+    if len(stocks) != int(payload.get("universe_count", -1)):
+        raise ValueError(f"Persisted {board} collection universe count mismatch")
+    errors = list(payload.get("request_errors") or [])
+    valid = int(payload.get("valid_target_bars", 0))
+    universe = len(stocks)
+    coverage = valid / max(universe, 1)
+    status = "PASS" if universe > 0 and valid == universe and not errors else "FAILED"
+    return {
+        "stocks": stocks, "results": results, "errors": errors,
+        "valid_target_bars": valid, "raw_rows": int(payload.get("raw_rows", 0)),
+        "parsed_rows": int(payload.get("parsed_rows", 0)), "bad_rows": int(payload.get("bad_rows", 0)),
+        "collection_file": str(artifact), "collection_sha256": actual_hash,
+        "collection_manifest_file": str(manifest_path),
+        "collection_manifest_status": manifest.get("status"),
+        "collected_at_bj": entry.get("collected_at_bj") or payload.get("collected_at"),
+        "universe_count": universe, "coverage": round(coverage, 4), "status": status,
+        "collection_run_id": run_id,
+    }
