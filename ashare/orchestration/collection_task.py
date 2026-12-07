@@ -4,10 +4,34 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
+
+
+def normalize_trade_date(value: str | None) -> str:
+    """Normalize workflow dates to ISO Beijing trading dates."""
+    raw = (value or "").strip()
+    today = datetime.now(BJ).date()
+    if not raw:
+        return today.isoformat()
+    try:
+        parsed = date.fromisoformat(raw)
+    except ValueError:
+        parsed = None
+        for fmt in ("%m/%d", "%m-%d"):
+            try:
+                short_date = datetime.strptime(raw, fmt).date()
+                parsed = date(today.year, short_date.month, short_date.day)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            raise SystemExit("Invalid trade_date. Use YYYY-MM-DD, or M/D for the current year.")
+    if parsed > today:
+        raise SystemExit(f"Future trade_date is not allowed: {parsed.isoformat()}")
+    return parsed.isoformat()
 
 
 def main(task: str | None = None) -> int:
@@ -15,7 +39,7 @@ def main(task: str | None = None) -> int:
     parser.add_argument("--board", choices=BOARDS, default=os.getenv("BOARD"))
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args, _ = parser.parse_known_args()
-    trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
+    trade_date = normalize_trade_date(args.trade_date)
 
     if task in ("market-constituents-baseline", "market-constituents-weekly"):
         from ashare.collectors.preparation.board_pool import BoardPoolCollector
