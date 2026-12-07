@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 import requests
+from ashare.storage.paths import diagnostics_root
 
-ROOT = Path(os.getenv("ASHARE_DIAGNOSTICS_ROOT", "/var/lib/ashare-cloud-assets/runtime/diagnostics"))
-BASE = ROOT / "market-source-comparison"
+BASE = diagnostics_root("market-source-comparison")
 RUN = datetime.now(timezone.utc).astimezone().strftime("%Y%m%dT%H%M%S%z")
 OUT = BASE / RUN
 TIMEOUT = (8, 20)
