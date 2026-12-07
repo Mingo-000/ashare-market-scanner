@@ -78,7 +78,7 @@ def main():
         print("LOAD",board,flush=True)
         try:
             universe,histories=load_board(board,date)
-            board_data[board]={"universe":len(universe),"history":histories,"history_count":len(histories),"status":"PASS"}
+            board_data[board]={"universe":len(universe),"history":histories,"history_count":len(histories),"status":"OK"}
             if board in MAIN:
                 for _,s in universe.iterrows():
                     code=str(s["code"])
@@ -116,7 +116,7 @@ def main():
             board_data[board]={"universe":0,"history":{},"history_count":0,"status":"FAILED","error":repr(e)}
             print("BOARD_FAILED",board,repr(e),flush=True)
 
-    failed_boards = {board: item for board,item in board_data.items() if item.get("status") != "PASS"}
+    failed_boards = {board: item for board,item in board_data.items() if item.get("status") != "OK"}
     if len(board_data) != len(BOARDS) or failed_boards:
         raise RuntimeError(f"15:30 four-board data quality gate failed: {failed_boards or board_data}")
 
