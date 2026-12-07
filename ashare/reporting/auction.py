@@ -96,7 +96,7 @@ def build_auction_report(
         "auction_report_body.html", "email_body.html", "email_body.txt",
     ])
     report["report_quality"] = quality
-    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%H%M%S")}"
+    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%H%M%S')}"
     try:
         report["archive_status"] = archive_report("auction", trade_date, run_id, output_dir)["status"]
     except Exception as archive_error:
