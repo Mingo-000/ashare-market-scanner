@@ -339,3 +339,13 @@
 - 激活脚本现在显式export ASHARE_PYTHON_ENV，既写入GitHub后续步骤环境，也供当前验证步骤读取并记录实际路径。
 - 补强提交：Provision并发分配门禁及manifest-only最终核验 b4b71fe64e28f386d0c51fc7d7af7758a82d17f5；激活路径导出 4f5edf138d32a5751e284fe2d688de23cec805bf。
 - 以上是代码级修正，尚未通过新的云端Run验证；仍以13.4列出的成功标准为准。
+
+
+### 13.6 Provision安全性与版本一致性补强（2026-12-07，北京时间）
+
+- Runner并发门禁身份标记改为不依赖转义换行的纯文本写入；最终身份校验使用明确的Runner名称白名单。
+- 环境创建的临时目录按Run ID和Run Attempt唯一命名；若目录已存在则停止并保留现场，不再自动删除临时目录。
+- 最终覆盖Job比较两个Runner的 requirements-installed.txt，要求完整pip freeze结果一致；不一致则失败，避免两套独立环境悄悄漂移。
+- 最终Job只读检查两个环境的Manifest、依赖清单和磁盘占用，不跨Runner执行Python解释器。
+- 对应提交：d02cd6bc462523485e750f1661237d0e65fd2448（身份标记及白名单）；ddf863c776656497d0a0121bd431288bb892339e（保留staging现场及版本清单一致性检查）。
+- 当前仍为代码实施完成、等待用户在GitHub Actions手动触发Provision workflow；Provision与Main Offline Full-System Validation两个云端验收Run均尚未执行。
