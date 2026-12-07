@@ -1997,3 +1997,48 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 研究层基础单测尚未在目标Python/Runner环境执行；不得宣称测试通过。
 - 历史数据、研究输出和云端资产均未删除、覆盖、迁移或清理。
 - 跨对话恢复：先读9.112–9.113及docs/RESEARCH_LAYER_ARCHITECTURE.md、docs/RESEARCH_LAYER_IMPLEMENTATION.md；核对HEAD和PR，再按六阶段继续。
+
+
+## 9.114 报告层一次性实现、质量溯源/重生成及归档工作流阻塞（2026-12-07，北京时间）
+
+### 本轮授权与实施范围
+用户要求一次性完成14:40/15:30邮件正文和模板职责拆分、结果读取及质量检查、报告版本溯源/manifest、历史报告重生成、GitHub报告归档器、离线测试和架构验收。代码问题直接修复；新旧代码/工作流冲突需明确报告，不擅自突破已确认的分支和工作流规则。
+
+### 已完成代码
+- 14:40邮件模板、正文、内嵌图表和CSV附件选择迁入Reporting；Notifications只负责SMTP凭据检查、MIME和发送。
+- 15:30邮件模板、正文、图表和附件选择迁入Reporting；Notifications只负责交付。
+- 两类邮件均保存HTML/纯文本正文快照，不保存凭据或收件人隐私配置。
+- 09:26竞价分析结果已接入Reporting；报告产物放在独立auction-report目录，不覆盖auction-analysis原分析manifest。竞价规则未配置时仍只显示未配置，不推导买入建议。
+- 新增 `ashare/reporting/lifecycle.py`：结果/附件质量检查、数量一致性、候选图表检查、manifest、SHA256和GitHub reports分支追加归档。
+- manifest包含报告类型、交易日/研究窗口、北京时间、决策时点、run_id、运行代码SHA、输入版本、策略/参数版本字段、参数哈希、质量检查、产物SHA256、通知状态和归档状态。
+- 新增 `ashare/reporting/rebuild.py`：从已保存结果重生成14:40、15:30、09:26、历史回放、参数优化报告；不重跑上游采集/分析/策略/研究计算，不覆盖原报告。
+- GitHub归档器按报告类型/日期/run_id写入reports分支，拒绝覆盖已有路径；先提交产物，再追加manifest归档commit，manifest记录产物commit SHA。
+- 归档无写token时明确标记 `BLOCKED_MISSING_WRITE_TOKEN`；质量未通过时标记 `BLOCKED_QUALITY_FAILED`；只有远端分支提交成功才标记ARCHIVED。
+- 新增固定样本测试 `test_reporting_email_templates.py`、`test_reporting_lifecycle.py`、`test_reporting_rebuild.py`，保留原竞价和MIME测试。
+
+### 最新代码/分支核对
+- 本轮期间发现同一重构分支有并行研究层提交（包括研究层基础实现及V2回放输出目录隔离）；没有覆盖或回滚这些最新提交。
+- 以研究层最新提交 `439185cd22` 为本轮报告层diff基线，核对至报告层最新实现HEAD时，修改文件只涉及Reporting、Notifications、orchestration、报告层测试工作流和报告层测试；Collectors、Analysis、Strategies、Research、Storage、data均无diff。
+- 未修改main、reports分支现有报告数据、原始行情/板块/成分数据或云端资产；未触发生产/研究任务或正式邮件。
+
+### 尚未完成的实际验收与工作流阻塞
+1. 测试工作流 `.github/workflows/reporting-layer-tests.yml` 只在重构分支更新，默认分支同名文件路径返回404；当前不能通过既定repository_dispatch触发。没有改成push/workflow_dispatch，也没有声称测试通过。
+2. main分支 `four-board-afternoon-scan.yml` 和 `four-board-daily-close-analysis.yml` 当前均为 `permissions: contents: read`，无法把报告推送到reports分支。
+3. main分支15:30工作流未显式传入SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD/EMAIL_TO；除非Runner另有全局环境配置，否则当前通知会因缺少凭据失败。
+4. 归档器代码已完成，但没有首份报告实际归档到reports分支。必须取得写权限，并完成远端commit/路径/manifest SHA验证后，才可验收归档成功。
+5. 目标self-hosted Runner单测尚未执行。当前执行环境无法访问GitHub网络，也没有可用的repository_dispatch调用动作；不以本地猜测替代云端验收。
+
+### 需要用户批准的最小工作流变更
+若要完成真实测试和正式归档，需要用户批准：
+- 将仅repository_dispatch触发的报告层测试工作流同步到main默认分支（保持无push/workflow_dispatch触发）。
+- 将14:40、15:30工作流的GITHUB_TOKEN权限调整为contents:write，并在运行任务环境中提供该token给 `ASHARE_GITHUB_ARCHIVE_TOKEN`。
+- 如需15:30正式邮件交付，在15:30工作流中显式注入现有SMTP secrets。
+未获批准前不修改main工作流、不尝试其他token、不启动任务。
+
+### 验收状态
+- 报告层代码职责与实现：IMPLEMENTED。
+- 质量检查、manifest和重生成：IMPLEMENTED，目标Runner测试PENDING。
+- GitHub归档器：IMPLEMENTED，运行工作流写权限BLOCKED。
+- reports分支实际归档：NOT VERIFIED。
+- 报告层整体：IMPLEMENTED_PENDING_TEST_AND_WORKFLOW_PERMISSION_APPROVAL。
+- 专项详情见 `docs/REPORTING_LAYER_REFACTOR.md`；归档规则及当前状态见reports分支 `docs/REPORT_ARCHIVE.md`。
