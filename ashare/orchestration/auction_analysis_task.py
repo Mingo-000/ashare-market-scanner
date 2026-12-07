@@ -264,6 +264,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         trade_date, combined, report_out,
         market_context={
             "status": market_status,
+            "snapshot_version": "0926",
+            "source": version.source,
             "summary": analysis.get("market_context_summary", {}),
             "input_completeness_status": version.completeness_status,
             "missing_sources": final_missing_sources,
