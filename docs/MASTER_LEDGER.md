@@ -523,3 +523,10 @@
 - Workflow inventory同步提交：`bf89b99b99bc3bdfe8d84a810540bf23909dc7fa`。
 - 当前状态：代码与文档已提交main；**尚未触发新的14:40/15:30生产Run**，因为当前连接没有workflow_dispatch启动能力。故四板块真实采集完整率、新旧数据复用结果、正式分析/评分/图表/报告、SMTP真实发送、reports归档写入及回读均尚未验收；不得虚构Run编号或标记完成。
 - 生产Cron保持暂停；09:26不测试；未执行正式采集、正式邮件或云端数据覆盖。
+
+
+### 14:40既有Run #42补充核验
+
+- Run #42：[47793220022](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47793220022)，执行SHA `1b60b0d9f00c2969cd9e32e5efb69f4a9e6ddb13`。四板块目标K线采集全部PASS：沪主板1633/1633、深主板1420/1420、创业板1370/1370、科创板607/607，总计5030/5030（100%）；市场环境PASS；策略分析生成66个候选；报告质量门禁PASS。
+- 该Run实际补采发生于北京时间17:47左右，不是14:40准点采集。分析报告最终状态显示`email_status=ERROR: SMTPServerDisconnected('Server not connected')`，`REPORT_ARCHIVE_STATUS=FAILED`；因此没有邮件成功投递证据，也没有归档成功/回读证据。Run结论为failure，不能作为完整闭环验收通过。
+- 当前`market_kline_task.py`按trade_date/run_id写入独立immutable Manifest；`afternoon_1440_task.py`按本次`ASHARE_COLLECTION_RUN_ID`读取精确Manifest。代码未实现跨Run新旧四板块快照内容比较、相同数据复用旧Run、差异留档并丢弃新生成数据。因此新旧数据复用规则**尚未实现/验收**；本轮未擅自触发重复采集或删除新旧数据。
