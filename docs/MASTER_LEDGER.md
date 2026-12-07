@@ -359,3 +359,6 @@
 - 因此用户只需手动触发一次 Cloud Python Runtime Provision and Verify：同一Run先创建并验证两套Runner环境，再执行全量离线回归；无需再单独手动触发Main Offline Full-System Validation。
 - 该扩展提交：bfe848d86b84286cc6a2917d9d14491ccd7e089f；工作流清单更新：c451273ce3e731ef28ac15b7f87c180023b8b6fb。
 - **当前状态仍为IMPLEMENTED_PENDING_CLOUD_RUN。** GitHub代码已提交；尚未运行新Provision workflow。下一步唯一用户操作是在GitHub Actions手动运行该workflow并选择main。运行后由本对话读取全部Job日志、双Runner身份记录、环境大小、pip freeze一致性、静态审计、compileall和单元测试结果；只有全部通过才能把九项专项任务标记为完成。
+
+
+- Provision workflow的Runner并发身份标记格式已修正为纯Runner名称文本，提交：32c915102d0302a41d80811c170dd3ad9a47579f。
