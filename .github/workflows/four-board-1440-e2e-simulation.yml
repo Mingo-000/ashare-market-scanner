@@ -62,19 +62,6 @@ jobs:
       - name: Install scan dependencies only when unavailable
         run: |
           python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
-      - name: Ensure a Chinese-capable chart font is available
-        run: |
-          if ! fc-list :lang=zh 2>/dev/null | grep -q .; then
-            if [ "$(id -u)" -eq 0 ]; then
-              apt-get update -qq && apt-get install -y fonts-noto-cjk
-            elif command -v sudo >/dev/null 2>&1; then
-              sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
-            else
-              echo "::warning::No CJK font found and no sudo; chart labels may not render Chinese"
-            fi
-          fi
-          fc-cache -f >/dev/null 2>&1 || true
-          fc-list :lang=zh family | sort -u | head -10 || true
       - name: Preflight persisted daily history for all four boards
         run: |
           python - <<'PY'
@@ -91,12 +78,26 @@ jobs:
                   print(f"DAILY_PREFLIGHT_LOADED {board}: stock_count={len(history)} rows={sum(len(x) for x in history.values())}", flush=True)
               except Exception as exc:
                   print(f"DAILY_PREFLIGHT_FAILED {board}: {type(exc).__name__}: {exc!r}", flush=True)
+          from collections import Counter
+          import json
+          import pandas as pd
+          from ashare.storage.paths import data_root
+          root = data_root() / "market_context" / "sina_sectors" / "members" / "snapshots"
+          candidates = sorted(p for p in root.iterdir() if p.is_dir() and (p / "manifest.json").is_file()) if root.is_dir() else []
+          if candidates:
+              selected = candidates[-1]
+              manifest = json.loads((selected / "manifest.json").read_text(encoding="utf-8"))
+              master = pd.read_csv(selected / "sector_master.csv", dtype={"sector_code": str})
+              counts = Counter(master.get("membership_status", pd.Series(dtype=str)).fillna("").astype(str))
+              print("MEMBERSHIP_PREFLIGHT=" + json.dumps({"snapshot": selected.name, "manifest_status": manifest.get("status"), "sectors": len(master), "membership_status_counts": dict(counts)}, ensure_ascii=False), flush=True)
+          else:
+              print("MEMBERSHIP_PREFLIGHT=NO_COMPLETED_SNAPSHOT", flush=True)
           PY
       - name: Compile pipeline and run focused regression tests
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access -v
+          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
       - name: Collect 14:40 market context snapshot
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then
@@ -144,6 +145,8 @@ jobs:
           assert len(report["boards"]) == 4
           assert all(b["status"] == "PASS" and b["coverage"] == 1.0 for b in report["boards"])
           assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
+          assert report["market_context"]["summary"]["membership_sector_coverage"] == 1.0
+          assert report["market_context"]["summary"]["membership_snapshot_status"] == "PASS"
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
           assert manifest["archive"]["status"] == "ARCHIVED", manifest.get("archive")
           assert manifest["archive"]["path"].startswith("test/daily_1440/")
@@ -156,5 +159,6 @@ jobs:
           print("E2E_1440_TEST_EXECUTION_START_BJ=" + summary["execution_started_at_bj"])
           print("E2E_1440_TEST_EXECUTION_END_BJ=" + summary["execution_completed_at_bj"])
           print("E2E_1440_TEST_ARCHIVE=" + manifest["archive"]["path"])
+          print("E2E_1440_TEST_MARKET_CONTEXT=" + json.dumps(report["market_context"]["summary"], ensure_ascii=False))
           print("E2E_1440_TEST_BOARDS=" + json.dumps([{k:b.get(k) for k in ("board","universe_count","valid_target_bars","coverage","candidate_count")} for b in report["boards"]], ensure_ascii=False))
           PY

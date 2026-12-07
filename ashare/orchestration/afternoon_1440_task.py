@@ -259,10 +259,11 @@ def main():
         "collection_manifest_file":report.get("collection_manifest_file"),
         "collection_completed_at_bj":report.get("collection_completed_at_bj"),
         "market_context_status":(report.get("market_context") or {}).get("status"),
+        "market_context_summary":(report.get("market_context") or {}).get("summary",{}),
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
         "email_status":report["email_status"],"report_quality_status":quality["status"],
         "quality_errors":quality.get("errors",[]),
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
     # Recompute manifest after run_summary exists so it is included in the archive.

@@ -58,24 +58,11 @@ jobs:
       - name: Install scan dependencies only when unavailable
         run: |
           python -c "import requests, pandas, matplotlib" 2>/dev/null || python -m pip install requests pandas matplotlib
-      - name: Ensure a Chinese-capable chart font is available
-        run: |
-          if ! fc-list :lang=zh 2>/dev/null | grep -q .; then
-            if [ "$(id -u)" -eq 0 ]; then
-              apt-get update -qq && apt-get install -y fonts-noto-cjk
-            elif command -v sudo >/dev/null 2>&1; then
-              sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
-            else
-              echo "::warning::No CJK font found and no sudo; chart labels may not render Chinese"
-            fi
-          fi
-          fc-cache -f >/dev/null 2>&1 || true
-          fc-list :lang=zh family | sort -u | head -10 || true
       - name: Compile 14:40 pipeline and run focused regression tests
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access -v
+          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
       - name: Collect 14:40 market context snapshot
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then

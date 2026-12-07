@@ -30,7 +30,8 @@ def write_reports(report, out_dir):
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
-        md += [f"- 覆盖率：{b['coverage']:.2%}；状态：{b['status']}；候选：{b['candidate_count']}",""]
+        md += [f"- 覆盖率：{b['coverage']:.2%}；状态：{b['status']}；候选：{b['candidate_count']}",
+                 f"- 策略有效评估：{b.get('strategy_evaluated_count', 0)}；历史日线不足5日未评估：{b.get('strategy_excluded_history_count', 0)}",""]
         for c in b.get("candidates",[]):
             md += [f"### {c['code']} {c['name']}（{'/'.join(c['types'])}）",
               f"- 14:40价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
