@@ -49,18 +49,19 @@ def score_afternoon_1440_fallback(record) -> dict[str, float | None]:
     keys = ("score_shape", "score_volume", "score_ma5", "score_candle", "score_price", "score_total")
     if any(value is None for value in (volume, deviation, upper, position)):
         return {key: None for key in keys}
-    return score_afternoon_1440(
-        pattern_a=bool(record.get("pattern_A_pass")),
-        pattern_b=bool(record.get("pattern_B_pass")),
-        volume_multiple=volume,
-        ma5_deviation_pct=deviation,
-        upper_shadow_ratio=upper,
-        close_position=position,
-        session_close=record.get("session_close", 0),
-        session_open=record.get("session_open", 0),
-        session_low=record.get("session_low", 0),
-        lower_shadow_ratio=record.get("lower_shadow_ratio", 0),
+    shape = 30.0 if record.get("pattern_A_pass") and record.get("pattern_B_pass") else (
+        26.0 if record.get("pattern_A_pass") else (24.0 if record.get("pattern_B_pass") else 0.0)
     )
+    volume_score = 25.0 * max(0.0, 1.0 - abs(float(volume) - 2.0) / 1.5)
+    ma5_score = 20.0 * max(0.0, 1.0 - abs(float(deviation) - 2.0) / 4.0)
+    bullish = 5.0 if record.get("session_close", 0) > record.get("session_open", 0) else 0.0
+    upper_score = 5.0 * max(0.0, 1.0 - float(upper) / 0.45)
+    rebound = 2.5 if record.get("session_close", 0) > record.get("session_low", 0) else 0.0
+    lower_score = 2.5 * max(0.0, 1.0 - float(record.get("lower_shadow_ratio", 0)) / 0.5)
+    candle_score = bullish + upper_score + rebound + lower_score
+    price_score = 10.0 * min(1.0, max(0.0, float(position)))
+    parts = [round(value, 2) for value in (shape, volume_score, ma5_score, candle_score, price_score)]
+    return dict(zip(keys, parts + [round(sum(parts), 2)]))
 
 
 def score_replay_daily(

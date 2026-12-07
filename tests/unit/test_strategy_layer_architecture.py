@@ -49,7 +49,7 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
             "yesterday_vs_previous_3day_avg_multiple": 0.8,
             "ma5_deviation_pct": 2, "upper_shadow_ratio": 0.2,
             "close_position": 0.8, "name": "测试", "board": "main_sh",
-            "prior_five_daily_rows": [],
+            "prior_five_daily_rows": [{"close": 9, "volume": 10, "high": 11, "low": 8}] * 5,
         }
         prepared = prepare_strategy_input(
             "intraday_1440", features, trade_date="2026-12-07",
@@ -61,6 +61,16 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
             prepare_strategy_input(
                 "intraday_1440", {"session_close": 10},
                 trade_date="2026-12-07", snapshot_version="1440",
+            )
+        with self.assertRaises(ValueError):
+            prepare_strategy_input(
+                "intraday_1440", features, trade_date="2026-12-07",
+                snapshot_version="1440", data_status="PARTIAL",
+            )
+        with self.assertRaises(ValueError):
+            prepare_strategy_input(
+                "intraday_1440", features, trade_date="2026-12-07",
+                snapshot_version="1530",
             )
 
     def test_auction_foundation_dispatch_uses_standard_batch_result(self):
