@@ -52,7 +52,7 @@
 - 修复了真实生产缺陷：`ashare/reporting/rebuild.py`调用15:30 `build_email_draft`时参数顺序错误，现按当前Reporting函数签名传参。修正报告重建测试的临时目录断言位置。
 - 修复提交包含：`c60e549`、`51a3380`、`4eeda39`、`26be189`、`50d4f92`、`f593f13`、`2364e95`、`1c92cf1`、`98e7f61`、`0f2a792`、`a738566`、`94a7396`、`08dc039`、`596b9c4`。
 - Bootstrap现校验触发ref必须为`refs/heads/main`，并使用本次workflow事件的不可变`github.sha`下载代码，不再运行中查询main分支最新HEAD；修复可避免工作流启动与实际测试代码SHA漂移。
-- 最新main HEAD：`596b9c45660774fff0c74f0b65a0fc6458ea841f`。所有改动均提交main；未恢复旧分支，未启动生产任务。
+- 业务代码与测试修复基准提交：`596b9c45660774fff0c74f0b65a0fc6458ea841f`；其后仅有主台账、项目状态和工作流清单同步提交。所有改动均提交main；未恢复旧分支，未启动生产任务。
 - **待办：**从GitHub Actions的Main Offline Full-System Validation工作流手动选择`main`触发新Run。通过标准仍是旧分支引用检查、全仓compileall、完整unittest全部通过、隔离目录清理成功；未通过前不得宣称完整验收完成。
 - 该workflow只执行离线验证，不采集行情、不扫描、不运行竞价、不发送正式邮件。
  
