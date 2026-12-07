@@ -48,7 +48,7 @@ jobs:
           python -m unittest \
             tests.unit.test_reporting_auction \
             tests.unit.test_reporting_charts \
-            tests.unit.test_reporting_mime -v
+            tests.unit.test_notifications_mime -v
       - name: Remove temporary test cache
         if: always()
         run: rm -rf "/tmp/ashare-reporting-tests/${{ github.run_id }}"
