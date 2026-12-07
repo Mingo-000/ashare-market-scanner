@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
+from ashare.strategies.scoring import score_afternoon_1440_fallback
 
 
 def evaluate_intraday_strategy(features, params):
@@ -11,7 +12,6 @@ def evaluate_intraday_strategy(features, params):
     close = float(features["session_close"])
     open_price = float(features["session_open"])
     low = float(features["session_low"])
-    high = float(features["session_high"])
     previous_close = float(features["yesterday_close"])
     volume_multiple = features["today_vs_previous_day_volume_multiple"]
     shrink = features["yesterday_vs_previous_3day_avg_multiple"]
@@ -49,21 +49,12 @@ def evaluate_intraday_strategy(features, params):
         types.append("涨停")
     if base_pass and not (pattern_a or pattern_b):
         first_failed = "A/B形态条件未通过"
-    record = {
-        key: value for key, value in features.items()
-        if key != "prior_five_daily_rows"
-    }
+    record = {key: value for key, value in features.items() if key != "prior_five_daily_rows"}
     record.update({
-        "base_pass": base_pass,
-        "pattern_A_pass": pattern_a,
-        "pattern_B_pass": pattern_b,
-        "limit_up_at_target": limit_up,
-        "limit_up_price": limit_price,
-        "limit_pct": limit_pct,
-        "final_candidate": bool(pattern_a or pattern_b),
-        "first_failed_filter": first_failed,
-        "strategy_status": "PASS" if (pattern_a or pattern_b) else "FAIL",
-        "types": types,
+        "base_pass": base_pass, "pattern_A_pass": pattern_a, "pattern_B_pass": pattern_b,
+        "limit_up_at_target": limit_up, "limit_up_price": limit_price, "limit_pct": limit_pct,
+        "final_candidate": bool(pattern_a or pattern_b), "first_failed_filter": first_failed,
+        "strategy_status": "PASS" if (pattern_a or pattern_b) else "FAIL", "types": types,
         "pattern": "；".join(
             (["A类：近期走弱缩量后探底回升"] if pattern_a else [])
             + (["B类：区间缩量整理后转强"] if pattern_b else [])
@@ -78,26 +69,5 @@ def evaluate_intraday_strategy(features, params):
 
 
 def score_record(record):
-    """Fallback transparent 100-point score; never changes hard filters."""
-    volume = record.get("today_vs_previous_day_volume_multiple")
-    deviation = record.get("ma5_deviation_pct")
-    upper = record.get("upper_shadow_ratio")
-    position = record.get("close_position")
-    if any(value is None for value in (volume, deviation, upper, position)):
-        return {key: None for key in ("score_shape", "score_volume", "score_ma5", "score_candle", "score_price", "score_total")}
-    a = bool(record.get("pattern_A_pass"))
-    b = bool(record.get("pattern_B_pass"))
-    shape = 30.0 if a and b else (26.0 if a else (24.0 if b else 0.0))
-    volume_score = 25.0 * max(0.0, 1.0 - abs(float(volume) - 2.0) / 1.5)
-    ma5_score = 20.0 * max(0.0, 1.0 - abs(float(deviation) - 2.0) / 4.0)
-    bullish = 5.0 if record.get("session_close", 0) > record.get("session_open", 0) else 0.0
-    upper_score = 5.0 * max(0.0, 1.0 - float(upper) / 0.45)
-    rebound = 2.5 if record.get("session_close", 0) > record.get("session_low", 0) else 0.0
-    lower_score = 2.5 * max(0.0, 1.0 - float(record.get("lower_shadow_ratio", 0)) / 0.5)
-    candle_score = bullish + upper_score + rebound + lower_score
-    price_score = 10.0 * min(1.0, max(0.0, float(position)))
-    parts = [round(value, 2) for value in (shape, volume_score, ma5_score, candle_score, price_score)]
-    return dict(zip(
-        ("score_shape", "score_volume", "score_ma5", "score_candle", "score_price", "score_total"),
-        parts + [round(sum(parts), 2)],
-    ))
+    """Legacy function name; implementation is centralized in scoring.py."""
+    return score_afternoon_1440_fallback(record)

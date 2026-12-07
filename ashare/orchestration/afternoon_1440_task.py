@@ -10,7 +10,9 @@ from ashare.config import load_strategy_params
 from ashare.collectors.afternoon_1440 import collect_board
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
-from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
+from ashare.strategies.engine import execute_strategy
+from ashare.strategies.inputs import prepare_strategy_input
+from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.afternoon_1440 import (
@@ -57,7 +59,17 @@ def scan_board(board,trade_date):
             prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
         )
         features,data_status=extract_intraday_features(request)
-        rec,reason=evaluate_intraday_strategy(features,P) if features is not None else (None,data_status)
+        if features is not None:
+            strategy_input = prepare_strategy_input(
+                "intraday_1440", features, trade_date=trade_date,
+                snapshot_version=request.version.snapshot_version,
+                data_status=request.version.completeness_status,
+            )
+            strategy_result = execute_strategy("intraday_1440", strategy_input, params=P)
+            rec = to_report_payload(strategy_result)
+            reason = strategy_result["reason"]
+        else:
+            rec,reason=None,data_status
         reasons[reason]+=1
         if rec:
             all_stock_rows.append({**rec,"screening_result":reason})

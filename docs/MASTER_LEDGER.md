@@ -1721,3 +1721,49 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 已发现策略相关测试位于 `tests/unit/`，尚未运行。具体文件清单见策略专项文档7.4。
 - 阶段1继续为 `IN_PROGRESS`；尚未完成函数级输入输出清单、参数加载器/配置引用盘点、全部调用者及逐文件迁移映射。阶段2—8未启动。
 - 本轮只更新文档；没有修改任何 `ashare/collectors/`、`ashare/analysis/`、`ashare/reporting/`、`ashare/research/`、`ashare/orchestration/` 业务代码、配置或工作流；没有运行测试/回测或触发任务。
+
+
+## 9.108 策略层八阶段实施提交与CI验收记录（2026-12-07，北京时间）
+
+### 用户本轮执行授权与硬边界
+- 用户要求不再逐阶段等待确认，直接完成策略层八阶段实施并最终报告。
+- 采集层、分析层已完成且为严格保护范围：策略层实施不得修改其代码、配置、目录、数据口径、工作流或接口；如确需修改，必须暂停并向用户二次确认。
+- 本轮允许修改策略层、必要的通用配置兼容入口、编排调用适配、研究层归属错误的优化评分，以及策略层测试/文档；不允许触发生产采集、实盘、正式报告邮件或自动参数发布。
+- 执行分支固定`refactor/ashare-business-system`；不修改`main`业务代码、不合并PR。
+
+### 实际代码实施
+详见`docs/STRATEGY_LAYER_REFACTOR.md`第8节。主要完成：
+1. 策略注册和生命周期：`ashare/strategies/registry.py`、`config/registry.json`；14:40和15:30启用，竞价基础默认关闭，历史回放标记RESEARCH_ONLY并默认关闭。
+2. 参数中心：`ashare/strategies/parameters.py`及`config/strategy_params.json`；策略独立参数、active_version、历史版本读取、SHA256快照。通用`ashare.config.load_strategy_params()`保留原签名并委托策略层；通用配置JSON仅保留运行参数。
+3. 分析输入契约适配：`ashare/strategies/inputs.py`，按策略校验现有分析输出；不读取或修改分析层文件路径。
+4. 统一执行和结果接口：`engine.py`、`outputs.py`、`workflows.py`；标准`strategy_result_v1`并保留原始payload。
+5. 14:40、15:30编排改为调用策略执行器，并通过`to_report_payload`向既有报告构建器提供原字段；未修改报告层。
+6. 策略评分边界：14:40回退评分集中在策略层；参数优化专属评分移动至`ashare/research/optimization/scoring.py`，研究层`daily_v3.py`改为从研究层调用。
+7. 历史回放阈值由策略参数中心提供，保留原阈值和原评分公式。
+8. 研究联动预留：`ashare/strategies/research_bridge.py`只委托研究层前向标签和优化入口，不复制回测计算、不自动执行。
+9. 新增`tests/unit/test_strategy_layer_architecture.py`和`.github/workflows/strategy-layer-tests.yml`，覆盖策略注册、启停、参数版本、分析输入、标准输出、执行器及既有策略回归。
+
+### 竞价规则冲突处理
+- 发现`docs/AUCTION_0925_STRATEGY_CONTRACT.md`旧文本仍写固定3.0%涨幅硬门槛，与较新的策略约定和`ashare/strategies/auction.py`实现冲突。
+- 已将专项契约更新为竞价涨幅连续特征、不设固定3.0%硬门槛；低开、平开、2–5%、5–7%、7–9%、9%以上作为研究分组，结合市场/板块/个股阶段、竞价量能和预期差综合评价。
+- 买入、止损止盈、评分规则仍未确认；竞价策略默认关闭，不生成交易建议。
+
+### 八阶段状态
+- 阶段1代码盘点及归属迁移：完成。
+- 阶段2策略输入接口：完成（只读消费现有分析输出；原始路径解析仍归分析层，未改分析层）。
+- 阶段3注册与参数版本管理：完成。
+- 阶段4筛选和评分边界：完成（保持现有已确认策略规则；竞价买入规则仍待确认）。
+- 阶段5标准输出接口：完成（14:40和15:30编排已接入）。
+- 阶段6研究层联动接口：完成（桥接代码存在；未启动真实回测/优化运行）。
+- 阶段7测试：等待GitHub Actions执行结果；只有取得测试结果后才标记完成。
+- 阶段8文档和台账：本轮更新完成，CI结果需回填。
+
+### 保护范围与测试边界
+- 本轮拟提交文件不包含`ashare/collectors/**`或`ashare/analysis/**`；提交前后必须用commit compare核对这一点。
+- 不修改`ashare/reporting/**`；只修改两个编排调用方及研究优化评分归属。
+- 新增策略单元工作流使用GitHub-hosted runner，不访问云端数据；既有`analysis-layer-tests.yml`因策略/编排文件路径变化可能自动触发，其数据验证部分为只读，需单独查看运行结果。没有手动触发任何生产工作流。
+- 代码提交和工作流自动触发后，记录实际CI run ID、测试时间（北京时间）、结论和commit SHA；不能把提交时间当作测试时间。
+- 策略盈利有效性尚未验证；本轮只做代码/接口/回归测试，不运行六个月优化器、历史回测或实盘。
+
+### 跨对话恢复
+新对话读取9.106–9.108和`docs/STRATEGY_LAYER_REFACTOR.md`第8节，核对最新HEAD、commit compare、策略测试工作流及既有分析验证工作流结果。阶段7以真实CI结果为准；若CI失败，只修复策略层/测试代码，绝不改采集层或分析层。

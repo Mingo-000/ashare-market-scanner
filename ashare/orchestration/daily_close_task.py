@@ -15,7 +15,9 @@ from ashare.reporting.daily_close import (
 )
 from ashare.analysis.daily_close import analyze_daily_close
 from ashare.analysis.contracts import DataVersion, DailyCloseInput
-from ashare.strategies.daily_close import evaluate_daily_close
+from ashare.strategies.engine import execute_strategy
+from ashare.strategies.inputs import prepare_strategy_input
+from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 
 OUT=results_root("four-board-daily-close")
@@ -77,7 +79,17 @@ def main():
                         daily_bars_through_decision=history.to_dict("records") if history is not None and not history.empty else (),
                     )
                     features,data_status=analyze_daily_close(request,board_names=BOARDS)
-                    rec,reason=evaluate_daily_close(features,P) if features is not None else (None,data_status)
+                    if features is not None:
+                        strategy_input = prepare_strategy_input(
+                            "daily_close", features, trade_date=date,
+                            snapshot_version=request.version.snapshot_version,
+                            data_status=request.version.completeness_status,
+                        )
+                        strategy_result = execute_strategy("daily_close", strategy_input, params=P)
+                        rec = to_report_payload(strategy_result)
+                        reason = strategy_result["reason"]
+                    else:
+                        rec,reason=None,data_status
                     row={"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],"name":s["name"],"screening_result":reason}
                     if rec:
                         row.update(rec); rec["full_code"]=code

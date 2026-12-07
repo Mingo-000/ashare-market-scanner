@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ashare.analysis.daily_v3 import build_market_context, build_daily_features
 from ashare.research.backtest.daily_v3 import attach_forward_labels
-from ashare.strategies.scoring import score_optimizer_event
+from ashare.research.optimization.scoring import score_optimizer_event
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
 from ashare.storage.paths import research_root
