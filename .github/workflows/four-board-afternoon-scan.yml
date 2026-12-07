@@ -6,8 +6,6 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
-  schedule:
-    - cron: "40 6 * * 1-5"
 
 permissions:
   contents: write
