@@ -1,3 +1,5 @@
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +83,38 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
                          "STOCK_STRATEGY_EPISODE_GAP_V1_PENDING_PHASE_4")
         self.assertTrue(snapshot["lineage_missing_fields"])
         self.assertTrue(snapshot["context_missing_fields"])
+
+    def test_non_positive_decision_price_is_blocked_not_stored_as_reference(self):
+        snapshot = build_recommendation_snapshot(
+            {"code": "600000", "board": "main_sh", "signal_date": "2026-12-01",
+             "recommendation_type": "CLOSE", "decision_price": 0},
+            strategy={"strategy_id": "daily_close", "version": "1.0"},
+            parameters={},
+        )
+        self.assertIsNone(snapshot["decision_price"])
+        self.assertEqual(snapshot["decision_price_status"], "MISSING")
+
+    def test_legacy_snapshot_identity_integrity_remains_readable(self):
+        snapshot = self.snapshot()
+        legacy_identity_fields = (
+            "code", "board", "signal_date", "signal_timestamp", "recommendation_type",
+            "strategy_id", "strategy_version", "track", "parameter_sha256",
+            "score_profile_sha256",
+        )
+        for key in ("decision_date", "event_occurrence_id"):
+            snapshot.pop(key, None)
+        legacy_identity = {key: snapshot.get(key) for key in legacy_identity_fields}
+        canonical = lambda value: json.dumps(
+            dict(value), sort_keys=True, ensure_ascii=False,
+            separators=(",", ":"), default=str,
+        ).encode("utf-8")
+        snapshot["event_id"] = hashlib.sha256(canonical(legacy_identity)).hexdigest()
+        snapshot.pop("snapshot_sha256", None)
+        snapshot["snapshot_sha256"] = hashlib.sha256(canonical(snapshot)).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("ashare.research.events.recommendations.research_root",
+                       side_effect=lambda store: Path(tmp) / store):
+                self.assertTrue(append_recommendation_snapshot(snapshot).is_file())
 
     def test_auction_adapter_preserves_source_signal_date_and_decision_date(self):
         result = {
