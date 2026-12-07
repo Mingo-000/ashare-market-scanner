@@ -280,7 +280,10 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             notification_status = "NOT_SENT_SIMULATION"
         else:
             from ashare.notifications.auction import notify_auction_report
-            notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
+            try:
+                notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
+            except Exception as notification_error:
+                notification_status = "ERROR:" + repr(notification_error)
     else:
         notification_status = "BLOCKED_INPUT_OR_QUALITY_GATE"
     report_artifacts.pop("email_draft", None)
