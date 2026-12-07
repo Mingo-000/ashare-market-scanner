@@ -24,3 +24,13 @@ def finalize_experiment(experiment: Mapping[str, Any], *, status: str, metrics: 
     if status not in {"SUCCEEDED", "FAILED", "BLOCKED", "CANCELLED"}: raise ValueError(f"Invalid terminal status: {status}")
     root = Path(experiment["output_dir"])
     return _write_once(root / "completion.json", {"schema_version": 1, "experiment_id": str(experiment["experiment_id"]), "status": status, "completed_at_beijing": _now(), "metrics": dict(metrics or {}), "warnings": list(warnings or [])})
+
+
+def fail_experiment(experiment: Mapping[str, Any], error: BaseException) -> str | None:
+    """Write a terminal failure/cancellation record once, without masking the original error."""
+    root = Path(experiment["output_dir"])
+    if (root / "completion.json").exists():
+        return None
+    status = "CANCELLED" if isinstance(error, (KeyboardInterrupt, SystemExit)) else "FAILED"
+    message = f"{type(error).__name__}: {error}"
+    return finalize_experiment(experiment, status=status, warnings=[message])
