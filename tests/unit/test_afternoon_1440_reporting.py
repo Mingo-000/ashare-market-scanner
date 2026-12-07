@@ -108,7 +108,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertNotIn(pd.Timestamp("2026-12-05"), captured["dates"])
         self.assertGreaterEqual(len(captured["dates"]), 30)
 
-    def test_email_body_keeps_candidate_and_score_and_two_csv_attachments(self):
+    def test_email_body_attaches_candidate_csv_only_and_keeps_full_market_csv_on_disk(self):
         report = self.sample_report()
         csv_paths = save_screening_csvs(report, self.out)
         env = {
@@ -129,9 +129,9 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
         self.assertIn("600001 测试股份", html)
         self.assertIn("评分 82/100", html)
-        self.assertEqual([p.get_filename() for p in parts[1:]], [
-            "全市场逐股筛选结果.csv", "候选股票明细.csv"
-        ])
+        self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票明细.csv"])
+        self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
+        self.assertIn("全市场逐股筛选结果保留在云端报告及GitHub归档中", html)
 
     def test_inline_chart_is_downsampled_and_palette_optimized(self):
         image = Image.new("RGB", (1885, 1160), "white")
