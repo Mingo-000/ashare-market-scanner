@@ -1,1 +1,1 @@
-"""Notification dispatchers for business reports."""
+"""Notification delivery: MIME assembly, SMTP transport and dispatch."""
