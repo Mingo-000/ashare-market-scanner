@@ -35,6 +35,60 @@ def _run(command: list[str], timeout: int = 12) -> dict[str, object]:
         return {"returncode": -1, "stdout": "", "stderr": str(exc)[:1000]}
 
 
+def _runner_registration(root: Path) -> dict[str, object]:
+    details = {}
+    config = root / ".runner"
+    if config.is_file():
+        try:
+            raw = json.loads(config.read_text(encoding="utf-8"))
+            details = {key: raw.get(key) for key in ("agentName", "workFolder", "serverUrl") if raw.get(key) is not None}
+        except Exception as exc:
+            details = {"config_read_error": str(exc)[:300]}
+    labels_file = root / "labels"
+    if labels_file.is_file():
+        try:
+            details["labels"] = [line.strip() for line in labels_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        except Exception as exc:
+            details["labels_read_error"] = str(exc)[:300]
+    return details
+
+
+def _code_snapshot_inventory(code_root: Path) -> dict[str, object]:
+    if not code_root.is_dir():
+        return {"exists": False, "snapshot_directories": 0, "with_git_metadata": 0,
+                "pack_file_count": 0, "pack_bytes": 0, "source_sha_markers": 0, "largest": []}
+    snapshots = [item for item in code_root.iterdir()
+                 if item.is_dir() and not item.name.startswith(".stage-")]
+    rows = []
+    git_count = pack_count = pack_bytes = marker_count = 0
+    for item in snapshots:
+        usage = directory_usage(item)
+        pack_files = list(item.rglob("*.pack"))
+        this_pack_bytes = 0
+        for pack in pack_files:
+            try:
+                this_pack_bytes += pack.stat().st_size
+            except OSError:
+                pass
+        has_git = (item / ".git").is_dir() or (item / "repo" / ".git").is_dir()
+        marker = item / ".source_sha"
+        source_sha = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+        git_count += int(has_git)
+        pack_count += len(pack_files)
+        pack_bytes += this_pack_bytes
+        marker_count += int(bool(source_sha))
+        rows.append({"name": item.name, "bytes": usage["bytes"], "files": usage["files"],
+                     "has_git_metadata": has_git, "pack_file_count": len(pack_files),
+                     "pack_bytes": this_pack_bytes, "source_sha": source_sha})
+    rows.sort(key=lambda row: int(row["bytes"]), reverse=True)
+    return {
+        "exists": True, "snapshot_directories": len(snapshots),
+        "with_git_metadata": git_count, "pack_file_count": pack_count,
+        "pack_bytes": pack_bytes, "source_sha_markers": marker_count,
+        "largest": rows[:12],
+    }
+
+
 def collect_audit() -> dict[str, object]:
     root = cloud_asset_root()
     disk = shutil.disk_usage("/")
@@ -63,11 +117,14 @@ def collect_audit() -> dict[str, object]:
     for raw in runner_roots:
         path = Path(raw)
         if path.is_dir():
-            runners.append({"root": str(path), "total": directory_usage(path),
-                "components": {n: directory_usage(path / n) for n in ("_work", "_tool", "externals", "bin")}})
+            runners.append({"root": str(path), "registration": _runner_registration(path),
+                "total": directory_usage(path),
+                "components": {n: directory_usage(path / n) for n in
+                               ("_work", "_work/_tool", "_work/_temp", "_work/_actions", "_tool", "externals", "bin")}})
     assets = {rel: directory_usage(root / rel) for rel in (
         "current", "runtime/code", "runtime/results", "runtime/research",
         "runtime/diagnostics", "runtime/simulations", "runtime/cache", "runtime/tmp")}
+    code_snapshots = _code_snapshot_inventory(root / "runtime" / "code")
     archives = []
     for item in root.glob("*.tar.gz"):
         try:
@@ -80,7 +137,7 @@ def collect_audit() -> dict[str, object]:
                       "used_percent": round(disk.used / disk.total * 100, 2) if disk.total else None},
         "asset_root": {"path": str(root), "is_mount": root.is_mount(), "archives": archives, "directories": assets},
         "runner_services": {"systemctl_query": services_raw, "services": services},
-        "runner_processes": processes, "runner_installations": runners,
+        "runner_processes": processes, "runner_installations": runners, "code_snapshots": code_snapshots,
         "read_only": True, "deletions_performed": 0, "services_changed": 0,
     }
 
@@ -106,6 +163,7 @@ def main() -> int:
     for item in report["runner_installations"]:
         runner_summary.append({
             "root": item["root"],
+            "registration": item["registration"],
             "total_bytes": item["total"]["bytes"],
             "total_files": item["total"]["files"],
             "components": {name: {"bytes": value["bytes"], "files": value["files"]}
