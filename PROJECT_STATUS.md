@@ -12,9 +12,9 @@
 | 旧分支清理 | VERIFIED_EXECUTION | 已复核GitHub全部分支，仅剩data、main、reports |
 | 台账整合 | IMPLEMENTED | 旧版详细记录已归档，当前文档为精简现行台账 |
 
-## 当前main版本
+## 代码修复基准
 
-`596b9c45660774fff0c74f0b65a0fc6458ea841f`
+`596b9c45660774fff0c74f0b65a0fc6458ea841f`（后续仅同步台账文档）
 
 ## 分支清理结果
 
