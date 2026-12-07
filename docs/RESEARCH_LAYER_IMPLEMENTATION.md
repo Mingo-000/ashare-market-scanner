@@ -309,3 +309,11 @@ Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer,
 - Corrected the test to use `build_email_draft(report, paths, self.out)` followed by `send_email(draft)`, preserving the missing-secrets/no-SMTP assertion.
 - Fix is committed on main as `47d6e0eba148200fcc61a0ca9283b12f9e6bd7f8`. This is a test-only correction; no production notification, orchestration, Strategy or Research runtime behavior was changed.
 - The fix has not yet been executed by the Runner. Repository-wide verification remains pending until a new Main Offline Full-System Validation run passes on a commit containing this fix.
+
+
+### 13.6 Run #46 regression and Reporting correction (2026-12-07)
+
+- Main Offline Full-System Validation Run #46 ([47763288891](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47763288891)), SHA `96401e9085d3075d2fc9b30f6c377f419fe4498b`: 289 tests, 288 passed, one error. Strategy Performance & Feedback tests passed.
+- The remaining error was a genuine Reporting defect: `save_candidate_chart` attempted to read stock code/name from the recommendation record rather than the stock identity object.
+- Fixed the chart title to use `stock["code"]` and `stock["name"]`; no Strategy, Research, orchestration or notification behavior changed.
+- Fix commit: `1050441ce6edfd9cf4cde1410ff410f8e80873f2` on main. Full-suite Runner verification on a commit containing this fix is still pending.
