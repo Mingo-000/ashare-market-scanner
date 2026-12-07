@@ -74,13 +74,11 @@ def main():
         raise RuntimeError(f"15:30 market-context quality gate failed: {market_context_summary}")
 
     all_rows=[]; candidates=[]; limit_up_rows=[]; board_data={}
-    histories_by_board={}
     for board in BOARDS:
         print("LOAD",board,flush=True)
         try:
             universe,histories=load_board(board,date)
-            histories_by_board[board]=histories
-            board_data[board]={"universe":len(universe),"history_count":len(histories),"status":"PASS"}
+            board_data[board]={"universe":len(universe),"history":histories,"history_count":len(histories),"status":"PASS"}
             if board in MAIN:
                 for _,s in universe.iterrows():
                     code=str(s["code"])
@@ -115,7 +113,7 @@ def main():
                         if rec["pattern_A"] or rec["pattern_B"]: candidates.append(rec)
                     all_rows.append(row)
         except Exception as e:
-            board_data[board]={"universe":0,"history_count":0,"status":"FAILED","error":repr(e)}
+            board_data[board]={"universe":0,"history":{},"history_count":0,"status":"FAILED","error":repr(e)}
             print("BOARD_FAILED",board,repr(e),flush=True)
 
     failed_boards = {board: item for board,item in board_data.items() if item.get("status") != "PASS"}
@@ -136,7 +134,7 @@ def main():
     report={"trade_date":date,"run_id":run_id,
       "selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
       "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
-      "board_status":board_data,"market_context":market_context_summary,
+      "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},"market_context":market_context_summary,
       "collection_policy":"All four board daily datasets and 15:30 market context must be present for this trade date before analysis.",
       "email_status":"PENDING_QUALITY_GATE","archive_status":"PENDING_QUALITY_GATE",
       "strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
