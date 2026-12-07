@@ -1,6 +1,6 @@
 # 当前GitHub Actions工作流清单
 
-最后核验：2026-12-07（北京时间）
+最后核验：2026-12-08（北京时间）
 仓库：`Mingo-000/ashare-market-scanner`
 **唯一正式workflow来源：** `main/.github/workflows/`
 
@@ -24,7 +24,7 @@
 | `market-constituents-sina-baseline.yml` | 仅手动 | 新浪板块成分基准采集 |
 | `market-constituents-sina-weekly.yml` | 工作日16:00；手动 | 代码内部限制为交易周最后交易日 |
 | `market-indices-sina.yml` | 仅手动 | 市场指数/时点快照诊断入口；正式09:26/14:40/15:30市场数据由各自业务主流程采集，避免重复触发 |
-| `reporting-layer-tests.yml` | workflow_dispatch；报告层代码/测试路径push；repository_dispatch: reporting-layer-tests | 报告层定向测试、隔离reports归档及SHA256回读验证 |
+| `reporting-layer-tests.yml` | workflow_dispatch；报告/通知/14:40/09:26/15:30相关代码及测试路径push；repository_dispatch: reporting-layer-tests | 报告层测试、竞价/收盘编排回归、隔离reports归档及SHA256回读验证 |
 | `reporting-smtp-delivery-test.yml` | 仅手动workflow_dispatch | 独立SMTP投递测试；运行时发送一封测试邮件，不运行生产报告任务 |
 | `sina-sector-history-backfill.yml` | 仅手动 | 历史板块日线回补 |
 | `storage-layer-tests.yml` | 限定路径push | 存储层测试及Runner只读审计 |
