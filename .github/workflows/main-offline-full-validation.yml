@@ -1,0 +1,68 @@
+name: Main Offline Full-System Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-offline-full-validation
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  validate:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/pip-cache
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/data
+      ASHARE_RESULTS_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/results
+      ASHARE_RESEARCH_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/research
+      ASHARE_DIAGNOSTICS_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/diagnostics
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ""
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      EMAIL_TO: ""
+      EMAIL_FROM: ""
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Create isolated temporary test directories
+        run: |
+          set -euo pipefail
+          mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR" "$ASHARE_DATA_ROOT" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
+      - name: Install project and chart-test dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check -r requirements.txt "matplotlib>=3.8,<4"
+      - name: Verify active workflows do not reference legacy business branches
+        run: |
+          set -euo pipefail
+          if grep -RInE 'refactor/ashare-business-system|refactor/quant-research-architecture|task/afternoon-1440-strategy|test/star-60session-100pct|test/ths-source-failover' .github/workflows; then
+            echo "::error::A main workflow still references a legacy business branch"
+            exit 1
+          fi
+      - name: Compile all application and test modules
+        run: python -m compileall -q ashare tests
+      - name: Run complete offline unittest suite
+        run: python -m unittest discover -s tests -p 'test*.py' -v
+      - name: Remove isolated temporary test data and caches
+        if: always()
+        run: rm -rf "${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}"
