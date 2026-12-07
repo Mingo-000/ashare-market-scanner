@@ -70,3 +70,14 @@
 - Provision workflow在双Runner环境验证成功后，自动执行常规workflow静态审计、全仓compileall和完整unittest；因此一次手动触发即可完成环境Provision及离线回归，不需要再单独触发Main Offline Full-System Validation。
 - Provision完成后，每个Runner目录内保存`runtime-manifest.json`及`requirements-installed.txt`；双Runner验证记录写入`/var/lib/ashare-cloud-assets/runtime/python/verification/<run_id>/`。实际磁盘占用由Provision workflow的`du -sh`输出记录，不预估或虚报。
 - 首次Provision和离线回归尚未成功前，不得标记常备环境验收完成。该专项不自动触发生产采集、扫描、报告、正式邮件、回测或历史回补。
+
+
+
+## 常备Python运行环境最终验收（2026-12-07，北京时间）
+
+- **最终验收Run #6：** [47787864086](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47787864086)，执行代码SHA `66ac3178f247392dad31002e7ff5f42e1893911b`，全部5个Job成功：Bootstrap、双Runner Provision、覆盖门禁、main离线回归。
+- 两个独立Runner身份分别为 `tencent-cloud-runner`、`tencent-cloud-runner-2`，各自Python 3.11.18持久环境成功激活；两边均使用本Runner工具缓存中的 `libpython3.11.so.1.0`，动态库加载成功。
+- 两边五项核心依赖真实导入、`pip check`通过，依赖清单完全一致：requests 2.34.2、pandas 3.1.2、matplotlib 3.11.2、baostock 0.9.4、akshare 1.20.74；本次均复用已有有效环境，没有重装。实际占用各约450M。
+- 常规workflow静态接入审计通过；全仓compileall通过；unittest全量回归 **296/296通过，0失败、0错误、0跳过**。验证临时目录清理成功。
+- 双Runner运行时与离线回归专项状态：**VERIFIED_EXECUTION**。详细Job、路径、SHA、依赖、测试及数据安全边界见 `MASTER_LEDGER.md` 第13.9节。
+- 本Run只进行环境验证和隔离离线测试；SMTP/收件人配置为空，没有发送邮件；没有执行生产采集、扫描、竞价、回测、优化或数据迁移。
