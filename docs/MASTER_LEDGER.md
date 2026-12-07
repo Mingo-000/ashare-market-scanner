@@ -466,7 +466,8 @@
 - 新增/更新回归：`test_auction_analysis_orchestration.py`断言不完整输入阻断正式邮件和归档；`test_reporting_auction.py`核对草稿生成与归档顺序；新增`test_daily_close_orchestration.py`覆盖旧交易日K线拒绝及当日数据接受。
 - Reporting/Orchestration隔离回归Run [47865099996](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865099996)，执行SHA `3e1bf61594eb1ffdf9ee6512aaa016336455f47f`，Bootstrap、Python环境激活、编译、**27项定向单测**、隔离reports归档及SHA256回读均SUCCESS。
 - 后续同一测试工作流Run [47865423195](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865423195)，执行SHA `8d3e7da2c6d686e20ccd778da3173086bc8be70d`，全部Job SUCCESS。
-- 最新Run [47865562265](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865562265)，执行SHA `03e2551e10eb6ce3af463d8cec8a9bd2a4936566`，正在执行隔离回归；最终状态待回读。
+- Run [47865562265](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865562265)，执行SHA `03e2551e10eb6ce3af463d8cec8a9bd2a4936566`，定向编译、27项单测及隔离归档回读全部SUCCESS。
+- 最新代码验收Run [47865823342](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47865823342)，执行SHA `c25a54e5ef7e3624eab2fbcb2e09b182834e229d`，Bootstrap、Python激活、相关模块编译、**27项定向单测**、隔离reports归档和SHA256回读全部SUCCESS；报告Manifest状态为TEST，压缩文件解压SHA256核验通过。
 - **尚未完成的验收：** 最新main SHA的全仓compileall及296项全量单测尚未重新执行；三个时点完整隔离端到端模拟尚未完成；正式生产SMTP接受、正式报告归档回读尚未实测。不得据此恢复生产Cron。
 - 本轮仅执行代码/文档提交及隔离测试工作流；未触发竞价、行情采集、策略生产扫描、正式邮件、回测、历史回补或生产数据清理。
 
