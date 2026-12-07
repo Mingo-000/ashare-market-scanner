@@ -530,3 +530,16 @@
 - Run #42：[47793220022](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47793220022)，执行SHA `1b60b0d9f00c2969cd9e32e5efb69f4a9e6ddb13`。四板块目标K线采集全部PASS：沪主板1633/1633、深主板1420/1420、创业板1370/1370、科创板607/607，总计5030/5030（100%）；市场环境PASS；策略分析生成66个候选；报告质量门禁PASS。
 - 该Run实际补采发生于北京时间17:47左右，不是14:40准点采集。分析报告最终状态显示`email_status=ERROR: SMTPServerDisconnected('Server not connected')`，`REPORT_ARCHIVE_STATUS=FAILED`；因此没有邮件成功投递证据，也没有归档成功/回读证据。Run结论为failure，不能作为完整闭环验收通过。
 - 当前`market_kline_task.py`按trade_date/run_id写入独立immutable Manifest；`afternoon_1440_task.py`按本次`ASHARE_COLLECTION_RUN_ID`读取精确Manifest。代码未实现跨Run新旧四板块快照内容比较、相同数据复用旧Run、差异留档并丢弃新生成数据。因此新旧数据复用规则**尚未实现/验收**；本轮未擅自触发重复采集或删除新旧数据。
+
+
+## 20. 14:40历史补采正式Run验收结果（2026-12-08，北京时间）
+
+- 实际Run：[47939841289](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47939841289)，Run #45，workflow_dispatch，trade_date规范化为`2026-12-07`，执行代码SHA `9d321c66165dd0b9878a92b2b9f5c38193aac531`；Run结论SUCCESS。北京时间执行区间07:00:00–07:04:34。
+- 37项14:40专项回归测试全部通过；市场环境快照状态PASS，已有当日板块日快照正确识别为SKIPPED_ALREADY_COLLECTED。
+- 四板块5分钟K线新采集：沪主板1633/1633、深主板1420/1420、创业板1370/1370、科创板607/607，合计5030/5030，覆盖率100%，bad rows=0，request errors=0。各板块新快照SHA：`c09f9b12c7bf1b7d80dc21a084ea92e2dfa3709b5dc2ac401dbd7361691748a1`、`3346663e51c39555cbae119b496be1f042a7685b18b76fbad015813aeac52ef7`、`d206d0cd7061c309c3f8d4b72d536b35b9e5658a6737fb490db3e5ee2475d558`、`5b60d540d5c8c320758b92a5022fd9c2b1498e1812f1de338d04c19a7984f00c`。
+- 分析四板块均PASS，候选数：沪主板39、深主板20、创业板6、科创板1，合计66；overall_status PASS。报告质量PASS，生成图表，29张日线图内嵌邮件。
+- SMTP日志：`SMTP_ACCEPTED_INLINE_DAILY_CHARTS:29`，表示SMTP服务器接受发送，不等于收件人最终投递/阅读回执。
+- 归档成功：reports分支路径`daily/2026/2026-12-07/1440/47939841289`；归档Commit `34ad03cedae161047de8284817507e44d08f9280`，receipt Commit `64216b7e567456c76415d97fa6381934cfb689d9`。随后重新读取`email_body.html`（blob SHA `030337de12aa8fcd821562d551aba4c4a7f562ed`）和`manifest.json`（blob SHA `43ab41515b14084b2e813744a41a04245ddb4ce5`）成功；manifest status=FORMAL、archive.status=ARCHIVED，7个归档文件均有大小和SHA256记录。归档回读通过。
+- 14:40日内补采、分析/评分/图表/报告、SMTP接受、归档回读，本次Run验收通过。此为北京时间12月8日07:00对12月7日14:40数据的历史补采，不是12月7日14:40准点运行。
+- 新旧数据规则：旧Run `47793220022` 与新Run `47939841289` 分别保留独立immutable Manifest；四板块SHA不同，说明本次新建了新快照。当前代码/本次日志没有跨Run逐行比较并复用旧快照的证据，因此“内容一致时自动复用旧数据”尚未验收。未删除、未覆盖旧Run快照。
+- 15:30每日股票池更新：当前main工作流静态核对显示`universe-refresh`位于`daily-boards`之前；本次Run不是15:30工作流，故股票池更新Job尚无本轮实际Runner验收。生产Cron仍保持暂停；09:26竞价仍按用户要求不测试。
