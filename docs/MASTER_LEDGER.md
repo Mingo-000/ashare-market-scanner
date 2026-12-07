@@ -305,3 +305,27 @@
 - 本专项不承诺单靠Python环境配置即可保证14:40开始后5分钟内收到邮件。Runner排队、Bootstrap、数据采集、分析报告和邮件投递耗时须另行测量。
 - 未启动任何生产业务任务或测试邮件；未修改原始数据、业务策略、采集口径、数据路径和云端既有快照。
 
+
+
+### 13.4 首次Provision失败原因及方案调整（2026-12-07，北京时间）
+
+- 首次手动运行：Run [47781070001](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47781070001)。Bootstrap成功；首次共享虚拟环境创建及依赖安装成功；双Runner执行验证失败。
+- 两个Runner执行共享环境时均报动态库加载错误：libpython3.11.so.1.0: cannot open shared object file。故障不是共享资产目录权限或pip依赖冲突，而是共享虚拟环境的Python解释器依赖创建Runner工具缓存中的动态库，无法作为跨Runner共享解释器。
+- 首次共享路径 /var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1 不再作为正式运行目标；现存目录保留，不删除、不覆盖、不迁移，也不作为常规业务workflow的默认解释器。
+- 用户明确同意改为两个Runner各自安装一套Python。采用Runner身份隔离路径：
+  - Runner 1：/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1
+  - Runner 2：/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1
+- 每个Runner分别通过自己的 actions/setup-python@v5 工具缓存创建venv并安装同一份 requirements-cloud.txt；各自执行核心依赖导入与 pip check，保存独立版本清单。这样虚拟环境解释器与动态库依赖保持在同一Runner安装上下文内。
+- Provision workflow改为两个并行Runner Job；每个Job记录实际RUNNER_NAME、主机、服务用户、Python版本及对应环境路径。最终覆盖检查要求两个Job分别由两个不同Runner身份完成，并检查两套环境及其依赖。
+- 激活脚本现在按RUNNER_NAME严格选择对应环境；未知Runner身份直接失败，不回退到共享解释器。日常激活仅检查Python版本和distribution元数据，不重复pip安装、不运行完整依赖导入或 pip check，避免给14:40流程增加不必要初始化耗时。
+- 新实现提交：
+  - Provision workflow：873a547bb9310729351c331d5b77701014c4dabd
+  - Runner身份选择激活脚本：7bc22c1799a3c475d7b9274fedf8efd4ba994444
+  - 轻量化激活检查：c404fab49a421cb27eeecf4076f368f958f3eee6
+  - Workflow inventory更新：dd67a39a669b1cdeb3f926c7e91e8d074eaaf5c0
+- 对main当前19个workflow YAML进行只读静态审计：15个常规业务/测试workflow均至少调用一次激活脚本；这15个workflow中 actions/setup-python 数量为0、pip install 数量为0。Provision维护workflow保留setup-python和pip install，属于唯一预期例外；Bootstrap使用系统python3；两个云端迁移workflow是专用工具，不纳入15个常规业务/测试workflow统计。
+- 其中 auction-analysis.yml 调用激活脚本2次，four-board-daily-close.yml 调用4次，符合多Job/步骤结构；并非重复安装。
+- **当前状态：IMPLEMENTED_PENDING_NEW_CLOUD_PROVISION_AND_REGRESSION。** 代码和文档已更新；新双环境尚未在云端安装和验证。不能把本专项标记为完成。
+- 下一步必须手动运行 Cloud Python Runtime Provision and Verify（main）。成功标准：两个不同Runner身份分别创建/复用本机环境；两份记录显示不同Runner；两套环境均能导入requests、pandas、matplotlib、baostock、akshare；两套 pip check 通过；实际磁盘占用被记录。
+- Provision成功后，必须手动运行 Main Offline Full-System Validation，并检查最新main SHA的compileall、全量unittest和清理步骤。另需核对15个常规workflow激活脚本的接入位置和路径；不运行生产业务任务，不发送任何邮件。
+- 若双Runner Job没有分配到两个不同Runner，或任一环境缺少动态库/权限/依赖，停止并报告，不删除旧共享环境，不修改Runner服务、不提权、不使用sudo；只有确实需要用户操作时才给出最小云端命令。
