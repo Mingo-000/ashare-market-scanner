@@ -2515,3 +2515,9 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 若要继续取得可执行验收证据，需用户在以下边界中明确选择：授权修复Reporting这一行语法错误（将越过R-07当前暂缓边界）；或批准新增独立、手动触发、只编译Research及其直接依赖并运行Research测试的workflow。未获确认前不触碰Reporting，也不新增workflow。
 - 本轮没有触发V2/V3真实研究、生产采集/扫描/竞价/邮件、数据迁移或资产清理。
 
+## 9.128 Reporting语法错误来源追溯（2026-12-07，北京时间）
+
+- 通过GitHub文件历史确认，`ashare/reporting/auction.py:99`的错误由提交`18eb84ad3a9670e1b94e9acceeabf6de564a866d`引入，提交信息为“Record archive failures without masking completed report output”（2026-12-07 11:02:34，北京时间）。
+- 该提交在f-string内部嵌入`datetime.now(ZoneInfo("Asia/Shanghai"))`和`strftime("%H%M%S")`，外层f-string同样使用双引号，导致Python 3.11无法解析。
+- 此问题发生在Reporting层，不属于本轮Research代码变更。按R-07用户决定，未修改该文件；修复需要单独授权，或通过独立Research测试workflow绕过对整个Reporting目录的全量编译依赖，但不得缩小现有全系统验证范围并声称全仓库通过。
+
