@@ -1,15 +1,9 @@
 name: Reporting Layer Unit and Contract Tests
 
 on:
-  push:
-    branches:
-      - refactor/ashare-business-system
-    paths:
-      - ashare/reporting/**
-      - ashare/notifications/**
-      - tests/unit/test_reporting_*.py
-      - .github/workflows/reporting-layer-tests.yml
-  workflow_dispatch:
+  repository_dispatch:
+    types:
+      - reporting-layer-tests
 
 permissions:
   contents: read
