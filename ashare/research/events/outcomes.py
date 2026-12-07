@@ -70,11 +70,19 @@ def track_recommendation_outcomes(
         bars = bars_by_board_code.get(board, {}).get(code, {})
         signal_bar = bars.get(day)
         close = _number(signal_bar, "close")
-        if signal_bar is None or close is None or close <= 0:
+        decision_price = _number(event, "decision_price")
+        reference_price = decision_price if decision_price is not None and decision_price > 0 else close
+        if signal_bar is None or close is None or close <= 0 or reference_price is None or reference_price <= 0:
             results.append({**event, "outcome_status": "DATA_BLOCKED",
                             "outcome_reason": "missing_or_invalid_signal_bar"})
             continue
-        record = {**event, "signal_close": close, "signal_bar_date": day,
+        record = {**event, "signal_close": close,
+                  "outcome_reference_price": reference_price,
+                  "outcome_reference_price_source": (
+                      "frozen_decision_price" if decision_price is not None and decision_price > 0
+                      else "signal_day_close_fallback"
+                  ),
+                  "signal_bar_date": day,
                   "outcome_source": "persisted_daily_bars_read_only",
                   "price_path_is_not_realized_pnl": True}
         for horizon in horizons:
@@ -132,9 +140,9 @@ def track_recommendation_outcomes(
                 record[f"outcome_date_{h}d"] = None
                 continue
             record[f"maturity_{h}d"] = "MATURED"
-            record[f"close_return_{h}d_pct"] = (closes[-1] / close - 1) * 100
-            record[f"mfe_{h}d_pct"] = (max(highs) / close - 1) * 100
-            record[f"mae_{h}d_pct"] = (min(lows) / close - 1) * 100
+            record[f"close_return_{h}d_pct"] = (closes[-1] / reference_price - 1) * 100
+            record[f"mfe_{h}d_pct"] = (max(highs) / reference_price - 1) * 100
+            record[f"mae_{h}d_pct"] = (min(lows) / reference_price - 1) * 100
             record[f"mfe_date_{h}d"] = window_bars[highs.index(max(highs))][0]
             record[f"mae_date_{h}d"] = window_bars[lows.index(min(lows))][0]
             record[f"outcome_date_{h}d"] = window_dates[-1]
