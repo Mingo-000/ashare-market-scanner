@@ -196,7 +196,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     else: relative = f"test/{run_id}"
     files = sorted(p for p in root.rglob("*") if p.is_file())
     if not files: raise RuntimeError("empty report directory")
-    prefix = f"reports/{relative}/"
+    prefix = f"{relative}/"
     try:
         _api(token, "GET", f"/repos/{repository}/contents/{prefix.rstrip('/')}?ref=reports")
     except RuntimeError as exc:
