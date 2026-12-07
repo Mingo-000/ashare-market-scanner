@@ -100,7 +100,7 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 |---|---|---|---|
 | R-01 | Strategies | V2 previously called `evaluate_daily_replay` directly although formal `execute_strategy` exists | fixed in this remediation from Research caller only; no Strategy file changed |
 | R-02 | Analysis | V2 uses existing `analyze_daily_replay` and daily-bar access contract | retain read-only; no Analysis change proposed |
-| R-03 | Strategies | V3 `selected_by_day` still has research-side hard filters/ranking, not proven equivalent to formal Strategy API | exact feature adapter and candidate parameter mapping required; any Strategy API/parameter contract change requires separate confirmation; formal V3 strategy claims blocked meanwhile |
+| R-03 | Strategies | V3 previously used a research-side selector | RESOLVED at the Research caller: candidate hard parameters now map to the formal daily_replay parameter contract and qualification calls execute_strategy; remaining market/board/gap overlays and score ranking are research-owned by design. No Strategy file changed |
 | R-04 | Analysis | normalized daily loader filters invalid rows/deduplicates before Research sees them | raw-file audit requires a supported read-only Analysis audit contract; any new Analysis interface/path requires second confirmation |
 | R-05 | Analysis | historical point-in-time sector/concept membership and bars not proven in current research dataset | new Analysis feature/path/schema requires second confirmation; no current-membership backfill |
 | R-06 | Collectors | missing snapshots/fields may imply source/cadence changes | collector code/config/source/schedule changes require separate second confirmation |
@@ -109,7 +109,7 @@ Drift monitoring only where comparable production outcomes exist; evidence-backe
 ## 7. Known limitations
 
 - V2 is daily-bar replay and uses execution proxies; it does not prove intraday fills.
-- V3 optimizer's research-side selector is not yet a formal Strategy replay; its results must not be described as validated production-strategy performance.
+- V3 candidate qualification now uses the formal Strategy API. Research market/board/gap overlays and profile ranking remain research-only; daily-bar execution and forward fills are still proxies, so results are not proof of executable production fills.
 - Four-board market breadth/median return/turnover are cross-sectional proxies, not official index or net fund-flow data.
 - Historical sector/concept membership and daily bars are not proven available point-in-time.
 - 09:26/14:40/15:30 snapshots were previously reported missing; readiness must verify requested data families.
@@ -124,9 +124,9 @@ This remediation does not trigger collectors, production scans, formal email, lo
 - V1.0 and all 12 modules: USER-APPROVED.
 - Baseline file/dependency inventory and migration map: COMPLETE.
 - Phase 1 foundation contracts added: dataset manifest, read-only diagnostics/readiness, write-once experiment metadata/completion, artifact SHA256 manifest and pure human promotion gate.
-- V2 formal Strategy API call path: corrected in Research caller; requires isolated unit test execution.
-- V3 formal Strategy adapter: BLOCKED pending exact feature/parameter mapping; no Strategy change made.
-- No long-running research jobs executed; code tests not yet run in the target Runner environment.
+- V2 formal Strategy API call path: corrected in Research caller and covered by the cloud test suite (see Section 11).
+- V3 formal Strategy adapter: implemented in Research with point-in-time Analysis feature construction and candidate parameter mapping; covered by the cloud test suite (see Section 11). No Strategy file changed.
+- The statements in this Section 9 reflect the earlier foundation-only checkpoint and are superseded by Sections 10–11 for current implementation and verification status.
 
 
 ## 10. Research-layer internal completion pass (2026-12-07)
