@@ -132,8 +132,10 @@ def save_screening_csvs(report):
     return build_screening_csvs(report, OUT)
 
 
-def send_email(report, csv_paths):
-    draft = build_afternoon_email_draft(report, csv_paths, OUT)
+def build_email_draft(report, csv_paths):
+    return build_afternoon_email_draft(report, csv_paths, OUT)
+
+def send_email(draft):
     return send_afternoon_email(draft)
 
 
@@ -202,17 +204,18 @@ def main():
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
     csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING"; write_reports(report)
+    email_draft = build_email_draft(report, csv_paths)
     if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
         report["email_status"]="NOT_SENT_SIMULATION"
     else:
-        try: report["email_status"]=send_email(report,csv_paths)
+        try: report["email_status"]=send_email(email_draft)
         except Exception as e: report["email_status"]="ERROR: "+repr(e)
     write_reports(report)
     print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
     quality = finalize_report("daily_1440", report, OUT, [
         "four_board_afternoon_report.json", "four_board_afternoon_report.md",
-        "全市场逐股筛选结果.csv", "候选股票明细.csv",
+        "全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt",
     ])
     print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
     run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + trade_date + "-" + datetime.now(BJ).strftime("%H%M%S"))
