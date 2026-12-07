@@ -66,6 +66,8 @@ class ResearchFoundationTests(unittest.TestCase):
         self.assertTrue(windows)
         self.assertLess(windows[0]["train"][-1],windows[0]["validation"][0])
         self.assertLess(windows[0]["validation"][-1],windows[0]["test"][0])
+        with self.assertRaises(ValueError):
+            walk_forward_windows(list(reversed(dates)),train_size=5,validation_size=3,test_size=2)
 
     def test_factor_quantiles_and_walk_forward_optimizer(self):
         from ashare.research.scoring.factors import factor_quantiles

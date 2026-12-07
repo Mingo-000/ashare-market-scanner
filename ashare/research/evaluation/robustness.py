@@ -4,6 +4,8 @@ from typing import Any, Iterable, Sequence
 
 def walk_forward_windows(dates: Sequence[str], *, train_size: int, validation_size: int, test_size: int, step: int | None = None, embargo: int = 0) -> list[dict[str, list[str]]]:
     if min(train_size,validation_size,test_size) <= 0 or embargo < 0: raise ValueError("window sizes must be positive and embargo non-negative")
+    if list(dates) != sorted(dates) or len(set(dates)) != len(dates):
+        raise ValueError("dates must be strictly increasing and unique")
     step = step or test_size
     if step <= 0: raise ValueError("step must be positive")
     out=[]; i=0
