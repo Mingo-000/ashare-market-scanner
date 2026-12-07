@@ -1,4 +1,4 @@
-name: Four Board - 15:30 Daily Close Analysis and Report
+name: Four Board - Manual 15:30 Close Analysis Recovery Only
 
 on:
   workflow_dispatch:
@@ -7,8 +7,6 @@ on:
         description: "Trading date (Beijing time)"
         required: false
         type: string
-  schedule:
-    - cron: "10 9 * * 1-5"
 
 permissions:
   contents: write
