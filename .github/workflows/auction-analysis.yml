@@ -1,0 +1,86 @@
+name: 09:26 Auction Collection and Analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Trading date (Beijing time; collector only accepts today)"
+        required: false
+        type: string
+  schedule:
+    - cron: "30 1 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auction-collection-analysis
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: refactor/ashare-business-system
+
+  collect:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check collector dependencies
+        run: python -c "import akshare, baostock, pandas, requests"
+      - name: Collect 09:26 market context and auction source records
+        run: |
+          set -euo pipefail
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task auction --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task auction
+          fi
+
+  analyze:
+    needs: [bootstrap, collect]
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 30
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check analysis dependencies and compile exact task interfaces
+        run: |
+          set -euo pipefail
+          python -c "import pandas"
+          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_analysis_task.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/strategies/auction.py
+      - name: Analyze persisted auction inputs and save independent results
+        run: |
+          set -euo pipefail
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task auction-analysis --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task auction-analysis
+          fi

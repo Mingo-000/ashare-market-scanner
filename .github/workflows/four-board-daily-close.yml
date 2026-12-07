@@ -1,8 +1,17 @@
-name: Four Board - 15:30 Independent Daily Collection (4 Boards)
+name: Four Board - 15:30 Independent Collection (1+4)
 
 on:
   workflow_dispatch:
     inputs:
+      collection_mode:
+        description: "Select collection group"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - daily
+          - market
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
@@ -24,12 +33,44 @@ jobs:
       code_ref: refactor/ashare-business-system
 
 
+  market-context:
+    needs: [bootstrap]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
+      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Sina market-context and calendar dependencies only when unavailable
+        run: |
+          python -c "import requests, baostock" 2>/dev/null || python -m pip install requests baostock
+      - name: Collect all-market industry and concept context
+        run: |
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task market-context-1530 --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task market-context-1530
+          fi
+
   universe-refresh:
     needs: [bootstrap]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 25
     env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
       ASHARE_RUN_ID: ${{ github.run_id }}
@@ -49,6 +90,7 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, universe-refresh]
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
@@ -85,11 +127,12 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
 
-  build-auction-pool:
+
+  auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ needs.bootstrap.result == 'success' && needs['daily-boards'].result == 'success' }}
+    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
@@ -103,11 +146,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install auction-pool dependencies only when unavailable
+      - name: Check pool snapshot dependencies
+        run: python -c "import pandas"
+      - name: Freeze prior-session main-board limit-up pool after all daily bars complete
         run: |
-          python -c "import pandas" 2>/dev/null || python -m pip install pandas
-      - name: Freeze next-session main-board limit-up pool from today's 15:30 bars
-        run: |
+          set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
           else
