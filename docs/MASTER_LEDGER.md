@@ -2464,3 +2464,43 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 研究层实施文档映射：RECORDED。
 - 推荐事件快照/历史结果跟踪/周期评价/影子策略/反馈工作流：NOT YET IMPLEMENTED（须逐阶段验收）。
 - 本次仅新增/更新研究文档和主台账；没有修改业务代码、策略参数、工作流、数据或云端资产，没有触发研究回测、优化或生产任务。
+
+## 9.126 研究层main基础验收与修复记录（2026-12-07，北京时间）
+
+### 当前代码源与模块清单
+- 当前唯一正式代码源为 `main`。main研究层目录 `ashare/research/` 共38个Python文件、53个树节点（含目录和文件），覆盖已批准的12类研究职责模块。
+- 当前main研究层代码已与PR #18合并后的主线同步；不从旧refactor分支检出或执行代码。最新本轮main HEAD：`3093d882b23665f01bc08b0eed5133228b341f5d`。
+- Research → Analysis：复用现有日线只读数据访问、日线特征及数据契约；Research → Strategies：V2/V3通过正式Strategy执行API和参数/注册接口；Research → Reporting：仍调用现有Markdown/文件渲染接口，R-07按用户决定暂缓，不修改Reporting。
+- `ashare/strategies/research_bridge.py`是反向委托Research的遗留适配器；当前main代码搜索未发现活跃调用方，故不是V2/V3执行链的一部分。本轮未修改Strategy层。
+- 当前无独立V2/V3研究执行workflow；不得把旧hybrid工作流名当作main现行入口。
+
+### 本轮研究代码修复
+- `ashare/research/runtime.py`新增只读源文件指纹：对实际读取的四板块日线CSV按板块/日期/文件大小/文件SHA256生成板块及全局指纹，写入Dataset Manifest；V2/V3不再使用`analysis_daily_loader=current`作为数据版本。
+- `ashare/research/experiments/registry.py`新增异常终态记录；V2/V3在实验建立后遇到Python异常写入FAILED，遇到KeyboardInterrupt/SystemExit写入CANCELLED，已有completion记录不覆盖。
+- 实验代码版本优先记录`ASHARE_CODE_SHA`，其次读取Bootstrap精确下载目录的`.source_sha`，最后才回退`GITHUB_SHA`，避免把触发workflow时的SHA误作实际执行代码SHA。
+- V2入口已增加异常生命周期保护，并在数据Readiness阻断时留下BLOCKED终态。
+- V3入口补齐原先缺失的`prepare_dataset`、实验生命周期和Strategy registry导入；增加单测覆盖V3入口依赖，防止只import模块、不执行main而漏掉NameError。
+- 新增测试覆盖数据文件内容变化会改变指纹、异常/取消终态不可覆盖、Bootstrap代码SHA优先级和V3入口依赖。
+- 研究结果仍写入独立`research_root()/experiment_id`目录；输入CSV只读；不写入data、生产结果或正式策略参数。硬终止/Runner强制杀进程仍可能留下RUNNING记录，该状态必须按未完成处理，不得视为成功。
+
+### 工作流与失败Run
+- main当前有16个workflow YAML：1个可复用bootstrap、15个可调用workflow。Workflow API核验均为active（enabled）；这不代表正在运行。本轮未修改或启停任何workflow。
+- 现有生产workflow共享bootstrap的调用方均固定`code_ref: main`。main无V2/V3独立研究执行workflow。
+- main全量离线验证workflow保持仅workflow_dispatch，不增加push/schedule。原失败Run `47751835969`无Job记录；其workflow job级env误用`runner.temp`上下文，已改为`github.workspace`下Run独立临时目录。修复后workflow成功创建validate job，证明原失败点已排除。
+- 新的手动验证Run `47755290182`已启动，bootstrap成功，validate正在编译；该Run使用SHA `1615b8830b0d6f4a57f80676834838a3d3b4e1f6`，早于最后的测试语法修正提交`3093d882b23665f01bc08b0eed5133228b341f5d`。因此它不能作为最新HEAD的最终测试证据，必须再对最新HEAD取得有效验证Run。
+- 当前连接器未提供workflow_dispatch写操作；本轮未假称由助手触发该Run。Run链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47755290182
+
+### 用户确认的跨层决定（覆盖此前待确认状态）
+- R-04：不新增原始行情审计接口；使用现有Analysis标准化输出，只有具体问题阻断任务时再回溯。
+- R-05：暂不修改现有时点设计；具体任务遇到阻断问题时再回溯。
+- R-06：暂不修改采集层；下游如需新增字段/数据源/采集频率，先提交具体需求并另行确认。
+- R-07：暂不修改Reporting及跨层交接接口；保持现有渲染器依赖，具体集成问题出现时再提出方案。
+
+### 文档同步
+- 更新`docs/RESEARCH_LAYER_ARCHITECTURE.md`、`docs/RESEARCH_LAYER_IMPLEMENTATION.md`、`docs/WORKFLOW_INVENTORY.md`、`PROJECT_STATUS.md`：明确main唯一代码源、当前workflow数量/触发器、研究层当前没有独立执行workflow、R-04至R-07最新决定及验证状态。
+- MASTER_LEDGER前文旧分支/旧workflow条目是不可删除的历史审计记录；本节及其后续更新覆盖旧条目的现行执行含义。不得把历史workflow恢复为当前入口。
+
+### 未执行事项与验收状态
+- 未触发V2历史回放、V3参数优化、生产采集/扫描/竞价/邮件；未修改Collector、Analysis、Strategy或Reporting接口；未修改正式策略参数；未迁移/清理云端或GitHub数据资产。
+- 本阶段静态代码、调用边界、工作流触发器、数据版本和实验异常机制已完成检查及对应修复；完整离线测试尚待最新HEAD的有效Run通过后才能最终关闭。
+
