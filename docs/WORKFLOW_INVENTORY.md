@@ -18,7 +18,7 @@
 | `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
 | `four-board-afternoon-scan.yml` | 仅手动（生产调度暂停） | 市场环境、四板块14:35–14:40 K线采集后分析；输入完整且报告质量通过才允许邮件/归档 |
 | `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
-| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 当日运行先刷新四板块canonical股票池，再采集市场环境、四板块日线并冻结涨停池，接续收盘分析、报告、邮件及归档；指定历史日期运行跳过刷新并复用现有股票池 |
+| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，完整采集后冻结涨停池并接续收盘分析、报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |
 | `historical-three-timepoint-preflight.yml` | 仅手动workflow_dispatch | 只读核查指定历史日期09:26、14:40、15:30输入数据可用性；不写文件、不采集、不分析、不发送邮件、不归档 |
 | `historical-auction-pool-rebuild.yml` | 仅手动workflow_dispatch | 从已持久化的指定日期四板块日线中生成该日主板收盘涨停池；只写对应`auction_daily/<date>_pool.csv`，不重新采集、不分析、不发送邮件、不归档 |
