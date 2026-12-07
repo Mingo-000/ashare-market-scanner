@@ -64,13 +64,15 @@ def scan_board(board,trade_date):
             version=DataVersion(
                 trade_date=trade_date, decision_time=TARGET_TIME,
                 snapshot_version="1440", source="Tencent 5-minute bars + persisted daily bars",
-                completeness_status="AVAILABLE" if prior_history is not None and not prior_history.empty else "MISSING",
-                missing_sources=() if prior_history is not None and not prior_history.empty else ("prior_daily_history",),
+                completeness_status="AVAILABLE" if prior_history is not None and len(prior_history) >= 5 else ("PARTIAL" if prior_history is not None and not prior_history.empty else "MISSING"),
+                missing_sources=() if prior_history is not None and len(prior_history) >= 5 else ("prior_daily_history_less_than_5",),
             ),
             board=board, stock=s, intraday_bars=bars,
             prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
         )
         features,data_status=extract_intraday_features(request)
+        if features is not None and len(features.get("prior_five_daily_rows", [])) != 5:
+            features, data_status = None, "insufficient_prior_daily_history"
         if features is not None:
             strategy_input = prepare_strategy_input(
                 "intraday_1440", features, trade_date=trade_date,
@@ -135,6 +137,7 @@ def scan_board(board,trade_date):
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
+      "strategy_evaluated_count":len(rows),"strategy_excluded_history_count":reasons.get("insufficient_prior_daily_history",0)+reasons.get("insufficient_daily_history",0),
       "elapsed_seconds":round(time.monotonic()-start,1),"collection_status":collection.get("status"),"collection_manifest_file":collection.get("collection_manifest_file"),"collection_run_id":collection.get("collection_run_id"),"collection_sha256":collection.get("collection_sha256"),"collected_at_bj":collection.get("collected_at_bj"),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
       "_daily_history":daily}
 

@@ -47,21 +47,10 @@ def write_reports(report, out_dir):
 # Chart rendering belongs to reporting, never orchestration or analysis.
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib import font_manager
 from ashare.reporting.charts import draw_candlesticks_and_volume
 
 
-def _configure_cjk_font():
-    available={item.name for item in font_manager.fontManager.ttflist}
-    for family in ("Noto Sans CJK SC","Noto Sans CJK TC","Noto Sans CJK JP","WenQuanYi Zen Hei","Microsoft YaHei","SimHei"):
-        if family in available:
-            plt.rcParams["font.sans-serif"]=[family,"DejaVu Sans"]
-            break
-    plt.rcParams["axes.unicode_minus"]=False
-
-
 def save_candidate_chart(stock, rec, trade_date, history, out_dir):
-    _configure_cjk_font()
     if history is None or history.empty:
         raise RuntimeError("No persisted daily history available for candidate chart")
     d=history.copy()
@@ -91,10 +80,10 @@ def save_candidate_chart(stock, rec, trade_date, history, out_dir):
     )
     for n in (5,10,20,60):
         ax.plot(xs,d[f"ma{n}"],linewidth=0.9,label=f"MA{n}")
-    ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="选股日")
-    ax.set_title(f'{stock["code"]} {stock["name"]}｜近3个月日线｜选股日 {trade_date}｜形态 {"/".join(rec["types"])}')
-    ax.set_ylabel("价格"); ax.grid(True,alpha=.18); ax.legend(loc="upper left",ncol=5,fontsize=8)
-    volax.set_ylabel("成交量"); step=max(1,len(d)//9)
+    ax.axvline(len(d)-1,color="#555555",linestyle="--",linewidth=0.9,label="Signal date")
+    ax.set_title(f'{stock["code"]} | 3-month daily | signal {trade_date} | pattern {"/".join(rec["types"])}')
+    ax.set_ylabel("Price"); ax.grid(True,alpha=.18); ax.legend(loc="upper left",ncol=5,fontsize=8)
+    volax.set_ylabel("Volume"); step=max(1,len(d)//9)
     volax.set_xticks(xs[::step]); volax.set_xticklabels([x.strftime("%m-%d") for x in d["date"].iloc[::step]],rotation=0)
     volax.grid(True,axis="y",alpha=.18)
     fig.tight_layout(); fig.savefig(path,dpi=145); plt.close(fig)

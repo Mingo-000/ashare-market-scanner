@@ -82,6 +82,14 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(features["ma10"], (17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 10)
         self.assertAlmostEqual(features["ma25"], (2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 9.8) / 25)
 
+    def test_insufficient_prior_daily_history_is_a_per_stock_exclusion(self):
+        short_history = self.history.tail(4).copy()
+        features, reason = extract_intraday_features(
+            self.stock, self.bars, short_history, "2026-12-04"
+        )
+        self.assertIsNone(features)
+        self.assertEqual(reason, "insufficient_prior_daily_history")
+
     def test_legacy_shrink_ratio_is_preserved_when_prior_three_include_zero(self):
         history = self.history.copy()
         history.loc[1, "volume"] = 0.0

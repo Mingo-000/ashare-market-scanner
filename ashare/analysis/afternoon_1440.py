@@ -35,6 +35,8 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         return None, "insufficient_daily_history"
     history = hist[pd.to_datetime(hist["date"], errors="coerce") < pd.Timestamp(trade_date)].copy()
     history = history.sort_values("date").reset_index(drop=True)
+    if len(history) < 5:
+        return None, "insufficient_prior_daily_history"
     previous = history.iloc[-1]
     signal_bar = target[-1]
     session_open = float(day[0]["open"])

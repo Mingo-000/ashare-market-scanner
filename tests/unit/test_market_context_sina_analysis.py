@@ -13,7 +13,7 @@ class MarketContextSinaAnalysisTests(unittest.TestCase):
             base = Path(tmp)
             snapshot = base / "members" / "snapshots" / "2026-12-04_baseline"
             snapshot.mkdir(parents=True)
-            (snapshot / "manifest.json").write_text(json.dumps({"snapshot_id": snapshot.name}))
+            (snapshot / "manifest.json").write_text(json.dumps({"snapshot_id": snapshot.name, "status": "PASS"}))
             with (snapshot / "sector_master.csv").open("w", newline="", encoding="utf-8-sig") as handle:
                 writer = csv.DictWriter(handle, fieldnames=[
                     "sector_type", "sector_code", "sector_name",
@@ -22,7 +22,7 @@ class MarketContextSinaAnalysisTests(unittest.TestCase):
                 writer.writeheader()
                 writer.writerows([
                     {"sector_type": "industry", "sector_code": "new_a", "sector_name": "行业A",
-                     "member_count_actual": 1, "membership_status": "COMPLETE"},
+                     "member_count_actual": 1, "membership_status": "COMPLETE_COUNT_DISCREPANCY"},
                     {"sector_type": "concept", "sector_code": "gn_a", "sector_name": "概念A",
                      "member_count_actual": 1, "membership_status": "COMPLETE"},
                 ])
@@ -48,6 +48,8 @@ class MarketContextSinaAnalysisTests(unittest.TestCase):
             result = analyze_market_context("2026-12-07", "1530", base)
             self.assertEqual(result["status"], "PASS")
             self.assertEqual(result["summary"]["membership_sector_coverage"], 1.0)
+            self.assertEqual(result["summary"]["membership_count_discrepancy_sector_count"], 1)
+            self.assertEqual(result["summary"]["membership_snapshot_status"], "PASS")
             stock = {"code": "sh.600001"}
             attach_stock_context(stock, result)
             self.assertEqual(stock["market_context_industry_names"], "行业A")

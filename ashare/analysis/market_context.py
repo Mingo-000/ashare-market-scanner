@@ -140,17 +140,26 @@ def analyze_market_context(
         expected_index_sectors = len(master)
     expected_sectors = max(len(master), 1)
     daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / max(expected_index_sectors, 1)
+    membership_count_discrepancy_count = 0
     if "membership_status" in master.columns:
-        covered = master["membership_status"].isin(["COMPLETE", "EMPTY_VALID"]).sum()
+        membership_status = master["membership_status"].fillna("").astype(str)
+        # Count discrepancies are still complete when the source's full
+        # membership snapshot committed successfully after paginated retrieval.
+        complete_statuses = {"COMPLETE", "EMPTY_VALID", "COMPLETE_COUNT_DISCREPANCY"}
+        covered = membership_status.isin(complete_statuses).sum()
+        membership_count_discrepancy_count = int(
+            membership_status.eq("COMPLETE_COUNT_DISCREPANCY").sum()
+        )
         membership_coverage = covered / expected_sectors
     else:
         membership_coverage = (
             len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
             if all(column in members.columns for column in SECTOR_KEY) else 0.0
         )
+    membership_snapshot_status = str(membership_manifest.get("status", "")).upper()
     context_status = (
         "PASS" if not master.empty and daily_coverage >= 1.0
-        and membership_coverage >= 1.0 else "PARTIAL"
+        and membership_coverage >= 1.0 and membership_snapshot_status == "PASS" else "PARTIAL"
     )
     summary = {
         "status": context_status, "snapshot_version": snapshot_version,
@@ -159,6 +168,8 @@ def analyze_market_context(
         "membership_only_sector_count": int(max(len(master) - expected_index_sectors, 0)),
         "sector_daily_coverage": _number(daily_coverage),
         "membership_sector_coverage": _number(membership_coverage),
+        "membership_count_discrepancy_sector_count": membership_count_discrepancy_count,
+        "membership_snapshot_status": membership_snapshot_status,
         "membership_snapshot_id": membership_manifest.get("snapshot_id"),
         "industry": _sector_summary(industry), "concept": _sector_summary(concept),
         "member_snapshot_rows": int(len(members)),
