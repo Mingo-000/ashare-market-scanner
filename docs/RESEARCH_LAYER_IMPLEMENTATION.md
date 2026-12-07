@@ -263,14 +263,14 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 |---|---|---|
 | Recommendation event contract | \`events/recommendations.py\` | Deterministic event identity; immutable snapshot payload; strategy/parameter/score hashes; adapter for current \`strategy_result_v1\`; exclusive write-once event files under \`research_root/recommendation_events/events\` |
 | Event cohorts | \`events/sampling.py\` | Existing deterministic event IDs and signal-date cohorts retained |
-| Outcome tracking | \`events/outcomes.py\` | Read-only date-indexed 1/3/5/10-session close returns, MFE/MAE, maturity and explicit missing-bar blocking |
-| Execution model | \`replay/execution.py\` | Existing daily fill proxy, T+1, one-price limit-lock, participation cap and configurable cost assumptions |
-| Exit policies | \`replay/exit_policies.py\` | Versioned stop/target/trailing/MA/time exits; conservative same-bar stop-first or AMBIGUOUS handling |
+| Outcome tracking | \`events/outcomes.py\` | Read-only exact-calendar 1/3/5/10-session returns; frozen decision-price reference when present, labelled close fallback, MFE/MAE, maturity and missing-bar blocking |
+| Execution model | \`replay/execution.py\` | Daily fill proxy, T+1, one-price limit-lock, participation cap and costs; suspended/delisted/corporate-action bars blocked |
+| Exit policies | \`replay/exit_policies.py\` | Versioned stop/target/trailing/MA/time exits; incomplete-horizon protection and suspended/delisted/corporate-action blocking; conservative same-bar handling |
 | Performance evaluation | \`evaluation/performance.py\` | Separate signal-event and independent-opportunity summaries; win/loss, mean/median, payoff, profit factor, expected return, volatility, drawdown, tail quantiles, streaks, fill and holding-period summaries |
 | Attribution/benchmarks | \`evaluation/attribution.py\` | Descriptive grouping and matched-date market/sector relative-return comparison; no causal failure labels |
 | Formal/Candidate/Shadow | \`experiments/tracks.py\` | Track descriptors with hashes and paired same-key Formal/Candidate comparison |
 | Drift and proposals | \`monitoring/drift.py\`, \`monitoring/feedback_cycle.py\` | Evidence-only drift comparison, structured feedback proposal with write-once persistence and review gate; no production mutation |
-| Cadence and observation gate | \`monitoring/cadence.py\` | Pure Beijing-date due planner and provisional 20-day/100-event process gate; does not schedule or launch work |
+| Cadence and observation gate | \`monitoring/cadence.py\` | Pure due planner driven by explicit exchange-calendar week/month/quarter-end flags; provisional 20-day/100-event process gate; does not schedule or launch work |
 | Governance | \`governance/promotion_gate.py\` | Existing gate remains capped at BLOCKED / READY_FOR_HUMAN_REVIEW; no activation |
 
 Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer, point-in-time regime studies, factor scoring, portfolio ledger, experiment registry and artifact hashing remain the shared foundation. No parallel Research system was created.
@@ -293,9 +293,10 @@ Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer,
 
 ### 13.4 Verification status
 
-- Code framework: \`IMPLEMENTED_NOT_TESTED\`.
+- Code framework: \`IMPLEMENTED_NOT_TESTED_ON_CURRENT_HEAD\`.
 - Test plan: \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
-- Tests executed in this implementation: **NONE**, as requested.
-- Workflow runs started by this implementation: **NONE**.
-- Historical backfill / replay / optimization / production scan / email: **NONE**.
-- The test plan enumerates event identity and immutability, outcome maturity and MFE/MAE, T+1/limits/costs/exits, statistical metrics and denominators, attribution/benchmarks, paired tracks, cadence/governance, isolation and existing Research regression.
+- Runner Run #44 (\`47760688278\`) tested SHA \`ada93eb4dd3a26bc2b7934ada7033418ce60f927\`: bootstrap, dependency installation, legacy-branch audit and full \`compileall\` passed; 282 tests ran with 2 failures and 15 errors.
+- All 12 feedback-specific tests and the existing Research foundation tests passed on Run #44. The full-suite failures/errors were in pre-existing Collector, Reporting, Auction-pool/notification and test-import areas; full repository regression is therefore not green.
+- Important correctness fixes (snapshot hash validation, decision-price reference, calendar validation, exit maturity/special-bar handling, cadence period-end flags and paired-track maturity checks) were committed after Run #44. They have not yet been tested on current HEAD.
+- Current retest target is the latest main commit after those fixes; see the test plan Section 10. The manual-only validation workflow must be triggered again.
+- No historical backfill, full replay, optimization, Shadow run, production scan, formal email or scheduled research job has been started.
