@@ -23,10 +23,15 @@ jobs:
       code_root: ${{ steps.install.outputs.code_root }}
     env:
       ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
-      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
-      ASHARE_RESEARCH_ROOT: /var/lib/ashare-cloud-assets/runtime/research
-      ASHARE_DIAGNOSTICS_ROOT: /var/lib/ashare-cloud-assets/runtime/diagnostics
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
     steps:
       - name: Verify cloud storage and install exact code SHA
         id: install
@@ -37,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           test -d "$ASHARE_DATA_ROOT" || { echo "::error::Cloud data root missing"; exit 1; }
-          CODE_BASE="/var/lib/ashare-cloud-assets/runtime/code"
+          CODE_BASE="$ASHARE_CLOUD_ASSET_ROOT/runtime/code"
           CODE_REF="main"
           if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "$CODE_REF" ]; then
             echo "::error::Only main is an allowed business-code source"; exit 1
@@ -72,7 +77,7 @@ jobs:
           tree = get_json(f"{api}/repos/{repo}/git/trees/{target_sha}?recursive=1")
           if tree.get("truncated"):
               raise RuntimeError("Git tree response was truncated; refusing partial checkout")
-          base = pathlib.Path("/var/lib/ashare-cloud-assets/runtime/code")
+          base = pathlib.Path(os.environ.get("ASHARE_CLOUD_ASSET_ROOT", "/var/lib/ashare-cloud-assets")) / "runtime" / "code"
           target = base / target_sha
           if target.exists():
               marker = target / ".source_sha"
