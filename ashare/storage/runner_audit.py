@@ -40,14 +40,14 @@ def _runner_registration(root: Path) -> dict[str, object]:
     config = root / ".runner"
     if config.is_file():
         try:
-            raw = json.loads(config.read_text(encoding="utf-8"))
-            details = {key: raw.get(key) for key in ("agentName", "workFolder", "serverUrl") if raw.get(key) is not None}
+            raw = json.loads(config.read_text(encoding="utf-8-sig"))
+            details = {key: raw.get(key) for key in ("agentName", "workFolder", "serverUrl", "labels") if raw.get(key) is not None}
         except Exception as exc:
             details = {"config_read_error": str(exc)[:300]}
     labels_file = root / "labels"
     if labels_file.is_file():
         try:
-            details["labels"] = [line.strip() for line in labels_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+            details["labels"] = [line.strip() for line in labels_file.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
         except Exception as exc:
             details["labels_read_error"] = str(exc)[:300]
     return details
@@ -182,6 +182,7 @@ def main() -> int:
         "runner_services": service_summary,
         "runner_processes": report["runner_processes"],
         "runner_installations": runner_summary,
+        "code_snapshots": report["code_snapshots"],
         "asset_directories": asset_summary,
         "deletions_performed": 0,
         "services_changed": 0,
