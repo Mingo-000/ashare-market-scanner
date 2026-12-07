@@ -41,7 +41,7 @@ def _runner_registration(root: Path) -> dict[str, object]:
     if config.is_file():
         try:
             raw = json.loads(config.read_text(encoding="utf-8-sig"))
-            details = {key: raw.get(key) for key in ("agentName", "workFolder", "serverUrl", "labels") if raw.get(key) is not None}
+            details = {key: raw.get(key) for key in ("agentName", "workFolder", "labels") if raw.get(key) is not None}
         except Exception as exc:
             details = {"config_read_error": str(exc)[:300]}
     labels_file = root / "labels"
