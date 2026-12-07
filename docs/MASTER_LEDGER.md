@@ -269,3 +269,39 @@
 - 相关提交：代码a498b0131a4075df8e7ec195f9444901c3cb400e；测试10937f18214d7bd28eefe96415878bce1b6787d2；工作流e9c87aba1c7cd6e0fcc651f4e2c87f3b186bde1f。
 - 当前Run状态：47775871160 IN_PROGRESS（Bootstrap尚未出现步骤）；47775890830 CANCELLED；包含最终Manifest断言的47775909602 PENDING。
 - **状态：IMPLEMENTED_PENDING_RUN_VERIFICATION。** 在最新Run成功且远端Manifest status=TEST之前，不得把本项标记为完成。之前已通过的归档链路SHA验证仍有效，但其Manifest顶层status=FORMAL是修复前行为。
+
+
+## 13. 云端常备Python运行环境（2026-12-07，北京时间）
+
+**用户已授权本对话一次性完成本专项9项任务；本对话负责本专项新增环境文件、共享Bootstrap相关核对及受影响workflow接入。**
+
+### 13.1 只读盘点结论
+
+- 历史只读Runner审计Run：47761819616；Runner服务均为active/running，Listener分别位于`/opt/actions-runner`和`/opt/actions-runner-2`。
+- Runner名称：`tencent-cloud-runner`、`tencent-cloud-runner-2`；两者日志均显示主机名`VM-0-16-ubuntu`，即同一台云主机上的两个独立Runner安装。
+- 两个Runner分别使用独立Actions工具缓存路径：`/opt/actions-runner/_work/_tool/Python/3.11.18/x64`及`/opt/actions-runner-2/_work/_tool/Python/3.11.18/x64`；历史运行均成功设置CPython 3.11.18。
+- 两个Runner使用同一云端资产根目录`/var/lib/ashare-cloud-assets`。共享虚拟环境方案可行性仍需通过本专项Provision workflow核验实际服务账户、目录权限及双Runner读写。
+- 历史SMTP workflow Run 47776963095在Runner 2执行；SMTP接受并由用户确认QQ收件箱收到。该Run仅为既有一次性SMTP测试，不是本专项的测试授权。
+- 代码快照缓存与Python虚拟环境是不同资产；虚拟环境不得放进`runtime/code/<commit-sha>`。
+
+### 13.2 已提交的代码与配置
+
+- 新增`requirements-cloud.txt`，统一requests、pandas、akshare、baostock、matplotlib运行依赖。
+- 新增`scripts/activate_cloud_python.sh`：检查固定虚拟环境、Python 3.11及核心依赖，随后把虚拟环境加入当前Job的PATH。
+- 新增手动workflow `.github/workflows/cloud-python-runtime.yml`：首次创建/验证固定虚拟环境，并通过两个并行Runner Job验证Runner 1与Runner 2。
+- 常备虚拟环境目标路径：`/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1`；安装后记录`runtime-manifest.json`和`requirements-installed.txt`。
+- 已将15个常规业务/测试workflow切换为统一激活脚本，删除其`actions/setup-python@v5`和临时pip安装步骤。唯一保留setup-python的是一次性环境维护workflow；Bootstrap仍使用云端系统自带`python3`完成代码快照下载。
+- 代码提交：`d94e57ea23ec459a8ea0865f134d9a9da7bdfb2f`（新增运行时及15个workflow接入）；`81943da39907a38bf1042008605a866eb52baeac`（补齐Sina历史回补workflow接入）；工作流清单同步提交：`cf6ffa57796bf4b7f863f1f0a376bff4bb8d8ea6`。
+- GitHub已识别新workflow `Cloud Python Runtime Provision and Verify`，状态active，触发方式仅workflow_dispatch。
+
+### 13.3 尚待云端执行与验收
+
+- **当前状态：`IMPLEMENTED_PENDING_CLOUD_PROVISION_AND_RUN_VERIFICATION`。** 代码已提交，但尚未在云端创建虚拟环境；不得称常备环境已安装或已验收。
+- 下一步由用户在GitHub Actions手动运行`Cloud Python Runtime Provision and Verify`，选择main。该workflow不运行行情采集、分析、扫描、报告、正式邮件、SMTP测试、回测或数据迁移。
+- Provision Job将核验Runner身份、服务账户、资产目录权限；使用CPython 3.11创建虚拟环境并安装统一依赖。
+- 随后的双Runner并行Job必须分别留下`tencent-cloud-runner.txt`与`tencent-cloud-runner-2.txt`，最终Job检查两份记录后才可标记双Runner通过。
+- 如果目录权限、共享解释器路径或双Runner验证失败，停止，不修改Runner服务、不提升权限、不使用sudo、不删除既有目录；先报告需要用户在云端执行的最小命令，再暂停等待用户操作。
+- 首次Provision成功后，仍需运行离线全量验证及受影响workflow的静态/定向检查；确认所有15个常规workflow不再使用setup-python/pip安装，并验证常备环境实际调用成功。
+- 本专项不承诺单靠Python环境配置即可保证14:40开始后5分钟内收到邮件。Runner排队、Bootstrap、数据采集、分析报告和邮件投递耗时须另行测量。
+- 未启动任何生产业务任务或测试邮件；未修改原始数据、业务策略、采集口径、数据路径和云端既有快照。
+
