@@ -286,6 +286,11 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     report_artifacts.pop("email_draft", None)
     report_artifacts["notification_status"] = notification_status
     write_json_report(Path(report_artifacts["json_report"]), report_artifacts)
+    report_manifest_path = report_out / "manifest.json"
+    if report_manifest_path.is_file():
+        report_manifest = json.loads(report_manifest_path.read_text(encoding="utf-8"))
+        report_manifest["notification_status"] = notification_status
+        write_json_report(report_manifest_path, report_manifest)
     run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
     from ashare.reporting.lifecycle import archive_report, record_archive_status
     try:
