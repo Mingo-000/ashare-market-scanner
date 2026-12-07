@@ -56,7 +56,7 @@
 - 该workflow仅手动触发，不执行生产任务、不发送正式邮件。
 
 ### B. main-only架构核验
-- 静态核验：`main` 当前16个workflow文件；14个调用共享Bootstrap并指定 `code_ref: main`；2个云端迁移workflow在main的YAML内执行自包含脚本，没有从旧业务分支获取代码。
+- 静态核验：`main` 当前16个workflow文件；13个调用共享Bootstrap并指定 `code_ref: main`；2个云端迁移workflow在main的YAML内执行自包含脚本，没有从旧业务分支获取代码。
 - Bootstrap固定 `main` 并拒绝非main输入。
 - 全量验证workflow中的旧分支字符串是静态审计匹配规则，审计步骤排除自身，不是运行依赖。
 - main-only代码来源与workflow引用静态核验已完成；动态全量编译/单测尚未通过，最终验收待修复后的手动Run完成。旧分支清理状态在用户删除并复核后单独关闭。
