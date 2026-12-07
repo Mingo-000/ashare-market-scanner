@@ -39,6 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CODE_REF_INPUT: ${{ inputs.code_ref }}
+          RUN_REF: ${{ github.ref }}
+          CODE_SHA_INPUT: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ "${ASHARE_STORAGE_BACKEND,,}" != "filesystem" ]; then
@@ -57,6 +59,9 @@ jobs:
           if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "$CODE_REF" ]; then
             echo "::error::Only main is an allowed business-code source"; exit 1
           fi
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "::error::Formal business workflows must be dispatched from refs/heads/main"; exit 1
+          fi
           mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
           # Resolve and download the exact branch snapshot through the GitHub REST API.
           # This avoids the runner's unstable Git-over-HTTPS/TLS path.
@@ -66,6 +71,10 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           token = os.environ["GH_TOKEN"]
           code_ref = "main"
+          target_sha = os.environ["CODE_SHA_INPUT"].strip().lower()
+          import re
+          if not re.fullmatch(r"[0-9a-f]{40}", target_sha):
+              raise RuntimeError("Workflow event did not provide a valid immutable commit SHA")
           api = "https://api.github.com"
           headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
           import time
@@ -82,8 +91,9 @@ jobs:
                           break
                       time.sleep(min(attempt * 3, 15))
               raise RuntimeError(f"GitHub API request failed after 5 attempts: {url}: {last_error}")
-          ref = get_json(f"{api}/repos/{repo}/branches/{urllib.parse.quote(code_ref, safe='')}")
-          target_sha = ref["commit"]["sha"]
+          commit = get_json(f"{api}/repos/{repo}/commits/{target_sha}")
+          if commit.get("sha") != target_sha:
+              raise RuntimeError("GitHub returned a different commit SHA than the workflow event SHA")
           tree = get_json(f"{api}/repos/{repo}/git/trees/{target_sha}?recursive=1")
           if tree.get("truncated"):
               raise RuntimeError("Git tree response was truncated; refusing partial checkout")
