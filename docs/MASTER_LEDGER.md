@@ -512,3 +512,14 @@
 - 修改提交：15:30 workflow d80f4ed7c2dbab9b88f982353575deaed7999efc；workflow inventory b0683c64fc35010eede87f44f394ed0f4606c956。
 - 静态核对：股票池刷新Job已不存在；四板块日线仍依赖Bootstrap；涨停池仍依赖日线完成；收盘分析仍依赖市场环境和涨停池；历史日期仍传入采集与分析；workflow无schedule触发器。
 - 未触发任何workflow、云端采集、正式邮件或归档；未恢复Cron。当前连接没有可用的Actions workflow_dispatch调用工具，因此尚无Runner测试Run、双Runner结果或端到端验收Run ID。不得将代码提交或静态核对标记为业务验收完成。
+
+
+## 2026-12-08 14:40与15:30链路补充核验
+
+- 用户要求：完成14:40完整业务链路实际运行及数据/报告/邮件/归档验收；每日股票池更新代码放在15:30采集层之前；09:26竞价暂不测试；生产Cron继续暂停。
+- 14:40既有失败Run：[47888036044](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47888036044)，执行SHA `c2bab0c08782a867d76aeff72659e4b7af8a265c`。Bootstrap成功，37项专项单测通过；实际输入`TRADE_DATE=12/7`未规范化，市场环境BaoStock交易日历收到非法日期，审计目录写入亦因日期斜杠失败；随后市场K线采集因`Invalid trade_date: '12/7'`退出。分析Job跳过，未形成正式报告、邮件或归档验收。不得把该Run视为成功。
+- 已在14:40 workflow增加交易日期规范化：接受`YYYY-MM-DD`及当前年份的`M/D`、`M-D`，拒绝未来日期；规范化结果写入后续步骤环境。修改提交：`c1a637d08785051aafbb6d1a368b1cd45ff61913`；换行写入修正提交：`6ee55885890bc2197e4ca1a89baf354f65eef6dd`。
+- 已在15:30 workflow的四板块日线采集之前增加独立`universe-refresh` Job，直接调用`python -m ashare.collectors.preparation.universe`。当日运行（未指定trade_date）先刷新BaoStock canonical四板块股票池；显式指定历史日期时跳过刷新，复用既有股票池，避免以当前成员替代历史成员。四板块日线Job依赖该Job；历史模式允许该Job为skipped。提交：`a4e1c9ecb0672953a8df90e9ce5999d512790baf`。
+- Workflow inventory同步提交：`bf89b99b99bc3bdfe8d84a810540bf23909dc7fa`。
+- 当前状态：代码与文档已提交main；**尚未触发新的14:40/15:30生产Run**，因为当前连接没有workflow_dispatch启动能力。故四板块真实采集完整率、新旧数据复用结果、正式分析/评分/图表/报告、SMTP真实发送、reports归档写入及回读均尚未验收；不得虚构Run编号或标记完成。
+- 生产Cron保持暂停；09:26不测试；未执行正式采集、正式邮件或云端数据覆盖。
