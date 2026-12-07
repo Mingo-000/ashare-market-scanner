@@ -49,3 +49,15 @@ reports/
 ## 状态
 
 本规范已确认，reports分支已创建。归档器、归档工作流接入及首份报告尚未完成；不得把分支创建视为报告已归档。
+
+
+## 实施状态更新（2026-12-07，北京时间）
+
+- 重构分支已实现报告质量检查、manifest、SHA256、邮件正文快照、历史报告重生成和reports分支追加归档器。
+- 归档器要求manifest质量状态为PASS；同一run_id归档路径已存在时拒绝覆盖。
+- 归档采用两个追加commit：第一笔提交报告文件，第二笔更新manifest并记录第一笔报告内容commit SHA。只有远端refs/heads/reports更新成功才返回ARCHIVED。
+- 归档器不保存token、SMTP密码或收件人配置；运行时token只从环境变量读取。
+- 当前main分支14:40和15:30报告工作流的contents权限仍为read，未向Runner任务注入具有contents:write权限的归档token；因此归档器目前会明确报告BLOCKED_MISSING_WRITE_TOKEN或权限失败。
+- 截至本更新，reports分支尚无首份正式报告归档。不能将归档器代码已提交等同于报告已归档。
+- 报告层测试工作流当前只在重构分支更新，默认分支同名工作流文件路径返回404，尚不能按既定repository_dispatch策略执行测试。
+- main工作流及触发规则未擅自修改；待用户批准后，才可补齐默认分支测试入口和报告工作流最小写权限。
