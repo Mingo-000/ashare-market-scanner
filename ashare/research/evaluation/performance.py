@@ -114,6 +114,10 @@ def evaluate_performance(events: Iterable[Mapping[str, Any]], *,
     execution_rows = [r for r in rows if r.get("fill_status") in {"FILLED", "PARTIAL_FILL", "NO_FILL"}]
     filled = sum(r.get("fill_status") == "FILLED" for r in execution_rows)
     partial = sum(r.get("fill_status") == "PARTIAL_FILL" for r in execution_rows)
+    no_fill = sum(r.get("fill_status") == "NO_FILL" for r in execution_rows)
+    any_fill = filled + partial
+    missing_return = sum(_finite(r.get(return_field)) is None for r in matured)
+    special = sum(r.get(maturity_field) == "SPECIAL_OUTCOME" for r in rows)
     holding = [_finite(r.get("holding_days")) for r in rows]
     holding = [x for x in holding if x is not None]
     return {
@@ -122,12 +126,15 @@ def evaluate_performance(events: Iterable[Mapping[str, Any]], *,
         "independent_opportunity_view": _summarize(opportunity_values),
         "cohort_accounting": {"total_events": len(rows), "matured_events": len(matured),
                               "in_progress_events": in_progress, "blocked_events": blocked,
-                              "excluded_or_unclassified": len(rows)-len(matured)-in_progress-blocked,
+                              "special_outcome_events": special, "matured_without_valid_return": missing_return,
+                              "excluded_or_unclassified": len(rows)-len(matured)-in_progress-blocked-special,
                               "independent_opportunity_count": len(opportunities)},
-        "execution": {"evaluated_orders": len(execution_rows), "filled": filled,
-                      "partial_fills": partial,
-                      "no_fill": sum(r.get("fill_status") == "NO_FILL" for r in execution_rows),
-                      "fill_rate_pct": filled / len(execution_rows) * 100 if execution_rows else None},
+        "execution": {"evaluated_orders": len(execution_rows), "fully_filled": filled,
+                      "partial_fills": partial, "no_fill": no_fill,
+                      "any_fill_orders": any_fill,
+                      "any_fill_rate_pct": any_fill / len(execution_rows) * 100 if execution_rows else None,
+                      "full_fill_rate_pct": filled / len(execution_rows) * 100 if execution_rows else None,
+                      "no_fill_rate_pct": no_fill / len(execution_rows) * 100 if execution_rows else None},
         "holding_period": {"count": len(holding), "mean_days": sum(holding)/len(holding) if holding else None},
         "warning": "Event-sequence compounding is descriptive, not portfolio NAV.",
     }
