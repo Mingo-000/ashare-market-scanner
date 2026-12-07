@@ -7,23 +7,31 @@
 
 | 工作项 | 状态 | 当前证据 / 下一步 |
 |---|---|---|
-| main-only代码与workflow | 静态核验完成，动态验收待测试 | main共16个workflow；13个通过Bootstrap固定使用main，2个迁移workflow为main内自包含脚本 |
-| main离线全量测试 | BLOCKED，待重跑 | [Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)在依赖安装阶段失败；已改为独立requirements-test.txt，需从[测试工作流入口](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/main-offline-full-validation.yml)重新手动触发 |
-| 旧分支清理 | VERIFIED_EXECUTION | 已复核GitHub全部分支，仅剩data、main、reports；第二页无其他分支 |
-| 台账整合 | IMPLEMENTED，待最终复核 | 旧版详细记录已归档，当前文档改为精简看板 |
+| main-only代码与workflow | 静态核验完成，动态验收待测 | 正式业务代码和工作流统一从main运行；Bootstrap锁定workflow事件SHA |
+| main离线全量测试 | IMPLEMENTED，待新Run | Run #44发现2项失败、15项错误；旧测试入口/接口和一个Reporting重建参数缺陷已修复，需在最新main重新运行 |
+| 旧分支清理 | VERIFIED_EXECUTION | 已复核GitHub全部分支，仅剩data、main、reports |
+| 台账整合 | IMPLEMENTED | 旧版详细记录已归档，当前文档为精简现行台账 |
+
+## 当前main版本
+
+`596b9c45660774fff0c74f0b65a0fc6458ea841f`
 
 ## 分支清理结果
 
 已完成用户手动删除并经助手复核。当前GitHub分支列表仅有：
 
-- `main`：正式业务代码和workflow。
+- `main`：正式业务代码和全部正式业务workflow。
 - `data`：权威原始行情数据。
 - `reports`：报告和附件归档。
 
-已查询全部分页，第二页为空；没有发现其他分支。
+已查询全部分页，没有发现其他分支。未恢复任何旧分支。
+
+## 下一步
+
+从 [Main Offline Full-System Validation](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/main-offline-full-validation.yml) 选择 `main` 手动触发新Run。当前修复尚未获得云端执行结果；只有完整单元测试全部通过、全仓编译通过、旧分支引用检查通过且清理步骤成功，才能关闭动态验收。
 
 ## 说明
 
 - 本页只提供当前状态摘要，详细约束和验收标准以主台账为准。
 - 旧版项目状态快照已保存至 `docs/archive/PROJECT_STATUS_HISTORY_2026-12-07.md`。
-- GitHub Actions workflow显示active表示已启用，不表示正在执行；任何生产任务仍需遵守主台账的单独授权要求。
+- workflow显示active只代表已启用，不代表正在执行；本轮未触发正式采集、扫描、竞价、邮件、回测或优化。
