@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.collectors.afternoon_1440 import collect_board
+from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -16,6 +16,7 @@ from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
+from ashare.reporting.files import write_json_report
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
@@ -35,7 +36,10 @@ def load_history(board):
 
 def scan_board(board,trade_date):
     start=time.monotonic()
-    collection=collect_board(board,trade_date,target_time=TARGET_TIME,max_workers=3)
+    run_id=os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
+    if not run_id:
+        raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
+    collection=load_intraday_board_snapshot(board,trade_date,run_id,target_time=TARGET_TIME)
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
@@ -112,8 +116,8 @@ def scan_board(board,trade_date):
             "request_error":err["error"]})
         reasons["request_error"]+=1
     coverage=valid/max(len(stocks),1)
-    # Coverage and missing-stock diagnostics do not gate the strategy candidates.
-    status="DATA_AVAILABLE_WITH_WARNINGS" if errors or coverage<1.0 else "PASS"
+    # Formal delivery requires complete target-bar coverage and zero request errors.
+    status="PASS" if len(stocks)>0 and valid==len(stocks) and not errors else "FAILED"
     candidates.sort(key=lambda x:(-(x.get("score_total") or 0),
                                   -(x["today_vs_previous_day_volume_multiple"] or 0),x["code"]))
     ordered=[("股票池总数",len(stocks)),("目标K线有效",valid)]
@@ -125,7 +129,7 @@ def scan_board(board,trade_date):
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),
       "reason_counts":dict(reasons),"filter_stages":[{"filter":k,"passed":v,"eliminated":(ordered[i-1][1]-v if i>1 else len(stocks)-v)} for i,(k,v) in enumerate(ordered)],
-      "elapsed_seconds":round(time.monotonic()-start,1),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
+      "elapsed_seconds":round(time.monotonic()-start,1),"collection_status":collection.get("status"),"collection_manifest_file":collection.get("collection_manifest_file"),"collection_run_id":collection.get("collection_run_id"),"collected_at_bj":collection.get("collected_at_bj"),"candidates":candidates,"validation_rows":rows,"all_stock_rows":all_stock_rows,
       "_daily_history":daily}
 
 def save_screening_csvs(report):
@@ -144,15 +148,25 @@ def write_reports(report):
 
 
 def main():
-    now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE",now.strftime("%Y-%m-%d"))
-    market_context = analyze_market_context(trade_date, "1440")
+    now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
+    execution_started_at_bj=now.isoformat(timespec="seconds")
+    run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
+    if not run_id:
+        raise RuntimeError("ASHARE_RUN_ID or GITHUB_RUN_ID is required")
+    try:
+        market_context = analyze_market_context(trade_date, "1440")
+    except Exception as context_error:
+        market_context = {"trade_date":trade_date,"snapshot_version":"1440","status":"FAILED",
+            "missing_files":[],"summary":{"status":"FAILED"},"stock_context":{},"error":repr(context_error)}
     market_context_summary = {
         "status": market_context["status"],
         "snapshot_version": market_context["snapshot_version"],
         "summary": market_context["summary"],
         "missing_files": market_context.get("missing_files", []),
+        "error": market_context.get("error"),
     }
-    report={"trade_date":trade_date,"target_interval":"14:40-14:45","target_bar_end_time":TARGET_TIME,
+    report={"trade_date":trade_date,"decision_time":TARGET_TIME,"target_interval":"14:35-14:40","target_bar_end_time":TARGET_TIME,
+      "execution_started_at_bj":execution_started_at_bj,"collection_run_id":run_id,
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"boards":[]}
@@ -192,9 +206,11 @@ def main():
         for row in board_result.get("candidates", []):
             attach_stock_context(row, market_context)
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
-    report["overall_status"]="COMPLETED_WITH_DATA_WARNINGS" if (
-        any(x["status"]!="PASS" for x in report["boards"]) or market_context["status"]!="PASS"
-    ) else "PASS"
+    report["collection_manifest_file"]=next((b.get("collection_manifest_file") for b in report["boards"] if b.get("collection_manifest_file")),None)
+    report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
+    report["overall_status"]="PASS" if (
+        len(report["boards"])==4 and all(x["status"]=="PASS" for x in report["boards"]) and market_context["status"]=="PASS"
+    ) else "FAILED_INCOMPLETE_INPUTS"
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
     report["overlap_total"]=sum(x.get("ab_and_limit_up_overlap_count",0) for x in report["boards"])
@@ -203,30 +219,60 @@ def main():
     report["scoring_note"]="初始启发式排序分数，不是成功概率；权重与分项映射需通过历史回测校准。"
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
     csv_paths=save_screening_csvs(report)
-    report["email_status"]="PENDING"; write_reports(report)
-    email_draft = build_email_draft(report, csv_paths)
-    if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
-        report["email_status"]="NOT_SENT_SIMULATION"
-    else:
-        try: report["email_status"]=send_email(email_draft)
-        except Exception as e: report["email_status"]="ERROR: "+repr(e)
+    report["email_status"]="PENDING_QUALITY_GATE"
     write_reports(report)
-    print(json.dumps({k:v for k,v in report.items() if k!="boards"} | {"boards":[{k:v for k,v in b.items() if k!="validation_rows"} for b in report["boards"]]},ensure_ascii=False,indent=2),flush=True)
+    email_draft=build_email_draft(report,csv_paths)
+    required_files=[
+        "four_board_afternoon_report.json","four_board_afternoon_report.md",
+        "全市场逐股筛选结果.csv","候选股票明细.csv","email_body.html","email_body.txt",
+    ]
+    quality=finalize_report("daily_1440",report,OUT,required_files)
+    notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
+    if quality["status"]!="PASS":
+        report["email_status"]="BLOCKED_QUALITY_FAILED"
+        write_reports(report)
+        quality=finalize_report("daily_1440",report,OUT,required_files)
+        archive={"status":"BLOCKED_QUALITY_FAILED"}
+        record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
+    else:
+        if notifications_disabled:
+            report["email_status"]="NOT_SENT_SIMULATION"
+        else:
+            try:
+                report["email_status"]=send_email(email_draft)
+            except Exception as send_error:
+                report["email_status"]="ERROR: "+repr(send_error)
+        write_reports(report)
+        quality=finalize_report("daily_1440",report,OUT,required_files)
+        if quality["status"]=="PASS":
+            try:
+                archive=archive_report("daily_1440",trade_date,str(run_id),OUT)
+            except Exception as archive_error:
+                record_archive_status(OUT,"FAILED",repr(archive_error))
+                archive={"status":"FAILED","error":repr(archive_error)}
+        else:
+            record_archive_status(OUT,"BLOCKED_QUALITY_FAILED")
+            archive={"status":"BLOCKED_QUALITY_FAILED"}
+    report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
+    summary={
+        "trade_date":trade_date,"decision_time":TARGET_TIME,
+        "execution_started_at_bj":execution_started_at_bj,
+        "execution_completed_at_bj":report["execution_completed_at_bj"],
+        "collection_run_id":run_id,"collection_manifest_file":report.get("collection_manifest_file"),
+        "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
+        "email_status":report["email_status"],"report_quality_status":quality["status"],
+        "archive_status":archive["status"],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","universe_count","valid_target_bars","coverage","candidate_count","collection_file","collection_manifest_file","elapsed_seconds")} for b in report["boards"]],
+    }
+    write_json_report(OUT/"run_summary.json",summary)
+    print("RUN_SUMMARY_FILE="+str(OUT/"run_summary.json"),flush=True)
+    print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
     print("CONSOLIDATED_EMAIL_STATUS="+report["email_status"],flush=True)
-    quality = finalize_report("daily_1440", report, OUT, [
-        "four_board_afternoon_report.json", "four_board_afternoon_report.md",
-        "全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt",
-    ])
-    print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
-    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + trade_date + "-" + datetime.now(BJ).strftime("%H%M%S"))
-    try:
-        archive = archive_report("daily_1440", trade_date, run_id, OUT)
-    except Exception as archive_error:
-        record_archive_status(OUT, "FAILED", repr(archive_error))
-        archive = {"status": "FAILED", "error": repr(archive_error)}
-    print("REPORT_ARCHIVE_STATUS=" + archive["status"], flush=True)
-    if (not report["email_status"].startswith("SMTP_ACCEPTED")
-            and os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() not in {"1", "true", "yes"}):
-        raise SystemExit("Scan report saved, but consolidated email was not accepted by SMTP")
+    print("REPORT_QUALITY_STATUS="+quality["status"],flush=True)
+    print("REPORT_ARCHIVE_STATUS="+archive["status"],flush=True)
+    if quality["status"]!="PASS":
+        raise SystemExit("Formal 14:40 delivery blocked: report quality gate failed; diagnostics retained")
+    if not notifications_disabled and not report["email_status"].startswith("SMTP_ACCEPTED"):
+        raise SystemExit("Report archived, but consolidated email was not accepted by SMTP")
 
 if __name__=="__main__": main()
