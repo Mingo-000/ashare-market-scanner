@@ -17,6 +17,10 @@ def _number(row: Mapping[str, Any] | None, key: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _flag(value: Any) -> bool:
+    return value is True or str(value).strip().lower() in {"1", "true", "yes", "y"}
+
+
 def classify_maturity(*, signal_index: int, last_available_index: int,
                       horizon: int, data_blocked: bool = False,
                       special_status: str | None = None) -> str:
@@ -80,11 +84,11 @@ def track_recommendation_outcomes(
                 if bar is None:
                     continue
                 status = str(bar.get("status") or "").upper()
-                if bar.get("is_suspended") or status in {"SUSPENDED", "HALTED"}:
+                if _flag(bar.get("is_suspended")) or status in {"SUSPENDED", "HALTED"}:
                     special = special or "SUSPENDED"
-                elif bar.get("is_delisted") or status == "DELISTED":
+                elif _flag(bar.get("is_delisted")) or status == "DELISTED":
                     special = special or "DELISTED"
-                elif bar.get("corporate_action"):
+                elif _flag(bar.get("corporate_action")):
                     special = special or "CORPORATE_ACTION_REVIEW_REQUIRED"
             if special:
                 record[f"maturity_{h}d"] = "SPECIAL_OUTCOME"
