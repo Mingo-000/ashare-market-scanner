@@ -50,8 +50,20 @@
   ],
   "archive": {
     "branch": "reports",
-    "commit_sha": null,
-    "path": null,
-    "status": "PENDING"
+    "commit_sha": "cc8299791f6c54d1cf9191281bd59645f016cc17",
+    "path": "test/reporting-test-47866605145",
+    "status": "ARCHIVED",
+    "compressed_files": [
+      {
+        "original_path": "large_report.json",
+        "archived_path": "large_report.json.gz",
+        "encoding": "gzip",
+        "original_size_bytes": 13000014,
+        "compressed_size_bytes": 31609,
+        "original_sha256": "48a08091dd851873fb351e4bcb85c8a27809148378234bdd378928274dd9a09b",
+        "compressed_sha256": "66f9c2a0da82b4dfedf367542071de9264ad9f01184df5e1f37d3c5b283357a2"
+      }
+    ],
+    "excluded_chart_files": []
   }
 }
