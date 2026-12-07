@@ -2315,7 +2315,7 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 测试范围：安装项目依赖和matplotlib；compileall覆盖ashare与tests；运行tests/下完整unittest discover；检查main工作流中不允许出现旧业务分支引用。
 - 隔离措施：数据、结果、研究、诊断和缓存均写入本次Run的runner.temp临时目录；SMTP与GitHub报告归档token显式置空；不调用生产采集、扫描、竞价、正式邮件、回测或优化。
 - 为避免将测试工作流自身的审计字符串误判为旧分支引用，静态检查已排除main-offline-full-validation.yml自身；workflow触发键使用引号，保持仅手动触发。最新workflow提交：51ffaa72d43297680d930ce2e1243535b399b72b。
-- 当前尚未取得有效测试Run。最初两次文件提交产生的Run（47751529790、47751587628）均为失败且未返回job列表，不能视为测试执行；随后修正触发键后，最新提交未产生push Run。需手动workflow_dispatch后，以实际日志和测试数验收。
+- 当前尚未取得有效测试Run。可查询到的相关Run（47751529790、47751587628、47752000213）均为failure，且GitHub连接器未返回任何job记录或测试日志；无法据此判断失败原因，也不能视为测试执行或通过。当前workflow文件已核验为仅workflow_dispatch；仍需通过Actions页面手动触发，并以实际job日志和测试数验收。
 - PR #17（task/auction-pool-limit-price-rounding）已关闭但未合并；分支保留。其独有变更涉及09:26竞价、市场环境采集/分析和策略接口，约241 commits/73 files，未迁入main。因涉及受保护层，任何迁移前必须向用户逐项说明并取得二次确认。
 - PR #18（refactor/ashare-business-system）已合并并关闭；旧refactor分支仍保留历史引用。其当前相对main仅有workflow清理差异，且代码主体已在main。旧分支不再是运行时来源。
 - 旧开发/测试分支的workflow YAML已清理，bootstrap拒绝非main代码源；但分支删除及分支保护规则修改当前连接器不支持。并且多条旧分支含有main没有的原始数据、历史输出、图表、报告或迁移manifest，必须保留资产可追溯性，不可批量删除。
