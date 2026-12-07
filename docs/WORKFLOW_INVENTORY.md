@@ -34,7 +34,7 @@
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap在运行时固定请求main分支并校验输入；任何非main `code_ref` 会立即失败。
 - 离线全量验证workflow中出现的旧分支名称是静态检查的搜索模式，且该检查排除自身文件；不是业务运行依赖。
-- 已有历史核验：非main分支workflow YAML已清理。分支本身仍待用户手动删除，详见 [项目状态看板](../PROJECT_STATUS.md)。
+- 已有历史核验：非main分支workflow YAML已清理；本轮进一步核验GitHub分支列表仅剩 `main`、`data`、`reports`，无其他分页结果。
 
 ## 运行与授权边界
 
