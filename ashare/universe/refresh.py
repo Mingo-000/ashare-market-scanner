@@ -1,6 +1,6 @@
-"""Compatibility facade; universe collection lives in ashare.collectors.universe."""
+"""Legacy CLI facade; the canonical universe collector lives in ashare.collectors.preparation.universe."""
 
-from ashare.collectors.universe import (
+from ashare.collectors.preparation.universe import (
     BJ, fetch_all, main, refresh, resolve_as_of, stage_csv,
 )
 from ashare.universe.rules import BOARDS, FIELDS, MINIMUMS, board_for
