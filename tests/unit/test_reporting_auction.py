@@ -22,6 +22,8 @@ class AuctionReportingTests(unittest.TestCase):
 
         self.assertEqual(result["strategy_rules_status"], "NOT_CONFIGURED")
         self.assertEqual(result["recommendation_count"], 0)
+        self.assertEqual(result["archive_status"], "PENDING_NOTIFICATION_AND_ARCHIVE")
+        self.assertIn("subject", result["email_draft"])
         self.assertNotIn("3%", body)
         self.assertIn("连续特征", body)
         self.assertIn("不设置固定涨幅门槛", body)
