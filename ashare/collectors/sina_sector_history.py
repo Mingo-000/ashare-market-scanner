@@ -140,7 +140,7 @@ class SinaSectorHistoryCollector:
             "requested_board_count": 0, "successful_board_count": 0,
             "failed_board_count": 0, "rows_total": 0, "errors": [],
             "volume_unit": "SOURCE_NATIVE_UNVERIFIED",
-            "amount_unit": "CNY_IF_RETURNED",
+            "amount_unit": "SOURCE_NATIVE_UNVERIFIED_IF_RETURNED",
         }
         snapshot_dir = MarketConstituentsCollector.latest_snapshot_dir(self.data_dir)
         if snapshot_dir is None:
@@ -182,7 +182,7 @@ class SinaSectorHistoryCollector:
                         "close": bar["close"], "volume": bar["volume"],
                         "amount": bar.get("amount"),
                         "volume_unit": "source_native_unverified",
-                        "amount_unit": "CNY_if_returned", "collected_at": now.isoformat(),
+                        "amount_unit": "source_native_unverified_if_returned", "collected_at": now.isoformat(),
                     } for bar in normalized]
                     filename = f"{kind}_{code}.csv"
                     _write_csv(stage / filename, rows, HISTORY_FIELDS)
@@ -243,7 +243,7 @@ class SinaSectorHistoryCollector:
                 "row_count": len(all_rows), "trading_date_count": len(next(iter(date_sets))),
                 "date_coverage_consistent": True,
                 "volume_unit": "SOURCE_NATIVE_UNVERIFIED",
-                "amount_unit": "CNY_IF_RETURNED", "status": "PASS",
+                "amount_unit": "SOURCE_NATIVE_UNVERIFIED_IF_RETURNED", "status": "PASS",
                 "files": board_results,
             }
             (stage / "manifest.json").write_text(
