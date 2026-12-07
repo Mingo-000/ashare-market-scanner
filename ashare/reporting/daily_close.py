@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 
 from ashare.reporting.files import write_csv_rows
 from ashare.reporting.charts import draw_candlesticks_and_volume
+from ashare.reporting.templates.daily_close import render_email, render_markdown
 
 
 def make_chart(rec, history, out_dir):
@@ -33,3 +34,14 @@ def save_csv(path,rows):
         path, rows, exclude_nested=True, list_delimiter="/",
         empty_fields=["message"],
     )
+
+def build_email_draft(date, candidates, boards, all_rows, candidate_csv, all_csv,
+                      board_names, main_boards, out_dir, market_context=None):
+    return render_email(date, candidates, boards, board_names, main_boards, Path(out_dir),
+        candidate_csv, all_csv, market_context=market_context,
+        chart_builder=lambda rec, history: make_chart(rec, history, out_dir))
+
+def write_report_markdown(report, out_dir):
+    path = Path(out_dir) / "report.md"
+    path.write_text(render_markdown(report), encoding="utf-8")
+    return path
