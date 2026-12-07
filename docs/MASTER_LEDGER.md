@@ -16,7 +16,7 @@
 
 **本轮清理授权的明确范围：**删除除 `main`、`data`、`reports` 外的全部旧分支及其分支文件树。此项是对旧版“保留所有开发分支历史资产”规则的最新、明确例外。不得扩大到三个保留分支、GitHub Actions历史记录、云端资产或其他未指定资源。
 
-当前待用户删除的分支清单和入口见 [PROJECT_STATUS.md](../PROJECT_STATUS.md)。分支删除后由助手重新核验，未核验前不得标记清理完成。
+当前待用户删除的分支清单和入口见 [项目状态看板](../PROJECT_STATUS.md)。分支删除后由助手重新核验，未核验前不得标记清理完成。
 
 ## 2. 不可违反的运行规则
 
@@ -48,8 +48,9 @@
 - Run [47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)，#43，手动触发。
 - 代码提交：`1355adc2dc4da0d46184321049bbc621cbfd8d2b`。
 - 已验证：Bootstrap成功，云端Runner完成main代码准备和SHA校验；Python 3.11初始化及隔离临时目录创建成功。
-- 读取时状态：依赖安装步骤仍在运行；旧分支引用检查、compileall、完整unittest和临时目录清理尚未完成。
-- 验收标准：分支引用检查通过、`python -m compileall -q ashare tests`通过、`python -m unittest discover -s tests -p 'test*.py' -v`全部通过、always清理步骤完成。不得缩小测试范围伪称全量通过。
+- Run #43最终失败于依赖安装；pip为满足`requirements.txt`中的`akshare>=1.18.0`反复回溯版本，但Runner环境没有可用的`lxml`分发包，报`ResolutionImpossible`。旧分支引用检查、compileall和unittest均被跳过；always清理步骤成功。
+- 离线单测不调用实时AKShare采集；AKShare仅在竞价collector实际请求时延迟导入。现已新增`requirements-test.txt`，仅安装离线测试需要的requests、pandas和matplotlib，避免将生产采集依赖带入离线测试环境。
+- 修复后的workflow尚待用户手动重新触发。验收标准仍为分支引用检查通过、`python -m compileall -q ashare tests`通过、`python -m unittest discover -s tests -p 'test*.py' -v`全部通过、always清理步骤完成。不得缩小编译或测试范围伪称全量通过。
 - 该workflow仅手动触发，不执行生产任务、不发送正式邮件。
 
 ### B. main-only架构核验
@@ -64,7 +65,7 @@
 - 删除后助手重新核验分支列表；只有确认仅剩三个指定分支，才标记完成。
 
 ### D. 台账治理
-- 本轮已将旧版详细台账整体保存到 `docs/archive/`，避免丢失历史。
+- 本轮已将旧版详细台账整体保存到 `archive/`，避免丢失历史。
 - 当前主台账、项目状态看板、工作流清单和每日任务看板改为短版现行文档。
 - 后续只在对应专项技术文档维护设计细节；历史Run、旧分支和过期执行说明进入归档，不再复制到多个当前台账。
 
@@ -81,17 +82,17 @@
 
 ## 6. 专项文档索引
 
-- 工作流现行清单：`docs/WORKFLOW_INVENTORY.md`
-- 采集层：`docs/COLLECTION_LAYER_INVENTORY.md`
-- 策略层：`docs/STRATEGY_LAYER_REFACTOR.md`
-- 研究层架构：`docs/RESEARCH_LAYER_ARCHITECTURE.md`
-- 研究层实施与测试进度：`docs/RESEARCH_LAYER_IMPLEMENTATION.md`
-- 策略表现监测与反馈设计：`docs/STRATEGY_PERFORMANCE_FEEDBACK.md`
-- 策略表现监测与反馈测试矩阵：`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md`
-- 报告层：`docs/REPORTING_LAYER_REFACTOR.md`
-- 特征公式登记：`docs/FEATURE_FORMULA_REGISTRY.md`
-- 历史决策档案：`docs/PROJECT_HISTORY.md`（仅追溯，不作为当前执行指令）
-- 旧版台账快照：`docs/archive/`
+- 工作流现行清单：`WORKFLOW_INVENTORY.md`
+- 采集层：`COLLECTION_LAYER_INVENTORY.md`
+- 策略层：`STRATEGY_LAYER_REFACTOR.md`
+- 研究层架构：`RESEARCH_LAYER_ARCHITECTURE.md`
+- 研究层实施与测试进度：`RESEARCH_LAYER_IMPLEMENTATION.md`
+- 策略表现监测与反馈设计：`STRATEGY_PERFORMANCE_FEEDBACK.md`
+- 策略表现监测与反馈测试矩阵：`STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md`
+- 报告层：`REPORTING_LAYER_REFACTOR.md`
+- 特征公式登记：`FEATURE_FORMULA_REGISTRY.md`
+- 历史决策档案：`PROJECT_HISTORY.md`（仅追溯，不作为当前执行指令）
+- 旧版台账快照：`archive/`
 
 ---
 
