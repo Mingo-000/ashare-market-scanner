@@ -5,7 +5,8 @@ from collections import defaultdict
 
 from ashare.analysis.contracts import DataVersion, HistoricalReplayInput
 from ashare.analysis.daily_replay import analyze_daily_replay
-from ashare.strategies.daily_replay import evaluate_daily_replay
+from ashare.strategies.engine import execute_strategy
+from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 from ashare.storage.paths import research_root
 from ashare.reporting.files import write_csv_rows, write_json_report
@@ -17,7 +18,7 @@ SLIPPAGE_BPS=(0,5,10,20)
 COMMISSION_RATE=0.0003
 STAMP_DUTY_RATE=0.0005
 TRANSFER_RATE=0.00001
-OUT=research_root("hybrid-55day-v2")
+
 
 def num(row,key,default=None):
     try:
@@ -100,10 +101,13 @@ def classify_day(row,hist,board):
         daily_history_visible_at_decision=list(hist)+[row],
     )
     features,status=analyze_daily_replay(request)
-    return evaluate_daily_replay(features) if features is not None else None
+    if features is None:
+        return None
+    result=execute_strategy("daily_replay", features, allow_disabled=True)
+    return to_report_payload(result)
 
 def main():
-    OUT.mkdir(parents=True,exist_ok=True)
+    out=research_root("hybrid-55day-v2-"+__import__("uuid").uuid4().hex)
     board_data,dates,source_audit=load_data()
     warmup=5
     signal_dates=dates[warmup:]
@@ -175,8 +179,8 @@ def main():
                            "A_tag_count":sum(1 for e in close_events+next_events if e["pattern_A"]),
                            "B_tag_count":sum(1 for e in close_events+next_events if e["pattern_B"])})
 
-    write_csv(OUT/"hybrid_daily_v2_candidates.csv",events)
-    write_csv(OUT/"hybrid_daily_v2_daily_summary.csv",daily_rows)
+    write_csv(out/"hybrid_daily_v2_candidates.csv",events)
+    write_csv(out/"hybrid_daily_v2_daily_summary.csv",daily_rows)
 
     # Explicitly preserve the user's 2026-11-26 Tuowei Information example,
     # whether it passes the daily proxy or not.
@@ -200,7 +204,7 @@ def main():
                               "next_day_open":num(nxt,"open") if nxt else None,
                               "next_day_open_gap_pct":round(gap,4) if gap is not None else None,
                               "daily_proxy_score":facts["score"] if facts else None})
-    write_csv(OUT/"hybrid_daily_v2_tuowei_20261126_case.csv",case_rows)
+    write_csv(out/"hybrid_daily_v2_tuowei_20261126_case.csv",case_rows)
 
     gap_bins=[("0_to_2_pct",0,2),("2_to_4_pct",2,4),("4_to_6_pct",4,6),("6pct_plus",6,float("inf"))]
     gap_summary=[]
@@ -211,7 +215,7 @@ def main():
             vals=[e.get("net_%dd_10bps_pct"%h) for e in subset]
             m=metrics([v/100 for v in vals if v is not None])
             gap_summary.append({"gap_bin":label,"holding_sessions_after_entry":h,**m})
-    write_csv(OUT/"hybrid_daily_v2_nextday_gap_bins.csv",gap_summary)
+    write_csv(out/"hybrid_daily_v2_nextday_gap_bins.csv",gap_summary)
 
     summary=[]
     for path in ("same_day_close_reference","limit_up_next_day_open","combined_all_entries"):
@@ -229,7 +233,7 @@ def main():
                 if vals: day_means.append(sum(vals)/len(vals))
             summary.append({"trade_path":path,"holding_sessions_after_entry":h,
                             "event_weighted":em,"signal_day_equal_weighted":metrics(day_means)})
-    write_json_report(OUT/"hybrid_daily_v2_summary.json",
+    write_json_report(out/"hybrid_daily_v2_summary.json",
         {"input_data_audit":source_audit,"signal_dates":signal_dates,"warmup_sessions":warmup,
          "forward_sessions_reserved":0,"signal_date_count":len(signal_dates),
          "performance":summary})
@@ -247,7 +251,7 @@ def main():
                               "daily_net_return_pct":round(ret*100,4),"nav":round(nav,6),
                               "drawdown_pct":round((nav/peak-1)*100,4),
                               "selected_codes":";".join(e["code"] for e in picks)})
-    write_csv(OUT/"hybrid_daily_v2_topn_portfolio.csv",portfolio)
+    write_csv(out/"hybrid_daily_v2_topn_portfolio.csv",portfolio)
 
     cost_rows=[]
     for path in ("same_day_close_reference","limit_up_next_day_open","combined_all_entries"):
@@ -262,13 +266,13 @@ def main():
                 m=metrics([e[key]/100 for e in subset if e.get(key) is not None])
                 cost_rows.append({"trade_path":path,"slippage_bps_each_side":slip,
                                   "holding_sessions_after_entry":h,**m})
-    write_csv(OUT/"hybrid_daily_v2_cost_sensitivity.csv",cost_rows)
+    write_csv(out/"hybrid_daily_v2_cost_sensitivity.csv",cost_rows)
 
     total=len(events); close_n=sum(e["trade_path"]=="same_day_close_reference" for e in events)
     obs_n=sum(e["trade_path"]=="limit_up_next_day_open" for e in events)
     buy_n=sum(e["trade_path"]=="limit_up_next_day_open" and e["next_day_buy_eligible"] for e in events)
     markdown=render_replay_markdown(dates,signal_dates,total,close_n,obs_n,buy_n,summary)
-    (OUT/"hybrid_daily_v2_report.md").write_text(markdown,encoding="utf-8")
+    (out/"hybrid_daily_v2_report.md").write_text(markdown,encoding="utf-8")
     print(markdown,flush=True)
 
 if __name__=="__main__": main()

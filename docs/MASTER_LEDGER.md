@@ -1952,3 +1952,48 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 - 历史回测、评分优化、动态参数有效性：NOT YET ESTABLISHED。
 - 采集层、分析层、策略层任何修改：NOT AUTHORIZED，必须单独二次确认。
 - 本次只新增研究层架构文档和主台账记录；没有修改任何业务代码、工作流、正式参数或数据资产，没有触发生产/研究任务。
+
+
+## 9.113 研究层完整设计与第一阶段基础整改（2026-12-07，北京时间）
+
+### 用户本轮授权
+- 用户要求一次性完成研究层全部12模块的完整设计、优化和整改，完成后集中确认必须二次确认的修改点。
+- 本轮允许实施研究层内部代码、测试和文档；采集层、分析层、策略层继续受保护，任何实际修改必须单独二次确认。报告层按并行开发边界处理。
+- 不合并PR，不修改main，不触发生产采集、实盘策略、正式邮件、历史回测/优化工作流或云端清理。
+
+### 最新版本与范围
+- 本轮实际实施基准HEAD：`fc5f064366c61c9c74b5124d425db97b3b6e8bd9`。
+- PR #18：Draft/Open，base=main，head=refactor/ashare-business-system，未合并。
+- 本轮文件范围：仅ashare/research/**、研究层单元测试、研究层设计/实施文档和本台账。
+- 未修改Collectors、Analysis、Strategies、Reporting、Notifications、orchestration、storage path policy、workflows、main或data资产。
+
+### 设计与实施记录
+- 新增docs/RESEARCH_LAYER_IMPLEMENTATION.md：记录12模块职责、依赖图、现有文件迁移映射、六阶段设计/验收标准、数据限制及R-01至R-07跨层阻塞/二次确认清单。
+- 新增研究数据集manifest契约ashare/research/datasets/manifest.py，提供确定性SHA256，不复制或修改数据。
+- 新增只读数据质量与就绪诊断ashare/research/diagnostics/data_quality.py、readiness.py；只报告，不修复、不丢弃、不改写输入。
+- 新增实验注册和不可覆盖终态记录ashare/research/experiments/registry.py；每次生成唯一实验ID，记录北京时间、代码SHA及数据/策略/参数/执行模型元数据，experiment.json和completion.json独占写入。
+- 新增产物SHA256清单ashare/research/experiments/artifacts.py；清单只写一次，拒绝路径逃逸和覆盖。
+- 新增纯函数人工晋级门禁ashare/research/governance/promotion_gate.py；证据不足为BLOCKED，证据齐全也只到READY_FOR_HUMAN_REVIEW，不写生产参数。
+- V2回放入口改为调用正式策略层execute_strategy("daily_replay", ..., allow_disabled=True)，并通过标准结果解包；筛选/评分仍由策略层执行。输出目录改为每次运行唯一命名，消除模块导入时固定目录创建及重复运行覆盖风险。
+- 新增tests/unit/test_research_foundation.py，覆盖manifest哈希、只读质量诊断、实验终态不可覆盖、产物清单不可覆盖和人工晋级门禁。
+
+### 明确未做/待二次确认事项
+- V3优化器仍有研究侧selected_by_day筛选和评分逻辑，尚未证明与正式Strategy执行接口完全等价；不将其结果称为正式策略回测。需要建立Analysis特征到Strategy输入的精确适配和候选参数映射；如需修改Strategy API/参数契约，必须二次确认（R-03）。
+- Analysis日线加载器先过滤无效行并去重，研究层无法仅凭其输出完整审计原始文件异常；新增只读原始审计接口/路径契约必须二次确认（R-04）。
+- 历史行业概念成分与板块日线数据时点覆盖尚未证实；任何新增Analysis接口/数据路径或Collectors采集源/频率变更须分别二次确认（R-05/R-06）。
+- Reporting当前承担研究Markdown渲染；进一步分离需要与并行报告层对齐，不修改Reporting代码（R-07）。
+- 未执行研究回测、参数优化、生产任务或云端资产操作；基础单测尚未在目标环境执行，不能标记通过。
+
+### 六阶段状态
+1. 基础建设：设计及首批研究层基础契约已实施；尚需在隔离环境运行单测，并将现有V2/V3入口完整接入manifest/readiness/experiment registry。
+2. 历史研究核心：设计完成；V2正式Strategy API调用已修正；完整执行模拟器和V3适配待后续实施。
+3. 证据与稳健性：完整设计，代码尚未实施。
+4. 模型研究：完整设计，代码尚未实施；禁止提前运行优化。
+5. 能力扩展：完整设计，代码尚未实施；受历史行业概念时点数据覆盖约束。
+6. 运营与治理：晋级门禁基础函数已实施；漂移监控、变更提案及审批记录待实施。
+
+### 验收声明
+- 本轮仅提交研究层内部基础代码、测试和设计文档；未改受保护层及报告层。
+- 研究层基础单测尚未在目标Python/Runner环境执行；不得宣称测试通过。
+- 历史数据、研究输出和云端资产均未删除、覆盖、迁移或清理。
+- 跨对话恢复：先读9.112–9.113及docs/RESEARCH_LAYER_ARCHITECTURE.md、docs/RESEARCH_LAYER_IMPLEMENTATION.md；核对HEAD和PR，再按六阶段继续。
