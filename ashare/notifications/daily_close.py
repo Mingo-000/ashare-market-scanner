@@ -1,8 +1,8 @@
 """15:30 daily-close notification dispatch."""
 import os
 from ashare.reporting.daily_close import make_chart as build_close_chart
-from ashare.reporting.mime import build_related_message
-from ashare.reporting.smtp import send_mime_message
+from ashare.notifications.mime import build_related_message
+from ashare.notifications.smtp import send_mime_message
 
 def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, board_names, main_boards, out_dir, market_context=None):
     required=("SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","EMAIL_TO")
