@@ -261,3 +261,13 @@ ashare/
 - 正式业务14:40/15:30报告归档：未通过生产报告Run验证，仍不得标记为生产链路已验收。
 - SMTP实际投递：PENDING_EXPLICIT_USER_AUTHORIZATION_AND_MANUAL_DISPATCH。
 - 本专项状态：CORE_REPORTING_AND_ARCHIVE_INTEGRATION_VERIFIED; SMTP_DELIVERY_PENDING。不得将未发送邮件描述为投递成功。
+
+
+### 11.5 测试Manifest状态语义补强（后续修订）
+
+- 在Run 47774699744成功后复核发现：质量通过的隔离测试报告在Manifest顶层status字段也被写成FORMAL，虽然report_type=test且归档目录位于test/，仍容易被误读为正式交易报告。
+- 已修复 ashare/reporting/lifecycle.py：report_type=test且质量PASS时，Manifest顶层status写为TEST；其他正式报告仍按原逻辑写FORMAL，质量失败仍写DIAGNOSTIC_NOT_FORMAL。
+- 新增 tests/unit/test_reporting_lifecycle.py 测试，要求隔离测试报告Manifest状态必须为TEST；独立测试工作流也新增远端Manifest状态断言。
+- 代码提交：a498b0131a4075df8e7ec195f9444901c3cb400e；单元测试提交：10937f18214d7bd28eefe96415878bce1b6787d2；工作流断言提交：e9c87aba1c7cd6e0fcc651f4e2c87f3b186bde1f。
+- 截至本次台账更新，Run 47775871160处于IN_PROGRESS但Bootstrap尚未报告步骤；Run 47775890830已CANCELLED；包含完整新断言的Run 47775909602处于PENDING。
+- 因此，前述Run 47774699744的10/10和归档SHA验证仍是已完成证据；本次TEST状态语义补强尚未取得最新Runner验证，不得提前标记通过。最新Run完成后应核对Manifest顶层status=TEST及归档回读。
