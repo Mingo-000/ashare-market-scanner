@@ -1,8 +1,8 @@
 # 每日自动化任务状态看板
 
 最后更新：2026-12-07（北京时间）
-**执行规则：** [docs/MASTER_LEDGER.md](MASTER_LEDGER.md)
-**当前触发器权威清单：** [docs/WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md)
+**执行规则：** [主台账](docs/MASTER_LEDGER.md)
+**当前触发器权威清单：** [工作流清单](docs/WORKFLOW_INVENTORY.md)
 
 > 本文只保留三类日常业务任务的当前入口和状态，不再复制策略公式、参数历史或workflow历史。详细历史已归档至 `docs/archive/DAILY_AUTOMATION_LEDGER_HISTORY_2026-12-07.md`。
 
