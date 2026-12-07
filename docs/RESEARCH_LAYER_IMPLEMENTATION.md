@@ -269,7 +269,7 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 | Performance evaluation | \`evaluation/performance.py\` | Separate signal-event and independent-opportunity summaries; win/loss, mean/median, payoff, profit factor, expected return, volatility, drawdown, tail quantiles, streaks, fill and holding-period summaries |
 | Attribution/benchmarks | \`evaluation/attribution.py\` | Descriptive grouping and matched-date market/sector relative-return comparison; no causal failure labels |
 | Formal/Candidate/Shadow | \`experiments/tracks.py\` | Track descriptors with hashes and paired same-key Formal/Candidate comparison |
-| Drift and proposals | \`monitoring/drift.py\`, \`monitoring/feedback_cycle.py\` | Evidence-only drift comparison, structured feedback proposal and review gate; no production mutation |
+| Drift and proposals | \`monitoring/drift.py\`, \`monitoring/feedback_cycle.py\` | Evidence-only drift comparison, structured feedback proposal with write-once persistence and review gate; no production mutation |
 | Cadence and observation gate | \`monitoring/cadence.py\` | Pure Beijing-date due planner and provisional 20-day/100-event process gate; does not schedule or launch work |
 | Governance | \`governance/promotion_gate.py\` | Existing gate remains capped at BLOCKED / READY_FOR_HUMAN_REVIEW; no activation |
 
