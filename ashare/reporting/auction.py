@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import os
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -95,7 +96,7 @@ def build_auction_report(
         "auction_report_body.html", "email_body.html", "email_body.txt",
     ])
     report["report_quality"] = quality
-    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now().strftime('%H%M%S')}"
+    run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%H%M%S")}"
     report["archive_status"] = archive_report("auction", trade_date, run_id, output_dir)["status"]
     return report
 
