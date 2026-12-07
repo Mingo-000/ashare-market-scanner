@@ -222,3 +222,42 @@ ashare/
 ### 10.2 reports归档分支workflow清理补充
 - reports分支最初创建时继承了12个main workflow文件；本轮已全部删除。
 - 复核后reports分支不包含任何GitHub Actions workflow，只保留报告归档规范和报告产物。
+
+
+## 11. 独立验收与reports归档实测（2026-12-07，北京时间）
+
+### 11.1 独立报告层测试工作流
+
+- .github/workflows/reporting-layer-tests.yml 已补充三种触发方式：手动 workflow_dispatch、限定报告层代码/测试文件变更的 push、既有 repository_dispatch: reporting-layer-tests。
+- 使用main固定代码SHA和云端Runner；权限为 contents: write，仅用于本工作流的隔离测试归档。增加并发互斥，避免同一报告测试工作流重叠运行。
+- Run [47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744)，执行SHA 5f899343265e8d5f6eeffdd069210182bb5178a，最终结论SUCCESS。
+- Bootstrap、Python环境准备、Reporting/Notifications compileall、报告层定向单元测试、隔离归档和临时缓存清理全部通过。
+- 定向单元测试共10项，10项全部通过，覆盖竞价报告、图表、MIME、生命周期/质量门禁/Manifest、邮件模板和历史报告重建。
+
+### 11.2 reports分支归档端到端验证
+
+- 首次Run [47774252729](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774252729) 的单元测试10/10通过，但归档回读暴露真实路径缺陷：归档器将 reports/ 重复拼入reports分支内路径，导致Manifest记录路径与实际目录不一致。
+- 已修复 ashare/reporting/lifecycle.py：reports分支内路径直接以 daily/、auction/、research/ 或 test/ 为根，不再重复添加 reports/。
+- 首次失败Run产生的错误嵌套测试目录 reports/reports/test/reporting-test-47774252729/ 已通过reports分支追加清理提交 a35bf5b70c20b88798cf764361acb314747db61c 移除；未改写历史提交。reports根目录恢复为既有docs资产，未触碰原始数据或正式报告。
+- 修复后Run [47774652307](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774652307) 成功完成首次正确路径归档回读；最终完整验证以Run [47774699744](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47774699744) 为准。
+- 最终测试归档路径：test/reporting-test-47774699744/。远端已读取并核对 report.md 和 manifest.json，Manifest状态为 ARCHIVED、质量状态为 PASS，归档路径和内容commit SHA均一致。
+- 内容commit SHA：2c81d3dcb29b25d479ce6fdbf889f67caf6cde02；Manifest回执commit SHA：f095a05136adec2d695bd8eb619ba97ee70d4e7f。
+- 报告产物 report.md 大小168 bytes，SHA256：9d35a41489f36df0f25ac7c388f1312b56276cde0cddb9adb5f08472f9012a39。工作流从reports分支重新下载文件并计算SHA256，与Manifest记录完全一致。
+- Manifest记录生成代码SHA 5f899343265e8d5f6eeffdd069210182bb5178a、run_id、北京时间、质量检查结果、产物路径/大小/SHA256及归档分支/路径/commit SHA。测试邮件状态明确为 NOT_SENT。
+- 此验证证明隔离测试报告的真实GitHub写入、两阶段提交、Manifest回写、远端回读和产物SHA256校验完整通过；不等同于已完成正式14:40/15:30业务报告归档。
+
+### 11.3 SMTP真实投递
+
+- 新增 .github/workflows/reporting-smtp-delivery-test.yml，仅允许手动触发；输入 confirm_send 默认为 no，只有明确选择 yes 才会使用现有SMTP Secrets向 EMAIL_TO 发送一封无附件、无行情数据的测试邮件。
+- 测试邮件主题明确标注“SMTP投递链路测试（非正式报告）”；凭据仅从GitHub Secrets读取，不写入日志、Manifest或报告归档。
+- 本专项尚未发送SMTP测试邮件。本次授权覆盖报告层代码、测试和归档验证，不替代用户对实际邮件发送的单独明确许可。需用户确认允许发送一封测试邮件后，再由GitHub Actions手动运行该workflow并选择 confirm_send=yes；当前GitHub连接不提供workflow_dispatch调用能力，不能代替用户点击手动运行。
+
+### 11.4 当前验收结论
+
+- 报告层代码结构与模块职责：IMPLEMENTED。
+- 报告层独立定向测试：VERIFIED，10/10通过。
+- Reporting/Notifications compileall：VERIFIED。
+- reports分支隔离归档、目录、Manifest、两阶段commit及产物SHA256：VERIFIED。
+- 正式业务14:40/15:30报告归档：未通过生产报告Run验证，仍不得标记为生产链路已验收。
+- SMTP实际投递：PENDING_EXPLICIT_USER_AUTHORIZATION_AND_MANUAL_DISPATCH。
+- 本专项状态：CORE_REPORTING_AND_ARCHIVE_INTEGRATION_VERIFIED; SMTP_DELIVERY_PENDING。不得将未发送邮件描述为投递成功。
