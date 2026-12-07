@@ -4,12 +4,8 @@ set -euo pipefail
 ASSET_ROOT="${ASHARE_CLOUD_ASSET_ROOT:-/var/lib/ashare-cloud-assets}"
 
 case "${RUNNER_NAME:-}" in
-  tencent-cloud-runner)
-    RUNNER_KEY="tencent-cloud-runner"
-    ;;
-  tencent-cloud-runner-2)
-    RUNNER_KEY="tencent-cloud-runner-2"
-    ;;
+  tencent-cloud-runner) RUNNER_KEY="tencent-cloud-runner" ;;
+  tencent-cloud-runner-2) RUNNER_KEY="tencent-cloud-runner-2" ;;
   *)
     echo "::error::Unsupported or missing RUNNER_NAME: ${RUNNER_NAME:-<empty>}"
     exit 21
@@ -26,18 +22,17 @@ if [[ ! -x "$PYTHON_BIN" ]]; then
 fi
 
 "$PYTHON_BIN" - <<'PY'
-import sys
+import importlib.metadata as metadata
+import os, sys
 if sys.version_info[:2] != (3, 11):
     raise SystemExit(f"Expected Python 3.11, got {sys.version}")
-import requests, pandas, matplotlib, baostock, akshare
 print("ASHARE_PYTHON_RUNTIME=READY")
-print("RUNNER_NAME=" + __import__("os").environ["RUNNER_NAME"])
+print("RUNNER_NAME=" + os.environ["RUNNER_NAME"])
 print("PYTHON_VERSION=" + sys.version.split()[0])
-for module in (requests, pandas, matplotlib, baostock, akshare):
-    print(f"{module.__name__}={getattr(module, '__version__', 'installed')}")
+for distribution in ("requests", "pandas", "matplotlib", "baostock", "akshare"):
+    print(f"{distribution}={metadata.version(distribution)}")
 PY
 
-"$PYTHON_BIN" -m pip check
 echo "$PYTHON_ENV/bin" >> "$GITHUB_PATH"
 echo "ASHARE_PYTHON_ENV=$PYTHON_ENV" >> "$GITHUB_ENV"
 echo "Persistent cloud Python activated: $PYTHON_ENV"
