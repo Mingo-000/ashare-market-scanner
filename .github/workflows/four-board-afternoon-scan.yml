@@ -84,7 +84,7 @@ jobs:
               raise SystemExit(f"Future trade_date is not allowed: {parsed.isoformat()}")
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
-              stream.write(f"TRADE_DATE={parsed.isoformat()}\\n")
+              stream.write(f"TRADE_DATE={parsed.isoformat()}\n")
           print(f"Normalized TRADE_DATE={parsed.isoformat()}")
           PY
       - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
