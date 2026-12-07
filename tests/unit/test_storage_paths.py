@@ -58,6 +58,28 @@ class StoragePathsTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 paths.cloud_asset_root()
 
+    def test_explicit_data_root_does_not_bypass_mount_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["ASHARE_RUNTIME_MODE"] = "cloud"
+            os.environ["ASHARE_CLOUD_ASSET_ROOT"] = tmp
+            os.environ["ASHARE_STORAGE_REQUIRE_MOUNT"] = "true"
+            os.environ["ASHARE_DATA_ROOT"] = tmp
+            importlib.reload(paths)
+            with self.assertRaises(RuntimeError):
+                paths.data_root()
+
+    def test_explicit_results_root_does_not_create_on_unmounted_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            os.environ["ASHARE_RUNTIME_MODE"] = "cloud"
+            os.environ["ASHARE_CLOUD_ASSET_ROOT"] = tmp
+            os.environ["ASHARE_STORAGE_REQUIRE_MOUNT"] = "true"
+            os.environ["ASHARE_RESULTS_ROOT"] = str(results)
+            importlib.reload(paths)
+            with self.assertRaises(RuntimeError):
+                paths.results_root()
+            self.assertFalse(results.exists())
+
     def test_cos_backend_is_reserved_but_not_enabled(self):
         os.environ["ASHARE_STORAGE_BACKEND"] = "cos"
         importlib.reload(paths)
