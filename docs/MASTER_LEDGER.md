@@ -413,3 +413,16 @@
 - 14:40采集、分析、评分、报告生成只执行一次。质量门禁通过后，使用同一份报告产物并行执行SMTP邮件发送与GitHub归档，不启动第二套策略程序。两条交付通道分别记录最终状态。
 - 代码修改涉及：邮件模板、报告呈现、报告质量门禁/归档文件选择、14:40编排及对应单元测试。main提交序列：b3e302b5d515aff7e0563a900c3206c22fa3ab89、71bc4ae2d3cb863d869495a538e0a50d6e67698d、8c641951509241bf837369adecedc45344a27562、7729a06a53aeca87a449b4900924b83c3348fb19、21574866691bed73def2ea72bba358d3a22f0376、dd59ed0548b0d183836d2ab8db04f0ed05de8908、57047e0d8245cb6c251d6e5329bc13bd08a1daef、0ee86856ffc0b49113ee1880f8b64ae9920462aa。
 - 当前状态：代码已推送main；报告层测试工作流由main push触发，等待云端结果核验。尚未进行真实14:40运行；正式邮件SMTP接受、正式归档commit及远端回读仍须实测。
+
+
+### 14.2 14:40并行交付改动的云端回归验收（2026-12-07，北京时间）
+
+- 最新main SHA：fdf35cc7c1aace403d6d1be66fd552a23ea6e940。
+- 最终验收Run [47805149401](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47805149401)，workflow：Reporting Layer Unit, Contract and Archive Tests，结论SUCCESS。
+- Bootstrap成功；常备Python 3.11.18环境激活成功；reporting/notifications compileall通过；新增14:40 orchestrator py_compile通过；报告、通知及归档相关 **23项单元测试全部通过**。
+- 隔离GitHub归档集成测试通过：reports分支测试路径 test/reporting-test-47805149401；内容commit e743281b092dc904bbfbf5940eaacc648cd43cb3；receipt commit 33acc437d23238233142872ddc7b1ec539acb1d1；报告文件SHA256回读一致；13,000,014字节JSON压缩为31,609字节并成功解压及SHA256校验。该Run不发送正式邮件、不触发正式14:40业务扫描。
+- 中间两次CI失败均为测试夹具/断言仍沿用旧的双CSV邮件契约；已将模板测试改为传入正式候选CSV文件名并核对全市场CSV不作为邮件附件。最终Run全部通过。未恢复全市场CSV邮件附件。
+- 当前实现：全市场逐股CSV继续生成、质量检查并归档；邮件只附候选CSV。评分低于80分候选保留在候选名单/CSV，但跳过图表生成和邮件内嵌；80分及以上仍要求图表。80分只控制图表展示，不改变策略候选资格。
+- GitHub reports归档排除14:40报告的charts目录图像，manifest列出排除文件；云端图表原件不删除。报告Markdown不再生成指向未归档图表的断链。
+- 14:40采集、分析、评分和报告只运行一次；质量门禁通过后，通过同一Python进程中的两个并行交付任务分别执行邮件发送和GitHub归档，不启动第二套策略扫描。
+- 本次只完成代码、单元测试、编排编译及隔离归档验收。**正式14:40生产运行尚未执行；SMTP_ACCEPTED、正式reports归档回读、邮件与归档并行耗时均未验收。**
