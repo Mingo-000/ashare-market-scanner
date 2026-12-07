@@ -90,14 +90,18 @@ def build_auction_report(
     body_path.write_text(body, encoding="utf-8")
     report["json_report"] = str(json_path)
     build_auction_email_draft(report)
-    from ashare.reporting.lifecycle import finalize_report, archive_report
+    from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
     quality = finalize_report("auction", report, output_dir, [
         "auction_full_pool_analysis.csv", "auction_analysis_report.json",
         "auction_report_body.html", "email_body.html", "email_body.txt",
     ])
     report["report_quality"] = quality
     run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%H%M%S")}"
-    report["archive_status"] = archive_report("auction", trade_date, run_id, output_dir)["status"]
+    try:
+        report["archive_status"] = archive_report("auction", trade_date, run_id, output_dir)["status"]
+    except Exception as archive_error:
+        record_archive_status(output_dir, "FAILED", repr(archive_error))
+        report["archive_status"] = "FAILED"
     return report
 
 def build_auction_email_draft(report):
