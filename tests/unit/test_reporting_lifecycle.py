@@ -4,12 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from ashare.reporting.lifecycle import validate_report, write_manifest, archive_report
+
+from ashare.reporting.lifecycle import archive_report, validate_report, write_manifest
+
 
 class ReportingLifecycleTests(unittest.TestCase):
     def test_missing_artifact_fails_quality_gate(self):
         with tempfile.TemporaryDirectory() as temp:
-            result = validate_report("daily_1440", {"trade_date": "2026-12-07", "boards": []}, Path(temp), ["report.md"])
+            result = validate_report("daily_1440", {"trade_date": "2026-12-07", "boards": []},
+                                     Path(temp), ["report.md"])
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("missing_required_file:report.md", result["errors"])
 
@@ -21,9 +24,23 @@ class ReportingLifecycleTests(unittest.TestCase):
             path = write_manifest("daily_1440", {"trade_date": "2026-12-07"}, root, quality,
                                   run_id="run-123", code_sha="deadbeef")
             manifest = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["run_id"], "run-123")
-        self.assertEqual(manifest["code_sha"], "deadbeef")
-        self.assertEqual(manifest["archive"]["branch"], "reports")
+            self.assertEqual(manifest["run_id"], "run-123")
+            self.assertEqual(manifest["code_sha"], "deadbeef")
+            self.assertEqual(manifest["archive"]["branch"], "reports")
+            self.assertNotIn("SMTP_PASSWORD", json.dumps(manifest))
+
+    def test_archive_without_write_token_is_explicitly_blocked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "manifest.json").write_text(json.dumps({
+                "quality": {"status": "PASS"}, "archive": {"status": "PENDING"}
+            }), encoding="utf-8")
+            with patch.dict(os.environ, {}, clear=True):
+                result = archive_report("daily_1440", "2026-12-07", "run-1", root)
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "BLOCKED_MISSING_WRITE_TOKEN")
+        self.assertEqual(manifest["archive"]["status"], "BLOCKED_MISSING_WRITE_TOKEN")
+
 
 if __name__ == "__main__":
     unittest.main()
