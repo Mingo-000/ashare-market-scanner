@@ -138,7 +138,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         if len(universe)<minimums[BOARD]:
             raise RuntimeError("Canonical "+BOARD+" universe unexpectedly small: "+str(len(universe))+
                                " (minimum "+str(minimums[BOARD])+")")
-        errors=[]; results=[]; valid_rows=[]; valid_dates_by_stock={}; invalid=0; received=0; valid=0
+        errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
         valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
@@ -222,7 +222,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     else:
                         valid+=1
                         valid_expected_keys.add((stock["code"],r["date"]))
-                        valid_dates_by_stock.setdefault(stock["code"],set()).add(r["date"])
                         valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                           "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
                           "volume":volume,"amount":amount,"tradestatus":status})
@@ -258,7 +257,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             expected_dates={d for d in dates if d >= first_day}
             expected_by_stock[stock["code"]]=expected_dates
             expected_sessions+=len(expected_dates)
-            got=valid_dates_by_stock.get(stock["code"],set())
+            got={r["date"] for r in valid_rows if r["code"]==stock["code"]}
             missing_by_stock[stock["code"]]=sorted(expected_dates-got)
         missing_total=sum(len(v) for v in missing_by_stock.values())
         incomplete=sum(1 for v in missing_by_stock.values() if v)
