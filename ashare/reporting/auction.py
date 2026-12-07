@@ -87,3 +87,19 @@ def build_auction_report(
     body_path.write_text(body, encoding="utf-8")
     report["json_report"] = str(json_path)
     return report
+
+def build_auction_email_draft(report):
+    """Create the 09:26 email draft; Notifications handles transport only."""
+    from pathlib import Path
+    body_path = Path(report["report_body"])
+    csv_path = Path(report["full_pool_csv"])
+    date = str(report.get("trade_date", ""))
+    market_status = report.get("market_context", {}).get("status", "MISSING")
+    plain = (
+        f"09:25竞价分析｜{date}\n"
+        f"股票池：{report.get('pool_count', 0)}只；买入推荐：{report.get('recommendation_count', 0)}只。\n"
+        f"市场环境数据状态：{market_status}。\n全量逐股分析见CSV附件。"
+    )
+    return {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
+        "html_text": body_path.read_text(encoding="utf-8"),
+        "attachments": [(csv_path.name, csv_path.read_bytes(), "csv")]}
