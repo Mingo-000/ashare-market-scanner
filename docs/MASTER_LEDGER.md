@@ -258,3 +258,14 @@
 - Main Offline Full-System Validation Run #47：[47763850224](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47763850224)，执行代码SHA d9988043b7c2947c7a4e45094da12ae78df04218；Bootstrap实际下载SHA与事件SHA一致。
 - Run #47全仓compileall、main-only引用审计、依赖准备和临时目录清理通过；289项单元测试全部通过（289/289）。
 - Run #47之后，报告归档路径修复提交5b0fd6c310b9ee49d2d2ab46f1ae35be8a5c8c25已由独立报告层Run #15覆盖测试；完整全系统289项测试尚未在该后续SHA重新运行。因此，289/289是Run #47代码SHA的全量通过证据，不应表述为5f899343之后的最新main全系统回归结果。
+
+
+## 12. 报告测试Manifest状态语义补强（2026-12-07，北京时间）
+
+- Run 47774699744已完成10/10定向测试和reports归档SHA256端到端验证，详见第11节。
+- 后续复核发现隔离测试报告顶层Manifest status会被写为FORMAL，虽report_type=test且路径位于test/，仍存在语义歧义。
+- 已修复 ashare/reporting/lifecycle.py：质量通过的report_type=test改为Manifest status=TEST；正式报告维持FORMAL，质量失败维持DIAGNOSTIC_NOT_FORMAL。
+- 新增单元测试，验证测试报告Manifest不能标为FORMAL；独立报告工作流增加远端Manifest status=TEST断言。
+- 相关提交：代码a498b0131a4075df8e7ec195f9444901c3cb400e；测试10937f18214d7bd28eefe96415878bce1b6787d2；工作流e9c87aba1c7cd6e0fcc651f4e2c87f3b186bde1f。
+- 当前Run状态：47775871160 IN_PROGRESS（Bootstrap尚未出现步骤）；47775890830 CANCELLED；包含最终Manifest断言的47775909602 PENDING。
+- **状态：IMPLEMENTED_PENDING_RUN_VERIFICATION。** 在最新Run成功且远端Manifest status=TEST之前，不得把本项标记为完成。之前已通过的归档链路SHA验证仍有效，但其Manifest顶层status=FORMAL是修复前行为。
