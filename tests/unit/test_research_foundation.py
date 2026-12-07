@@ -74,7 +74,7 @@ class ResearchFoundationTests(unittest.TestCase):
         from ashare.research.optimization.walk_forward import evaluate_walk_forward
         q=factor_quantiles([{"x":i,"y":i*2} for i in range(10)],factor="x",outcome="y")
         self.assertEqual(q["sample_count"],10)
-        result=evaluate_walk_forward([f"d{i}" for i in range(12)],[{"x":1}],lambda c,d:{"n":len(d)},train_size=4,validation_size=2,test_size=2)
+        result=evaluate_walk_forward([f"d{i:02d}" for i in range(12)],[{"x":1}],lambda c,d:{"n":len(d)},train_size=4,validation_size=2,test_size=2)
         self.assertTrue(result)
         self.assertFalse(result[0]["test_used_for_selection"])
 
