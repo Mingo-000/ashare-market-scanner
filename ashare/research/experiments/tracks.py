@@ -27,7 +27,8 @@ def build_track_descriptor(*, track: str, strategy_id: str, version: str,
 def compare_paired_tracks(formal_events: Iterable[Mapping[str, Any]],
                           candidate_events: Iterable[Mapping[str, Any]], *,
                           key_fields: tuple[str, ...] = ("signal_date", "board", "code"),
-                          return_field: str = "net_return_pct") -> dict[str, Any]:
+                          return_field: str = "net_return_pct",
+                          maturity_field: str | None = "outcome_status") -> dict[str, Any]:
     def index(rows):
         result = {}
         for row in rows:
@@ -39,14 +40,30 @@ def compare_paired_tracks(formal_events: Iterable[Mapping[str, Any]],
     formal, candidate = index(formal_events), index(candidate_events)
     common = sorted(set(formal) & set(candidate))
     pairs = []
+    immature_pairs = invalid_return_pairs = 0
     for key in common:
-        try:
-            delta = float(candidate[key][return_field]) - float(formal[key][return_field])
-        except (TypeError, ValueError, KeyError):
+        left, right = formal[key], candidate[key]
+        if maturity_field and (
+            left.get(maturity_field) != "MATURED" or right.get(maturity_field) != "MATURED"
+        ):
+            immature_pairs += 1
             continue
-        pairs.append({"key": list(key), "formal_return": formal[key][return_field],
-                      "candidate_return": candidate[key][return_field], "delta": delta})
+        try:
+            formal_value = float(left[return_field])
+            candidate_value = float(right[return_field])
+        except (TypeError, ValueError, KeyError):
+            invalid_return_pairs += 1
+            continue
+        import math
+        if not math.isfinite(formal_value) or not math.isfinite(candidate_value):
+            invalid_return_pairs += 1
+            continue
+        delta = candidate_value - formal_value
+        pairs.append({"key": list(key), "formal_return": formal_value,
+                      "candidate_return": candidate_value, "delta": delta})
     return {"paired_count": len(pairs), "formal_only_count": len(set(formal)-set(candidate)),
             "candidate_only_count": len(set(candidate)-set(formal)),
+            "unmatured_pair_count": immature_pairs,
+            "invalid_return_pair_count": invalid_return_pairs,
             "mean_candidate_minus_formal": sum(x["delta"] for x in pairs)/len(pairs) if pairs else None,
             "pairs": pairs, "production_mutation_performed": False}
