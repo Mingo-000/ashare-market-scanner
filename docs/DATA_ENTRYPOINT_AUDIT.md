@@ -4,6 +4,8 @@
 审计分支：`refactor/quant-research-architecture`  
 范围：重构分支根脚本、ashare模块及相关workflow调用关系。仅静态读取；没有触发任何workflow或数据任务。
 
+> **当前执行状态覆盖（2026-12-07）：** 本文是历史入口审计，所列旧分支checkout和脚本调用关系不代表当前正式运行方式。正式业务代码和工作流唯一来源为main；所有旧分支均不得作为主要业务代码来源。当前workflow实际调用以main/.github/workflows中的文件及主台账最新记录为准。
+
 ## 1. 已成为兼容入口的脚本
 
 | 根入口 | 当前实现 | 已知调用方 | 当前边界 |
