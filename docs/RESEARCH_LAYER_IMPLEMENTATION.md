@@ -236,3 +236,20 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - The code and tests have been committed to main, but the GitHub connector available in this session does not expose a workflow-dispatch action. Therefore the corrected full offline validation has not yet been triggered or proven by a fresh Run.
 - No real V2 replay, V3 optimization, production scan, collector, email, data migration or cloud cleanup was triggered.
 
+
+
+## 12. Strategy Performance & Feedback subsystem design baseline (2026-12-07)
+
+- The user approved the overall design direction for a Research-owned long-running subsystem that records formal recommendation snapshots, tracks post-recommendation outcomes, evaluates signal potential/fixed-horizon returns/exit simulations/executable portfolio results separately, diagnoses performance by regime and other dimensions, and returns structured evidence-backed proposals to Strategies.
+- Canonical detailed design: `docs/STRATEGY_PERFORMANCE_FEEDBACK.md`. This document is the detailed specification; the present implementation document tracks its mapping to Research modules and implementation progress.
+- Initial cadence: snapshot every recommendation; outcome tracking each trading day; weekly monitoring/alerts; monthly formal evaluation; quarterly strategic review.
+- Initial observation windows: 20/60/120 trading days plus longer cross-regime evidence. Candidate/shadow observation starts at 20 trading days and 100 valid recommendation events as a provisional process gate, not a statistical guarantee. Formal promotion normally no more than once per month.
+- Maintain Formal/Baseline, Candidate and Shadow tracks. Alerts may trigger diagnosis at any time but cannot mutate production parameters. No automatic promotion or formal strategy change.
+- Every recommendation requires an immutable point-in-time snapshot of event identity, decision timestamp/price semantics, strategy/parameter/score versions and hashes, triggered conditions, point-in-time context, dataset/feature versions and readiness status. Historical results must use the original decision-time version; reconstructed history must be explicitly labelled.
+- Separate matured, in-progress and blocked observations; maintain both signal-event statistics and grouped independent-opportunity/trade statistics.
+- Separate four performance lenses: signal potential (MFE/MAE), fixed 1/3/5/10-day horizons, versioned exit-rule simulation, and executable-fill/portfolio simulation. Daily OHLC ambiguity must use finer data or a conservative documented rule; never assume the favorable intraday sequence.
+- Evaluate win rate alongside mean/median/compound and after-cost returns, expected value, profit factor/payoff, drawdown/tail risk, volatility, consecutive losses, holding time, capital utilization, fillability and uncertainty. Do not optimize win rate alone.
+- Attribute results by market regime, four boards, point-in-time industry/concept, liquidity, signal family, recommendation type, score band and horizon; investigate failure causes and compare baseline/candidate on identical samples and suitable market/sector controls.
+- Structured proposals must include evidence lineage, sample maturity/size, baseline/candidate deltas, execution/cost assumptions, walk-forward/OOS and stress results, limitations and an explicit recommendation state. The Research promotion gate ends at human review; Strategy changes require separate authorization.
+- Implementation sequence: (1) recommendation event contract; (2) outcome tracking/maturity; (3) execution/exit model; (4) evaluation/attribution; (5) drift, candidate and shadow comparison; (6) feedback governance and scheduling. Do not create a scheduled workflow before the data/event contract and earlier phases are accepted.
+- This is an approved design direction, not a claim that recommendation snapshots, historical outcome tracking, live drift monitoring, shadow execution or scheduled feedback jobs are implemented. No new workflow, backfill, replay, optimization or production task was triggered by recording this design.
