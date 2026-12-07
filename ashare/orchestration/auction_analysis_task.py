@@ -1,8 +1,9 @@
-"""09:26 auction analysis orchestration over persisted collector outputs.
+"""09:26 auction analysis, quality-gated notification and archive orchestration.
 
-This task is intentionally separate from the 09:26 collector. It only reads
-already persisted inputs, invokes analysis then strategy qualification, and
-writes versioned result artifacts. It never collects, sends mail, or backtests.
+This task reads only the persisted inputs produced by the preceding 09:26
+collection stage. It analyzes and reports once, sends only after complete
+input/report gates pass, then archives the same report artifacts. It never
+collects market data or runs backtests.
 """
 from __future__ import annotations
 
@@ -308,7 +309,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    parser = argparse.ArgumentParser(description="Analyze persisted 09:26 auction data; no collection or notification.")
+    parser = argparse.ArgumentParser(description="Analyze persisted 09:26 auction data and deliver only after quality gates pass.")
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args = parser.parse_args(argv)
     result = run_auction_analysis(args.trade_date)
