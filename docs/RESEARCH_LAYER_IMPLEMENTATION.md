@@ -338,7 +338,7 @@ Existing datasets, diagnostics, formal Strategy adapter, walk-forward optimizer,
 - Missing decision price, point-in-time context, score profile and lineage fields are explicitly surfaced. The snapshot does not invent price, timestamp, market regime, sector membership, dataset manifest or code SHA.
 - The strategy-result adapter preserves an original payload `signal_date` where supplied and records the Strategy `trade_date` as `decision_date`. Optional decision timestamp and occurrence ID must be supplied by a future authorized caller.
 - Existing integrity verification remains compatible with pre-extension snapshot identity fields; new snapshots hash the added identity fields and full snapshot content.
-- Added tests for date/decision semantics, occurrence identity separation, opportunity-series identity and missing-context/lineage disclosure.
+- Added tests for date/decision semantics, occurrence identity separation, opportunity-series identity, missing-context/lineage disclosure, non-positive price rejection and legacy snapshot integrity compatibility.
 
 ### 14.3 File-level changes
 
