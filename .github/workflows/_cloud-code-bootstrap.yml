@@ -41,6 +41,16 @@ jobs:
           CODE_REF_INPUT: ${{ inputs.code_ref }}
         run: |
           set -euo pipefail
+          if [ "${ASHARE_STORAGE_BACKEND,,}" != "filesystem" ]; then
+            echo "::error::Only the filesystem storage backend is currently implemented"; exit 1
+          fi
+          test -d "$ASHARE_CLOUD_ASSET_ROOT" || { echo "::error::Cloud asset root missing"; exit 1; }
+          case "${ASHARE_STORAGE_REQUIRE_MOUNT,,}" in
+            true|1|yes|on)
+              command -v mountpoint >/dev/null || { echo "::error::mountpoint command unavailable"; exit 1; }
+              mountpoint -q "$ASHARE_CLOUD_ASSET_ROOT" || { echo "::error::Required cloud asset filesystem is not mounted"; exit 1; }
+              ;;
+          esac
           test -d "$ASHARE_DATA_ROOT" || { echo "::error::Cloud data root missing"; exit 1; }
           CODE_BASE="$ASHARE_CLOUD_ASSET_ROOT/runtime/code"
           CODE_REF="main"
