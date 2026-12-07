@@ -42,11 +42,13 @@ def save_csv(path, rows):
     return write_close_csv(path, rows)
 
 
-def send_email(date, candidates, boards, all_rows, candidate_csv, all_csv, market_context=None):
-    draft = build_close_email_draft(
+def build_email_draft(date, candidates, boards, all_rows, candidate_csv, all_csv, market_context=None):
+    return build_close_email_draft(
         date, candidates, boards, all_rows, candidate_csv, all_csv,
         BOARDS, MAIN, OUT, market_context=market_context,
     )
+
+def send_email(draft):
     return send_close_email(draft)
 
 
@@ -124,10 +126,11 @@ def main():
       "email_status":"PENDING","strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report, OUT)
+    email_draft = build_email_draft(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
     if os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}:
         report["email_status"]="NOT_SENT_SIMULATION"
     else:
-        try: report["email_status"]=send_email(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
+        try: report["email_status"]=send_email(email_draft)
         except Exception as e: report["email_status"]="ERROR:"+repr(e)
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report, OUT)
@@ -135,7 +138,7 @@ def main():
     quality = finalize_report("daily_close", report, OUT, [
         "four_board_daily_close_report.json", "report.md",
         "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
-        "close_candidates.csv", "limit_up_candidates.csv",
+        "close_candidates.csv", "limit_up_candidates.csv", "email_body.html", "email_body.txt",
     ])
     print("REPORT_QUALITY_STATUS=" + quality["status"], flush=True)
     run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
