@@ -122,8 +122,15 @@ def main(argv=None):
         choices=("daily_1440", "daily_close", "auction", "replay", "optimization"))
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--archive", action="store_true", help="Append the rebuilt report to GitHub reports branch")
+    parser.add_argument("--experiment-id", help="Required when archiving replay/optimization reports")
     args = parser.parse_args(argv)
     result = rebuild_report(args.type, args.source, args.output)
+    if args.archive:
+        from ashare.reporting.lifecycle import archive_report
+        manifest = json.loads((args.output / "manifest.json").read_text(encoding="utf-8"))
+        result["archive"] = archive_report(args.type, str(manifest["trade_date"]),
+            str(manifest["run_id"]), args.output, experiment_id=args.experiment_id)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__": main()
