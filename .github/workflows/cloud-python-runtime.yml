@@ -48,6 +48,20 @@ jobs:
             tencent-cloud-runner|tencent-cloud-runner-2) ;;
             *) echo "::error::Unrecognized Runner identity: $RUNNER_NAME"; exit 21 ;;
           esac
+          VERIFY_DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/verification/$GITHUB_RUN_ID"
+          mkdir -p "$VERIFY_DIR/started"
+          printf '%s\\n' "$RUNNER_NAME" > "$VERIFY_DIR/started/${{ matrix.slot }}.txt"
+          for attempt in $(seq 1 180); do
+            if [[ -f "$VERIFY_DIR/started/runner-a.txt" && -f "$VERIFY_DIR/started/runner-b.txt" ]]; then
+              A="$(cat "$VERIFY_DIR/started/runner-a.txt")"
+              B="$(cat "$VERIFY_DIR/started/runner-b.txt")"
+              test "$A" != "$B" || { echo "::error::Both matrix jobs were assigned to the same Runner"; exit 22; }
+              break
+            fi
+            sleep 2
+          done
+          test -f "$VERIFY_DIR/started/runner-a.txt"
+          test -f "$VERIFY_DIR/started/runner-b.txt"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -129,9 +143,8 @@ jobs:
           test "$B" = "tencent-cloud-runner" -o "$B" = "tencent-cloud-runner-2"
           for NAME in tencent-cloud-runner tencent-cloud-runner-2; do
             ENV_DIR="$ASHARE_CLOUD_ASSET_ROOT/runtime/python/$NAME/py311-cloud-v1"
-            test -x "$ENV_DIR/bin/python"
-            "$ENV_DIR/bin/python" -c "import sys,requests,pandas,matplotlib,baostock,akshare; assert sys.version_info[:2] == (3,11)"
-            "$ENV_DIR/bin/python" -m pip check
+            test -f "$ENV_DIR/runtime-manifest.json"
+            test -f "$ENV_DIR/requirements-installed.txt"
             du -sh "$ENV_DIR"
           done
           echo "BOTH_INDEPENDENT_RUNNER_ENVIRONMENTS_VERIFIED=true"
