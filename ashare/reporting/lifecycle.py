@@ -21,6 +21,11 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""): digest.update(chunk)
     return digest.hexdigest()
 
+def _csv_data_rows(path: Path) -> int:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    return 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
+
 def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
                     required_files: Sequence[str]) -> dict[str, Any]:
     root, errors = Path(output_dir), []
@@ -33,39 +38,74 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             data = path.read_bytes()
             if path.suffix.lower() == ".json": json.loads(data.decode("utf-8"))
             elif path.suffix.lower() in {".md", ".html"}: data.decode("utf-8")
-        except Exception as exc: errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
+        except Exception as exc:
+            errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
     date = str(report.get("trade_date", ""))
-    if report_type in {"daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+    if report_type in {"daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", date):
         errors.append("invalid_or_missing_trade_date")
     if report_type in {"replay", "optimization"} and not (
         isinstance(report.get("data_window"), list) and len(report["data_window"]) == 2
     ):
         errors.append("invalid_or_missing_data_window")
+
     if report_type == "daily_1440":
-        path = root / "候选股票明细.csv"
-        if path.is_file():
-            with path.open(encoding="utf-8-sig", newline="") as stream: rows = list(csv.DictReader(stream))
-            actual = 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
+        if report.get("overall_status") != "PASS":
+            errors.append(f"upstream_report_status_not_pass:{report.get('overall_status')}")
+        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        for board in report.get("boards", []):
+            if board.get("status") != "PASS":
+                errors.append(f"board_status_not_pass:{board.get('board')}:{board.get('status')}")
+        candidate_path = root / "候选股票明细.csv"
+        all_path = root / "全市场逐股筛选结果.csv"
+        if candidate_path.is_file():
+            actual = _csv_data_rows(candidate_path)
             expected = sum(len(b.get("candidates", [])) for b in report.get("boards", []))
             if actual != expected: errors.append(f"candidate_csv_count_mismatch:{actual}!={expected}")
+        if all_path.is_file():
+            actual = _csv_data_rows(all_path)
+            expected = int(report.get("csv_universe_rows", -1))
+            if actual != expected: errors.append(f"all_market_csv_count_mismatch:{actual}!={expected}")
         for board in report.get("boards", []):
-            for c in board.get("candidates", []):
-                chart = c.get("chart_file")
-                if not chart or not (root / chart).is_file(): errors.append(f"missing_candidate_chart:{board.get('board')}:{c.get('code')}:{chart}")
+            for candidate in board.get("candidates", []):
+                chart = candidate.get("chart_file")
+                if not chart or not (root / chart).is_file():
+                    errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
+
     elif report_type == "daily_close":
-        path = root / "沪深主板AB与收盘涨停交集.csv"
-        if path.is_file():
-            with path.open(encoding="utf-8-sig", newline="") as stream: rows = list(csv.DictReader(stream))
-            actual = 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
-            expected = int(report.get("candidate_count", -1))
-            if actual != expected: errors.append(f"candidate_csv_count_mismatch:{actual}!={expected}")
-        for c in report.get("candidates", []):
-            chart = root / f"close_{c.get('board')}_{c.get('code')}.png"
+        if any(v.get("status") != "OK" for v in report.get("board_status", {}).values()):
+            errors.append("one_or_more_board_inputs_not_ok")
+        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        checks = [
+            ("沪深主板AB与收盘涨停交集.csv", int(report.get("candidate_count", -1)), "candidate"),
+            ("close_candidates.csv", int(report.get("candidate_count", -1)), "close_pool"),
+            ("limit_up_candidates.csv", int(report.get("limit_up_pool_count", -1)), "limit_up_pool"),
+            ("沪深主板全市场逐股筛选结果.csv", int(report.get("main_board_universe_rows", -1)), "all_market"),
+        ]
+        for name, expected, label in checks:
+            path = root / name
+            if path.is_file():
+                actual = _csv_data_rows(path)
+                if actual != expected: errors.append(f"{label}_csv_count_mismatch:{actual}!={expected}")
+        for candidate in report.get("candidates", []):
+            chart = root / f"close_{candidate.get('board')}_{candidate.get('code')}.png"
             if not chart.is_file(): errors.append(f"missing_candidate_chart:{chart.name}")
+
+    elif report_type == "auction":
+        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
+            errors.append("market_context_not_complete")
+        path = root / "auction_full_pool_analysis.csv"
+        if path.is_file():
+            actual = _csv_data_rows(path)
+            expected = int(report.get("pool_count", -1))
+            if actual != expected: errors.append(f"auction_pool_csv_count_mismatch:{actual}!={expected}")
+
     artifacts = []
     for path in sorted(root.rglob("*")):
         if path.is_file() and path.name != "manifest.json":
-            artifacts.append({"path": path.relative_to(root).as_posix(), "size_bytes": path.stat().st_size, "sha256": _sha256(path)})
+            artifacts.append({"path": path.relative_to(root).as_posix(),
+                "size_bytes": path.stat().st_size, "sha256": _sha256(path)})
     return {"status": "PASS" if not errors else "FAIL", "report_type": report_type,
         "checked_at_bj": datetime.now(BJ).isoformat(timespec="seconds"), "errors": errors,
         "artifact_count": len(artifacts), "artifacts": artifacts}
