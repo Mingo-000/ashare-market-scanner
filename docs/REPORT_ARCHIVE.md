@@ -2,7 +2,7 @@
 
 归档分支：reports
 归档位置：Mingo-000/ashare-market-scanner 的 reports 分支
-代码来源：refactor/ashare-business-system（由报告工作流固定拉取代码SHA）
+代码来源：main（由main工作流固定拉取代码SHA）
 
 ## 目的
 
@@ -57,10 +57,10 @@ reports/
 - 归档器要求manifest质量状态为PASS；同一run_id归档路径已存在时拒绝覆盖。
 - 归档采用两个追加commit：第一笔提交报告文件，第二笔更新manifest并记录第一笔报告内容commit SHA。只有远端refs/heads/reports更新成功才返回ARCHIVED。
 - 归档器不保存token、SMTP密码或收件人配置；运行时token只从环境变量读取。
-- 当前main分支14:40和15:30报告工作流的contents权限仍为read，未向Runner任务注入具有contents:write权限的归档token；因此归档器目前会明确报告BLOCKED_MISSING_WRITE_TOKEN或权限失败。
+- main分支14:40和15:30报告工作流现已设置contents:write，并将github.token注入ASHARE_GITHUB_ARCHIVE_TOKEN；15:30工作流显式注入既有SMTP Secrets。
 - 截至本更新，reports分支尚无首份正式报告归档。不能将归档器代码已提交等同于报告已归档。
-- 报告层测试工作流当前只在重构分支更新，默认分支同名工作流文件路径返回404，尚不能按既定repository_dispatch策略执行测试。
-- main工作流及触发规则未擅自修改；待用户批准后，才可补齐默认分支测试入口和报告工作流最小写权限。
+- 报告层测试工作流现已位于默认分支main，仍仅使用repository_dispatch: reporting-layer-tests，不增加push或workflow_dispatch触发。
+- 上述main工作流权限、归档token和测试入口已按用户2026-12-07明确授权完成配置；尚未触发测试Run或生产报告归档。
 
 
 ### 后续核对
@@ -68,3 +68,11 @@ reports/
 - 14:40/15:30邮件正文快照会随报告生成，不依赖邮件发送成功。
 - 当前reports分支根目录仍未出现首份正式报告目录；目前只提交了归档规范和状态说明。
 - 只有远端commit成功并验证manifest中的commit SHA、路径及附件SHA256后，才可将实际报告归档标记为完成。
+
+
+## 主分支统一更新（2026-12-07）
+
+- 业务代码来源已统一为main；reports分支仅保存报告归档规范和未来的报告产物，不运行业务workflow。
+- 14:40/15:30正式报告工作流具备contents:write并注入ASHARE_GITHUB_ARCHIVE_TOKEN；15:30显式注入SMTP Secrets。
+- 报告层测试workflow已在main，触发器仍为repository_dispatch: reporting-layer-tests。
+- 首份报告尚未实际归档；测试也尚未执行。以上均需以实际Run和reports分支产物验收。
