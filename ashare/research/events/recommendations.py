@@ -93,7 +93,7 @@ def build_recommendation_snapshot(
 
 
 def append_recommendation_snapshot(snapshot: Mapping[str, Any], *, store_id: str = "recommendation_events") -> Path:
-    """Append one immutable JSONL record; duplicate event IDs are rejected."""
+    """Persist one immutable event JSON file; duplicate IDs are rejected."""
     root = research_root(store_id) / "events"
     root.mkdir(parents=True, exist_ok=True)
     event_id = str(snapshot.get("event_id") or "")
