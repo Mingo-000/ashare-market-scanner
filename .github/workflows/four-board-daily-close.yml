@@ -67,9 +67,38 @@ jobs:
             python -m ashare.orchestration.runner --task market-context-1530
           fi
 
-  daily-boards:
+  universe-refresh:
     needs: [bootstrap]
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
+    # Refresh the current canonical pool only for a current-day run.
+    # Historical runs keep the existing pool and must not replace it with today's membership.
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode != 'market' && inputs.trade_date == '') }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      REQUIRE_TODAY_TRADE_DAY: "false"
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify BaoStock dependency
+        run: python -c "import baostock"
+      - name: Refresh canonical four-board universe before 15:30 collection
+        run: python -m ashare.collectors.preparation.universe
+
+  daily-boards:
+    needs: [bootstrap, universe-refresh]
+    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.universe-refresh.result == 'success' || needs.universe-refresh.result == 'skipped') && (github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
