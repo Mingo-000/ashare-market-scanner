@@ -2153,3 +2153,33 @@ F. 输出尚未完成事项、阻塞和建议纳入分析/研究层的任务清�
 ### 安全边界
 - 未修改任何受保护层、workflow、main、data/reports资产及云端文件。
 - 没有执行历史回放、参数优化、生产任务、邮件、数据迁移或清理。
+
+
+## 9.119 研究层代码验证结果（2026-12-07，北京时间）
+
+### 代码与PR
+- 研究层实现代码验证SHA：af018a9c52082125403d4359f60279bcaa03e8fb。
+- PR #18仍为Draft/Open，base=main，未合并。
+- 代码提交后仅追加了本节和研究层实施文档的验收结果；未改变业务代码。
+
+### 云端验证证据
+- Run：47742876440 — Analysis Layer Unit Tests and Cloud Data Validation。
+- Run链接：https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47742876440
+- Runner：Tencent Cloud self-hosted。
+- 结果：SUCCESS；Python compileall PASS；现有unit/regression命令共106项测试，结果OK。
+- 本Run在准确的代码SHA af018a9c52082125403d4359f60279bcaa03e8fb上执行，包含经test_optimizer_ab_integration.py导入的ResearchFoundationTests和研究/策略集成测试。
+- 同一Run的只读云端日线/股票池/板块快照验证为PASS_WITH_WARNINGS，critical_findings=0。警告仅为当前未找到持久化的09:26、14:40、15:30市场上下文快照；这不是研究单元测试失败，也未修改任何数据。
+- 验证范围为现有analysis-layer-tests.yml所定义的编译、106项单元/回归测试和只读云端数据检查；不代表仓库所有测试文件、真实历史回放或参数优化均已执行。
+
+### 早期失败与修复记录
+- Run 47742335995首轮发现walk-forward测试样本日期使用d0/d10字符串，导致字典序比较测试误报；将fixture改为两位数字日期。
+- Run 47742586292再次发现另一个walk-forward测试仍使用未补零日期；继续修复该fixture。
+- 同时为walk_forward_windows增加日期必须严格递增且唯一的输入校验，并为prepare_dataset增加空板块范围/反向日期范围保护。
+- 最终Run 47742876440在上述修复后通过，106项测试全部OK。此前失败Run保留作审计，不删除、不隐藏。
+
+### 验收结论
+- 研究层基础模块、V2/V3研究入口接入和正式Strategy API调用路径：IMPLEMENTED。
+- 本轮现有云端编译/单元/回归测试：VERIFIED_EXECUTION。
+- 只读云端数据检查：PASS_WITH_WARNINGS（缺少三个时点的板块快照，0 critical findings）。
+- 未运行历史V2回放、V3参数优化、真实采集、正式邮件或任何生产任务。
+- 跨层限制R-04/R-05/R-06/R-07仍有效；本轮未修改Analysis/Collectors/Reporting等受保护层。

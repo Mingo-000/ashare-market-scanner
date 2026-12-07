@@ -175,3 +175,14 @@ This remediation does not trigger collectors, production scans, formal email, lo
 ### 10.5 Non-effects
 
 No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, storage path policy, workflow, main, data branch, reports branch, cloud asset or historical output was modified by this Research pass. No production workflow, collector, optimizer, email or cloud cleanup was triggered.
+
+
+## 11. Verification result (2026-12-07)
+
+- Verified code SHA: af018a9c52082125403d4359f60279bcaa03e8fb.
+- Cloud validation Run: 47742876440 (Analysis Layer Unit Tests and Cloud Data Validation), conclusion SUCCESS.
+- Python compileall: PASS.
+- Existing analysis/strategy unit and regression command: 106 tests, OK.
+- Read-only cloud daily-bar/universe/market-context validation: PASS_WITH_WARNINGS, critical_findings=0. Warnings are limited to no persisted 09:26, 14:40 and 15:30 market-context snapshots being available to that validation. This is not a research unit-test failure and no data was changed.
+- The Run used the Tencent Cloud self-hosted Runner and validated the exact code SHA above. The test output included the imported ResearchFoundationTests suite and the research/strategy integration tests.
+- This verifies the existing workflow's defined test suite; it is not a claim that every test file in the repository or every live historical replay/optimization scenario was executed.
