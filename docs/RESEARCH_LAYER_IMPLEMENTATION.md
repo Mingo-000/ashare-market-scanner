@@ -5,6 +5,8 @@
 - Scope: Research-owned code, research tests and research documentation only
 - Protected: Collectors, Analysis, Strategies; Reporting remains independently owned
 
+> **Current execution override (2026-12-07, Beijing time):** main is now the sole source of production business code and workflows. The old refactor/ashare-business-system branch labels and branch-only instructions below are historical implementation context, not current checkout or deployment instructions. Future research code, tests, configuration, and active documentation are maintained on main; any exception requiring an old branch needs the user's prior confirmation. This does not authorize production replay or optimization.
+
 ## 1. System architecture
 
 Production remains Collectors -> Analysis -> Strategies -> Reporting. Research is a controlled, read-only consumer of persisted data and versioned Analysis outputs, with explicit calls to the formal Strategy execution interface. Research owns event sampling, execution simulation, evaluation, scoring research, optimization, isolated prototypes, regime/sector studies, portfolio studies, experiment lineage and governance evidence. Research outputs are candidate evidence, never production configuration.
