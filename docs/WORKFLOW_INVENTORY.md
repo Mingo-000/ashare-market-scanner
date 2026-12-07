@@ -58,11 +58,14 @@
 - 后续Manifest语义补强提交：lifecycle.py将质量通过的report_type=test顶层状态改为TEST；对应单元测试和工作流远端断言已提交。Run 47775871160仍在Bootstrap阶段，Run 47775909602等待执行；该补强尚未验收，详见MASTER_LEDGER.md第12节。
 
 
-## 云端常备Python环境（2026-12-07）
+## 云端常备Python环境（2026-12-07，北京时间）
 
 - 统一运行时依赖清单：`requirements-cloud.txt`；包含requests、pandas、akshare、baostock、matplotlib。
-- 常备环境固定位置：`/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1`。
-- 业务workflow统一调用`scripts/activate_cloud_python.sh`，不再运行`actions/setup-python`或临时`pip install`。
-- 唯一例外：`cloud-python-runtime.yml`是手动环境维护workflow，保留`actions/setup-python@v5`用于首次建立虚拟环境；之后普通业务运行不再初始化Python。
-- `_cloud-code-bootstrap.yml`继续使用云端系统自带的`python3`下载不可变代码快照，不依赖业务虚拟环境。
-- 当前为代码已提交、云端安装待执行状态；首次安装与双Runner验证完成前，不得将常备环境标记为已验收。
+- 两个Runner分别使用独立的Python 3.11虚拟环境，避免跨Runner共用解释器及动态库：
+  - `tencent-cloud-runner`：`/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1`
+  - `tencent-cloud-runner-2`：`/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1`
+- `scripts/activate_cloud_python.sh`根据`RUNNER_NAME`选择本机对应环境；不再引用另一Runner的Python解释器。激活阶段只检查Python版本和已安装distribution元数据，不重复pip安装或运行完整依赖导入，降低14:40启动开销。
+- 15个常规业务/测试workflow均调用统一激活脚本；静态审计结果：15个均至少调用一次，0个保留`actions/setup-python`，0个执行`pip install`。其中auction-analysis调用2次、four-board-daily-close调用4次，分别对应多个Job/运行步骤。
+- 例外：`cloud-python-runtime.yml`是手动环境维护workflow，负责两个Runner分别创建环境，保留`actions/setup-python@v5`并各自安装一次依赖；`_cloud-code-bootstrap.yml`使用系统`python3`下载不可变代码快照；两个云端迁移workflow为独立维护工具，不属于15个常规业务/测试workflow，仍需按其专用执行规范使用系统工具。
+- Provision完成后，每个Runner目录内保存`runtime-manifest.json`及`requirements-installed.txt`；双Runner验证记录写入`/var/lib/ashare-cloud-assets/runtime/python/verification/<run_id>/`。实际磁盘占用由Provision workflow的`du -sh`输出记录，不预估或虚报。
+- 首次Provision和离线回归尚未成功前，不得标记常备环境验收完成。该专项不自动触发生产采集、扫描、报告、正式邮件、回测或历史回补。
