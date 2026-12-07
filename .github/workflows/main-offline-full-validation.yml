@@ -22,13 +22,13 @@ jobs:
     timeout-minutes: 45
     env:
       PYTHONDONTWRITEBYTECODE: "1"
-      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/pycache
-      PIP_CACHE_DIR: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/pip-cache
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/pip-cache
       ASHARE_RUNTIME_MODE: cloud
-      ASHARE_DATA_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/data
-      ASHARE_RESULTS_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/results
-      ASHARE_RESEARCH_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/research
-      ASHARE_DIAGNOSTICS_ROOT: ${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}/diagnostics
+      ASHARE_DATA_ROOT: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/data
+      ASHARE_RESULTS_ROOT: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/results
+      ASHARE_RESEARCH_ROOT: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/research
+      ASHARE_DIAGNOSTICS_ROOT: ${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}/diagnostics
       ASHARE_GITHUB_ARCHIVE_TOKEN: ""
       SMTP_HOST: ""
       SMTP_PORT: ""
@@ -65,4 +65,4 @@ jobs:
         run: python -m unittest discover -s tests -p 'test*.py' -v
       - name: Remove isolated temporary test data and caches
         if: always()
-        run: rm -rf "${{ runner.temp }}/ashare-main-validation/${{ github.run_id }}"
+        run: rm -rf "${{ github.workspace }}/.ashare-main-validation/${{ github.run_id }}"
