@@ -32,7 +32,7 @@
 - 当前共16个YAML：1个可复用Bootstrap、15个可调用workflow。
 - 13个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
-- Bootstrap在运行时固定请求main分支并校验输入；任何非main `code_ref` 会立即失败。
+- Bootstrap固定业务代码来源为main，拒绝非main `code_ref`；同时校验调用workflow的触发ref必须是`refs/heads/main`，并按本次事件的`github.sha`取代码快照，避免运行中main前进造成SHA漂移。
 - 离线全量验证workflow中出现的旧分支名称是静态检查的搜索模式，且该检查排除自身文件；不是业务运行依赖。
 - 已有历史核验：非main分支workflow YAML已清理；本轮进一步核验GitHub分支列表仅剩 `main`、`data`、`reports`，无其他分页结果。
 
@@ -41,5 +41,5 @@
 - workflow enabled/active不等于正在运行。
 - 手动workflow不因存在而自动执行；不得擅自触发生产采集、扫描、竞价、正式邮件、回测或优化。
 - 每次Run必须记录代码SHA、Run ID、Job状态、实际产物和副作用。
-- 当前离线全量测试：[Run 47758273672](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47758273672)因AKShare/lxml依赖解析失败而未进入compileall和unittest；workflow已改用独立requirements-test.txt。此前`ashare/reporting/auction.py:99`的Python 3.11语法错误已按用户授权仅调整f-string内引号，不改变Reporting职责、接口或业务行为；等待用户手动重跑完整workflow。
+- 离线全量测试：Run #43因AKShare/lxml依赖解析失败未进入测试；Run #44在282项测试中出现2项失败、15项错误。已按当前main架构修正过期测试入口/接口、mock路径、报告重建参数顺序及临时目录断言，并修复Bootstrap事件SHA锁定。最新main修复尚待新Run验证。
 
