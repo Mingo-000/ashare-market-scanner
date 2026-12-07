@@ -10,6 +10,7 @@
 - `data` 是权威数据资产分支，历史原件永久保留；程序与研究任务默认只读。
 - 腾讯云自托管 Runner 是正式运行环境。代码、数据、运行结果分开存储。
 - 云端数据根目录由 `ASHARE_DATA_ROOT` 指定；当前正式路径为 `/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data`。
+- 云端资产总根目录由Repository Variable `ASHARE_CLOUD_ASSET_ROOT`统一控制，未设置时仍使用 `/var/lib/ashare-cloud-assets`；数据、结果、研究、诊断根路径默认从该根目录推导。未来挂载云硬盘前必须先完成复制和逐文件校验，再切换变量，并启用 `ASHARE_STORAGE_REQUIRE_MOUNT=true` 防止挂载丢失后误写系统盘。COS不是Linux文件系统路径，需单独实现对象存储适配器后才能启用。
 - 运行结果按 `runtime/results/<task>/<run_id>` 隔离；研究实验按 `runtime/research/<experiment_id>` 隔离；诊断按 `runtime/diagnostics/<run_id>` 隔离。
 - 本次重构不恢复暂停中的业务工作流，不触发采集、扫描、回测、优化或正式邮件。
 
