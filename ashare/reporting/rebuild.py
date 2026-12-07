@@ -50,8 +50,9 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         write_report_markdown(report, target)
         build_email_draft(report.get("trade_date"), report.get("candidates", []), {},
+            [], candidate_csv, all_csv,
             {"main_sh": "沪市主板", "main_sz": "深市主板"}, ("main_sh", "main_sz"),
-            target, candidate_csv, all_csv, report.get("market_context", {}))
+            target, report.get("market_context", {}))
         quality = _finalize(report_type, report, target, [
             "four_board_daily_close_report.json", "report.md",
             "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
