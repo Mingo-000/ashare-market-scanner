@@ -233,8 +233,8 @@ No Collectors, Analysis, Strategies, Reporting, Notifications, orchestration, st
 - R-07: no Reporting changes now; retain the current renderer calls and revisit only if a concrete integration blocker appears.
 
 ### 12.5 Validation still outstanding
-- The code and tests have been committed to main, but the GitHub connector available in this session does not expose a workflow-dispatch action. Therefore the corrected full offline validation has not yet been triggered or proven by a fresh Run.
-- No real V2 replay, V3 optimization, production scan, collector, email, data migration or cloud cleanup was triggered.
+- The code and tests have been committed to main. Run `47755290182` proves the corrected workflow can bootstrap and start validation, but the full offline suite remains blocked by the unrelated Reporting syntax error before unittest starts. The run used older SHA `1615b8830b0d6f4a57f80676834838a3d3b4e1f6`, before the last test-file syntax cleanup; it is not final evidence for latest main.
+- No real V2 replay, V3 optimization, production scan, collector, email, data migration or cloud cleanup was triggered. The full-system validation blocker requires either separate approval for the one-line Reporting syntax correction or a user-approved isolated Research-only validation workflow; neither change is made under the current R-07 boundary.
 
 
 
