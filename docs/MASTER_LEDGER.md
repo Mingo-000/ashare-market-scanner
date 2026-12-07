@@ -294,9 +294,9 @@
 - 代码提交：`d94e57ea23ec459a8ea0865f134d9a9da7bdfb2f`（新增运行时及15个workflow接入）；`81943da39907a38bf1042008605a866eb52baeac`（补齐Sina历史回补workflow接入）；工作流清单同步提交：`cf6ffa57796bf4b7f863f1f0a376bff4bb8d8ea6`。
 - GitHub已识别新workflow `Cloud Python Runtime Provision and Verify`，状态active，触发方式仅workflow_dispatch。
 
-### 13.3 尚待云端执行与验收
+### 13.3 初版共享环境方案（已由13.4取代）
 
-- **当前状态：`IMPLEMENTED_PENDING_CLOUD_PROVISION_AND_RUN_VERIFICATION`。** 代码已提交，但尚未在云端创建虚拟环境；不得称常备环境已安装或已验收。
+- 本小节记录初版共享环境方案的历史待办；该方案因Run 47781070001暴露动态库跨Runner问题而被13.4的双环境方案取代。
 - 下一步由用户在GitHub Actions手动运行`Cloud Python Runtime Provision and Verify`，选择main。该workflow不运行行情采集、分析、扫描、报告、正式邮件、SMTP测试、回测或数据迁移。
 - Provision Job将核验Runner身份、服务账户、资产目录权限；使用CPython 3.11创建虚拟环境并安装统一依赖。
 - 随后的双Runner并行Job必须分别留下`tencent-cloud-runner.txt`与`tencent-cloud-runner-2.txt`，最终Job检查两份记录后才可标记双Runner通过。
@@ -329,3 +329,13 @@
 - 下一步必须手动运行 Cloud Python Runtime Provision and Verify（main）。成功标准：两个不同Runner身份分别创建/复用本机环境；两份记录显示不同Runner；两套环境均能导入requests、pandas、matplotlib、baostock、akshare；两套 pip check 通过；实际磁盘占用被记录。
 - Provision成功后，必须手动运行 Main Offline Full-System Validation，并检查最新main SHA的compileall、全量unittest和清理步骤。另需核对15个常规workflow激活脚本的接入位置和路径；不运行生产业务任务，不发送任何邮件。
 - 若双Runner Job没有分配到两个不同Runner，或任一环境缺少动态库/权限/依赖，停止并报告，不删除旧共享环境，不修改Runner服务、不提权、不使用sudo；只有确实需要用户操作时才给出最小云端命令。
+
+
+### 13.5 双Runner并发分配门禁与最终验证修正（2026-12-07，北京时间）
+
+- 复核Provision workflow后补强双Runner分配：两个matrix Job在安装前分别写入slot身份标记，并等待两个Job同时到位；只有runner-a与runner-b的RUNNER_NAME不同，才继续安装。等待上限为6分钟，避免两个任务先后落到同一Runner而造成假覆盖。
+- 每个matrix Job在创建环境的同一Runner上下文内执行激活脚本、核心依赖导入及pip check，并分别记录slot、Runner身份、主机、服务用户、Python版本和独立环境路径。
+- 最终覆盖Job只读取两份验证记录、两个环境的manifest/依赖清单并统计目录大小；不再尝试从单个Runner跨执行另一个Runner工具缓存依赖的Python解释器。这避免容器/挂载隔离场景下由最终Job再次触发跨Runner动态库问题。
+- 激活脚本现在显式export ASHARE_PYTHON_ENV，既写入GitHub后续步骤环境，也供当前验证步骤读取并记录实际路径。
+- 补强提交：Provision并发分配门禁及manifest-only最终核验 b4b71fe64e28f386d0c51fc7d7af7758a82d17f5；激活路径导出 4f5edf138d32a5751e284fe2d688de23cec805bf。
+- 以上是代码级修正，尚未通过新的云端Run验证；仍以13.4列出的成功标准为准。
