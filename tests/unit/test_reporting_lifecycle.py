@@ -79,7 +79,7 @@ class ReportingLifecycleTests(unittest.TestCase):
                     "candidates": [{"code": "600001", "score_total": 80, "chart_file": ""}],
                 }],
             }
-            result = validate_report("daily_1440", report, Path(temp), [])
+            result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("missing_candidate_chart:main_sh:600001:", result["errors"])
 
