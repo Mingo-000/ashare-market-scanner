@@ -12,13 +12,13 @@ class ReportingRebuildTests(unittest.TestCase):
             root = Path(temp); source = root / "source"; output = root / "rebuilt"
             source.mkdir()
             report = {"trade_date": "2026-12-07", "candidate_total": 0,
-                "overall_status": "PASS", "email_status": "NOT_SENT_SIMULATION", "csv_universe_rows": 0,
+                "overall_status": "PASS", "email_status": "NOT_SENT_SIMULATION", "csv_universe_rows": 1,
                 "limit_up_total": 0, "ab_candidate_total": 0, "overlap_total": 0,
                 "selected_boards": ["main_sh"], "board_selection": "SH",
                 "market_context": {"status": "PASS", "summary": {}},
                 "boards": [{"board":"main_sh","board_name":"沪市主板","status":"PASS",
                     "universe_count":1,"valid_target_bars":1,"coverage":1.0,"candidate_count":0,
-                    "filter_stages":[],"candidates":[],"all_stock_rows":[]}]}
+                    "filter_stages":[],"candidates":[],"all_stock_rows":[{"code":"600001","name":"测试股","data_status":"AVAILABLE","strategy_status":"NOT_EVALUATED","final_candidate":False}]}]}
             (source / "four_board_afternoon_report.json").write_text(
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
             result = rebuild_report("intraday", source, output)
