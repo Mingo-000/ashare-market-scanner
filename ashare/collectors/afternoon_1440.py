@@ -106,23 +106,56 @@ def collect_board(
 
     started = time.monotonic()
     stocks = load_universe(board)
-    results, errors = [], []
+    def has_target(result):
+        return sum(
+            bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
+            for bar in result[1]
+        ) == 1
+
+    results_by_code, errors_by_code = {}, {}
+    retry_counts = {stock["code"]: 0 for stock in stocks}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = {pool.submit(fetch, stock, trade_date): stock for stock in stocks}
         for future in concurrent.futures.as_completed(futures):
             stock = futures[future]
+            code = stock["code"]
             try:
-                results.append(future.result())
+                results_by_code[code] = future.result()
             except Exception as exc:
-                errors.append({"code": stock["code"], "error": repr(exc)[:160]})
-    results.sort(key=lambda item: item[0]["code"])
+                errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
+
+    # Retry only missing target bars or failed requests. Keep the 100% gate;
+    # retries recover transient omissions but never convert a missing bar to PASS.
+    for attempt in range(1, 4):
+        missing = [
+            stock for stock in stocks
+            if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
+        ]
+        if not missing:
+            break
+        time.sleep(0.25 * attempt)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {pool.submit(fetch, stock, trade_date): stock for stock in missing}
+            for future in concurrent.futures.as_completed(futures):
+                stock = futures[future]
+                code = stock["code"]
+                retry_counts[code] = attempt
+                try:
+                    results_by_code[code] = future.result()
+                    errors_by_code.pop(code, None)
+                except Exception as exc:
+                    errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
+
+    results = []
+    for stock in stocks:
+        code = stock["code"]
+        if code in results_by_code:
+            item_stock, bars, stats = results_by_code[code]
+            results.append((item_stock, bars, {**stats, "target_bar_retry_attempts": retry_counts[code]}))
+    errors = list(errors_by_code.values())
     missing_target_codes = [
         stock["code"] for stock in stocks
-        if not any(
-            bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}"
-            for item_stock, bars, _ in results if item_stock["code"] == stock["code"]
-            for bar in bars
-        )
+        if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
     ]
     valid = len(stocks) - len(missing_target_codes)
     raw = sum(stats["raw"] for _, _, stats in results)
@@ -141,6 +174,7 @@ def collect_board(
         "universe_count": len(stocks),
         "valid_target_bars": valid,
         "missing_target_codes": missing_target_codes,
+        "target_bar_retry_attempts": retry_counts,
         "raw_rows": raw,
         "parsed_rows": parsed,
         "bad_rows": bad,
@@ -181,7 +215,7 @@ def collect_board(
     return {
         "stocks": stocks, "results": results, "errors": errors,
         "valid_target_bars": valid, "missing_target_codes": missing_target_codes,
-        "raw_rows": raw,
+        "target_bar_retry_attempts": retry_counts, "raw_rows": raw,
         "parsed_rows": parsed, "bad_rows": bad,
         "collection_file": str(artifact),
         "elapsed_seconds": round(time.monotonic() - started, 2),
