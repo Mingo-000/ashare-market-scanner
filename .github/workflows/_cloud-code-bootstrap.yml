@@ -189,5 +189,4 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"code_root={target}\n")
           PY
-          PY
           echo "DATA_ROOT=$ASHARE_DATA_ROOT"
