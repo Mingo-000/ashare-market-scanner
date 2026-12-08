@@ -85,7 +85,19 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
     if len(stocks) != int(payload.get("universe_count", -1)):
         raise ValueError(f"Persisted {board} collection universe count mismatch")
     errors = list(payload.get("failures") or payload.get("request_errors") or [])
-    valid = int(payload.get("valid_target_bars", 0))
+    failed_codes = {str(item.get("code", "")) for item in errors}
+    verified_results = []
+    for stock, bars, stats in results:
+        code = str(stock.get("code", ""))
+        target_count = sum(1 for bar in bars if bar["dt"].strftime("%Y-%m-%d %H:%M") == f"{trade_date} {target_time}")
+        if target_count == 1 and code not in failed_codes:
+            verified_results.append((stock, bars, stats))
+        elif code not in failed_codes:
+            errors.append({"code":code,"name":stock.get("name",""),"board":board,
+                "failure_stage":"collection","error":"target_bar_missing_or_duplicated_in_snapshot"})
+            failed_codes.add(code)
+    results = verified_results
+    valid = len(results)
     universe = len(stocks)
     coverage = valid / max(universe, 1)
     failed_count = len(errors)

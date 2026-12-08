@@ -37,9 +37,11 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     collection_failures = int(report.get("collection_fail_count", 0))
     analysis_failures = int(report.get("analysis_fail_count", 0))
     chart_count = int(report.get("chart_selection", {}).get("generated_image_count", 0))
+    board_fail_lines = [f"{b.get('board_name', b.get('board'))} FAIL {b.get('failed_count', 0)}（采集 {b.get('collection_fail_count', b.get('request_errors', 0))}；分析 {b.get('analysis_fail_count', 0)}）" for b in report.get("boards", [])]
     plain = [f"A股时点筛选日期：{date} {decision_time}", f"总体状态：{report.get('overall_status')}；板块选择：{report.get('board_selection', 'ALL')}",
         f"AB形态候选：{total}只；其中{decision_time}时点涨停：{limit_total}只。",
         f"FAIL：{failures}（采集 {collection_failures}；分析 {analysis_failures}）；图片 {chart_count}张（容量上限40，无评分门槛）。",
+        *board_fail_lines,
         market_text, "候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。",
         "初始100分评分仅用于候选排序，不代表成功概率；权重：形态30、成交量25、MA5位置20、K线质量15、价格位置10。",
         "全市场逐股筛选CSV保留在现有报告归档中；邮件仅附候选股票明细CSV。",
@@ -54,7 +56,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
     inline_images = []
     for board in report["boards"]:
-        html.append(f"<h3>{escape(str(board['board_name']))}｜合并{board['candidate_count']}只（AB {board.get('ab_candidate_count', 0)}；涨停 {board.get('limit_up_count', 0)}）</h3>")
+        html.append(f"<h3>{escape(str(board['board_name']))}｜合并{board['candidate_count']}只（AB {board.get('ab_candidate_count', 0)}；涨停 {board.get('limit_up_count', 0)}）｜FAIL {board.get('failed_count', 0)}（采集 {board.get('collection_fail_count', board.get('request_errors', 0))}；分析 {board.get('analysis_fail_count', 0)}）</h3>")
         if not board.get("candidates"):
             html.append("<p>无候选股。</p>")
             continue
