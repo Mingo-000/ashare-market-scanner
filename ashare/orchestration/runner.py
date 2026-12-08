@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         return refresh_main()
 
     if args.task in (
-        "market-context-0926", "market-context-1030", "market-context-1440", "market-context-1530",
+        "market-context-0926", "market-context-1030", "market-context-1045", "market-context-1440", "market-context-1530",
         "market-constituents-baseline", "market-constituents-weekly", "daily-board",
     ):
         from ashare.orchestration.collection_task import main as task_main
