@@ -761,3 +761,29 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - SHA b395de42对应的Reporting Layer Unit, Contract and Archive Tests Run 48054251557同样因Bootstrap HTTP 403失败并跳过测试。SHA 61f150f1对应Reporting Layer Unit, Contract and Archive Tests Run 48054348614在本次台账更新时仍处于Bootstrap运行中，尚无测试结果。
 - 当前完成的是代码实现及静态调用链核对；尚无当前HEAD的成功py_compile、单元测试或真实ALL/单板块业务验收。Bootstrap API 403仍是测试执行阻塞项，不能把Workflow的failure表述成代码测试失败，也不能表述为通过。
 - 静态搜索确认14:40目标K线采集器没有三次重试逻辑；仓库中daily日线采集器存在独立的MAX_REQUEST_ATTEMPTS重试配置，不属于本次14:40目标K线采集逻辑。14:40图表选择模块没有80分门槛；低于80分候选被测试覆盖为可入选。
+
+### 14:40验证进展更新（2026-12-08，北京时间；覆盖前述旧状态）
+
+#### Bootstrap API 403根因及修复
+- Runner日志已取得完整GitHub API响应体及响应头，确认根因是 **GitHub App installation API rate limit exceeded**，不是token权限错误或行情网络故障。诊断Run [48055011892](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055011892)响应头显示`x_ratelimit_remaining=0`，重置时间Unix 1796732427，即北京时间2026-12-08 20:20:27。
+- Bootstrap原实现对commit、tree及每个blob逐项调用REST API，单次运行消耗大量installation API额度。现已改为通过GitHub不可变SHA tarball端点下载一个源码归档，并校验最终下载URL/归档根目录含目标SHA；保留main-only、事件SHA锁定、SHA缓存标记、临时目录安全解压、原子安装及云端目录结构，不改变Runner分配。
+- Bootstrap修复提交：`971fe13ebbfdad3eeb10b788e7a520e9a217a1a9`；换行标记修正：`b3a25ef475324eb1d811e17a649f6eb0d9d674af`；移除重复heredoc终止符：`0543bdd803da4cd30388adb343291928f8df71b1`。该下载方式已由后续云Runner真实执行验证成功，源码归档大小约647,555 bytes，事件SHA与安装目录SHA一致。
+
+#### 当前SHA的编译与单元测试
+- Main Offline Full-System Validation Run [48055664687](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055664687)，代码SHA `0543bdd803da4cd30388adb343291928f8df71b1`：Bootstrap成功、全仓`compileall`成功；331项单测中330通过、1项失败。唯一失败为Reporting rebuild测试夹具声明原始universe_count=1却提供0条全市场CSV行，属于测试夹具与新质量门禁契约不一致。
+- 已修正测试夹具：保留universe_count=1，同时提供1条all_stock_rows并设置csv_universe_rows=1。提交：`484f7dab9dfd000f9e9f2a78496117f5913a73ec`。
+- Main Offline Full-System Validation Run [48055928601](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055928601)，代码SHA `484f7dab9dfd000f9e9f2a78496117f5913a73ec`：Bootstrap成功；全仓编译成功；**331/331单元测试全部通过**；隔离临时测试目录清理成功。该Run为当前代码SHA的全量离线验证结果。
+- Storage Layer Tests and Read-Only Runner Audit Run [48055664441](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055664441)，代码SHA `0543bdd803da4cd30388adb343291928f8df71b1`：Bootstrap、存储层测试、Runner服务/存储只读审计均成功。未修改Runner服务或资产。
+
+#### Reporting归档集成测试状态
+- Reporting Layer Unit, Contract and Archive Tests Run [48055928668](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055928668)，代码SHA `484f7dab9dfd000f9e9f2a78496117f5913a73ec`：Bootstrap成功；Reporting/Notifications/14:40 orchestration编译成功；reporting architecture and regression tests成功；最后的隔离reports远端归档/回读步骤失败。
+- 归档失败日志同样明确为GitHub App installation REST API rate limit exceeded（HTTP 403），并非归档文件内容、SHA校验或报告质量门禁失败。现有reports归档采用多次GitHub REST Git Data API请求；本轮按用户要求保留该归档方式，未改用Artifacts或其他存储。需要在installation限额重置后重新执行该隔离归档集成测试，确认远端写入和SHA回读。
+
+#### 当前最终状态
+- 本记录更新时main HEAD：`484f7dab9dfd000f9e9f2a78496117f5913a73ec`。
+- 14:40代码状态：`IMPLEMENTED_AND_OFFLINE_UNIT_TESTS_PASS`。
+- 编译：PASS；全量单元测试：331/331 PASS；存储层测试与Runner只读审计：PASS。
+- reports远端归档集成测试：`BLOCKED_BY_GITHUB_INSTALLATION_API_RATE_LIMIT`，待北京时间20:20:27限额重置后重新执行。
+- ALL四板块及单板块真实数据源/隔离业务E2E：NOT_RUN；未验证真实目标K线请求重试、实际图表生成、SMTP发送和reports生产归档闭环。
+- 正式14:40采集、分析、邮件、归档未启动；正式Cron未修改；未新增Actions Artifacts、独立结果存储或板块持久化目录；未改变策略硬条件、评分方法、数据源或Runner分配。
+- 因业务E2E与隔离reports远端回读仍未完成，本任务不能标记为完整业务验收完成。后续应先在限额重置后重跑Reporting隔离归档测试，再进行获准的ALL/单板块隔离业务验收；不得启动正式14:40任务。
