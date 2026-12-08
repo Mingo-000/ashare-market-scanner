@@ -22,6 +22,7 @@ def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int
 
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
     date = str(report["trade_date"])
+    decision_time = str(report.get("decision_time", "14:40"))
     total = report["candidate_total"]
     limit_total = report.get("limit_up_total", 0)
     market = report.get("market_context", {})
@@ -32,15 +33,15 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         f"量能变化 {industry.get('average_volume_change_pct')}%；正流入比例 {industry.get('positive_main_flow_ratio')}；"
         f"概念涨幅均值 {concept.get('average_change_pct')}%；上涨比例 {concept.get('positive_change_ratio')}；"
         f"量能变化 {concept.get('average_volume_change_pct')}%；正流入比例 {concept.get('positive_main_flow_ratio')}。")
-    plain = [f"A股尾盘筛选日期：{date}", f"AB形态候选：{total}只；其中14:40涨停：{limit_total}只。",
+    plain = [f"A股时点筛选日期：{date} {decision_time}", f"AB形态候选：{total}只；其中{decision_time}时点涨停：{limit_total}只。",
         market_text, "候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。",
         "初始100分评分仅用于候选排序，不代表成功概率；权重：形态30、成交量25、MA5位置20、K线质量15、价格位置10。",
         "邮件正文只列通过A/B的推荐股；全市场逐股筛选CSV保留在云端报告及GitHub归档中，不作为邮件附件。",
         "评分低于80分的候选仍保留在候选名单和候选CSV中，但不生成/内嵌日线图；80分及以上候选展示日线图。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。"]
     html = ["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
-        f"<h2>A股尾盘筛选｜{escape(date)}</h2>",
-        f"<p>AB形态候选：<b>{total}只</b>；其中14:40涨停：{limit_total}只。候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。</p>",
+        f"<h2>A股时点筛选｜{escape(date)} {escape(decision_time)}</h2>",
+        f"<p>AB形态候选：<b>{total}只</b>；其中{escape(decision_time)}时点涨停：{limit_total}只。候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。</p>",
         f"<p>{escape(market_text)}</p>",
         "<p>全市场逐股筛选结果保留在云端报告及GitHub归档中；邮件仅附候选股票明细CSV。</p>",
         "<p>评分低于80分的候选保留在名单中但不附日线图；80分及以上候选展示近三个月日线图。</p>",
