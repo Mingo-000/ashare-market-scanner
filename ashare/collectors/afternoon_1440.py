@@ -19,6 +19,8 @@ from ashare.providers.tencent import (
     TIMEOUT,
 )
 
+MAX_TARGET_BAR_RETRIES = 3
+
 
 def parse_time(value):
     raw = str(value).strip()
@@ -124,19 +126,23 @@ def collect_board(
             except Exception as exc:
                 errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
 
-    # Exactly one retry: at most two requests per stock, including the first attempt.
-    missing = [
-        stock for stock in stocks
-        if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
-    ]
-    if missing:
+    # Retry only request failures or stocks without exactly one target bar.
+    # Each stock receives at most three retries (four requests including attempt 1).
+    for retry_number in range(1, MAX_TARGET_BAR_RETRIES + 1):
+        missing = [
+            stock for stock in stocks
+            if stock["code"] not in results_by_code
+            or not has_target(results_by_code[stock["code"]])
+        ]
+        if not missing:
+            break
         time.sleep(0.25)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {pool.submit(fetch, stock, trade_date): stock for stock in missing}
             for future in concurrent.futures.as_completed(futures):
                 stock = futures[future]
                 code = stock["code"]
-                retry_counts[code] = 1
+                retry_counts[code] = retry_number
                 try:
                     results_by_code[code] = future.result()
                     errors_by_code.pop(code, None)
@@ -152,7 +158,7 @@ def collect_board(
             item_stock, bars, stats = result
             results.append((item_stock, bars, {**stats, "request_count": 1 + retry_counts[code]}))
         else:
-            error = errors_by_code.get(code, {}).get("error", "target_bar_missing_after_two_requests")
+            error = errors_by_code.get(code, {}).get("error", f"target_bar_missing_after_{1 + retry_counts[code]}_requests")
             failures.append({"code": code, "name": stock.get("name", ""), "board": board,
                 "failure_stage": "collection", "request_count": 1 + retry_counts[code], "error": error})
     errors = failures
@@ -177,6 +183,8 @@ def collect_board(
         "failures": failures,
         "universe": stocks,
         "target_bar_retry_attempts": retry_counts,
+        "max_target_bar_retries": MAX_TARGET_BAR_RETRIES,
+        "max_target_bar_requests": 1 + MAX_TARGET_BAR_RETRIES,
         "raw_rows": raw,
         "parsed_rows": parsed,
         "bad_rows": bad,
