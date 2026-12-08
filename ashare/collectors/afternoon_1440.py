@@ -124,22 +124,19 @@ def collect_board(
             except Exception as exc:
                 errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
 
-    # Retry only missing target bars or failed requests. Keep the 100% gate;
-    # retries recover transient omissions but never convert a missing bar to PASS.
-    for attempt in range(1, 4):
-        missing = [
-            stock for stock in stocks
-            if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
-        ]
-        if not missing:
-            break
-        time.sleep(0.25 * attempt)
+    # Exactly one retry: at most two requests per stock, including the first attempt.
+    missing = [
+        stock for stock in stocks
+        if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
+    ]
+    if missing:
+        time.sleep(0.25)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {pool.submit(fetch, stock, trade_date): stock for stock in missing}
             for future in concurrent.futures.as_completed(futures):
                 stock = futures[future]
                 code = stock["code"]
-                retry_counts[code] = attempt
+                retry_counts[code] = 1
                 try:
                     results_by_code[code] = future.result()
                     errors_by_code.pop(code, None)
@@ -147,16 +144,19 @@ def collect_board(
                     errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
 
     results = []
+    failures = []
     for stock in stocks:
         code = stock["code"]
-        if code in results_by_code:
-            item_stock, bars, stats = results_by_code[code]
-            results.append((item_stock, bars, {**stats, "target_bar_retry_attempts": retry_counts[code]}))
-    errors = list(errors_by_code.values())
-    missing_target_codes = [
-        stock["code"] for stock in stocks
-        if stock["code"] not in results_by_code or not has_target(results_by_code[stock["code"]])
-    ]
+        result = results_by_code.get(code)
+        if result is not None and has_target(result):
+            item_stock, bars, stats = result
+            results.append((item_stock, bars, {**stats, "request_count": 1 + retry_counts[code]}))
+        else:
+            error = errors_by_code.get(code, {}).get("error", "target_bar_missing_after_two_requests")
+            failures.append({"code": code, "name": stock.get("name", ""), "board": board,
+                "failure_stage": "collection", "request_count": 1 + retry_counts[code], "error": error})
+    errors = failures
+    missing_target_codes = [item["code"] for item in failures]
     valid = len(stocks) - len(missing_target_codes)
     raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
@@ -174,6 +174,8 @@ def collect_board(
         "universe_count": len(stocks),
         "valid_target_bars": valid,
         "missing_target_codes": missing_target_codes,
+        "failures": failures,
+        "universe": stocks,
         "target_bar_retry_attempts": retry_counts,
         "raw_rows": raw,
         "parsed_rows": parsed,
@@ -183,6 +185,8 @@ def collect_board(
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "target_interval": f"{(datetime.strptime(target_time, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}",
         "target_bar_end_time": target_time,
+        "universe": stocks,
+        "failures": failures,
         "stocks": [
             {
                 "stock": stock,
@@ -213,7 +217,7 @@ def collect_board(
     temporary.replace(artifact)
 
     return {
-        "stocks": stocks, "results": results, "errors": errors,
+        "stocks": stocks, "results": results, "errors": errors, "failures": failures,
         "valid_target_bars": valid, "missing_target_codes": missing_target_codes,
         "target_bar_retry_attempts": retry_counts, "raw_rows": raw,
         "parsed_rows": parsed, "bad_rows": bad,

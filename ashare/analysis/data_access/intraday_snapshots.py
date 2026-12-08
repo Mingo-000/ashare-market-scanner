@@ -49,9 +49,12 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
     manifest, manifest_path = load_intraday_collection_manifest(trade_date, run_id, target_time, base)
     target_time = str(manifest["target_time"])
     snapshot_version = str(manifest.get("snapshot_version") or target_time.replace(":", ""))
+    selected_boards = tuple(manifest.get("selected_boards") or (item.get("board") for item in manifest.get("boards", [])))
+    if board not in selected_boards:
+        raise ValueError(f"Board {board} was not selected for this run")
     entry = next((item for item in manifest.get("boards", []) if item.get("board") == board), None)
     if entry is None:
-        raise FileNotFoundError(f"Board {board} is absent from collection manifest {manifest_path}")
+        raise FileNotFoundError(f"Selected board {board} is absent from collection manifest {manifest_path}")
     relative = entry.get("collection_file")
     if not relative:
         raise FileNotFoundError(f"Board {board} has no persisted collection file")
@@ -68,7 +71,8 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
     for key, value in (("board", board), ("trade_date", trade_date), ("target_time", target_time)):
         if payload.get(key) != value:
             raise ValueError(f"Persisted {board} collection {key} mismatch")
-    stocks, results = [], []
+    stocks = list(payload.get("universe") or [item.get("stock") or {} for item in payload.get("stocks", [])])
+    results = []
     for item in payload.get("stocks", []):
         stock = item.get("stock") or {}
         bars = []
@@ -80,13 +84,15 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
         results.append((stock, bars, dict(item.get("parse_stats") or {})))
     if len(stocks) != int(payload.get("universe_count", -1)):
         raise ValueError(f"Persisted {board} collection universe count mismatch")
-    errors = list(payload.get("request_errors") or [])
+    errors = list(payload.get("failures") or payload.get("request_errors") or [])
     valid = int(payload.get("valid_target_bars", 0))
     universe = len(stocks)
     coverage = valid / max(universe, 1)
-    status = "PASS" if universe > 0 and valid == universe and not errors else "FAILED"
+    failed_count = len(errors)
+    status = "PASS" if universe > 0 and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED")
     return {
-        "stocks": stocks, "results": results, "errors": errors,
+        "stocks": stocks, "results": results, "errors": errors, "failures": errors,
+        "failed_count": failed_count,
         "valid_target_bars": valid, "raw_rows": int(payload.get("raw_rows", 0)),
         "parsed_rows": int(payload.get("parsed_rows", 0)), "bad_rows": int(payload.get("bad_rows", 0)),
         "collection_file": str(artifact), "collection_sha256": actual_hash,

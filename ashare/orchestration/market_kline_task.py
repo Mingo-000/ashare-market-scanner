@@ -9,9 +9,10 @@ from ashare.collectors.afternoon_1440 import collect_board
 from ashare.reporting.files import write_json_report
 from ashare.storage.paths import data_root
 from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path
+from ashare.orchestration.board_selection import BOARD_CODES, parse_board_selection, selection_label
 
 BJ = timezone(timedelta(hours=8))
-BOARDS = ("main_sh", "main_sz", "chinext", "star")
+BOARDS = BOARD_CODES
 TARGET_TIME = os.getenv("TARGET_TIME", "14:40").strip()
 
 def _sha256(path: Path) -> str:
@@ -28,8 +29,9 @@ def main(trade_date: str | None = None) -> int:
         raise RuntimeError("ASHARE_RUN_ID or GITHUB_RUN_ID is required to freeze 14:40 collection inputs")
     root = data_root()
     started = datetime.now(BJ)
+    selected_boards = parse_board_selection(os.getenv("BOARD_SELECTION", "ALL"))
     results = []
-    for board in BOARDS:
+    for board in selected_boards:
         try:
             result = collect_board(board, trade_date, target_time=TARGET_TIME, max_workers=12)
             artifact = Path(result["collection_file"]).resolve()
@@ -37,17 +39,20 @@ def main(trade_date: str | None = None) -> int:
             universe = len(result["stocks"])
             valid = int(result["valid_target_bars"])
             errors = list(result.get("errors") or [])
-            status = "PASS" if universe > 0 and valid == universe and not errors else "FAILED"
+            failed_count = len(result.get("failures") or errors)
+            status = "PASS" if universe > 0 and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED")
             results.append({
                 "board": board, "status": status, "universe_count": universe,
-                "valid_target_bars": valid, "missing_target_bars": max(universe-valid, 0),
+                "valid_target_bars": valid, "failed_count": failed_count,
+                "failure_stage": "collection" if failed_count else None,
+                "missing_target_bars": max(universe-valid, 0),
                 "missing_target_codes": list(result.get("missing_target_codes") or []),
                 "target_bar_retry_attempts": dict(result.get("target_bar_retry_attempts") or {}),
                 "coverage": round(valid/max(universe, 1), 4),
                 "raw_5m_rows": int(result.get("raw_rows", 0)),
                 "parsed_5m_rows": int(result.get("parsed_rows", 0)),
                 "bad_5m_rows": int(result.get("bad_rows", 0)),
-                "request_errors": len(errors), "errors_sample": errors[:10],
+                "request_errors": failed_count, "errors_sample": errors[:10],
                 "collection_file": relative, "sha256": _sha256(artifact),
                 "collected_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
                 "elapsed_seconds": result.get("elapsed_seconds"),
@@ -60,13 +65,17 @@ def main(trade_date: str | None = None) -> int:
                 "collection_file": None, "sha256": None,
                 "collected_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
             })
-    overall = "PASS" if all(item["status"] == "PASS" for item in results) else "INCOMPLETE"
+    valid_boards = [item for item in results if item.get("valid_target_bars", 0) > 0]
+    overall = "PASS" if results and all(item["status"] == "PASS" for item in results) else ("PARTIAL" if valid_boards else "FAILED")
     manifest = {
         "schema_version": "ashare_intraday_collection_manifest_v1",
         "trade_date": trade_date, "run_id": str(run_id), "target_time": TARGET_TIME,
         "snapshot_version": TARGET_TIME.replace(":", ""),
         "target_interval": f"{(datetime.strptime(TARGET_TIME, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}", "source": "tencent_native_5m_kline",
         "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
+        "board_selection": selection_label(selected_boards),
+        "selected_boards": list(selected_boards),
+        "unselected_boards": [board for board in BOARDS if board not in selected_boards],
         "started_at_bj": started.isoformat(timespec="seconds"),
         "completed_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
         "boards": results,
@@ -77,8 +86,7 @@ def main(trade_date: str | None = None) -> int:
     print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": TARGET_TIME,
                       "run_id": run_id, "manifest_file": str(manifest_path), "boards": results},
                      ensure_ascii=False, indent=2), flush=True)
-    # An INCOMPLETE manifest is retained for diagnosis; analysis consumes it
-    # and blocks formal delivery instead of silently collecting again.
+    # PARTIAL manifests are frozen inputs; downstream analysis gates delivery.
     return 0
 
 if __name__ == "__main__":
