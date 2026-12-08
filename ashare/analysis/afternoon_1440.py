@@ -24,10 +24,7 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
     else:
         stock = request
     if target_time is None:
-        available = [bar["dt"] for bar in bars if bar["dt"].strftime("%Y-%m-%d") == trade_date]
-        if not available:
-            return None, "missing_target_bar"
-        target_time = max(available).strftime("%H:%M")
+        return None, "missing_collection_cutoff"
     day = [
         bar for bar in bars
         if bar["dt"].strftime("%Y-%m-%d") == trade_date
