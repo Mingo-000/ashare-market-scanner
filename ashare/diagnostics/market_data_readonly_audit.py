@@ -186,8 +186,13 @@ def main():
     ths = audit_ths(ROOT)
     # Search only the market-context namespace for filenames explicitly related to capital flow.
     mc = ROOT / "market_context"
-    flow_files = [file_info(p) for p in walk_files(mc)
+    market_context_files = walk_files(mc)
+    flow_files = [file_info(p) for p in market_context_files
                   if any(k in p.name.lower() for k in ("flow","capital","moneyflow","资金"))]
+    legacy_related_files = [file_info(p) for p in market_context_files
+        if p != mc and not (ROOT / "market_context" / "sina_sectors") in p.parents
+        and any(k in str(p.relative_to(mc)).lower()
+                for k in ("ths","akshare","sector","concept","industry","板块","概念","行业"))]
     report = {
         "audit_type": "READ_ONLY_MARKET_DATA_ASSET_AUDIT",
         "created_at": datetime.now(BJ).isoformat(), "run_id": RUN_ID,
@@ -200,6 +205,7 @@ def main():
             "history_ranges": sina.get("history_ranges", []),
         },
         "ths_constituents": ths, "capital_flow_files": flow_files,
+        "legacy_market_context_related_files": legacy_related_files,
     }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     output = OUT_DIR / "market_data_readonly_audit.json"
@@ -215,6 +221,7 @@ def main():
         f"- Sina historical quote ranges: {len(sina['history_ranges'])}",
         f"- THS constituent roots found: {len(ths['found_roots'])}",
         f"- Capital-flow-related files: {len(flow_files)}",
+        f"- Legacy THS/AkShare/sector-related files outside Sina root: {len(legacy_related_files)}",
         f"- Report: {output}",
         "- Read-only: no source requests and no data-file modifications.",
     ]
