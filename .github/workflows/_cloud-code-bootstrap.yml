@@ -86,7 +86,21 @@ jobs:
                       with urllib.request.urlopen(req, timeout=90) as resp:
                           return json.loads(resp.read().decode("utf-8"))
                   except Exception as exc:
-                      last_error = exc
+                      if isinstance(exc, urllib.error.HTTPError):
+                          try:
+                              response_body = exc.read().decode("utf-8", errors="replace")[:1000]
+                          except Exception:
+                              response_body = "<unavailable>"
+                          response_headers = {
+                              "x_ratelimit_remaining": exc.headers.get("X-RateLimit-Remaining"),
+                              "x_ratelimit_reset": exc.headers.get("X-RateLimit-Reset"),
+                              "x_github_request_id": exc.headers.get("X-GitHub-Request-Id"),
+                          }
+                          last_error = RuntimeError(
+                              f"HTTP {exc.code}; headers={response_headers}; response={response_body}"
+                          )
+                      else:
+                          last_error = exc
                       if attempt == 5:
                           break
                       time.sleep(min(attempt * 3, 15))
