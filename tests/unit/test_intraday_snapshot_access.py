@@ -74,6 +74,7 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
             root = Path(temp)
             trade_date, run_id, artifact, manifest_path = self._fixture(root)
             payload = json.loads(artifact.read_text(encoding="utf-8"))
+            payload["universe"] = [payload["stocks"][0]["stock"]]
             payload["stocks"] = []
             artifact.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
