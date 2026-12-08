@@ -124,7 +124,8 @@ def collect_board(
             for bar in bars
         )
     ]
-    valid = len(stocks) - len(missing_target_codes)\n    raw = sum(stats["raw"] for _, _, stats in results)
+    valid = len(stocks) - len(missing_target_codes)
+    raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
 
@@ -140,7 +141,6 @@ def collect_board(
         "universe_count": len(stocks),
         "valid_target_bars": valid,
         "missing_target_codes": missing_target_codes,
-        "target_bar_retry_attempts": retry_counts,
         "raw_rows": raw,
         "parsed_rows": parsed,
         "bad_rows": bad,
@@ -181,7 +181,7 @@ def collect_board(
     return {
         "stocks": stocks, "results": results, "errors": errors,
         "valid_target_bars": valid, "missing_target_codes": missing_target_codes,
-        "target_bar_retry_attempts": retry_counts, "raw_rows": raw,
+        "raw_rows": raw,
         "parsed_rows": parsed, "bad_rows": bad,
         "collection_file": str(artifact),
         "elapsed_seconds": round(time.monotonic() - started, 2),
