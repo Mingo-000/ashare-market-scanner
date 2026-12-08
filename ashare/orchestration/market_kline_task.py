@@ -60,7 +60,8 @@ def main(trade_date: str | None = None) -> int:
         except Exception as exc:
             results.append({
                 "board": board, "status": "FAILED", "universe_count": 0,
-                "valid_target_bars": 0, "missing_target_bars": 0, "coverage": 0.0,
+                "valid_target_bars": 0, "failed_count": 1, "failure_stage": "collection",
+                "missing_target_bars": 0, "coverage": 0.0,
                 "request_errors": 0, "errors_sample": [repr(exc)[:500]],
                 "collection_file": None, "sha256": None,
                 "collected_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
@@ -84,8 +85,11 @@ def main(trade_date: str | None = None) -> int:
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_report(manifest_path, manifest)
     print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": TARGET_TIME,
-                      "run_id": run_id, "manifest_file": str(manifest_path), "boards": results},
-                     ensure_ascii=False, indent=2), flush=True)
+                      "board_selection": selection_label(selected_boards), "run_id": run_id,
+                      "boards": [{"board": x["board"], "status": x["status"],
+                          "universe_count": x["universe_count"], "valid_target_bars": x["valid_target_bars"],
+                          "failed_count": x.get("failed_count", 0), "elapsed_seconds": x.get("elapsed_seconds")}
+                          for x in results]}, ensure_ascii=False, indent=2), flush=True)
     # PARTIAL manifests are frozen inputs; downstream analysis gates delivery.
     return 0
 

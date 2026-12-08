@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
+    parser.add_argument("--board-selection", default=None, help="ALL or comma-separated SH,SZ,CY,STAR")
     args = parser.parse_args(argv)
     raw_trade_date = args.trade_date or os.getenv("TRADE_DATE")
     if raw_trade_date:
@@ -28,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["TRADE_DATE"] = args.trade_date
     if args.board:
         os.environ["BOARD"] = args.board
+    if args.board_selection is not None:
+        os.environ["BOARD_SELECTION"] = args.board_selection
 
     if args.task == "auction-pool":
         from ashare.collectors.preparation.auction_pool import build_prior_limit_up_pool_snapshot

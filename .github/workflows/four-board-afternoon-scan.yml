@@ -6,6 +6,11 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
+      board_selection:
+        description: "ALL or comma-separated SH,SZ,CY,STAR"
+        required: false
+        default: "ALL"
+        type: string
 
 permissions:
   contents: write
@@ -26,6 +31,7 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -92,8 +98,8 @@ jobs:
       - name: Compile 14:40 pipeline and run focused regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
       - name: Collect 14:40 market context snapshot
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then

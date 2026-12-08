@@ -133,7 +133,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在云端报告及GitHub归档中", html)
 
-    def test_candidate_below_80_remains_listed_without_inline_chart(self):
+    def test_candidate_without_selected_chart_remains_listed_without_inline_image(self):
         report = self.sample_report()
         candidate = report["boards"][0]["candidates"][0]
         candidate["score_total"] = 79
@@ -141,7 +141,8 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         csv_paths = save_screening_csvs(report, self.out)
         draft = build_email_draft(report, csv_paths, self.out)
         self.assertEqual(draft["inline_images"], [])
-        self.assertIn("评分低于80分：保留候选资格及明细，本邮件不附图", draft["html_text"])
+        self.assertNotIn("80分", draft["html_text"])
+        self.assertIn("未生成图表", draft["html_text"])
         self.assertIn("600001 测试股份", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
 
