@@ -102,6 +102,23 @@ class ReportingLifecycleTests(unittest.TestCase):
             result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "PASS", result["errors"])
 
+    def test_all_market_csv_must_cover_every_selected_board_universe_member(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "全市场逐股筛选结果.csv").write_text(
+                "code,name\\n600001,测试股份\\n", encoding="utf-8"
+            )
+            report = {
+                "trade_date": "2026-12-07", "overall_status": "PARTIAL",
+                "selected_boards": ["main_sh"], "csv_universe_rows": 1,
+                "market_context": {"status": "PASS"},
+                "boards": [{"board": "main_sh", "status": "PARTIAL",
+                    "universe_count": 2, "valid_target_bars": 1, "candidates": []}],
+            }
+            result = validate_report("intraday", report, root, [])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("all_market_universe_count_mismatch:1!=2" in e for e in result["errors"]))
+
     def test_single_board_report_does_not_require_unselected_boards(self):
         report = {
             "trade_date": "2026-12-07", "overall_status": "PASS",

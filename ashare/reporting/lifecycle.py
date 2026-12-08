@@ -72,6 +72,9 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             actual = _csv_data_rows(all_path)
             expected = int(report.get("csv_universe_rows", -1))
             if actual != expected: errors.append(f"all_market_csv_count_mismatch:{actual}!={expected}")
+            expected_universe = sum(int(board.get("universe_count", 0)) for board in report.get("boards", []))
+            if actual != expected_universe:
+                errors.append(f"all_market_universe_count_mismatch:{actual}!={expected_universe}")
         chart_count = 0
         for board in report.get("boards", []):
             for candidate in board.get("candidates", []):

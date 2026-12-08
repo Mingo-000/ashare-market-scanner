@@ -5,6 +5,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from ashare.storage.paths import results_root
+from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
 from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot, load_intraday_collection_manifest
@@ -258,7 +259,29 @@ def main():
                     analysis_fail_count = 0
                     coverage = float(manifest_board.get("coverage", 0.0))
                     failure_stage = "collection"
-                    all_rows=[]
+                    try:
+                        fallback_stocks = load_universe(board)
+                    except Exception as universe_error:
+                        fallback_stocks = []
+                        universe_error_text = repr(universe_error)[:240]
+                    else:
+                        universe_error_text = ""
+                    universe_count = len(fallback_stocks) or universe_count
+                    valid_count = 0
+                    coverage = 0.0
+                    collection_fail_count = max(universe_count, collection_fail_count, 1)
+                    analysis_fail_count = 0
+                    all_rows = [{
+                        "board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                        "name":stock.get("name",""),"bar_time":trade_date+" "+target_time,
+                        "data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                        "failure_stage":"collection",
+                        "failure_reason":"collection_snapshot_unavailable: "+repr(e)[:240]+
+                            (("; universe_reload_failed: "+universe_error_text) if universe_error_text else ""),
+                        "score_total":None,"final_candidate":False,
+                        "screening_result":"collection_snapshot_unavailable",
+                        "first_failed_filter":"collection_snapshot_unavailable",
+                    } for stock in fallback_stocks]
                 result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
                     "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
                     "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
