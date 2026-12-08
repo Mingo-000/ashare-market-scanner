@@ -1,12 +1,12 @@
-# 14:40端到端流水线与验收记录
+# 盘中采集与端到端流水线验收记录
 
 ## 正式执行链路
 
-正式入口为 `.github/workflows/four-board-afternoon-scan.yml`，工作日北京时间14:40启动，单一workflow依次执行：
+正式入口为 `.github/workflows/four-board-afternoon-scan.yml`。采集层按已配置的北京时间采集截止点执行；当前生产采集目标为14:40，单一workflow依次执行：
 
-1. 采集并落盘14:40市场环境快照。
-2. 采集四板块14:35–14:40五分钟K线，逐板块落盘不可变JSON，并写入run-scoped collection manifest。
-3. 分析层按同一 `ASHARE_RUN_ID` 读取manifest及四板块原始快照；核验路径、交易日期、决策时点和SHA256。分析层禁止再次调用采集器。
+1. 采集并落盘市场环境快照，并在采集产物中记录实际采集版本。
+2. 采集四板块目标区间五分钟K线，逐板块落盘不可变JSON，并写入run-scoped collection manifest；目标时点/区间/版本只由采集步骤定义。
+3. 分析层按同一 `ASHARE_RUN_ID` 读取manifest及四板块原始快照；核验路径、交易日期、采集元数据和SHA256。分析层不定义、不默认、不校验固定时点/版本，也不推测数据截止点；只使用采集Manifest提供的截止信息。分析层禁止再次调用采集器。
 4. 策略评分、候选图表、全市场CSV、候选CSV、报告及邮件草稿。
 5. 报告质量检查先于交付。四板块必须100%目标K线覆盖且零请求错误，市场环境必须完整；任何缺失都生成诊断结果，阻止正式邮件和正式归档。
 6. 质量通过后，从同一份已生成报告并行启动邮件发送与GitHub归档；两条通道不重复运行采集、策略分析、评分或报告生成。邮件仅附候选股票明细CSV，全市场逐股CSV保留在云端及GitHub归档；GitHub归档排除charts目录下的图片文件。
@@ -15,16 +15,16 @@
 
 ## 时间记录口径
 
-报告记录决策时点固定为 `14:40`（北京时间），并分别记录市场环境采集时间、四板块采集manifest时间、分析任务开始/结束时间、代码SHA、GitHub Run ID、collection manifest路径、每板块原始文件SHA256、股票池数量、有效bar数量、覆盖率、候选数、邮件状态、报告质量状态和归档状态。
+报告可以展示采集Manifest提供的实际截止时点作为来源元数据，但报告、评分、策略和归档不再定义固定时点。报告同时记录市场环境采集时间、四板块采集manifest时间、分析任务开始/结束时间、代码SHA、GitHub Run ID、collection manifest路径、每板块原始文件SHA256、股票池数量、有效bar数量、覆盖率、候选数、邮件状态、报告质量状态和归档状态。
 
 决策时点模拟与真实执行时间分开记录；测试运行不会伪装成14:40实际运行。
 
 ## 端到端模拟测试
 
-`.github/workflows/four-board-1440-e2e-simulation.yml` 使用真实云端Runner和真实数据源，决策时点固定14:40。测试模式不发送正式邮件，邮件正文、内嵌图和CSV附件仍实际生成；测试报告归档至 `reports/test/daily_1440/`，与正式报告隔离。
+`.github/workflows/four-board-1440-e2e-simulation.yml` 使用真实云端Runner和真实数据源；14:40仅作为采集步骤的测试配置，后续层读取Manifest。测试报告使用通用 `intraday` 类型，归档至 `reports/test/intraday/`，与正式报告隔离。
 
 正式验收必须同时满足：
-- 代码编译及14:40定向回归测试通过。
+- 代码编译及盘中采集/分析/策略/报告/归档定向回归测试通过。
 - 四板块均PASS，覆盖率100%，请求错误为0。
 - 市场环境快照完整。
 - 报告JSON/Markdown、全市场CSV、候选CSV、邮件HTML/TXT存在且可读。
@@ -32,7 +32,7 @@
 - 报告质量状态PASS。
 - 邮件状态为NOT_SENT_SIMULATION（测试模式）。
 - reports分支测试归档状态ARCHIVED，路径位于reports/test。
-- 记录决策时点、真实执行开始/结束时间、GitHub Run ID、代码SHA和各板块数据统计。
+- 记录采集Manifest中的截止时点、真实执行开始/结束时间、GitHub Run ID、代码SHA和各板块数据统计。
 
 任何一项不满足都记为失败，不得把部分覆盖或部分产物称为完整通过。
 
