@@ -104,10 +104,8 @@ def analyze_auction_input(
     market_context: dict | None = None,
 ) -> dict:
     """Return independent per-stock auction/market/sector analysis data."""
-    if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
-        raise ValueError("auction analysis requires the 09:26 source snapshot contract")
     context = market_context if market_context is not None else analyze_market_context(
-        request.version.trade_date, "0926"
+        request.version.trade_date, request.version.snapshot_version
     )
     metrics, rejected, stocks = {}, {}, []
     for code, rows in request.prior_daily_history_by_code.items():
