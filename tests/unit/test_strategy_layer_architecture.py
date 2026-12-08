@@ -67,11 +67,11 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
                 "intraday_1440", features, trade_date="2026-12-07",
                 snapshot_version="1440", data_status="PARTIAL",
             )
-        with self.assertRaises(ValueError):
-            prepare_strategy_input(
-                "intraday_1440", features, trade_date="2026-12-07",
-                snapshot_version="1530",
-            )
+        other_collection_time = prepare_strategy_input(
+            "intraday_1440", features, trade_date="2026-12-07",
+            snapshot_version="1045",
+        )
+        self.assertEqual(other_collection_time.snapshot_version, "1045")
 
     def test_auction_foundation_dispatch_uses_standard_batch_result(self):
         row = {"code": "600001", "buy_decision": "NOT_EVALUATED_RULES_UNCONFIRMED"}
