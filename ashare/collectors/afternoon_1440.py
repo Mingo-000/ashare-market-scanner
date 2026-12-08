@@ -3,7 +3,7 @@
 This module owns external requests, raw-row parsing and the existing normalized
 return contracts. Strategy selection and report presentation remain elsewhere.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 BJ = ZoneInfo('Asia/Shanghai')
@@ -144,7 +144,7 @@ def collect_board(
         "request_errors": errors,
         "collected_at": datetime.now(BJ).isoformat(timespec="seconds"),
         "elapsed_seconds": round(time.monotonic() - started, 2),
-        "target_interval": "14:35-14:40",
+        "target_interval": f"{(datetime.strptime(target_time, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}",
         "target_bar_end_time": target_time,
         "stocks": [
             {
