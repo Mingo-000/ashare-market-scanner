@@ -148,8 +148,8 @@ jobs:
       - name: Compile pipeline and run focused regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis tests.unit.test_strategy_input_contracts tests.unit.test_market_snapshot_resolution -v
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/contracts.py ashare/strategies/inputs.py ashare/analysis/auction.py ashare/strategies/auction.py ashare/analysis/market_context.py ashare/analysis/data_access/market_snapshots.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis tests.unit.test_strategy_input_contracts tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_layer_architecture tests.unit.test_auction_input_contracts tests.unit.test_auction_strategy -v
       - name: Collect 10:45 market context snapshot
         run: |
           if python -m ashare.orchestration.runner --task market-context-1045; then
