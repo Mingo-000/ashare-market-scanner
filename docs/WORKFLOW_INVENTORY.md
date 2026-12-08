@@ -18,7 +18,7 @@
 | `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
 | `four-board-afternoon-scan.yml` | 仅手动（生产调度暂停） | 市场环境、四板块14:35–14:40 K线采集后分析；输入完整且报告质量通过才允许邮件/归档 |
 | `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
-| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，完整采集后冻结涨停池并接续收盘分析、报告、邮件及归档 |
+| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，四板块日线默认使用3个独立BaoStock进程并发采集（每个进程独立会话，严格100%门禁不变）；历史刷新Job跳过时，下游涨停池/收盘分析显式校验直接依赖成功后继续，随后报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；不发送邮件，测试归档到reports/test/ |
 | `historical-three-timepoint-preflight.yml` | 仅手动workflow_dispatch | 只读核查指定历史日期09:26、14:40、15:30输入数据可用性；不写文件、不采集、不分析、不发送邮件、不归档 |
 | `historical-auction-pool-rebuild.yml` | 仅手动workflow_dispatch | 从已持久化的指定日期四板块日线中生成该日主板收盘涨停池；只写对应`auction_daily/<date>_pool.csv`，不重新采集、不分析、不发送邮件、不归档 |
@@ -92,3 +92,10 @@
 - 常规workflow静态接入审计通过；全仓compileall通过；unittest全量回归 **296/296通过，0失败、0错误、0跳过**。验证临时目录清理成功。
 - 双Runner运行时与离线回归专项状态：**VERIFIED_EXECUTION**。详细Job、路径、SHA、依赖、测试及数据安全边界见 `MASTER_LEDGER.md` 第13.9节。
 - 本Run只进行环境验证和隔离离线测试；SMTP/收件人配置为空，没有发送邮件；没有执行生产采集、扫描、竞价、回测、优化或数据迁移。
+
+
+## 15:30链路与性能修复记录（2026-12-08，北京时间）
+
+- `auction-pool`和`close-analysis`使用`always()`覆盖被跳过的历史股票池刷新祖先状态，并显式检查直接依赖成功；避免历史日期正常跳过universe-refresh后下游被隐式跳过。
+- 四板块日线采集使用BaoStock独立进程会话并行，默认3 workers，允许1–4配置；仍要求100%覆盖、0缺失/无效/重复/请求错误，不降低质量门槛。
+- 最新修复代码已提交main；尚待云端Runner编译/单测和15:30正式Run验收。生产Cron继续暂停。
