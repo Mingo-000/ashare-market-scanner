@@ -1,4 +1,4 @@
-"""Strategy-specific analysis input contracts with explicit decision-time metadata."""
+"""Analysis input contracts; collection provenance is descriptive, not time-gated."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,8 +16,8 @@ class DataVersion:
     manifest_id: str | None = None
 
     def __post_init__(self):
-        if not self.trade_date or not self.decision_time or not self.snapshot_version:
-            raise ValueError("trade_date, decision_time and snapshot_version are required")
+        if not self.trade_date or not self.snapshot_version:
+            raise ValueError("trade_date and collection snapshot_version are required")
         if self.completeness_status not in {"AVAILABLE", "PARTIAL", "MISSING"}:
             raise ValueError("completeness_status must be AVAILABLE, PARTIAL or MISSING")
 
@@ -31,10 +31,6 @@ class Intraday1440Input:
     prior_daily_bars: Sequence[Mapping[str, Any]]
 
     def __post_init__(self):
-        if self.version.snapshot_version != "1440":
-            raise ValueError("Intraday1440Input requires snapshot_version='1440'")
-        if self.version.decision_time != "14:40":
-            raise ValueError("Intraday1440Input decision_time must be 14:40")
 
 
 @dataclass(frozen=True)
@@ -45,10 +41,6 @@ class DailyCloseInput:
     daily_bars_through_decision: Sequence[Mapping[str, Any]]
 
     def __post_init__(self):
-        if self.version.snapshot_version != "1530":
-            raise ValueError("DailyCloseInput requires snapshot_version='1530'")
-        if self.version.decision_time != "15:30":
-            raise ValueError("DailyCloseInput decision_time must be 15:30")
 
 
 @dataclass(frozen=True)
@@ -60,10 +52,6 @@ class AuctionInput:
     prior_daily_history_by_code: Mapping[str, Sequence[Mapping[str, Any]]] = field(default_factory=dict)
 
     def __post_init__(self):
-        if self.version.snapshot_version != "0926":
-            raise ValueError("AuctionInput requires snapshot_version='0926'")
-        if self.version.decision_time != "09:26":
-            raise ValueError("AuctionInput decision_time must be 09:26")
 
 
 @dataclass(frozen=True)
