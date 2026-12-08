@@ -106,7 +106,7 @@ class ReportingLifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "全市场逐股筛选结果.csv").write_text(
-                "code,name\\n600001,测试股份\\n", encoding="utf-8"
+                "code,name\n600001,测试股份\n", encoding="utf-8"
             )
             report = {
                 "trade_date": "2026-12-07", "overall_status": "PARTIAL",
