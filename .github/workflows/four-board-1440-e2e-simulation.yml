@@ -1,4 +1,5 @@
 name: Four Board 14:40 End-to-End Simulation
+# [diagnose] Large archive readback uses Git Blobs API fallback.
 on:
   push:
     branches: [main]
