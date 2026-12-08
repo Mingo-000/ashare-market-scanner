@@ -81,12 +81,6 @@ def evaluate_auction_record(
     if str(record.get("record_type", "")) != FINAL_RESULT_TYPE:
         result.update(_not_evaluated("NOT_EVALUATED_SOURCE_CONTRACT_MISMATCH", "Record is not the standardized 09:26 final-result record"))
         return result
-    if str(record.get("business_signal_time", "")) != "09:25":
-        result.update(_not_evaluated("NOT_EVALUATED_SIGNAL_TIME_MISMATCH", "Business signal time must remain 09:25"))
-        return result
-    if "09:26" not in str(record.get("source_timestamp", "")):
-        result.update(_not_evaluated("NOT_EVALUATED_SOURCE_TIME_MISMATCH", "Source timestamp must retain 09:26"))
-        return result
     if prior_signal is None:
         result.update(_not_evaluated("NOT_EVALUATED_PRIOR_POOL_MISSING", "Prior-session main-board limit-up pool membership was not supplied"))
         return result
@@ -158,8 +152,6 @@ def evaluate_auction_batch(
 
 
 def evaluate_auction_input(request: AuctionInput) -> list[dict[str, Any]]:
-    if request.version.snapshot_version != "0926" or request.version.decision_time != "09:26":
-        raise ValueError("auction strategy requires the 09:26 source snapshot contract")
     for label, rows in (("prior_limit_up_pool", request.prior_limit_up_pool), ("prior_ab_candidates", request.prior_ab_candidates)):
         if any(str(row.get("signal_date", "")) >= request.version.trade_date for row in rows):
             raise ValueError(f"{label} contains a signal date on or after the auction trade date")
