@@ -618,6 +618,28 @@ jobs:
                       "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                   }, ensure_ascii=False))
           PY
+      - name: Read-only query BaoStock status for missing 14:40 stock 603778
+        run: |
+          python3 - <<'PY'
+          import baostock as bs
+          login = bs.login()
+          print(f"BAOSTOCK_LOGIN code={login.error_code} message={login.error_msg}")
+          if login.error_code == "0":
+              query = bs.query_history_k_data_plus(
+                  "sh.603778",
+                  "date,code,tradestatus,open,high,low,close,volume,amount",
+                  start_date="2026-12-08",
+                  end_date="2026-12-08",
+                  frequency="d",
+                  adjustflag="3",
+              )
+              print(f"BAOSTOCK_QUERY code={query.error_code} message={query.error_msg}")
+              while query.next():
+                  print("BAOSTOCK_603778_2026_12_08=" + repr(query.get_row_data()))
+              if query.error_code == "0" and not query.data:
+                  print("BAOSTOCK_603778_2026_12_08=NO_ROW")
+              bs.logout()
+          PY
       - name: Inspect failed 14:40 reports and MIME size without sending
         run: |
           python - <<'PY'
