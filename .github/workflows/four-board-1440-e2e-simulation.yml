@@ -533,8 +533,31 @@ jobs:
               files = sorted(p for p in old_root.rglob("*") if p.is_file())
               total = sum(p.stat().st_size for p in files)
               print(f"PRESERVED_E2E_DATA_ROOT_EXISTS=True FILES={len(files)} BYTES={total}")
-              for path in files[:120]:
-                  print(f"PRESERVED_INPUT_FILE path={path.relative_to(old_root)} size={path.stat().st_size}")
+              non_daily = [p for p in files if not (len(p.relative_to(old_root).parts) >= 4 and p.relative_to(old_root).parts[0] == "boards" and p.relative_to(old_root).parts[2] == "daily")]
+              for path in non_daily[:160]:
+                  print(f"PRESERVED_NON_DAILY_FILE path={path.relative_to(old_root)} size={path.stat().st_size}")
+              summary_path = asset_root / "runtime/test-results/four-board-afternoon-scan/test-48094876970/run_summary.json"
+              print(f"PRESERVED_E2E_RUN_SUMMARY_EXISTS={summary_path.is_file()}")
+              if summary_path.is_file():
+                  summary = json.loads(summary_path.read_text(encoding="utf-8"))
+                  print("PRESERVED_E2E_RUN_SUMMARY=" + json.dumps({
+                      "trade_date": summary.get("trade_date"),
+                      "collection_run_id": summary.get("collection_run_id"),
+                      "report_run_id": summary.get("report_run_id"),
+                      "selected_boards": summary.get("selected_boards"),
+                      "collection_manifest_file": summary.get("collection_manifest_file"),
+                      "collection_fail_count": summary.get("collection_fail_count"),
+                      "analysis_fail_count": summary.get("analysis_fail_count"),
+                      "boards": summary.get("boards"),
+                      "archive_status": summary.get("archive_status"),
+                  }, ensure_ascii=False))
+                  manifest_value = summary.get("collection_manifest_file")
+                  if manifest_value:
+                      manifest_path = Path(manifest_value)
+                      print(f"PRESERVED_E2E_COLLECTION_MANIFEST_EXISTS={manifest_path.is_file()}")
+                      if manifest_path.is_file():
+                          print(f"PRESERVED_E2E_COLLECTION_MANIFEST_SIZE={manifest_path.stat().st_size}")
+                          print(f"PRESERVED_E2E_COLLECTION_MANIFEST_SHA256={hashlib.sha256(manifest_path.read_bytes()).hexdigest()}")
               for path in files:
                   if "manifest" not in path.name.lower() and "collection" not in path.name.lower():
                       continue
