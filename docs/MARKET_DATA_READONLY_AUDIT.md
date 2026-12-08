@@ -12,9 +12,9 @@ A manually dispatched, read-only inventory of cloud Sina and legacy THS industry
 
 ## Checks
 - File inventory, sizes, modification timestamps and SHA-256.
-- Snapshot manifests, declared source/status/date, board/member counts, duplicate keys, blank keys, empty CSVs and manifest SHA matches.
+- Snapshot manifests, declared source/status/date, board/member counts, per-board expected-vs-actual constituent counts, orphan board keys, duplicate keys, blank keys, empty CSVs and manifest SHA matches.
 - Daily quote duplicate keys and row counts.
-- Historical range manifests, per-board files, duplicate keys and SHA matches.
+- Historical range manifests, per-board files, duplicate keys, cross-board trading-date consistency and SHA matches.
 - THS legacy files/manifests and CSV structure.
 
 The audit report is written only beneath the runtime diagnostics directory:
