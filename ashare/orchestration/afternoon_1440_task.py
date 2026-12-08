@@ -64,7 +64,7 @@ def scan_board(board,trade_date):
         request=Intraday1440Input(
             version=DataVersion(
                 trade_date=trade_date, decision_time=TARGET_TIME,
-                snapshot_version="1440", source="Tencent 5-minute bars + persisted daily bars",
+                snapshot_version=TARGET_TIME.replace(":", ""), source="Tencent 5-minute bars + persisted daily bars",
                 completeness_status="AVAILABLE" if prior_history is not None and len(prior_history) >= 5 else ("PARTIAL" if prior_history is not None and not prior_history.empty else "MISSING"),
                 missing_sources=() if prior_history is not None and len(prior_history) >= 5 else ("prior_daily_history_less_than_5",),
             ),
@@ -165,7 +165,7 @@ def main():
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     try:
-        market_context_version = "1030" if TARGET_TIME == "10:30" else "1440"
+        market_context_version = TARGET_TIME.replace(":", "")
         market_context = analyze_market_context(trade_date, market_context_version)
     except Exception as context_error:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
