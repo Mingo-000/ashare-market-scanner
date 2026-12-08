@@ -886,6 +886,6 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 审计程序：`ashare/diagnostics/market_data_readonly_audit.py`；说明：`docs/MARKET_DATA_READONLY_AUDIT.md`。
 - 检查新浪成员快照、行业/概念行情日线与历史区间、Manifest、SHA256、空文件、重复键、来源字段，以及已知THS历史目录和资金流相关文件。
 - 审计结果只写入 `runtime/diagnostics/market-data-readonly-audit/<run_id>/`；不在权威data目录写入文件，不删除/修改任何数据。
-- 当前实施提交：`6f09d82eaa2d688ad0c82a2245d0d2afa19ec366`（脚本）、`e693c856a64f895bf691dfc2a8310f18cb68165a`（workflow）、`3aed5eb57e4a4f8509ceacc8650a5d91f475b114`（文档）。需以最终main HEAD及真实Runner审计Run确认执行结果。
+- 当前实施提交：`6f09d82eaa2d688ad0c82a2245d0d2afa19ec366`（脚本初版）、`e693c856a64f895bf691dfc2a8310f18cb68165a`（workflow）、`3aed5eb57e4a4f8509ceacc8650a5d91f475b114`（文档）、`fc6738f85569742703de795fca4cfca21f77a9f6`（逐板块成分数量与历史日期覆盖校验）、`31506dc93267cdd56d11942e9f3714b09fd78cf0`（专项文档同步）。最新main SHA需在最终提交后重新核对；真实Runner审计尚待手动启动。
 - 处理策略：行业/概念历史行情允许在审计后按用户本轮授权清理并从新交易日起重新采集，但须先精确确认目标目录和保留边界；新浪成分股快照只有在完整性核验失败且排除可恢复/可修复问题后，才讨论清理重跑。THS历史数据不因新浪重采而自动删除。
 - THS历史线索：2026-12-06曾运行旧版market-context任务；THS迁移代码曾在开发分支实现，目录约定为 `market_context/ths_sectors/`，后续周快照方案未合并main。既有记录明确曾保留原始历史数据，但当前data分支未发现THS成分股快照目录；云端文件与Git历史对象仍待审计确认。不得将旧任务成功等同于THS成分股完整采集成功。
