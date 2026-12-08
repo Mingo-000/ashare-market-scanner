@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      TARGET_TIME: "14:40"
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -159,6 +158,8 @@ jobs:
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; continue to produce diagnostic report"
           fi
       - name: Collect and freeze four-board 14:35-14:40 K-line snapshots
+        env:
+          TARGET_TIME: "14:40"
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots and generate test report
         run: python -m ashare.orchestration.runner --task afternoon-1440
@@ -193,7 +194,7 @@ jobs:
           report = json.loads((root / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           summary = json.loads((root / "run_summary.json").read_text(encoding="utf-8"))
-          assert report["decision_time"] == "14:40", report.get("decision_time")
+          assert report["decision_time"] == collection_manifest["target_time"], report.get("decision_time")
           assert report["overall_status"] == "PASS", report.get("overall_status")
           assert len(report["boards"]) == 4
           assert all(b["status"] == "PASS" and b["coverage"] == 1.0 for b in report["boards"])
@@ -203,7 +204,7 @@ jobs:
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
           assert manifest["archive"]["status"] == "ARCHIVED", manifest.get("archive")
           assert manifest["archive"]["path"].startswith("test/intraday/")
-          assert summary["decision_time"] == "14:40"
+          assert summary["decision_time"] == collection_manifest["target_time"]
           assert summary["execution_started_at_bj"] and summary["execution_completed_at_bj"]
           for name in ("全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt"):
               path = root / name
