@@ -28,10 +28,19 @@ class MarketSnapshotResolutionTests(unittest.TestCase):
             result = resolve_market_context_files("2026-12-04", "1440", context_root=root)
             self.assertEqual(result["previous_sector_daily"].name, "2026-12-03_1440.csv")
 
-    def test_invalid_snapshot_version_is_rejected(self):
+    def test_collection_defined_snapshot_version_is_accepted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            daily = root / "daily"
+            daily.mkdir()
+            (daily / "2026-12-04_1045.csv").write_text("x\\n1\\n", encoding="utf-8")
+            result = resolve_market_context_files("2026-12-04", "1045", context_root=root)
+            self.assertEqual(result["sector_daily"], daily / "2026-12-04_1045.csv")
+
+    def test_unsafe_snapshot_version_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(ValueError):
-                resolve_market_context_files("2026-12-04", "1515", context_root=Path(temp))
+                resolve_market_context_files("2026-12-04", "../1440", context_root=Path(temp))
 
 
 if __name__ == "__main__":
