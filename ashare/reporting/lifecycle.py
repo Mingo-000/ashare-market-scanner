@@ -41,14 +41,14 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         except Exception as exc:
             errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
     date = str(report.get("trade_date", ""))
-    if report_type in {"daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+    if report_type in {"intraday", "daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         errors.append("invalid_or_missing_trade_date")
     if report_type in {"replay", "optimization"} and not (
         isinstance(report.get("data_window"), list) and len(report["data_window"]) == 2
     ):
         errors.append("invalid_or_missing_data_window")
 
-    if report_type == "daily_1440":
+    if report_type in {"intraday", "daily_1440"}:
         if report.get("overall_status") != "PASS":
             errors.append(f"upstream_report_status_not_pass:{report.get('overall_status')}")
         if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
@@ -183,7 +183,7 @@ def _select_archive_files(report_type: str, root: Path) -> tuple[list[Path], lis
     all_files = sorted(p for p in Path(root).rglob("*") if p.is_file())
     excluded = [
         p.relative_to(root).as_posix() for p in all_files
-        if report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts"
+        if report_type in {"intraday", "daily_1440"} and p.relative_to(root).parts[0] == "charts"
     ]
     selected = [
         p for p in all_files
@@ -232,7 +232,9 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     year = trade_date[:4]
-    if report_type == "daily_1440" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/daily_1440/{year}/{trade_date}/{run_id}"
+    if report_type == "intraday" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/intraday/{year}/{trade_date}/{run_id}"
+    elif report_type == "intraday": relative = f"daily/{year}/{trade_date}/intraday/{run_id}"
+    elif report_type == "daily_1440" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/daily_1440/{year}/{trade_date}/{run_id}"
     elif report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
     elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
@@ -245,7 +247,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     archive_manifest = dict(manifest)
     archive_manifest["files"] = [
         item for item in manifest.get("files", [])
-        if not (report_type == "daily_1440" and str(item.get("path", "")).startswith("charts/"))
+        if not (report_type in {"intraday", "daily_1440"} and str(item.get("path", "")).startswith("charts/"))
     ]
     prefix = f"{relative}/"
     try:
