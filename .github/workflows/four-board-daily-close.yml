@@ -114,6 +114,7 @@ jobs:
       BOARD: ${{ matrix.board }}
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       HISTORY_DAYS: "1"
+      DAILY_FETCH_WORKERS: "3"
       ALLOW_INCOMPLETE_DAILY: "false"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -152,7 +153,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily' }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.daily-boards.result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -185,7 +186,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, market-context, auction-pool]
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.market-context.result == 'success' && needs.auction-pool.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
