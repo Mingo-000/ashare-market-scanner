@@ -118,6 +118,7 @@ jobs:
       - name: Preflight persisted daily history for all four boards
         run: |
           python - <<'PY'
+          import os
           from pathlib import Path
           from ashare.storage.paths import data_root
           from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
@@ -170,9 +171,9 @@ jobs:
         if: always()
         run: |
           python - <<'PY'
-          import json
+          import csv, json, os
           from pathlib import Path
-          from ashare.storage.paths import results_root
+          from ashare.storage.paths import results_root, data_root
           root = results_root("four-board-afternoon-scan")
           for name in ("run_summary.json", "four_board_afternoon_report.json", "manifest.json"):
               path = root / name
@@ -219,6 +220,30 @@ jobs:
               if board["status"] == "PASS":
                   assert failed == 0 and valid == int(board.get("universe_count", 0)) > 0, board
           assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
+          assert collection_manifest["selected_boards"] == expected
+          assert collection_manifest["unselected_boards"] == expected_unselected
+          # Prove that each selected board's persisted source snapshot is complete and each stock was requested at most twice.
+          for item in collection_manifest["boards"]:
+              board = item["board"]
+              assert board in expected, item
+              payload_path = data_root() / item["collection_file"]
+              payload = json.loads(payload_path.read_text(encoding="utf-8"))
+              assert int(payload["universe_count"]) == int(item["universe_count"])
+              retry_map = payload.get("target_bar_retry_attempts", {})
+              assert len(retry_map) == int(payload["universe_count"]), (board, len(retry_map), payload["universe_count"])
+              assert all(int(count) in (0, 1) for count in retry_map.values()), (board, retry_map)
+              request_counts = [int(stock.get("parse_stats", {}).get("request_count", 0)) for stock in payload.get("stocks", [])]
+              request_counts += [int(failure.get("request_count", 0)) for failure in payload.get("failures", [])]
+              assert len(request_counts) == int(payload["universe_count"]), (board, len(request_counts), payload["universe_count"])
+              assert all(1 <= count <= 2 for count in request_counts), (board, request_counts)
+          all_csv_path = root / "全市场逐股筛选结果.csv"
+          with all_csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
+              all_rows = list(csv.DictReader(stream))
+          expected_universe_rows = sum(int(board.get("universe_count", 0)) for board in report["boards"])
+          assert len(all_rows) == expected_universe_rows == int(report.get("csv_universe_rows", -1)), (len(all_rows), expected_universe_rows, report.get("csv_universe_rows"))
+          for row in all_rows:
+              if str(row.get("data_status", "")).upper() == "FAIL":
+                  assert row.get("strategy_status") == "NOT_EVALUATED", row
           assert report["market_context"]["summary"]["membership_sector_coverage"] == 1.0
           assert report["market_context"]["summary"]["membership_snapshot_status"] == "PASS"
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
@@ -253,6 +278,7 @@ jobs:
           print("EMAIL_NOT_SENT_SIMULATION=" + report["email_status"])
           print("EMAIL_INLINE_CHART_COUNT=" + str(inline_count))
           print("EMAIL_CSV_ATTACHMENTS=全市场逐股筛选结果.csv;候选股票明细.csv")
+          print("E2E_1440_TEST_SELECTED_UNIVERSE_ROWS=" + str(expected_universe_rows))
           print("E2E_1440_TEST_BOARD_SELECTION=" + selection)
           print("E2E_1440_TEST_UNSELECTED_BOARDS=" + json.dumps(expected_unselected))
           print("E2E_1440_TEST_STATUS=PASS")
