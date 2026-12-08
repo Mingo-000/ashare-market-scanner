@@ -1,6 +1,12 @@
 name: Main Offline Full-System Validation
 
 "on":
+  push:
+    branches: [main]
+    paths:
+      - "ashare/**"
+      - "tests/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:

@@ -54,34 +54,65 @@ class ReportingLifecycleTests(unittest.TestCase):
             self.assertEqual(metadata["compressed_size_bytes"], len(payload))
             self.assertEqual(path.read_bytes(), original)
 
-    def test_1440_candidates_below_80_do_not_require_a_chart(self):
+    def test_intraday_candidate_below_80_does_not_require_a_chart(self):
         with tempfile.TemporaryDirectory() as temp:
             report = {
                 "trade_date": "2026-12-07",
                 "overall_status": "PASS",
+                "selected_boards": ["main_sh"],
                 "market_context": {"status": "PASS"},
                 "boards": [{
-                    "board": "main_sh", "status": "PASS",
+                    "board": "main_sh", "status": "PASS", "valid_target_bars": 1,
                     "candidates": [{"code": "600001", "score_total": 79, "chart_file": ""}],
                 }],
             }
             result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "PASS")
 
-    def test_1440_candidates_at_80_still_require_a_chart(self):
+    def test_intraday_image_requirement_is_capacity_not_score_threshold(self):
         with tempfile.TemporaryDirectory() as temp:
             report = {
                 "trade_date": "2026-12-07",
                 "overall_status": "PASS",
+                "selected_boards": ["main_sh"],
+                "chart_selection": {"generated_image_count": 0},
                 "market_context": {"status": "PASS"},
                 "boards": [{
-                    "board": "main_sh", "status": "PASS",
+                    "board": "main_sh", "status": "PASS", "valid_target_bars": 1,
                     "candidates": [{"code": "600001", "score_total": 80, "chart_file": ""}],
                 }],
             }
             result = validate_report("intraday", report, Path(temp), [])
-        self.assertEqual(result["status"], "FAIL")
-        self.assertIn("missing_candidate_chart:main_sh:600001:", result["errors"])
+        self.assertEqual(result["status"], "PASS")
+        self.assertFalse(any("missing_candidate_chart" in item for item in result["errors"]))
+
+    def test_partial_report_is_deliverable_when_market_context_is_complete(self):
+        report = {
+            "trade_date": "2026-12-07", "overall_status": "PARTIAL",
+            "selected_boards": ["main_sh", "star"], "market_context": {"status": "PASS"},
+            "chart_selection": {"generated_image_count": 0},
+            "boards": [
+                {"board": "main_sh", "status": "PARTIAL", "universe_count": 2, "valid_target_bars": 1,
+                 "collection_fail_count": 1, "analysis_fail_count": 0, "candidates": []},
+                {"board": "star", "status": "FAILED", "universe_count": 1, "valid_target_bars": 0,
+                 "collection_fail_count": 1, "analysis_fail_count": 0, "candidates": []},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            result = validate_report("intraday", report, Path(temp), [])
+        self.assertEqual(result["status"], "PASS", result["errors"])
+
+    def test_single_board_report_does_not_require_unselected_boards(self):
+        report = {
+            "trade_date": "2026-12-07", "overall_status": "PASS",
+            "selected_boards": ["main_sh"], "market_context": {"status": "PASS"},
+            "chart_selection": {"generated_image_count": 0},
+            "boards": [{"board": "main_sh", "status": "PASS", "universe_count": 1,
+                        "valid_target_bars": 1, "candidates": []}],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            result = validate_report("intraday", report, Path(temp), [])
+        self.assertEqual(result["status"], "PASS", result["errors"])
 
     def test_intraday_github_archive_excludes_chart_images(self):
         with tempfile.TemporaryDirectory() as temp:
