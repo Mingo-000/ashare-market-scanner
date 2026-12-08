@@ -41,6 +41,8 @@ def main(trade_date: str | None = None) -> int:
             results.append({
                 "board": board, "status": status, "universe_count": universe,
                 "valid_target_bars": valid, "missing_target_bars": max(universe-valid, 0),
+                "missing_target_codes": list(result.get("missing_target_codes") or []),
+                "target_bar_retry_attempts": dict(result.get("target_bar_retry_attempts") or {}),
                 "coverage": round(valid/max(universe, 1), 4),
                 "raw_5m_rows": int(result.get("raw_rows", 0)),
                 "parsed_5m_rows": int(result.get("parsed_rows", 0)),
@@ -62,6 +64,7 @@ def main(trade_date: str | None = None) -> int:
     manifest = {
         "schema_version": "ashare_intraday_collection_manifest_v1",
         "trade_date": trade_date, "run_id": str(run_id), "target_time": TARGET_TIME,
+        "snapshot_version": TARGET_TIME.replace(":", ""),
         "target_interval": f"{(datetime.strptime(TARGET_TIME, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}", "source": "tencent_native_5m_kline",
         "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
         "started_at_bj": started.isoformat(timespec="seconds"),
