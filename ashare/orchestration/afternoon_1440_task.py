@@ -256,7 +256,7 @@ def main():
         "four_board_afternoon_report.json","four_board_afternoon_report.md",
         "全市场逐股筛选结果.csv","候选股票明细.csv","email_body.html","email_body.txt",
     ]
-    quality=finalize_report("daily_1440",report,OUT,required_files)
+    quality=finalize_report("intraday",report,OUT,required_files)
     notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
 
     # Freeze one report snapshot, then dispatch two delivery channels in parallel.
@@ -296,7 +296,7 @@ def main():
 
         def deliver_archive():
             try:
-                return archive_report("daily_1440",trade_date,str(run_id),OUT)
+                return archive_report("intraday",trade_date,str(run_id),OUT)
             except Exception as archive_error:
                 return {"status":"FAILED","error":repr(archive_error)}
 
