@@ -87,7 +87,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         stock = {"board": "main_sh", "code": "600001", "name": "测试股份"}
         rec = {
             "session_open": 10.1, "session_high": 10.4, "session_low": 10.0,
-            "session_close": 10.3, "today_cum_volume_to_1440": 1500,
+            "session_close": 10.3, "today_cum_volume_to_cutoff": 1500,
             "types": ["A"], "pattern": "缩量整理后转强",
         }
         captured = {}
