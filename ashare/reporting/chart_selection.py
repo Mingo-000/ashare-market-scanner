@@ -55,6 +55,7 @@ def select_chart_candidates(boards, selected_boards):
         "selected_capacity": capacity,
         "initial_board_quotas": {board: quotas[board] for board in selected},
         "selected_candidate_count": len(chosen),
+        "generated_image_count": 0,
         "score_threshold": None,
         "unselected_board_quotas_released": False,
     }

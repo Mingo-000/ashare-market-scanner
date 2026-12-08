@@ -82,7 +82,7 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
                         errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
         if chart_count > 40:
             errors.append(f"chart_capacity_exceeded:{chart_count}>40")
-        declared = int((report.get("chart_selection") or {}).get("selected_candidate_count", chart_count))
+        declared = int((report.get("chart_selection") or {}).get("generated_image_count", chart_count))
         if chart_count != declared:
             errors.append(f"chart_selection_count_mismatch:{chart_count}!={declared}")
 

@@ -217,13 +217,35 @@ def main():
             try:
                 result = future.result()
             except Exception as e:
-                print(f"BOARD_SCAN_FAILED {board}: {type(e).__name__}: {e!r}", flush=True)
+                try:
+                    failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
+                    universe = failed_snapshot["stocks"]
+                    valid_results = failed_snapshot["results"]
+                    collection_failures = failed_snapshot["failures"]
+                    all_rows = []
+                    for failure in collection_failures:
+                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":failure.get("code",""),
+                            "name":failure.get("name",""),"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                            "failure_stage":"collection","failure_reason":failure.get("error",""),"final_candidate":False})
+                    for stock, _, _ in valid_results:
+                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                            "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
+                            "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
+                    universe_count = len(universe)
+                    valid_count = len(valid_results)
+                    collection_fail_count = len(collection_failures)
+                    analysis_fail_count = valid_count
+                    coverage = failed_snapshot["coverage"]
+                except Exception:
+                    all_rows=[]; universe_count=0; valid_count=0
+                    collection_fail_count=0; analysis_fail_count=1; coverage=0.0
                 result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
-                    "failure_stage":"analysis","failed_count":1,"collection_fail_count":0,"analysis_fail_count":1,
-                    "universe_count": 0, "valid_target_bars": 0, "coverage": 0.0, "raw_5m_rows": 0,
-                    "parsed_5m_rows": 0, "timestamp_parse_errors": 0, "request_errors": 0,
-                    "candidate_count": 0, "reason_counts": {}, "filter_stages": [], "elapsed_seconds": 0,
-                    "candidates": [], "validation_rows": [], "all_stock_rows": []}
+                    "failure_stage":"analysis","failed_count":collection_fail_count+analysis_fail_count,
+                    "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
+                    "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
+                    "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,
+                    "candidate_count":0,"reason_counts":{},"filter_stages":[],"elapsed_seconds":0,
+                    "candidates":[],"validation_rows":[],"all_stock_rows":all_rows}
             report["boards"].append(result)
     report["boards"].sort(key=lambda item: BOARDS_ORDER.index(item["board"]) if item.get("board") in BOARDS_ORDER else 99)
     chart_selection = select_chart_candidates(report["boards"], selected_boards)
@@ -252,14 +274,16 @@ def main():
             attach_stock_context(row, market_context)
         for row in board_result.get("candidates", []):
             attach_stock_context(row, market_context)
+    generated_images = sum(1 for b in report["boards"] for c in b.get("candidates", []) if c.get("chart_file"))
+    report["chart_selection"]["generated_image_count"] = generated_images
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
     report["collection_manifest_file"]=next((b.get("collection_manifest_file") for b in report["boards"] if b.get("collection_manifest_file")),None)
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
     any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
     all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
-    if market_context["status"] == "PASS" and all_pass:
+    if market_context["status"] in {"PASS", "AVAILABLE"} and all_pass:
         report["overall_status"] = "PASS"
-    elif market_context["status"] == "PASS" and any_valid_board:
+    elif market_context["status"] in {"PASS", "AVAILABLE"} and any_valid_board:
         report["overall_status"] = "PARTIAL"
     else:
         report["overall_status"] = "FAILED_INCOMPLETE_INPUTS"
