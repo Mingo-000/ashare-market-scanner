@@ -18,7 +18,7 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
     if not source.is_dir(): raise FileNotFoundError(source)
     target.mkdir(parents=True, exist_ok=True)
 
-    if report_type == "daily_1440":
+    if report_type in {"intraday", "daily_1440"}:
         from ashare.reporting.afternoon_1440 import save_screening_csvs, write_reports, build_email_draft
         report = json.loads((source / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
         for board in report.get("boards", []):
@@ -129,7 +129,7 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Rebuild reports from saved outputs only; no upstream execution.")
     parser.add_argument("--type", required=True,
-        choices=("daily_1440", "daily_close", "auction", "replay", "optimization"))
+        choices=("intraday", "daily_1440", "daily_close", "auction", "replay", "optimization"))
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--archive", action="store_true", help="Append the rebuilt report to GitHub reports branch")
