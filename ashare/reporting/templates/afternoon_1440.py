@@ -1,4 +1,4 @@
-"""14:40 email presentation template; no strategy or candidate qualification."""
+"""Intraday email presentation template; no strategy or candidate qualification."""
 from __future__ import annotations
 from html import escape
 from io import BytesIO
@@ -22,7 +22,7 @@ def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int
 
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
     date = str(report["trade_date"])
-    decision_time = str(report.get("decision_time", "14:40"))
+    decision_time = str(report.get("decision_time") or "采集截止")
     total = report["candidate_total"]
     limit_total = report.get("limit_up_total", 0)
     market = report.get("market_context", {})
