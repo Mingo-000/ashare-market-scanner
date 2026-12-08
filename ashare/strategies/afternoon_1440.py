@@ -22,8 +22,9 @@ def evaluate_intraday_strategy(features, params):
     limit_pct = 0.20 if features["board"] in ("star", "chinext") else (0.05 if is_st else 0.10)
     limit_price = round(previous_close * (1 + limit_pct) + 1e-9, 2)
     limit_up = close >= limit_price - 0.011
+    decision_time = str(features.get("decision_time", "14:40"))
     checks = [
-        ("阳线（14:40价格>当日开盘）", close > open_price),
+        (f"阳线（{decision_time}价格>当日开盘）", close > open_price),
         ("收盘高于昨收", close > previous_close),
         ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",
          volume_multiple is not None and params["today_vs_prevday_min"] <= volume_multiple <= params["today_vs_prevday_max"]),
@@ -58,7 +59,7 @@ def evaluate_intraday_strategy(features, params):
         "pattern": "；".join(
             (["A类：近期走弱缩量后探底回升"] if pattern_a else [])
             + (["B类：区间缩量整理后转强"] if pattern_b else [])
-            + (["14:40时点处于涨停价"] if limit_up else [])
+            + ([f"{decision_time}时点处于涨停价"] if limit_up else [])
         ),
     })
     try:
