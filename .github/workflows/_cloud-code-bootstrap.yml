@@ -139,7 +139,16 @@ jobs:
               (stage / ".source_sha").write_text(target_sha + "\n")
               if not (stage / "ashare" / "orchestration" / "runner.py").is_file():
                   raise RuntimeError("Downloaded source is missing ashare/orchestration/runner.py")
-              stage.rename(target)
+              try:
+                  stage.rename(target)
+              except OSError:
+                  # Concurrent validation workflows may have installed this exact SHA
+                  # after our initial cache check. Reuse only a cache with a matching marker.
+                  marker = target / ".source_sha"
+                  if target.is_dir() and marker.is_file() and marker.read_text().strip() == target_sha:
+                      shutil.rmtree(stage, ignore_errors=True)
+                  else:
+                      raise
           except Exception:
               shutil.rmtree(stage, ignore_errors=True)
               raise
