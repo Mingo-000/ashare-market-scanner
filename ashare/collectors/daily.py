@@ -180,7 +180,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             ]
             for i,(stock,fetch_future) in enumerate(zip(universe,fetch_futures),1):
                 try:
-                    one_start=time.monotonic()
                     rows, fetch_error, retries, one_elapsed=fetch_future.result()
                     slowest_request=max(slowest_request,one_elapsed)
                     retry_count+=retries
