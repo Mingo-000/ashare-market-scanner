@@ -787,3 +787,14 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - ALL四板块及单板块真实数据源/隔离业务E2E：NOT_RUN；未验证真实目标K线请求重试、实际图表生成、SMTP发送和reports生产归档闭环。
 - 正式14:40采集、分析、邮件、归档未启动；正式Cron未修改；未新增Actions Artifacts、独立结果存储或板块持久化目录；未改变策略硬条件、评分方法、数据源或Runner分配。
 - 因业务E2E与隔离reports远端回读仍未完成，本任务不能标记为完整业务验收完成。后续应先在限额重置后重跑Reporting隔离归档测试，再进行获准的ALL/单板块隔离业务验收；不得启动正式14:40任务。
+
+
+### 14:40最终离线回归补充（2026-12-08，北京时间）
+- 新增编排层单元测试：`tests/unit/test_afternoon_1440_orchestration.py`，覆盖同一板块内一只股票分析异常时继续处理其他有效股票、FAIL采集股票不进入策略执行、两种失败分别计数、板块状态PARTIAL及全市场逐股行保留。提交：`e3d95f3fdfe0a4dc971a9a6fe9ec912ead20cd44`。
+- 该提交的Main Offline Run [48056827310](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48056827310)在Bootstrap下载归档时遇到一次网络`IncompleteRead`，未进入测试。为避免偶发下载中断导致整条验证无法运行，Bootstrap仅对归档下载网络中断增加一次重试；HTTP 403/限额错误仍直接报告，不反复消耗额度。修复提交：`d8ee9686a45c5bbc4ac71604038498d4609c3794`。
+- Main Offline Full-System Validation Run [48057039265](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48057039265)，执行SHA `d8ee9686a45c5bbc4ac71604038498d4609c3794`：Bootstrap PASS；全仓compileall PASS；**332/332单元测试PASS**；隔离临时测试目录清理PASS。
+- Storage Layer Tests and Read-Only Runner Audit Run [48057039204](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48057039204)，执行SHA同上：Bootstrap PASS、存储路径/生命周期测试PASS、Runner服务及存储只读审计PASS；没有修改Runner服务、存储资产或权限。
+- 当前main HEAD：`d8ee9686a45c5bbc4ac71604038498d4609c3794`。本轮全量离线验证通过；上一条记录中的331项通过已由当前332项完整回归覆盖。
+- Reporting Layer Unit, Contract and Archive Tests Run [48055928668](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055928668)仍有独立reports远端归档步骤失败，原因是GitHub App installation REST API额度耗尽（HTTP 403）；Reporting/Notifications/14:40 orchestration编译及reporting architecture/regression tests步骤本身成功。该归档集成步骤尚未在额度重置后重跑，因此远端reports归档及SHA回读仍未完成当前轮验收。
+- **仍未完成业务验收：**没有运行ALL四板块或SH/SZ/CY/STAR单板块的隔离业务E2E；没有发测试邮件；没有对真实14:40数据源重试、实际图表生成/邮件内容和reports归档闭环进行端到端验证。正式14:40采集、分析、邮件、归档未启动，正式Cron未修改。
+- 当前状态：`IMPLEMENTED_AND_FULL_OFFLINE_TESTS_PASS / REPORT_ARCHIVE_INTEGRATION_PENDING_RATE_LIMIT_RESET / BUSINESS_E2E_NOT_RUN`。不得将332项单测通过描述为完整业务验收通过。
