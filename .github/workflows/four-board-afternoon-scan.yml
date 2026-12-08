@@ -26,7 +26,6 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      TARGET_TIME: "14:40"
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -103,6 +102,8 @@ jobs:
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; analysis will record and gate it"
           fi
       - name: Collect and freeze four-board 14:35-14:40 K-line snapshots
+        env:
+          TARGET_TIME: "14:40"
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots, generate report and quality-gate delivery
         run: python -m ashare.orchestration.runner --task afternoon-1440
