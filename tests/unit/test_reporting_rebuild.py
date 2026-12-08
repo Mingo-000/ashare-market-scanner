@@ -7,7 +7,7 @@ from ashare.reporting.rebuild import rebuild_report
 
 
 class ReportingRebuildTests(unittest.TestCase):
-    def test_rebuild_1440_from_saved_json_without_upstream_execution(self):
+    def test_rebuild_intraday_from_saved_json_without_upstream_execution(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / "source"; output = root / "rebuilt"
             source.mkdir()
@@ -17,7 +17,7 @@ class ReportingRebuildTests(unittest.TestCase):
                 "market_context": {"status": "PASS", "summary": {}}, "boards": []}
             (source / "four_board_afternoon_report.json").write_text(
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
-            result = rebuild_report("daily_1440", source, output)
+            result = rebuild_report("intraday", source, output)
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             self.assertTrue((output / "email_body.html").is_file())
         self.assertEqual(result["status"], "REBUILT")
