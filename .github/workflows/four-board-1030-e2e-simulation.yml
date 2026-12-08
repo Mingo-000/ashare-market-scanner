@@ -153,7 +153,7 @@ jobs:
           python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
       - name: Collect 10:30 market context snapshot
         run: |
-          if python -m ashare.orchestration.runner --task market-context-1440; then
+          if python -m ashare.orchestration.runner --task market-context-1030; then
             echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
           else
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; continue to produce diagnostic report"
