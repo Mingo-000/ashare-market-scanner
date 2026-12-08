@@ -589,3 +589,4 @@
 - 本轮未触发生产采集、正式邮件、正式归档或生产Cron；生产Cron继续暂停。10:45 E2E只有质量门禁通过后才会沿用原测试SMTP配置发送测试邮件并归档到test路径。
 
 - 10:45 E2E预检门禁进一步扩展：对本轮涉及的contracts、strategy adapter、auction analysis/strategy、market-context resolver及盘中编排模块执行py_compile；定向单测增加strategy layer architecture、auction input contracts及auction strategy覆盖。Workflow更新提交：`d8cb9a12e973cf240c9168452919b0a60b40a7e2`。
+- 竞价策略专项回归同步调整：源记录类型仍由采集层契约校验，但策略层不再因business_signal_time或source_timestamp的具体时钟标签拒绝数据；新增非固定时间标签仍可进入策略评估的单测。测试提交：`ab5e6375fce4d69ca9540cf19ac222a83e2ebfbe`。
