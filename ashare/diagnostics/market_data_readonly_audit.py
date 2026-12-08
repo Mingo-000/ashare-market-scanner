@@ -86,12 +86,46 @@ def audit_sina(root: Path):
                 if p.is_file(): sha_actual[name] = sha256(p)
             sha_match = {name: (sha_expected.get(name) == digest if sha_expected.get(name) else None)
                          for name, digest in sha_actual.items()}
+            master_rows = read_csv(master) if master.is_file() and not mi.get("read_error") else []
+            member_rows = read_csv(members) if members.is_file() and not ci.get("read_error") else []
+            expected_by_board = {
+                (r.get("sector_type",""), r.get("sector_code","")): r
+                for r in master_rows
+            }
+            actual_by_board = Counter(
+                (r.get("sector_type",""), r.get("sector_code","")) for r in member_rows
+            )
+            board_count_checks = []
+            for key, row in expected_by_board.items():
+                expected = row.get("member_count_expected", "")
+                actual = actual_by_board.get(key, 0)
+                try:
+                    expected_n = int(expected)
+                    match = expected_n == actual
+                except (TypeError, ValueError):
+                    expected_n, match = None, None
+                board_count_checks.append({
+                    "sector_type": key[0], "sector_code": key[1],
+                    "sector_name": row.get("sector_name",""),
+                    "expected": expected_n, "actual": actual, "count_match": match,
+                    "membership_status": row.get("membership_status",""),
+                })
+            orphan_members = [
+                {"sector_type": k[0], "sector_code": k[1], "rows": n}
+                for k, n in actual_by_board.items() if k not in expected_by_board
+            ]
             out["snapshots"].append({
                 "snapshot_dir": str(d), "manifest_exists": mf.is_file(), "manifest": m,
                 "sector_master": mi, "members": ci, "sha256_manifest_match": sha_match,
-                "sector_types": dict(Counter(r.get("sector_type","") for r in read_csv(master))) if master.is_file() and not mi.get("read_error") else {},
-                "member_sources": dict(Counter(r.get("source","") for r in read_csv(members))) if members.is_file() and not ci.get("read_error") else {},
-                "historical_membership_values": dict(Counter(r.get("historical_membership","") for r in read_csv(members))) if members.is_file() and not ci.get("read_error") else {},
+                "sector_types": dict(Counter(r.get("sector_type","") for r in master_rows)),
+                "member_sources": dict(Counter(r.get("source","") for r in member_rows)),
+                "historical_membership_values": dict(Counter(r.get("historical_membership","") for r in member_rows)),
+                "board_member_count_checks": board_count_checks,
+                "board_count_mismatch_count": sum(x["count_match"] is False for x in board_count_checks),
+                "board_count_unknown_count": sum(x["count_match"] is None for x in board_count_checks),
+                "orphan_member_board_keys": orphan_members,
+                "manifest_sector_count_match": (m.get("sectors_total") == len(master_rows)) if isinstance(m,dict) and "sectors_total" in m else None,
+                "manifest_member_count_match": (m.get("members_total") == len(member_rows)) if isinstance(m,dict) and "members_total" in m else None,
             })
     daily = base / "daily"
     if daily.is_dir():
@@ -107,8 +141,20 @@ def audit_sina(root: Path):
             expected_files = (m.get("files", []) if isinstance(m, dict) else [])
             manifest_hashes = {x.get("file"): x.get("sha256") for x in expected_files if isinstance(x,dict)}
             hash_checks = {p.name: (sha256(p) == manifest_hashes.get(p.name) if manifest_hashes.get(p.name) else None) for p in files}
+            date_sets = []
+            for p in files:
+                try:
+                    date_sets.append({(r.get("date") or "").strip() for r in read_csv(p)})
+                except Exception:
+                    date_sets.append(set())
+            date_set_values = [x for x in date_sets if x]
+            same_dates = len({tuple(sorted(x)) for x in date_set_values}) <= 1
             out["history_ranges"].append({"directory": str(d), "manifest_exists": mf.is_file(),
                 "manifest": m, "csv_count": len(files), "csv_checks": file_checks,
+                "date_coverage_consistent": same_dates,
+                "date_coverage_count": len(date_set_values[0]) if date_set_values else 0,
+                "date_coverage_first": min(date_set_values[0]) if date_set_values and date_set_values[0] else None,
+                "date_coverage_last": max(date_set_values[0]) if date_set_values and date_set_values[0] else None,
                 "manifest_sha256_match": hash_checks})
     known = {str(p) for p in [snap_root, daily, hist] if p.exists()}
     for p in walk_files(base):
