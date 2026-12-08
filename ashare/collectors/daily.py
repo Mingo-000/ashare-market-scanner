@@ -56,6 +56,7 @@ def board(code):
 def fetch_stock_rows(code, start_date, end_date):
     """Fetch one stock with bounded socket waits and isolated retries."""
     last_error = None
+    started = time.monotonic()
     for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
         try:
             q = bs.query_history_k_data_plus(
@@ -71,7 +72,7 @@ def fetch_stock_rows(code, start_date, end_date):
             if q.error_code != "0":
                 last_error = "read error: " + q.error_msg
                 raise RuntimeError(last_error)
-            return rows, None, attempt - 1
+            return rows, None, attempt - 1, time.monotonic() - started
         except Exception as exc:
             last_error = repr(exc)
             if attempt >= MAX_REQUEST_ATTEMPTS:
@@ -87,7 +88,7 @@ def fetch_stock_rows(code, start_date, end_date):
             except Exception as reconnect_exc:
                 last_error += "; reconnect exception: " + repr(reconnect_exc)
             time.sleep(min(attempt * 2, 10))
-    return None, last_error, MAX_REQUEST_ATTEMPTS - 1
+    return None, last_error, MAX_REQUEST_ATTEMPTS - 1, time.monotonic() - started
 
 def write_report(x):
     report_path=results_root("board-daily-collection")/(BOARD+"_baostock_report.json")
@@ -180,8 +181,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             for i,(stock,fetch_future) in enumerate(zip(universe,fetch_futures),1):
                 try:
                     one_start=time.monotonic()
-                    rows, fetch_error, retries=fetch_future.result()
-                    one_elapsed=time.monotonic()-one_start
+                    rows, fetch_error, retries, one_elapsed=fetch_future.result()
                     slowest_request=max(slowest_request,one_elapsed)
                     retry_count+=retries
                     if fetch_error is not None:
