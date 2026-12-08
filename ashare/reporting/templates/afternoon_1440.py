@@ -36,7 +36,8 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     failures = int(report.get("failed_total", 0))
     collection_failures = int(report.get("collection_fail_count", 0))
     analysis_failures = int(report.get("analysis_fail_count", 0))
-    chart_count = int(report.get("chart_selection", {}).get("generated_image_count", 0))
+    chart_count = int((report.get("chart_selection") or {}).get("generated_image_count",
+        sum(1 for b in report.get("boards", []) for c in b.get("candidates", []) if c.get("chart_file"))))
     board_fail_lines = [f"{b.get('board_name', b.get('board'))} FAIL {b.get('failed_count', 0)}（采集 {b.get('collection_fail_count', b.get('request_errors', 0))}；分析 {b.get('analysis_fail_count', 0)}）" for b in report.get("boards", [])]
     plain = [f"A股时点筛选日期：{date} {decision_time}", f"总体状态：{report.get('overall_status')}；板块选择：{report.get('board_selection', 'ALL')}",
         f"AB形态候选：{total}只；其中{decision_time}时点涨停：{limit_total}只。",

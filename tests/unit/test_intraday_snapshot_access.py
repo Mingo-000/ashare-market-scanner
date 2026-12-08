@@ -69,6 +69,22 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "was not selected"):
                 load_intraday_board_snapshot("star", trade_date, run_id, root=root)
 
+    def test_snapshot_reader_marks_unlisted_collection_members_as_failures(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, artifact, manifest_path = self._fixture(root)
+            payload = json.loads(artifact.read_text(encoding="utf-8"))
+            payload["stocks"] = []
+            artifact.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["boards"][0]["sha256"] = digest
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = load_intraday_board_snapshot("main_sh", trade_date, run_id, root=root)
+        self.assertEqual(result["valid_target_bars"], 0)
+        self.assertEqual(result["failed_count"], 1)
+        self.assertEqual(result["failures"][0]["error"], "stock_missing_from_collection_payload")
+
     def test_rejects_modified_collection_artifact_by_sha256(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

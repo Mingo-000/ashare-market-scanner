@@ -96,6 +96,13 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
                 "failure_stage":"collection","error":"target_bar_missing_or_duplicated_in_snapshot"})
             failed_codes.add(code)
     results = verified_results
+    seen_codes = {str(stock.get("code", "")) for stock, _, _ in results} | failed_codes
+    for stock in stocks:
+        code = str(stock.get("code", ""))
+        if code and code not in seen_codes:
+            errors.append({"code":code,"name":stock.get("name",""),"board":board,
+                "failure_stage":"collection","error":"stock_missing_from_collection_payload"})
+            seen_codes.add(code)
     valid = len(results)
     universe = len(stocks)
     coverage = valid / max(universe, 1)
