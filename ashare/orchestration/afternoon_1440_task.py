@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""14:40 task orchestration: collect, analyze, enrich, report and notify."""
+"""Intraday task orchestration over collection-defined cutoff metadata."""
 import json, os, time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -280,7 +280,7 @@ def main():
         "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
-    quality=finalize_report("daily_1440",report,OUT,required_files)
+    quality=finalize_report("intraday",report,OUT,required_files)
 
     email_status=report["email_status"]
     archive={"status":"BLOCKED_INPUT_OR_QUALITY_FAILED"}
@@ -322,7 +322,7 @@ def main():
         "archive_receipt_commit_sha":archive.get("receipt_commit_sha"),
     })
     write_json_report(OUT/"run_summary.json",summary)
-    final_quality=finalize_report("daily_1440",report,OUT,required_files)
+    final_quality=finalize_report("intraday",report,OUT,required_files)
     if archive.get("status"):
         record_archive_status(OUT,archive.get("status","FAILED"),archive.get("error"),archive)
 
@@ -332,7 +332,7 @@ def main():
     print("REPORT_QUALITY_STATUS="+final_quality["status"],flush=True)
     print("REPORT_ARCHIVE_STATUS="+archive.get("status","FAILED"),flush=True)
     if final_quality["status"]!="PASS" or report["overall_status"]!="PASS":
-        raise SystemExit("Formal 14:40 delivery blocked: input completeness or final report quality gate failed")
+        raise SystemExit("Intraday delivery blocked: input completeness or final report quality gate failed")
     if archive.get("status")!="ARCHIVED":
         raise SystemExit("Report archive failed after independent email dispatch; preserve report and retry archive only")
     if not notifications_disabled and not email_status.startswith("SMTP_ACCEPTED"):
