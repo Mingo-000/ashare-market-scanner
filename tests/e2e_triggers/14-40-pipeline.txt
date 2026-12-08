@@ -1,12 +1,3 @@
-This file intentionally triggers the isolated 14:40 end-to-end simulation workflow. It never triggers the production scan workflow.
-Second isolated E2E attempt: include daily-history and board-level failure diagnostics.
-Fourth isolated E2E attempt: verify five-day history exclusions, membership snapshot completeness, report generation and test archive.
-Isolated E2E mode: stage only selected-board source snapshots; notifications disabled; verify report, chart quota, CSV integrity, and remote reports archive SHA256.
-[diagnose] Read-only inspection of failed 14:40 test and production report artifacts; no SMTP send or archive write.
-[diagnose] Include largest report/archive file sizes to isolate GitHub write timeout.
-
-[diagnose] Measure optimized MIME size from the preserved production 14:40 report; no mail send or archive write.
 BOARD_SELECTION=ALL
-[diagnose] Re-run read-only archive forensic comparison using Git Blobs API for large files.
-
-[diagnose] Cancel premature early-morning E2E; no business data collection requested.
+TRADE_DATE=2026-12-08
+REPLAY_RUN_ID=48094876970
