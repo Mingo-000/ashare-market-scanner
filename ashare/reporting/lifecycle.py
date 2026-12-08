@@ -49,13 +49,19 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         errors.append("invalid_or_missing_data_window")
 
     if report_type in {"intraday", "daily_1440"}:
-        if report.get("overall_status") != "PASS":
-            errors.append(f"upstream_report_status_not_pass:{report.get('overall_status')}")
+        if report.get("overall_status") not in {"PASS", "PARTIAL"}:
+            errors.append(f"upstream_report_status_not_deliverable:{report.get('overall_status')}")
         if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
             errors.append("market_context_not_complete")
+        selected = report.get("selected_boards") or [b.get("board") for b in report.get("boards", [])]
+        actual_boards = [b.get("board") for b in report.get("boards", [])]
+        if set(actual_boards) != set(selected):
+            errors.append("selected_board_manifest_mismatch")
+        if not any(int(board.get("valid_target_bars", 0)) > 0 for board in report.get("boards", [])):
+            errors.append("no_selected_board_has_valid_data")
         for board in report.get("boards", []):
-            if board.get("status") != "PASS":
-                errors.append(f"board_status_not_pass:{board.get('board')}:{board.get('status')}")
+            if board.get("status") not in {"PASS", "PARTIAL", "FAILED"}:
+                errors.append(f"invalid_board_status:{board.get('board')}:{board.get('status')}")
         candidate_path = root / "候选股票明细.csv"
         all_path = root / "全市场逐股筛选结果.csv"
         if candidate_path.is_file():
@@ -66,14 +72,19 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             actual = _csv_data_rows(all_path)
             expected = int(report.get("csv_universe_rows", -1))
             if actual != expected: errors.append(f"all_market_csv_count_mismatch:{actual}!={expected}")
+        chart_count = 0
         for board in report.get("boards", []):
             for candidate in board.get("candidates", []):
-                score = candidate.get("score_total")
-                if score is not None and float(score) < 80:
-                    continue
                 chart = candidate.get("chart_file")
-                if not chart or not (root / chart).is_file():
-                    errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
+                if chart:
+                    chart_count += 1
+                    if not (root / chart).is_file():
+                        errors.append(f"missing_candidate_chart:{board.get('board')}:{candidate.get('code')}:{chart}")
+        if chart_count > 40:
+            errors.append(f"chart_capacity_exceeded:{chart_count}>40")
+        declared = int((report.get("chart_selection") or {}).get("selected_candidate_count", chart_count))
+        if chart_count != declared:
+            errors.append(f"chart_selection_count_mismatch:{chart_count}!={declared}")
 
     elif report_type == "daily_close":
         if any(v.get("status") != "OK" for v in report.get("board_status", {}).values()):
