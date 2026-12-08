@@ -28,7 +28,12 @@ def _rank(candidate):
 def select_chart_candidates(boards, selected_boards):
     quotas = _quotas()
     selected = tuple(selected_boards)
-    capacity = min(MAX_CHARTS, sum(quotas[board] for board in selected))
+    selected_quota_total = sum(quotas[board] for board in selected)
+    if selected_quota_total > MAX_CHARTS:
+        raise ValueError(
+            f"Selected board chart quotas total {selected_quota_total}, exceeding hard maximum {MAX_CHARTS}"
+        )
+    capacity = selected_quota_total
     by_board = {board: [] for board in selected}
     for board_result in boards:
         board = board_result.get("board")

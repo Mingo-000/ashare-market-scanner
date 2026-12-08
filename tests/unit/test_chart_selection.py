@@ -1,4 +1,7 @@
+import json
+import os
 import unittest
+from unittest.mock import patch
 from ashare.reporting.chart_selection import select_chart_candidates
 def c(code,score): return {"code":code,"score_total":score,"final_candidate":True}
 class ChartSelectionTests(unittest.TestCase):
@@ -16,6 +19,23 @@ class ChartSelectionTests(unittest.TestCase):
         result=select_chart_candidates(boards,("main_sh",))
         self.assertEqual(result["summary"]["selected_capacity"],12)
         self.assertEqual(result["summary"]["selected_candidate_count"],12)
+    def test_configured_selected_quotas_cannot_exceed_hard_maximum(self):
+        quotas = {"main_sh": 20, "main_sz": 20, "chinext": 8, "star": 8}
+        with patch.dict(os.environ, {"ASHARE_1440_CHART_QUOTAS": json.dumps(quotas)}):
+            with self.assertRaisesRegex(ValueError, "hard maximum 40"):
+                select_chart_candidates(
+                    [{"board": board, "candidates": []} for board in quotas],
+                    ("main_sh", "main_sz", "chinext", "star"),
+                )
+
+    def test_custom_single_board_quota_uses_only_selected_board_capacity(self):
+        quotas = {"main_sh": 40, "main_sz": 40, "chinext": 8, "star": 8}
+        boards = [{"board": "main_sh", "candidates": [c(str(i), i) for i in range(45)]}]
+        with patch.dict(os.environ, {"ASHARE_1440_CHART_QUOTAS": json.dumps(quotas)}):
+            result = select_chart_candidates(boards, ("main_sh",))
+        self.assertEqual(result["summary"]["selected_capacity"], 40)
+        self.assertEqual(result["summary"]["selected_candidate_count"], 40)
+
     def test_low_scores_are_not_gated_and_total_is_capped(self):
         boards=[{"board":b,"candidates":[c(f"{b}-{i}",i) for i in range(20)]}
                 for b in ("main_sh","main_sz","chinext","star")]
