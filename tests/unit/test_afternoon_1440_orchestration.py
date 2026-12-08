@@ -1,5 +1,9 @@
+import hashlib
+import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from datetime import datetime
 from unittest.mock import patch
 
@@ -67,6 +71,41 @@ class Afternoon1440OrchestrationTests(unittest.TestCase):
         self.assertEqual(rows["600003"]["strategy_status"], "NOT_EVALUATED")
         self.assertNotIn("600003", [row.get("code") for row in result["validation_rows"]])
         self.assertEqual(result["candidate_count"], 0)
+
+
+    def test_delivery_outcomes_update_summary_without_mutating_archived_report_snapshot(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "four_board_afternoon_report.json"
+            report_path.write_text(
+                json.dumps({
+                    "email_status": "NOT_SENT_SIMULATION",
+                    "archive_status": "DISPATCHED_IN_PARALLEL",
+                }),
+                encoding="utf-8",
+            )
+            frozen_sha = hashlib.sha256(report_path.read_bytes()).hexdigest()
+            summary = {
+                "email_status": "NOT_SENT_SIMULATION",
+                "archive_status": "DISPATCHED_IN_PARALLEL",
+            }
+            task._update_delivery_summary(
+                summary,
+                "NOT_SENT_SIMULATION",
+                {
+                    "status": "ARCHIVED",
+                    "path": "test/intraday/2026/2026-12-09/test-1",
+                    "commit_sha": "content-sha",
+                    "receipt_commit_sha": "receipt-sha",
+                },
+                "2026-12-09T15:00:00+08:00",
+            )
+            self.assertEqual(
+                hashlib.sha256(report_path.read_bytes()).hexdigest(),
+                frozen_sha,
+            )
+            self.assertEqual(summary["archive_status"], "ARCHIVED")
+            self.assertEqual(summary["archive_commit_sha"], "content-sha")
+            self.assertEqual(summary["archive_receipt_commit_sha"], "receipt-sha")
 
 
 if __name__ == "__main__":
