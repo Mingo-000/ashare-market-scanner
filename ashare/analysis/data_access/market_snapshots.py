@@ -8,7 +8,7 @@ import pandas as pd
 
 from ashare.storage.paths import data_root
 
-VALID_SNAPSHOT_VERSIONS = ("0926", "1440", "1530")
+VALID_SNAPSHOT_VERSIONS = ("0926", "1030", "1045", "1440", "1530")
 
 
 def _latest_membership_snapshot(base: Path):
