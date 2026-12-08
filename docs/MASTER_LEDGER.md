@@ -553,3 +553,15 @@
 - `.github/workflows/four-board-daily-close.yml`在市场环境采集前增加`market_context_sina.py`、`collection_task.py`、`runner.py`编译及市场环境/日期单测；在每个板块日线写入前增加`daily.py`、编排模块编译和日线导入测试。任一预检失败都会阻断对应采集，避免再次出现运行到业务阶段才暴露语法错误。Workflow提交`464fad6295ec275f9793858a7a9aad648558e1cf`；`docs/WORKFLOW_INVENTORY.md`同步提交`8deb7ede0b875549719d64aa7180c7583e48c5d7`。
 - 当前代码与文档已提交`main`。本次没有执行测试Run或15:30业务Run；尚无新的编译/单测Runner结果，也没有新的采集、报告、邮件、归档验收Run ID。需要从GitHub Actions手动触发`Four Board - 15:30 Independent Collection (1+4)`，参数`collection_mode=all`、`trade_date=2026-12-07`。该Run按正常正式业务链路执行，质量门禁通过后会发送正式邮件并归档。
 - 生产Cron继续暂停；09:26竞价不测试；历史日期继续复用既有canonical股票池，不刷新当前股票池。未恢复调度，未执行本次重跑，未确认或声称正式业务闭环完成。
+
+
+## 22. 15:30下游Job跳过修复与四板块日线并行提速（2026-12-08，北京时间）
+
+- Run [47947336137](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47947336137)（Run #8，目标日期2026-12-07）表面结论SUCCESS，但仅Bootstrap、市场环境和四板块日线Job执行成功；auction-pool、close-analysis被跳过，未生成本次涨停池、收盘分析/评分、报告、邮件及归档。
+- 根因定位：daily-boards依赖历史日期时按设计跳过的universe-refresh，其Job自身通过always()允许继续；但下游auction-pool、close-analysis未显式覆盖GitHub Actions默认的隐式success()状态检查。上游存在被跳过的祖先Job时，下游可能因此被隐式跳过。现已将两个下游Job改为always()并显式要求其直接业务依赖结果为success：auction-pool要求Bootstrap和四板块日线成功；close-analysis要求Bootstrap、市场环境、涨停池均成功。这样既允许历史股票池刷新Job按规则跳过，也不允许任何真实采集失败时继续正式分析/交付。
+- Run #8四板块日线真实耗时：沪主板约38分35秒（1633/1633）、深主板约29分（1420/1420）、创业板约31分15秒（1370/1370）、科创板约20分59秒（607/607）；均为100%覆盖、0 API/处理错误。市场环境采集15秒，305/305行业概念快照，覆盖率100%。两台Runner各自串行承接两个板块，整段日线阶段约67分钟。采集器原实现对每只股票逐个串行调用BaoStock，单股请求约1.2–2秒；瓶颈是串行网络往返，不是数据校验或图表/报告阶段。
+- 提速实现：ashare/collectors/daily.py改为使用ProcessPoolExecutor和spawn进程上下文，每个子进程独立登录BaoStock、独立持有会话，不在线程间共享BaoStock socket/session；默认每板块3个工作进程，允许1–4范围配置。15:30 workflow设置DAILY_FETCH_WORKERS=3。原有逐股数据校验、停牌字段规则、缺失/重复/无效数据统计、持久化冲突保护及严格PASS_100_PERCENT_COVERAGE门禁均保留；请求失败仍重试，未放宽完整率要求。每个请求返回独立耗时，避免并行后诊断耗时统计失真。
+- Workflow及代码提交：bf496f20dc3ba19f7a4d7ae55ea547d44fa33bf4（并行采集初版）、6d6dae8104707f2e8f3c99ef6f9660efc532d025（15:30下游Job条件修复）、9d758d3b31d8191f5e5c1256d197bfc5e63e05d7（并行循环缩进修正）、9ccb34005329c57aff1f6816f2929602fa9f757e（保留单股请求耗时）、beba8fa1bc603b67af065406243b4c3dfefff9f3（并行度配置单测）。
+- 当前状态：修改已提交main；尚未取得最新代码的Runner编译/单测结果，也未执行新15:30正式业务Run。并行提速幅度、BaoStock多进程会话稳定性、四板块100%数据完整率，以及涨停池/收盘分析/邮件/归档完整闭环，均须由下一次真实云端Run验证。若并行请求触发数据源限流或覆盖率失败，应降低DAILY_FETCH_WORKERS，不得降低数据质量门槛。
+- Runner分配：本次Run #8实际分配为Runner 1执行沪主板、深主板，Runner 2执行创业板、科创板；与用户已确认的沪主板＋科创板 / 深主板＋创业板分组不同。此次修改保留现有双Runner和四个matrix Job，不额外拆Job；固定物理Runner分组尚未实现，后续须基于实际Runner标签/调度能力单独解决，不把当前分配描述为已固定。
+- 生产Cron继续暂停；本次修改未触发正式采集、邮件、归档或恢复Cron。下一步在GitHub Actions手动触发15:30 workflow，选择collection_mode=all、trade_date=2026-12-07，核对预检、双Runner、每板块耗时与100%覆盖、涨停池、收盘分析、正式邮件SMTP接受、归档写入及回读。
