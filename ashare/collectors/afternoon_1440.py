@@ -142,8 +142,7 @@ def collect_board(
                 try:
                     result = future.result()
                     results_by_code[code] = result
-                    if has_target(result):
-                        errors_by_code.pop(code, None)
+                    errors_by_code.pop(code, None)
                 except Exception as exc:
                     errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
 
