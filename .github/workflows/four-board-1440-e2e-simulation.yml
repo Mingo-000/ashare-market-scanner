@@ -266,9 +266,9 @@ jobs:
               verified.append(name)
           if chart_paths:
               chart_name = chart_paths[0].relative_to(root).as_posix()
-              remote_bytes = github_content(archive_path + "/" + chart_name)
-              assert hashlib.sha256(remote_bytes).hexdigest() == hashlib.sha256(chart_paths[0].read_bytes()).hexdigest()
-              verified.append(chart_name)
+              excluded = manifest["archive"].get("excluded_chart_files", [])
+              assert chart_name in excluded, f"chart should remain excluded from reports archive: {chart_name}"
+              verified.append("excluded_chart:" + chart_name)
           print("ARCHIVE_REMOTE_READBACK=PASS")
           print("ARCHIVE_REMOTE_VERIFIED_FILES=" + json.dumps(verified, ensure_ascii=False))
           print("ARCHIVE_CONTENT_COMMIT_SHA=" + manifest["archive"]["commit_sha"])

@@ -114,6 +114,19 @@ class ReportingLifecycleTests(unittest.TestCase):
             result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "PASS", result["errors"])
 
+    def test_all_four_board_report_passes_when_all_selected_boards_are_valid(self):
+        boards = ["main_sh", "main_sz", "chinext", "star"]
+        report = {
+            "trade_date": "2026-12-07", "overall_status": "PASS",
+            "selected_boards": boards, "market_context": {"status": "PASS"},
+            "chart_selection": {"generated_image_count": 0},
+            "boards": [{"board": board, "status": "PASS", "universe_count": 1,
+                        "valid_target_bars": 1, "candidates": []} for board in boards],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            result = validate_report("intraday", report, Path(temp), [])
+        self.assertEqual(result["status"], "PASS", result["errors"])
+
     def test_intraday_github_archive_excludes_chart_images(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

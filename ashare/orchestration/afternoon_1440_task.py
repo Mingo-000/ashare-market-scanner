@@ -61,6 +61,8 @@ def scan_board(board,trade_date):
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
+        analysis_reason = None
+        counts_before = dict(counts)
         try:
             completed_codes.add(s["code"])
             prior_history=daily.get(s["sec_code"])
@@ -89,6 +91,7 @@ def scan_board(board,trade_date):
             else:
                 rec,reason=None,data_status
             reasons[reason]+=1
+            analysis_reason = reason
             if rec:
                 all_stock_rows.append({**rec,"screening_result":reason})
             else:
@@ -118,7 +121,14 @@ def scan_board(board,trade_date):
                     candidates.append(rec)
 
         except Exception as exc:
-            failure={"code":s.get("code",""),"name":s.get("name",""),"board":board,
+            code = s.get("code", "")
+            if analysis_reason is not None and reasons[analysis_reason] > 0:
+                reasons[analysis_reason] -= 1
+            counts.update(counts_before)
+            rows[:] = [row for row in rows if row.get("code") != code]
+            candidates[:] = [candidate for candidate in candidates if candidate.get("code") != code]
+            all_stock_rows[:] = [row for row in all_stock_rows if row.get("code") != code]
+            failure={"code":code,"name":s.get("name",""),"board":board,
                 "failure_stage":"analysis","error":repr(exc)[:240]}
             analysis_failures.append(failure)
             reasons["analysis_error"]+=1

@@ -185,8 +185,6 @@ def collect_board(
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "target_interval": f"{(datetime.strptime(target_time, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}",
         "target_bar_end_time": target_time,
-        "universe": stocks,
-        "failures": failures,
         "stocks": [
             {
                 "stock": stock,
