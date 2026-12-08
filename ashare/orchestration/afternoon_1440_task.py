@@ -168,9 +168,9 @@ def main():
     target_time = str(collection_manifest["target_time"])
     target_interval = str(collection_manifest["target_interval"])
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
+    market_context_version = snapshot_version
     try:
         market_context = analyze_market_context(trade_date, snapshot_version)
-        market_context_version = snapshot_version
     except Exception as context_error:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
             "missing_files":[],"summary":{"status":"FAILED"},"stock_context":{},"error":repr(context_error)}
