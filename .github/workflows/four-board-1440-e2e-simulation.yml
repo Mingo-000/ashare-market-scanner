@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "tests/e2e_triggers/14-40-pipeline.txt"
+      - ".github/workflows/four-board-1440-e2e-simulation.yml"
   workflow_dispatch:
     inputs:
       trade_date:
