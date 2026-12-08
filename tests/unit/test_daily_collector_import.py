@@ -22,6 +22,12 @@ class DailyCollectorImportTests(unittest.TestCase):
                 self.assertEqual(module.BOARD, "")
                 self.assertTrue(callable(module.main))
                 self.assertIn("board_name", inspect.signature(module.main).parameters)
+                self.assertEqual(module.daily_fetch_workers(), 3)
+                with patch.dict(os.environ, {"DAILY_FETCH_WORKERS": "2"}):
+                    self.assertEqual(module.daily_fetch_workers(), 2)
+                with patch.dict(os.environ, {"DAILY_FETCH_WORKERS": "5"}):
+                    with self.assertRaises(RuntimeError):
+                        module.daily_fetch_workers()
                 sys.modules.pop("ashare.collectors.daily", None)
 
 
