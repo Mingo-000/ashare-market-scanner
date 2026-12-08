@@ -46,7 +46,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         ]
 
     def test_uses_authoritative_1440_bar_and_shared_ab_rules(self):
-        features, status = extract_intraday_features(self.stock, self.bars, self.history, "2026-12-04")
+        features, status = extract_intraday_features(self.stock, self.bars, self.history, "2026-12-04", target_time="14:40")
         self.assertEqual(status, "features_ready")
         record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertEqual(reason, "candidate")
@@ -75,7 +75,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
             for i in range(25)
         ])
         features, status = extract_intraday_features(
-            self.stock, self.bars, history, "2026-12-04"
+            self.stock, self.bars, history, "2026-12-04", target_time="14:40"
         )
         self.assertEqual(status, "features_ready")
         self.assertAlmostEqual(features["ma5"], (22 + 23 + 24 + 25 + 9.8) / 5)
@@ -85,7 +85,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
     def test_insufficient_prior_daily_history_is_a_per_stock_exclusion(self):
         short_history = self.history.tail(4).copy()
         features, reason = extract_intraday_features(
-            self.stock, self.bars, short_history, "2026-12-04"
+            self.stock, self.bars, short_history, "2026-12-04", target_time="14:40"
         )
         self.assertIsNone(features)
         self.assertEqual(reason, "insufficient_prior_daily_history")
@@ -108,7 +108,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         history.loc[1, "close"] = float("inf")
         bars = [dict(row) for row in self.bars]
         bars[1]["high"] = float("inf")
-        features, _ = extract_intraday_features(self.stock, bars, history, "2026-12-04")
+        features, _ = extract_intraday_features(self.stock, bars, history, "2026-12-04", target_time="14:40")
         record, _ = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
@@ -121,7 +121,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         excessive_volume_bars = [dict(row) for row in self.bars]
         excessive_volume_bars[0]["volume"] = 360.0
         excessive_volume_bars[1]["volume"] = 40.0
-        features, _ = extract_intraday_features(self.stock, excessive_volume_bars, self.history, "2026-12-04")
+        features, _ = extract_intraday_features(self.stock, excessive_volume_bars, self.history, "2026-12-04", target_time="14:40")
         record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertFalse(record["base_pass"])
