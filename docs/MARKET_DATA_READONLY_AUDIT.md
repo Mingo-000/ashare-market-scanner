@@ -7,7 +7,7 @@ A manually dispatched, read-only inventory of cloud Sina and legacy THS industry
 - Sina constituent snapshots: `market_context/sina_sectors/members/snapshots/`
 - Sina intraday sector quote snapshots: `market_context/sina_sectors/daily/`
 - Sina sector daily history: `market_context/sina_sectors/history/daily/`
-- Known legacy THS locations: `market_context/ths_sectors/`, `market_context/ths/`, `ths_sectors/`
+- Known legacy THS locations: `market_context/ths_sectors/`, `market_context/ths/`, `ths_sectors/`; additionally inventories non-Sina market-context paths containing THS/AkShare/sector/concept/industry markers.
 - Market-context filenames associated with capital flow.
 
 ## Checks
