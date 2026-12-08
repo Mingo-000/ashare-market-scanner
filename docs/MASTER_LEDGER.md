@@ -857,6 +857,17 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 当前状态：`ROOT_CAUSE_1_CONFIRMED_CONTENTS_API_EMPTY_BODY / GIT_BLOBS_FALLBACK_IMPLEMENTED / ROOT_CAUSE_2_LOCAL_14_BYTE_DRIFT_PENDING / FIXED_READBACK_DIAGNOSTIC_PENDING`。不得标记14:40归档验收PASS，待Run 48104755214完成后继续处理第二个差异。
 
 
+### 14:40归档14字节差异根因确认与修复实施（2026-12-09，北京时间）
+
+- 对照云Runner取证Run [48104755214](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104755214)日志、当前main的`ashare/orchestration/afternoon_1440_task.py`和`ashare/reporting/lifecycle.py`，已定位14字节差异的精确原因：归档前报告字段为`archive_status=DISPATCHED_IN_PARALLEL`，归档完成后本地代码将该字段改为`ARCHIVED`并重新写入报告。前者22字节、后者8字节，恰好相差14字节；远端压缩归档保留前一版本，本地质量Manifest记录后一版本。
+- 修复原则：并行邮件/归档启动前冻结报告JSON/Markdown；归档完成后不再改写报告正文。最终SMTP和归档状态写入`run_summary.json`、质量Manifest及归档receipt。归档报告内的状态代表快照冻结时状态，最终状态以运行摘要和Manifest/receipt为准。不得跳过SHA256校验。
+- 已修改`ashare/orchestration/afternoon_1440_task.py`，新增只更新运行摘要的delivery helper，移除归档后重写报告；提交`f62af713ae57ad89ef6075befd4e3400696b36b9`。
+- 已将14:40目标K线请求失败/目标bar缺失重试调整为首次请求后最多3次重试（总请求上限4次），逐股Manifest保留重试次数；提交`4ca676493426a295ceb73626683152dace67b04a`。
+- 回归测试更新：`tests/unit/test_afternoon_1440_collector.py`覆盖三次重试耗尽及第三次重试恢复，提交`235b4cb587d2d4c05eb735fc5c17e92f4507023c`；E2E Manifest断言同步最大3次重试/最多4次请求，提交`f9c836df94bfdbf94400f1b9b3989770ef8628e8`；新增报告快照SHA不被delivery outcome改写的编排测试，提交`0695ba091e80a19c9ad01f89601d8329cb1b534b`。
+- 专项文档同步提交：`579a30454bd7618399ef8cadee651b050428b32e`。
+- **当前状态：代码及文档已提交main，最新云Runner回归待核验；14:40隔离真实E2E尚未重新运行。** 本次没有启动正式14:40生产任务、没有发送邮件、没有修改正式定时器。停牌识别及09:26/15:30通用状态规则仍待逐项审查和同步。
+
+
 ## COS 专用身份与隔离连通性验收（2026-12-09，北京时间）
 
 - 用户已创建 COS Bucket：`ashare-research-archive-1550066518`，地域 `ap-shanghai`，私有权限；CAM 子用户 `ashare-cos-backup`、自定义策略 `AshareCOSArchiveAccess` 已由用户在控制台创建并关联；GitHub Repository Secrets `COS_SECRET_ID`、`COS_SECRET_KEY` 已由用户添加。密钥值不得进入代码、日志或聊天。
