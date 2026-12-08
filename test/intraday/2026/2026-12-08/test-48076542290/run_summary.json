@@ -1,0 +1,181 @@
+{
+  "trade_date": "2026-12-08",
+  "decision_time": "14:40",
+  "execution_started_at_bj": "2026-12-08T22:04:16+08:00",
+  "execution_completed_at_bj": "2026-12-08T22:05:40+08:00",
+  "collection_run_id": "test-48076542290",
+  "report_run_id": "test-48076542290",
+  "collection_manifest_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/market_snapshots/intraday_1440/2026-12-08/test-48076542290.json",
+  "collection_completed_at_bj": "2026-12-08T22:02:44+08:00",
+  "market_context_status": "PASS",
+  "market_context_summary": {
+    "status": "PASS",
+    "snapshot_version": "1440",
+    "sector_count": 1119,
+    "index_available_sector_count": 305,
+    "membership_only_sector_count": 814,
+    "sector_daily_coverage": 1.0,
+    "membership_sector_coverage": 1.0,
+    "membership_count_discrepancy_sector_count": 24,
+    "membership_snapshot_status": "PASS",
+    "membership_snapshot_id": "2026-12-06_baseline",
+    "industry": {
+      "sector_count": 133,
+      "average_change_pct": 2.722193933389377,
+      "positive_change_ratio": 0.9548872180451128,
+      "average_volume_change_pct": -8.85455214628022,
+      "volume_increase_ratio": 0.1044776119402985,
+      "top_gainers": [
+        {
+          "sector_name": "机动车、电子产品和日用产品修理业",
+          "sector_code": "hangye_ZO80",
+          "value": 6.9586573884568
+        },
+        {
+          "sector_name": "渔业",
+          "sector_code": "hangye_ZA04",
+          "value": 6.7005321722303
+        },
+        {
+          "sector_name": "体育",
+          "sector_code": "hangye_ZR88",
+          "value": 6.6353887399464
+        },
+        {
+          "sector_name": "飞机制造",
+          "sector_code": "new_fjzz",
+          "value": 6.5952123090712
+        },
+        {
+          "sector_name": "餐饮业",
+          "sector_code": "hangye_ZH62",
+          "value": 6.3432835820896
+        }
+      ]
+    },
+    "concept": {
+      "sector_count": 172,
+      "average_change_pct": 2.5639157055642374,
+      "positive_change_ratio": 0.9593023255813954,
+      "average_volume_change_pct": -9.048584586791511,
+      "volume_increase_ratio": 0.02178649237472767,
+      "top_gainers": [
+        {
+          "sector_name": "水产品",
+          "sector_code": "gn_scp1",
+          "value": 6.523569023569
+        },
+        {
+          "sector_name": "大飞机",
+          "sector_code": "gn_dfj",
+          "value": 5.5989254108723
+        },
+        {
+          "sector_name": "超导概念",
+          "sector_code": "gn_cdgn",
+          "value": 5.3277989424006
+        },
+        {
+          "sector_name": "卫星导航",
+          "sector_code": "gn_wxdh",
+          "value": 5.2825518269528
+        },
+        {
+          "sector_name": "黄金概念",
+          "sector_code": "gn_hjgn",
+          "value": 5.166250240246
+        }
+      ]
+    },
+    "member_snapshot_rows": 118531,
+    "unique_member_stocks": 5969
+  },
+  "overall_status": "PARTIAL",
+  "candidate_total": 298,
+  "board_selection": "ALL",
+  "collection_fail_count": 1,
+  "analysis_fail_count": 0,
+  "failed_total": 1,
+  "email_status": "NOT_SENT_SIMULATION",
+  "archive_status": "DISPATCHED_IN_PARALLEL",
+  "report_quality_status": "PASS",
+  "quality_errors": [],
+  "boards": [
+    {
+      "board": "main_sh",
+      "board_name": "沪市主板",
+      "status": "PARTIAL",
+      "error": null,
+      "universe_count": 1633,
+      "valid_target_bars": 1632,
+      "coverage": 0.9994,
+      "failed_count": 1,
+      "collection_fail_count": 1,
+      "analysis_fail_count": 0,
+      "candidate_count": 106,
+      "strategy_evaluated_count": 1631,
+      "strategy_excluded_history_count": 0,
+      "collection_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/boards/main_sh/intraday_5m/2026-12-08/main_sh_20261208T220230418430.json",
+      "collection_manifest_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/market_snapshots/intraday_1440/2026-12-08/test-48076542290.json",
+      "collection_sha256": "d4d99dc630c77846f78270b3aa263553e3f0b117ab38c05deeddf5c149bd0626",
+      "elapsed_seconds": 50.5
+    },
+    {
+      "board": "main_sz",
+      "board_name": "深市主板",
+      "status": "PASS",
+      "error": null,
+      "universe_count": 1420,
+      "valid_target_bars": 1420,
+      "coverage": 1.0,
+      "failed_count": 0,
+      "collection_fail_count": 0,
+      "analysis_fail_count": 0,
+      "candidate_count": 99,
+      "strategy_evaluated_count": 1416,
+      "strategy_excluded_history_count": 1,
+      "collection_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/boards/main_sz/intraday_5m/2026-12-08/main_sz_20261208T220310410815.json",
+      "collection_manifest_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/market_snapshots/intraday_1440/2026-12-08/test-48076542290.json",
+      "collection_sha256": "befa08de664c6e398cdf4d0f7d77c04d50efa0a22767ef14b31e2b2d91f6d4dc",
+      "elapsed_seconds": 48.7
+    },
+    {
+      "board": "chinext",
+      "board_name": "创业板",
+      "status": "PASS",
+      "error": null,
+      "universe_count": 1370,
+      "valid_target_bars": 1370,
+      "coverage": 1.0,
+      "failed_count": 0,
+      "collection_fail_count": 0,
+      "analysis_fail_count": 0,
+      "candidate_count": 59,
+      "strategy_evaluated_count": 1370,
+      "strategy_excluded_history_count": 0,
+      "collection_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/boards/chinext/intraday_5m/2026-12-08/chinext_20261208T220347327718.json",
+      "collection_manifest_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/market_snapshots/intraday_1440/2026-12-08/test-48076542290.json",
+      "collection_sha256": "b996a27ce99f9b17f8c119ae685d376c9eb7fa50412cc499d49a113f8673eadf",
+      "elapsed_seconds": 47.0
+    },
+    {
+      "board": "star",
+      "board_name": "科创板",
+      "status": "PASS",
+      "error": null,
+      "universe_count": 607,
+      "valid_target_bars": 607,
+      "coverage": 1.0,
+      "failed_count": 0,
+      "collection_fail_count": 0,
+      "analysis_fail_count": 0,
+      "candidate_count": 34,
+      "strategy_evaluated_count": 607,
+      "strategy_excluded_history_count": 0,
+      "collection_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/boards/star/intraday_5m/2026-12-08/star_20261208T220410249967.json",
+      "collection_manifest_file": "/var/lib/ashare-cloud-assets/runtime/test-data/four-board-1440/48076542290/market_snapshots/intraday_1440/2026-12-08/test-48076542290.json",
+      "collection_sha256": "bad9e083d5da900563f1fcf07ff2beb85924978eb068e357c2bcb753b8721ed8",
+      "elapsed_seconds": 24.4
+    }
+  ]
+}
