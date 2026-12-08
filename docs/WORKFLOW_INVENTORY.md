@@ -20,7 +20,7 @@
 | `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
 | `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，四板块日线默认使用3个独立BaoStock进程并发采集（每个进程独立会话，严格100%门禁不变）；历史刷新Job跳过时，下游涨停池/收盘分析显式校验直接依赖成功后继续，随后报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 模拟14:40端到端测试；质量门禁通过时沿用原SMTP配置发送邮件，测试归档到reports/test/ |
-| `four-board-1030-e2e-simulation.yml` | 仅手动workflow_dispatch；独立隔离 | 完整复制14:40端到端链路，使用10:25–10:30目标K线与独立run-scoped数据/结果目录；复用14:40策略实现，测试归档到reports/test/；运行时沿用原SMTP收件配置。 |
+| `four-board-1045-e2e-simulation.yml` | 仅手动workflow_dispatch；独立隔离 | 完整复制14:40端到端链路，使用10:40–10:45目标K线与独立run-scoped数据/结果目录；复用14:40策略实现，测试归档到reports/test/；运行时沿用原SMTP收件配置。 |
 | `historical-three-timepoint-preflight.yml` | 仅手动workflow_dispatch | 只读核查指定历史日期09:26、14:40、15:30输入数据可用性；不写文件、不采集、不分析、不发送邮件、不归档 |
 | `historical-auction-pool-rebuild.yml` | 仅手动workflow_dispatch | 从已持久化的指定日期四板块日线中生成该日主板收盘涨停池；只写对应`auction_daily/<date>_pool.csv`，不重新采集、不分析、不发送邮件、不归档 |
 | `main-offline-full-validation.yml` | 仅手动workflow_dispatch | 使用云端常备Python 3.11环境；main离线全量编译及单元测试，不运行生产任务 |
