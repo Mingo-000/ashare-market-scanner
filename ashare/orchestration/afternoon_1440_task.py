@@ -142,6 +142,8 @@ def scan_board(board,trade_date):
     coverage=valid/max(len(stocks),1)
     collection_fail_count=len(errors)
     analysis_fail_count=len(analysis_failures)
+    if not stocks and collection_fail_count == 0 and analysis_fail_count == 0:
+        collection_fail_count = 1
     failed_count=collection_fail_count+analysis_fail_count
     status="PASS" if len(stocks)>0 and failed_count==0 else ("PARTIAL" if valid>0 else "FAILED")
     candidates.sort(key=lambda x:(-(x.get("score_total") or 0),

@@ -39,7 +39,7 @@ def main(trade_date: str | None = None) -> int:
             universe = len(result["stocks"])
             valid = int(result["valid_target_bars"])
             errors = list(result.get("errors") or [])
-            failed_count = len(result.get("failures") or errors)
+            failed_count = len(result.get("failures") or errors) or (1 if universe == 0 else 0)
             status = "PASS" if universe > 0 and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED")
             results.append({
                 "board": board, "status": status, "universe_count": universe,
