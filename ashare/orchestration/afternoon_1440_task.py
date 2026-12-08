@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from ashare.storage.paths import results_root
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot
+from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot, load_intraday_collection_manifest
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -29,8 +29,6 @@ BJ=timezone(timedelta(hours=8))
 P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 BOARDS_ORDER=("main_sh","main_sz","chinext","star")
-TARGET_TIME=os.getenv("TARGET_TIME","14:40")
-TARGET_INTERVAL=f"{(datetime.strptime(TARGET_TIME, '%H:%M')-timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}"
 def load_history(board):
     try:
         return load_daily_history_by_code(board)
@@ -46,7 +44,9 @@ def scan_board(board,trade_date):
     collection_run_id=os.getenv('ASHARE_COLLECTION_RUN_ID') or os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
     if not collection_run_id:
         raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
-    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id,target_time=TARGET_TIME)
+    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id)
+    target_time=collection["target_time"]
+    snapshot_version=collection["snapshot_version"]
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
@@ -63,8 +63,8 @@ def scan_board(board,trade_date):
         prior_history=daily.get(s["sec_code"])
         request=Intraday1440Input(
             version=DataVersion(
-                trade_date=trade_date, decision_time=TARGET_TIME,
-                snapshot_version=TARGET_TIME.replace(":", ""), source="Tencent 5-minute bars + persisted daily bars",
+                trade_date=trade_date, decision_time=target_time,
+                snapshot_version=snapshot_version, source="Tencent 5-minute bars + persisted daily bars",
                 completeness_status="AVAILABLE" if prior_history is not None and len(prior_history) >= 5 else ("PARTIAL" if prior_history is not None and not prior_history.empty else "MISSING"),
                 missing_sources=() if prior_history is not None and len(prior_history) >= 5 else ("prior_daily_history_less_than_5",),
             ),
@@ -90,7 +90,7 @@ def scan_board(board,trade_date):
             all_stock_rows.append({**rec,"screening_result":reason})
         else:
             all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":s["code"],"name":s["name"],
-                "bar_time":trade_date+" "+TARGET_TIME,"data_status":reason,"strategy_status":"NOT_EVALUATED",
+                "bar_time":trade_date+" "+target_time,"data_status":reason,"strategy_status":"NOT_EVALUATED",
                 "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
                 "score_total":None,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason})
         if rec:
@@ -119,7 +119,7 @@ def scan_board(board,trade_date):
         if code in completed_codes: continue
         stock=next((x for x in stocks if x["code"]==code),{})
         all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":stock.get("name",""),
-            "bar_time":trade_date+" "+TARGET_TIME,"data_status":"REQUEST_ERROR","strategy_status":"NOT_EVALUATED",
+            "bar_time":trade_date+" "+target_time,"data_status":"REQUEST_ERROR","strategy_status":"NOT_EVALUATED",
             "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
             "score_total":None,"final_candidate":False,"screening_result":"request_error","first_failed_filter":"request_error",
             "request_error":err["error"]})
@@ -164,9 +164,13 @@ def main():
     collection_run_id=os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
+    collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+    target_time = str(collection_manifest["target_time"])
+    target_interval = str(collection_manifest["target_interval"])
+    snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
     try:
-        market_context_version = TARGET_TIME.replace(":", "")
-        market_context = analyze_market_context(trade_date, market_context_version)
+        market_context = analyze_market_context(trade_date, snapshot_version)
+        market_context_version = snapshot_version
     except Exception as context_error:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
             "missing_files":[],"summary":{"status":"FAILED"},"stock_context":{},"error":repr(context_error)}
@@ -177,7 +181,7 @@ def main():
         "missing_files": market_context.get("missing_files", []),
         "error": market_context.get("error"),
     }
-    report={"trade_date":trade_date,"decision_time":TARGET_TIME,"target_interval":TARGET_INTERVAL,"target_bar_end_time":TARGET_TIME,
+    report={"trade_date":trade_date,"decision_time":target_time,"target_interval":target_interval,"target_bar_end_time":target_time,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
@@ -262,7 +266,7 @@ def main():
     report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
     write_reports(report)
     summary={
-        "trade_date":trade_date,"decision_time":TARGET_TIME,
+        "trade_date":trade_date,"decision_time":target_time,
         "execution_started_at_bj":execution_started_at_bj,
         "execution_completed_at_bj":report["execution_completed_at_bj"],
         "collection_run_id":collection_run_id,"report_run_id":run_id,
