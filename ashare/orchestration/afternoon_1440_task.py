@@ -165,9 +165,10 @@ def main():
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     try:
-        market_context = analyze_market_context(trade_date, "1440")
+        market_context_version = "1030" if TARGET_TIME == "10:30" else "1440"
+        market_context = analyze_market_context(trade_date, market_context_version)
     except Exception as context_error:
-        market_context = {"trade_date":trade_date,"snapshot_version":"1440","status":"FAILED",
+        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
             "missing_files":[],"summary":{"status":"FAILED"},"stock_context":{},"error":repr(context_error)}
     market_context_summary = {
         "status": market_context["status"],
