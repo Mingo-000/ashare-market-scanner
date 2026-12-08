@@ -845,3 +845,13 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 4. 正式14:40采集、分析、邮件、归档没有启动；正式定时配置没有修改。不得将334项单测及隔离归档测试描述为正式业务验收完成。
 
 **最终状态：**`IMPLEMENTED / COMPILE_PASS / 334_UNIT_TESTS_PASS / REPORT_ARCHIVE_INTEGRATION_PASS / BUSINESS_E2E_PENDING`。下一步仅需在不触发正式14:40生产任务的前提下，建立不向原始收件人发送邮件的隔离E2E方式，再分别验收ALL与单板块真实数据路径；若要验收SMTP接受，需使用经用户明确授权的专用测试收件人。
+
+### 14:40归档SHA256反复失败根因诊断与修复（2026-12-09，北京时间）
+- 当前main诊断修复基线：`c4c1e46c46be69da31933111db6a9867256c59cb`。本轮只修改隔离E2E workflow中的归档回读/诊断逻辑及诊断触发说明；未修改14:40生产采集、分析、邮件、归档业务逻辑，未修改正式Cron。
+- 对历史失败Run `48094876970`执行云Runner只读取证：Forensic Run [48104287416](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104287416)，执行SHA `1a6a0713039963d9b3e143cee3f89a911921e381)，诊断Job成功，E2E业务Job按`[diagnose]`条件SKIPPED，没有重跑股票扫描或发送邮件。
+- **已确定反复失败的直接根因：GitHub Contents API对大于1MB的文件不返回`content`正文。** 原E2E helper仍直接执行`base64.b64decode(payload["content"])`，对9.4MB的`four_board_afternoon_report.json.gz`实际取得空字节。云端诊断的实测结果：`GITHUB_GZ_SIZE=0`，SHA256为标准空内容值`e3b0c442...`；而GitHub远端manifest记录压缩文件大小9,402,623字节、压缩SHA256 `40734748...5ee66c1`。因此原验收是在拿“空文件解压结果”与95MB本地报告比较，必然失败。不是GitHub归档压缩算法本身造成的证据。
+- 同次诊断确认：云端本地报告大小95,794,131字节，SHA256 `920c2376...0ef956`，与本地质量manifest记录一致；但它与归档时远端manifest中的原始报告95,794,145字节、SHA256 `bfa3bbb3...23b6c5`不同（相差14字节）。远端压缩metadata与远端quality artifact SHA相同。**这是第二个待查事项：本地报告在归档之后可能被改写，或者本地验收目录与归档时版本存在差异。** 必须在正确读取Git blob后，再用真实解压文件确认，并定位14字节差异，不能忽略。
+- 已修复E2E和取证下载helper：Contents API若返回空正文，则取其精确blob SHA并改用Git Blobs API下载base64正文；增加缺失blob SHA/非base64内容的显式失败。提交：`a09edbce307e1cb717a690406e8d5f5fc04f8a2d`。
+- 为确保修复后的代码被隔离诊断Job执行，更新workflow诊断触发注释并提交：`c4c1e46c46be69da31933111db6a9867256c59cb`。对应Four Board 14:40 E2E Simulation Run [48104755214](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104755214)创建成功，**记录更新时仍为pending**，尚未得到修复后真实压缩文件/解压文件的SHA对比结果。
+- 相关Main Offline Full-System Validation Run [48104287211](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104287211)执行SHA `1a6a0713039963d9b3e143cee3f89a911921e381)：成功；Run [48104608366](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104608366)执行SHA `a09edbce307e1cb717a690406e8d5f5fc04f8a2d)：成功。Run [48104676142](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104676142)被取消，非业务验收失败。
+- 当前状态：`ROOT_CAUSE_1_CONFIRMED_CONTENTS_API_EMPTY_BODY / GIT_BLOBS_FALLBACK_IMPLEMENTED / ROOT_CAUSE_2_LOCAL_14_BYTE_DRIFT_PENDING / FIXED_READBACK_DIAGNOSTIC_PENDING`。不得标记14:40归档验收PASS，待Run 48104755214完成后继续处理第二个差异。
