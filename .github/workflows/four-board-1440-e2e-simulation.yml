@@ -565,6 +565,20 @@ jobs:
                               "status": manifest_payload.get("status"),
                               "boards": manifest_payload.get("boards"),
                           }, ensure_ascii=False))
+                      status_path = old_root / "boards/main_sh/daily/2026-12-08.csv"
+                      print(f"PRESERVED_603778_DAILY_FILE_EXISTS={status_path.is_file()}")
+                      if status_path.is_file():
+                          import csv
+                          with status_path.open(newline="", encoding="utf-8-sig") as stream:
+                              for daily_row in csv.DictReader(stream):
+                                  if str(daily_row.get("code", "")).zfill(6) == "603778":
+                                      print("PRESERVED_603778_DAILY_STATUS=" + json.dumps({
+                                          key: daily_row.get(key) for key in (
+                                              "date", "code", "name", "open", "high", "low",
+                                              "close", "volume", "amount", "tradestatus"
+                                          )
+                                      }, ensure_ascii=False))
+                                      break
                       for board_item in summary.get("boards", []):
                           artifact_value = board_item.get("collection_file")
                           if not artifact_value:
