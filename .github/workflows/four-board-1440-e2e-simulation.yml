@@ -419,6 +419,69 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
+      - name: Read-only inspect external cron and systemd timer state
+        run: |
+          set +e
+          echo "===== RUNNER IDENTITY ====="
+          id
+          echo "===== SYSTEMD TIMERS ====="
+          systemctl list-timers --all --no-pager 2>&1 || true
+          echo "===== SYSTEMD TIMER UNIT FILES ====="
+          systemctl list-unit-files --type=timer --no-pager 2>&1 || true
+          echo "===== USER SYSTEMD TIMERS ====="
+          systemctl --user list-timers --all --no-pager 2>&1 || true
+          echo "===== CRON SERVICE STATE ====="
+          for unit in cron.service crond.service; do
+            printf '%s=' "$unit"
+            systemctl is-active "$unit" 2>&1 || true
+          done
+          echo "===== SCHEDULED CRON ENTRIES (COMMAND ARGUMENTS REDACTED) ====="
+          python3 - <<'PY'
+          from pathlib import Path
+          import pwd
+
+          def emit(path, system=False, owner=""):
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except (OSError, PermissionError):
+                  return
+              for number, raw in enumerate(lines, 1):
+                  line = raw.strip()
+                  if not line or line.startswith("#") or "=" in line.split()[0]:
+                      continue
+                  fields = line.split()
+                  if fields[0].startswith("@"):
+                      schedule = fields[0]
+                      user_index = 1 if system else None
+                      command_index = 2 if system else 1
+                  else:
+                      if len(fields) < (7 if system else 6):
+                          continue
+                      schedule = " ".join(fields[:5])
+                      user_index = 5 if system else None
+                      command_index = 6 if system else 5
+                  if len(fields) <= command_index:
+                      continue
+                  command = Path(fields[command_index].split("/")[-1]).name
+                  user = fields[user_index] if user_index is not None else owner
+                  print(f"CRON_ENTRY file={path} line={number} schedule={schedule} user={user} command={command}")
+          for path in [Path("/etc/crontab"), *sorted(Path("/etc/cron.d").glob("*"))]:
+              if path.is_file():
+                  emit(path, system=True)
+          for folder in ("/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"):
+              root = Path(folder)
+              if root.is_dir():
+                  for path in sorted(root.iterdir()):
+                      if path.is_file() and path.stat().st_mode & 0o111:
+                          print(f"PERIODIC_CRON_SCRIPT directory={folder} script={path.name}")
+          for folder in (Path("/var/spool/cron/crontabs"), Path("/var/spool/cron")):
+              if folder.is_dir():
+                  for path in sorted(folder.iterdir()):
+                      if path.is_file():
+                          emit(path, system=False, owner=path.name)
+          PY
+          echo "===== RUNNER PROCESS SNAPSHOT ====="
+          ps -eo pid,ppid,lstart,comm | grep -E 'cron|crond|Runner.Listener|Runner.Worker' || true
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
       - name: Inspect failed 14:40 reports and MIME size without sending
