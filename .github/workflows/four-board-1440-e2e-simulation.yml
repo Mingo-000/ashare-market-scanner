@@ -204,9 +204,16 @@ jobs:
       - name: Verify end-to-end report, timestamps, coverage and test archive
         run: |
           python - <<'PY'
+          import base64
+          import csv
+          import hashlib
           import json
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
           from pathlib import Path
-          from ashare.storage.paths import results_root
+          from ashare.storage.paths import results_root, data_root
           root = results_root("four-board-afternoon-scan")
           report = json.loads((root / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -236,20 +243,41 @@ jobs:
           assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
           assert collection_manifest["selected_boards"] == expected
           assert collection_manifest["unselected_boards"] == expected_unselected
-          # Prove that each selected board's persisted source snapshot is complete and each stock was requested at most twice.
+          assert collection_manifest["run_id"] == summary["collection_run_id"]
+          assert collection_manifest["trade_date"] == report["trade_date"]
+          assert collection_manifest["target_time"] == "14:40"
+          assert [item["board"] for item in collection_manifest["boards"]] == expected
+          # Prove source snapshots, per-stock request limits, and exact universe accounting.
           for item in collection_manifest["boards"]:
               board = item["board"]
               assert board in expected, item
+              assert item.get("collection_file") and item.get("sha256"), item
               payload_path = data_root() / item["collection_file"]
-              payload = json.loads(payload_path.read_text(encoding="utf-8"))
-              assert int(payload["universe_count"]) == int(item["universe_count"])
+              assert payload_path.is_file(), str(payload_path)
+              payload_bytes = payload_path.read_bytes()
+              assert hashlib.sha256(payload_bytes).hexdigest() == item["sha256"], board
+              payload = json.loads(payload_bytes.decode("utf-8"))
+              assert payload["board"] == board and payload["trade_date"] == report["trade_date"]
+              assert payload["target_time"] == "14:40"
+              universe = payload.get("universe", [])
+              stocks = payload.get("stocks", [])
+              failures = payload.get("failures", [])
+              universe_codes = [str(stock["code"]) for stock in universe]
+              stock_codes = [str(entry["stock"]["code"]) for entry in stocks]
+              failure_codes = [str(entry["code"]) for entry in failures]
+              assert len(universe_codes) == len(set(universe_codes)) == int(payload["universe_count"])
+              assert len(stock_codes) + len(failure_codes) == len(universe_codes), (board, len(stock_codes), len(failure_codes), len(universe_codes))
+              assert len(set(stock_codes + failure_codes)) == len(universe_codes), board
+              assert set(stock_codes + failure_codes) == set(universe_codes), board
               retry_map = payload.get("target_bar_retry_attempts", {})
-              assert len(retry_map) == int(payload["universe_count"]), (board, len(retry_map), payload["universe_count"])
+              assert set(retry_map) == set(universe_codes), (board, len(retry_map), len(universe_codes))
               assert all(int(count) in (0, 1) for count in retry_map.values()), (board, retry_map)
-              request_counts = [int(stock.get("parse_stats", {}).get("request_count", 0)) for stock in payload.get("stocks", [])]
-              request_counts += [int(failure.get("request_count", 0)) for failure in payload.get("failures", [])]
-              assert len(request_counts) == int(payload["universe_count"]), (board, len(request_counts), payload["universe_count"])
+              request_counts = [int(stock.get("parse_stats", {}).get("request_count", 0)) for stock in stocks]
+              request_counts += [int(failure.get("request_count", 0)) for failure in failures]
+              assert len(request_counts) == len(universe_codes), board
               assert all(1 <= count <= 2 for count in request_counts), (board, request_counts)
+              assert all(stock.get("target_bar") for stock in stocks), board
+              assert all(int(failure.get("request_count", 0)) in (1, 2) for failure in failures), board
           all_csv_path = root / "全市场逐股筛选结果.csv"
           with all_csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
               all_rows = list(csv.DictReader(stream))
@@ -295,12 +323,10 @@ jobs:
           print("E2E_1440_TEST_SELECTED_UNIVERSE_ROWS=" + str(expected_universe_rows))
           print("E2E_1440_TEST_BOARD_SELECTION=" + selection)
           print("E2E_1440_TEST_UNSELECTED_BOARDS=" + json.dumps(expected_unselected))
-          print("E2E_1440_TEST_STATUS=PASS")
           print("E2E_1440_TEST_DECISION_TIME=14:40")
           print("E2E_1440_TEST_EXECUTION_START_BJ=" + summary["execution_started_at_bj"])
           print("E2E_1440_TEST_EXECUTION_END_BJ=" + summary["execution_completed_at_bj"])
           print("E2E_1440_TEST_ARCHIVE=" + manifest["archive"]["path"])
-          import base64, hashlib, os, urllib.parse, urllib.request
           archive_path = manifest["archive"]["path"]
           token = os.environ["ASHARE_GITHUB_ARCHIVE_TOKEN"]
           def github_content(path):
@@ -334,6 +360,7 @@ jobs:
           print("ARCHIVE_REMOTE_READBACK=PASS")
           print("ARCHIVE_REMOTE_VERIFIED_FILES=" + json.dumps(verified, ensure_ascii=False))
           print("ARCHIVE_CONTENT_COMMIT_SHA=" + manifest["archive"]["commit_sha"])
+          print("E2E_1440_TEST_STATUS=PASS")
           print("E2E_1440_TEST_MARKET_CONTEXT=" + json.dumps(report["market_context"]["summary"], ensure_ascii=False))
           print("E2E_1440_TEST_BOARDS=" + json.dumps([{k:b.get(k) for k in ("board","universe_count","valid_target_bars","coverage","candidate_count")} for b in report["boards"]], ensure_ascii=False))
           PY
