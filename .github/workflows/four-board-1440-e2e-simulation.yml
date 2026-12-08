@@ -558,6 +558,32 @@ jobs:
                       if manifest_path.is_file():
                           print(f"PRESERVED_E2E_COLLECTION_MANIFEST_SIZE={manifest_path.stat().st_size}")
                           print(f"PRESERVED_E2E_COLLECTION_MANIFEST_SHA256={hashlib.sha256(manifest_path.read_bytes()).hexdigest()}")
+                          manifest_payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+                          print("PRESERVED_E2E_COLLECTION_MANIFEST_BOARDS=" + json.dumps({
+                              "trade_date": manifest_payload.get("trade_date"),
+                              "target_time": manifest_payload.get("target_time"),
+                              "status": manifest_payload.get("status"),
+                              "boards": manifest_payload.get("boards"),
+                          }, ensure_ascii=False))
+                      for board_item in summary.get("boards", []):
+                          artifact_value = board_item.get("collection_file")
+                          if not artifact_value:
+                              continue
+                          artifact_path = Path(artifact_value)
+                          print(f"PRESERVED_BOARD_ARTIFACT board={board_item.get('board')} exists={artifact_path.is_file()}")
+                          if artifact_path.is_file():
+                              try:
+                                  artifact_payload = json.loads(artifact_path.read_text(encoding="utf-8"))
+                              except Exception as exc:
+                                  print(f"PRESERVED_BOARD_ARTIFACT_PARSE_ERROR board={board_item.get('board')} error={type(exc).__name__}")
+                                  continue
+                              print("PRESERVED_BOARD_FAILURES=" + json.dumps({
+                                  "board": board_item.get("board"),
+                                  "keys": sorted(artifact_payload.keys()),
+                                  "status": artifact_payload.get("status"),
+                                  "failures": artifact_payload.get("failures"),
+                                  "errors": artifact_payload.get("errors"),
+                              }, ensure_ascii=False))
               for path in files:
                   if "manifest" not in path.name.lower() and "collection" not in path.name.lower():
                       continue
