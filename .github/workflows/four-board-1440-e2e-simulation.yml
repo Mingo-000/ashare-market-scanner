@@ -266,7 +266,7 @@ jobs:
               verified.append(name)
           if chart_paths:
               chart_name = chart_paths[0].relative_to(root).as_posix()
-              excluded = manifest["archive"].get("excluded_chart_files", [])
+              excluded = remote_manifest["archive"].get("excluded_chart_files", [])
               assert chart_name in excluded, f"chart should remain excluded from reports archive: {chart_name}"
               verified.append("excluded_chart:" + chart_name)
           print("ARCHIVE_REMOTE_READBACK=PASS")
