@@ -25,24 +25,30 @@ def _sha256(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
-def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time: str = "14:40", root: Path | None = None):
+def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None):
     base = Path(root) if root is not None else data_root()
     path = collection_manifest_path(trade_date, run_id, base)
     if not path.is_file():
         raise FileNotFoundError(f"14:40 collection manifest is missing: {path}")
     manifest = json.loads(path.read_text(encoding="utf-8"))
     expected = {"schema_version": "ashare_intraday_collection_manifest_v1",
-                "trade_date": trade_date, "run_id": run_id, "target_time": target_time}
+                "trade_date": trade_date, "run_id": run_id}
+    if target_time is not None:
+        expected["target_time"] = target_time
     for key, value in expected.items():
         if manifest.get(key) != value:
             raise ValueError(f"Collection manifest {key} mismatch: {manifest.get(key)!r} != {value!r}")
+    if not manifest.get("target_time"):
+        raise ValueError("Collection manifest is missing collection-owned target_time")
     return manifest, path
 
-def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str = "14:40", root: Path | None = None) -> dict[str, Any]:
+def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None) -> dict[str, Any]:
     if board not in BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
     base = Path(root) if root is not None else data_root()
     manifest, manifest_path = load_intraday_collection_manifest(trade_date, run_id, target_time, base)
+    target_time = str(manifest["target_time"])
+    snapshot_version = str(manifest.get("snapshot_version") or target_time.replace(":", ""))
     entry = next((item for item in manifest.get("boards", []) if item.get("board") == board), None)
     if entry is None:
         raise FileNotFoundError(f"Board {board} is absent from collection manifest {manifest_path}")
@@ -88,5 +94,6 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
         "collection_manifest_status": manifest.get("status"),
         "collected_at_bj": entry.get("collected_at_bj") or payload.get("collected_at"),
         "universe_count": universe, "coverage": round(coverage, 4), "status": status,
-        "collection_run_id": run_id,
+        "collection_run_id": run_id, "target_time": target_time,
+        "target_interval": manifest.get("target_interval"), "snapshot_version": snapshot_version,
     }
