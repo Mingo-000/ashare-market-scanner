@@ -79,12 +79,17 @@ class ReportingLifecycleTests(unittest.TestCase):
                 "market_context": {"status": "PASS"},
                 "boards": [{
                     "board": "main_sh", "status": "PASS", "valid_target_bars": 1,
-                    "candidates": [{"code": "600001", "score_total": 80, "chart_file": ""}],
+                    "candidates": [
+                        {"code": "600001", "score_total": 0, "chart_file": ""},
+                        {"code": "600002", "score_total": 80, "chart_file": ""},
+                        {"code": "600003", "score_total": 100, "chart_file": ""},
+                    ],
                 }],
             }
             result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "PASS")
         self.assertFalse(any("missing_candidate_chart" in item for item in result["errors"]))
+        self.assertEqual(result["status"], "PASS")
 
     def test_partial_report_is_deliverable_when_market_context_is_complete(self):
         report = {

@@ -798,3 +798,13 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - Reporting Layer Unit, Contract and Archive Tests Run [48055928668](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055928668)仍有独立reports远端归档步骤失败，原因是GitHub App installation REST API额度耗尽（HTTP 403）；Reporting/Notifications/14:40 orchestration编译及reporting architecture/regression tests步骤本身成功。该归档集成步骤尚未在额度重置后重跑，因此远端reports归档及SHA回读仍未完成当前轮验收。
 - **仍未完成业务验收：**没有运行ALL四板块或SH/SZ/CY/STAR单板块的隔离业务E2E；没有发测试邮件；没有对真实14:40数据源重试、实际图表生成/邮件内容和reports归档闭环进行端到端验证。正式14:40采集、分析、邮件、归档未启动，正式Cron未修改。
 - 当前状态：`IMPLEMENTED_AND_FULL_OFFLINE_TESTS_PASS / REPORT_ARCHIVE_INTEGRATION_PENDING_RATE_LIMIT_RESET / BUSINESS_E2E_NOT_RUN`。不得将332项单测通过描述为完整业务验收通过。
+
+
+### 14:40图片门槛与全量离线回归核验（2026-12-08，北京时间）
+- 最新全量离线验证执行SHA：`d8ee9686a45c5bbc4ac71604038498d4609c3794`。Main Offline Full-System Validation Run [48057039265](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48057039265)：Bootstrap PASS、`python -m compileall -q ashare tests` PASS、全仓单测**332/332 PASS**。Storage Layer Tests and Read-Only Runner Audit Run [48057039204](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48057039204)全部PASS。两个Run均无Actions Artifacts。
+- 当前生产代码的图表选择函数仅按配额/容量选择，未设置评分门槛；报告质量门禁仅检查已声明生成的图表文件存在性和数量，不强制任何候选必须有图。单元测试已覆盖79分、80分候选无图仍可通过，图表选择测试也覆盖低于80分候选可被选入。Action Log在`save_candidate_chart()`成功返回（该函数实际执行`fig.savefig(path)`）后才打印，因此仅输出成功生成图表的股票。
+- 发现当前说明文档`docs/AFTERNOON_1440_PIPELINE.md`仍保留80分制图规则（第31、91行），与用户已确认的容量制图规则冲突。本次修正该文档，并扩展质量门禁测试，使0、80、100分候选均无图时通过；随后由Reporting Layer workflow验证报告层和隔离reports归档。
+- 本轮静态核验：14:40目标K线采集器只执行首次+一次重试，未发现三次请求逻辑；board_selection默认ALL并支持SH/SZ/CY/STAR组合；质量门禁有ALL四板块和单板块独立测试；Action Log最多40条且字段仅代码/名称/评分。
+- 本次核验未发现14:40正式Pipeline被拆为四个Job；正式主流程仍Bootstrap + 单一Pipeline Job。14:40采集、策略报告入口当前为手动workflow_dispatch；另有独立的14:40时钟/NTP检查schedule（UTC 06:40、北京时间14:40），它只检查Runner时间同步，不执行市场采集/策略/邮件/归档。该workflow及Cron均未修改。14:40市场环境采集入口当前仅手动触发。本轮没有启动上述生产业务入口。
+- Reporting Layer测试此前Run [48055928668](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48055928668)在独立reports归档回读步骤因GitHub App installation API额度HTTP 403失败；编译及Reporting回归单测步骤已成功。该归档集成尚需在额度重置后用当前代码SHA重跑。
+- 14:40隔离真实业务E2E仍未运行。注意现有E2E Simulation会使用配置的原始SMTP收件人发送测试报告，未经用户明确授权不启动；因此不将离线332项测试误报为真实数据采集/邮件业务验收。
