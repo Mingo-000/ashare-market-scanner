@@ -12,7 +12,6 @@ import pandas as pd
 
 from ashare.analysis.data_access.market_snapshots import resolve_market_context_files, read_market_context_csv
 
-VERSIONS = ("0926", "1030", "1045", "1440", "1530")
 SECTOR_KEY = ["sector_type", "sector_code"]
 
 
@@ -69,8 +68,8 @@ def analyze_market_context(
     snapshot_version: str,
     context_root: Path | None = None,
 ) -> dict:
-    if snapshot_version not in VERSIONS:
-        raise ValueError(f"snapshot_version must be one of {VERSIONS}")
+    if not snapshot_version or not str(snapshot_version).replace("_", "").replace("-", "").isalnum():
+        raise ValueError("snapshot_version must be a non-empty collection identifier")
     resolved = resolve_market_context_files(
         trade_date, snapshot_version, context_root=context_root
     )
