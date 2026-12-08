@@ -94,7 +94,7 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         history = self.history.copy()
         history.loc[1, "volume"] = 0.0
         prior3_average = history["volume"].iloc[:-1].tail(3).mean()
-        features, _ = extract_intraday_features(self.stock, self.bars, history, "2026-12-04")
+        features, _ = extract_intraday_features(self.stock, self.bars, history, "2026-12-04", target_time="14:40")
         record, reason = evaluate_intraday_strategy(features, PARAMS)
         self.assertIsNotNone(record)
         self.assertAlmostEqual(
