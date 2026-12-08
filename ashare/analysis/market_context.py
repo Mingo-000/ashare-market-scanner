@@ -1,6 +1,6 @@
 """Market-wide industry/concept breadth and stock membership context.
 
-Reads the exact 09:26/10:30/14:40/15:30 Sina snapshot plus the latest completed
+Reads the exact 09:26/10:30/10:45/14:40/15:30 Sina snapshot plus the latest completed
 weekly membership snapshot. It never changes strategy eligibility or weights.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pandas as pd
 
 from ashare.analysis.data_access.market_snapshots import resolve_market_context_files, read_market_context_csv
 
-VERSIONS = ("0926", "1030", "1440", "1530")
+VERSIONS = ("0926", "1030", "1045", "1440", "1530")
 SECTOR_KEY = ["sector_type", "sector_code"]
 
 
