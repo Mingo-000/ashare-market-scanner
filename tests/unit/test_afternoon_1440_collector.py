@@ -96,6 +96,28 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             self.assertEqual(result["target_bar_retry_attempts"]["600001"], 1)
             self.assertEqual(fetch_mock.call_count, 2)
 
+    @patch("ashare.collectors.afternoon_1440.fetch")
+    @patch("ashare.collectors.afternoon_1440.load_universe")
+    @patch("ashare.storage.paths.data_root")
+    def test_one_stock_fail_does_not_abort_board_collection(self, data_root, load_universe, fetch_mock):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_root.return_value = Path(temp_dir)
+            failed_stock = {**self.stock, "code": "600002", "sec_code": "sh.600002", "name": "失败样本"}
+            load_universe.return_value = [self.stock, failed_stock]
+            target_bar = {"dt": datetime(2026, 12, 4, 14, 40), "open": 10.0,
+                          "close": 10.2, "high": 10.3, "low": 9.9, "volume": 12.0}
+            def fetch_by_stock(stock, trade_date):
+                if stock["code"] == "600002":
+                    return stock, [], {"raw": 0, "parsed": 0, "bad": 0}
+                return stock, [target_bar], {"raw": 1, "parsed": 1, "bad": 0}
+            fetch_mock.side_effect = fetch_by_stock
+            result = collect_board("main_sh", "2026-12-04", max_workers=2)
+        self.assertEqual(len(result["stocks"]), 2)
+        self.assertEqual(result["valid_target_bars"], 1)
+        self.assertEqual([item[0]["code"] for item in result["results"]], ["600001"])
+        self.assertEqual([item["code"] for item in result["failures"]], ["600002"])
+        self.assertEqual(fetch_mock.call_count, 3)
+
     @patch("ashare.collectors.afternoon_1440.requests.get")
     def test_fetch_normalizes_rows_and_counts_bad_rows(self, get):
         response = Mock()
