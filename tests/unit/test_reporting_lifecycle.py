@@ -65,7 +65,7 @@ class ReportingLifecycleTests(unittest.TestCase):
                     "candidates": [{"code": "600001", "score_total": 79, "chart_file": ""}],
                 }],
             }
-            result = validate_report("daily_1440", report, Path(temp), [])
+            result = validate_report("intraday", report, Path(temp), [])
         self.assertEqual(result["status"], "PASS")
 
     def test_1440_candidates_at_80_still_require_a_chart(self):
@@ -89,7 +89,7 @@ class ReportingLifecycleTests(unittest.TestCase):
             (root / "report.json").write_text("{}", encoding="utf-8")
             (root / "charts").mkdir()
             (root / "charts" / "600001.png").write_bytes(b"chart")
-            selected, excluded = _select_archive_files("daily_1440", root)
+            selected, excluded = _select_archive_files("intraday", root)
         self.assertEqual([p.name for p in selected], ["report.json"])
         self.assertEqual(excluded, ["charts/600001.png"])
 
