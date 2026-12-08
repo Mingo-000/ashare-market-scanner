@@ -38,11 +38,15 @@ class AuctionStrategyQualificationTests(unittest.TestCase):
         result=evaluate_auction_record(record,prior_signal={**POOL_ROW,"pattern_A":True})
         self.assertEqual(result["strategy_input_status"],"NOT_EVALUATED_DATA_INCOMPLETE")
 
-    def test_source_contract_and_signal_time_are_enforced(self):
+    def test_source_type_is_checked_but_clock_labels_are_not_strategy_gates(self):
         record=complete(1.0); record["record_type"]="raw_intraday_snapshot"
         self.assertEqual(evaluate_auction_record(record,prior_signal=POOL_ROW)["strategy_input_status"],"NOT_EVALUATED_SOURCE_CONTRACT_MISMATCH")
-        record=complete(1.0); record["business_signal_time"]="09:26"
-        self.assertEqual(evaluate_auction_record(record,prior_signal=POOL_ROW)["strategy_input_status"],"NOT_EVALUATED_SIGNAL_TIME_MISMATCH")
+        record=complete(1.0); record["business_signal_time"]="10:45"
+        record["source_timestamp"]="2026-12-03 10:45:00"
+        self.assertEqual(
+            evaluate_auction_record(record,prior_signal=POOL_ROW)["strategy_input_status"],
+            "READY_FOR_CONTEXTUAL_EVALUATION",
+        )
 
     def test_missing_prior_pool_membership_is_not_evaluated(self):
         self.assertEqual(evaluate_auction_record(complete(1.0),prior_signal=None)["strategy_input_status"],"NOT_EVALUATED_PRIOR_POOL_MISSING")
