@@ -11,7 +11,7 @@ from ashare.reporting.lifecycle import _archive_payload, _select_archive_files, 
 class ReportingLifecycleTests(unittest.TestCase):
     def test_missing_artifact_fails_quality_gate(self):
         with tempfile.TemporaryDirectory() as temp:
-            result = validate_report("daily_1440", {"trade_date": "2026-12-07", "boards": []},
+            result = validate_report("intraday", {"trade_date": "2026-12-07", "boards": []},
                                      Path(temp), ["report.md"])
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("missing_required_file:report.md", result["errors"])
@@ -21,7 +21,7 @@ class ReportingLifecycleTests(unittest.TestCase):
             root = Path(temp)
             (root / "report.md").write_text("# test", encoding="utf-8")
             quality = {"status": "PASS", "artifacts": [{"path": "report.md", "sha256": "abc"}]}
-            path = write_manifest("daily_1440", {"trade_date": "2026-12-07"}, root, quality,
+            path = write_manifest("intraday", {"trade_date": "2026-12-07"}, root, quality,
                                   run_id="run-123", code_sha="deadbeef")
             manifest = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["run_id"], "run-123")
@@ -83,7 +83,7 @@ class ReportingLifecycleTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("missing_candidate_chart:main_sh:600001:", result["errors"])
 
-    def test_daily_1440_github_archive_excludes_chart_images(self):
+    def test_intraday_github_archive_excludes_chart_images(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "report.json").write_text("{}", encoding="utf-8")
@@ -111,7 +111,7 @@ class ReportingLifecycleTests(unittest.TestCase):
                 "quality": {"status": "PASS"}, "archive": {"status": "PENDING"}
             }), encoding="utf-8")
             with patch.dict(os.environ, {}, clear=True):
-                result = archive_report("daily_1440", "2026-12-07", "run-1", root)
+                result = archive_report("intraday", "2026-12-07", "run-1", root)
             manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(result["status"], "BLOCKED_MISSING_WRITE_TOKEN")
         self.assertEqual(manifest["archive"]["status"], "BLOCKED_MISSING_WRITE_TOKEN")
