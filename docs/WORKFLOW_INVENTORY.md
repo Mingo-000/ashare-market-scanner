@@ -44,7 +44,7 @@
 
 ## main-only核验
 
-- 当前共20个YAML：1个可复用Bootstrap、19个可调用workflow。
+- 当前共21个YAML：1个可复用Bootstrap、20个可调用workflow。
 - 16个workflow调用共享Bootstrap，均显式传入 `code_ref: main`。
 - 2个云端迁移workflow不调用Bootstrap；它们的脚本直接存放在main的workflow YAML中，不从其他分支下载业务代码。
 - Bootstrap固定业务代码来源为main，拒绝非main `code_ref`；同时校验调用workflow的触发ref必须是`refs/heads/main`，并按本次事件的`github.sha`取代码快照，避免运行中main前进造成SHA漂移。
@@ -102,9 +102,12 @@
 - 最新修复代码已提交main；尚待云端Runner编译/单测和15:30正式Run验收。生产Cron继续暂停。
 
 
-## 10:45 E2E时间解耦修复（2026-12-08）
+## 10:45/11:10 E2E时间解耦与隔离测试入口（2026-12-08）
 
 - 仅K线采集步骤注入`TARGET_TIME=10:45`；分析步骤从不可变采集Manifest读取实际时间、区间和版本。
 - 分析/策略输入不再要求固定1440/1530/0926版本；市场快照解析按采集提供的安全版本标识精确定位，不做跨版本回退。
-- 目标bar缺失/请求失败股票最多重试3次；仍严格执行100%覆盖门禁。重试次数与缺失股票代码进入采集审计。
+- 目标bar缺失不再通过额外重试掩盖；首轮采集结果直接记录缺失股票代码并保持100%覆盖门禁。
 - 修复代码已提交main；尚未取得新Runner回归及10:45 E2E Run验收。生产Cron保持暂停。
+
+
+- 11:10隔离E2E工作流已加入main：`.github/workflows/four-board-1110-e2e-simulation.yml`，目标区间11:05–11:10；仅手动workflow_dispatch，独立测试数据根目录，分析层读取采集Manifest。尚未Runner验收或手动触发，生产Cron继续暂停。
