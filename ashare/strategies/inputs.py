@@ -66,11 +66,6 @@ def prepare_strategy_input(
         raise ValueError(
             f"{strategy_id} analysis output is missing required fields: {', '.join(missing)}"
         )
-    expected_snapshot = {"intraday_1440": "1440", "daily_close": "1530", "daily_replay": "daily"}[strategy_id]
-    if snapshot_version != expected_snapshot:
-        raise ValueError(
-            f"{strategy_id} requires snapshot_version={expected_snapshot!r}, got {snapshot_version!r}"
-        )
     if not trade_date or not snapshot_version:
         raise ValueError("trade_date and snapshot_version are required")
     history_key = "prior_five_rows" if strategy_id == "daily_replay" else "prior_five_daily_rows"
