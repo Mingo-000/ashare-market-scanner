@@ -7,32 +7,32 @@ This document is the interface reference for the analysis-layer refactor. Collec
 Every task-specific input carries `DataVersion`:
 
 - `trade_date`: Beijing trading date to which the input belongs.
-- `decision_time`: the information cutoff, not the time the workflow happens to run.
-- `snapshot_version`: exact snapshot family (`0926`, `1440`, `1530`, or a named daily-history version).
+- `decision_time`: optional collection-provided provenance; analysis and strategy code must not define or enforce a clock time.
+- `snapshot_version`: opaque collection-provided identifier used only to locate and audit the exact persisted input; downstream layers must not maintain time allowlists or require a specific clock version.
 - `source`: human-readable provenance.
 - `completeness_status`: `AVAILABLE`, `PARTIAL`, or `MISSING`.
 - `missing_sources` / `manifest_id`: explicit missing-source and version evidence when available.
 
-No analysis or replay may silently substitute a different snapshot time or use information after its decision cutoff.
+Collection alone defines the acquisition cutoff and persists it with the input. Downstream analysis, strategy, scoring, reporting and archive layers consume the exact collection manifest and its provenance without hard-coded time branches or time-based input rejection. Data integrity and point-in-time visibility remain mandatory.
 
 ## Task-specific contracts
 
 | Contract | Decision cutoff | Inputs | Analysis output | Strategy output |
 |---|---|---|---|---|
-| `Intraday1440Input` | 14:40, snapshot `1440` | One stock, intraday 5-minute bars no later than 14:40, completed daily bars strictly before trade date | Session OHLC/volume through 14:40, normalized volume, previous-day comparisons, temporary MA5/MA10/MA25 and MA5 deviation, candle geometry, prior 25 completed bars; no chart or report artifacts | Base filters, A/B tags, limit-up annotation, candidate flag, failure reason and ranking score |
-| `DailyCloseInput` | 15:30, snapshot `1530` | One stock, daily bars through the target trading date | Target-day OHLCV, prior close, volume ratios, MA5/deviation, candle geometry, prior five completed bars | Main-board close-limit-up eligibility, A/B intersection, limit-up-only pool status |
-| `AuctionInput` | Source snapshot 09:26; business signal time remains 09:25 | Standardized auction final-result rows, frozen prior-session limit-up pool, prior-session A/B-and-limit-up subset, optional prior daily history by code | Auction price/volume features, prior up to 60 sessions of OHLCV features, MA5/10/20/25/60, 5/10/20-session returns, 20/60-session range position, stock stage facts, exact 09:26 market summary, per-stock industry/concept membership and strength, explicit rejected-history reasons | Independent ordinary-limit-up and prior-A/B auction strategy states; shared auction-change gate |
+| `Intraday1440Input` | Collection manifest defines cutoff | One stock, persisted intraday 5-minute bars through the collection cutoff, completed daily bars strictly before trade date | Session OHLC/volume through the supplied cutoff, normalized volume, previous-day comparisons, temporary MA5/MA10/MA25 and MA5 deviation, candle geometry, prior 25 completed bars; no chart or report artifacts | Base filters, A/B tags, limit-up annotation, candidate flag, failure reason and ranking score |
+| `DailyCloseInput` | Collection manifest / target-date daily data | One stock, persisted daily bars through the target trading date | Target-day OHLCV, prior close, volume ratios, MA5/deviation, candle geometry, prior five completed bars | Main-board close-limit-up eligibility, A/B intersection, limit-up-only pool status |
+| `AuctionInput` | Collection manifest / source-row provenance | Standardized auction final-result rows, frozen prior-session limit-up pool, prior-session A/B-and-limit-up subset, optional prior daily history by code | Auction price/volume features, prior up to 60 sessions of OHLCV features, MA5/10/20/25/60, 5/10/20-session returns, 20/60-session range position, stock stage facts, collection-provided market summary, per-stock industry/concept membership and strength, explicit rejected-history reasons | Independent ordinary-limit-up and prior-A/B auction strategy states; shared auction-change gate |
 | `HistoricalReplayInput` | Each historical decision date | Only daily history observable on that date; evaluation horizons are separate | Date-bounded features and data completeness | Historical strategy classification; future bars are labels/evaluation only, never inputs |
 
 ### Strategy-specific boundaries
 
-**14:40:** `analysis.afternoon_1440.extract_intraday_features` does not apply base filters or A/B rules. `strategies.afternoon_1440.evaluate_intraday_strategy` owns those rules and the 14:40 score. Chart generation uses the persisted daily history plus the current 14:40 partial-session candle; it does not make a second daily-chart network request.
+**Intraday:** `analysis.afternoon_1440.extract_intraday_features` does not apply base filters or A/B rules. `strategies.afternoon_1440.evaluate_intraday_strategy` owns those rules and score. The collection manifest supplies the cutoff; no downstream module assumes 14:40 or another fixed clock. Chart generation uses persisted daily history plus the collected partial-session candle; it does not make a second daily-chart network request.
 
 **15:30:** `analysis.daily_close.analyze_daily_close` only builds daily features. `strategies.daily_close.evaluate_daily_close` owns ST/delisting exclusion, main-board scope, closing-limit-up qualification, base filters and A/B intersection.
 
 **Auction:** `analysis.auction.build_prior_day_metrics` / `analyze_auction_input` calculate prior-session features. `strategies.auction.evaluate_auction_input` joins standardized 09:26 source rows to the frozen prior pool and the A/B subset. The current strategy implementation intentionally does not invent strategy-specific buy/risk rules or scores: those remain `PENDING_RULES` / `NOT_CONFIGURED` until confirmed from an authoritative implementation.
 
-**Market context:** `analysis.data_access.market_snapshots.resolve_market_context_files` resolves the exact requested date/time version. It does not fall back from 14:40 to 15:30 or from one date to another. Weekly membership uses the latest complete manifest-backed snapshot. Previous-volume comparison uses the latest earlier date from the same snapshot version only.
+**Market context:** `analysis.data_access.market_snapshots.resolve_market_context_files` resolves the exact requested date and opaque collection-provided version. It does not maintain a fixed version allowlist or silently fall back to another version/date. Weekly membership uses the latest complete manifest-backed snapshot. Previous-volume comparison uses the latest earlier date from the same collection version only.
 
 **Research:** daily replay and optimization now load their source rows through `analysis.data_access.daily_bars`. Their outputs are written through `research_root()` to the cloud research area. The two obsolete replay programs `replay_hybrid_55day.py` and `replay_four_boards_historical.py` are retired and are not part of this interface.
 
