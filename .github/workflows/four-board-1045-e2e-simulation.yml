@@ -158,6 +158,8 @@ jobs:
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; continue to produce diagnostic report"
           fi
       - name: Collect and freeze four-board 10:40-10:45 K-line snapshots
+        env:
+          TARGET_TIME: "10:45"
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots and generate test report
         run: python -m ashare.orchestration.runner --task afternoon-1440
