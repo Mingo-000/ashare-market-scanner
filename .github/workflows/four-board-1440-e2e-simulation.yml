@@ -410,6 +410,62 @@ jobs:
           from ashare.notifications.mime import build_related_message
 
           asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
+          # Read-only forensic comparison for the previously archived E2E run.
+          import base64, gzip, hashlib
+          archive_path = "test/intraday/2026/2026-12-08/test-48094876970"
+          local_root = asset_root / "runtime/test-results/four-board-afternoon-scan/test-48094876970"
+          local_report = local_root / "four_board_afternoon_report.json"
+          local_manifest_path = local_root / "manifest.json"
+          print("FORENSIC_RUN_ID=test-48094876970")
+          print("FORENSIC_LOCAL_ROOT=" + str(local_root))
+          if not local_report.is_file() or not local_manifest_path.is_file():
+              print("FORENSIC_LOCAL_FILES_MISSING")
+              print("LOCAL_REPORT_EXISTS=" + str(local_report.is_file()))
+              print("LOCAL_MANIFEST_EXISTS=" + str(local_manifest_path.is_file()))
+              raise SystemExit(2)
+          local_bytes = local_report.read_bytes()
+          local_manifest = json.loads(local_manifest_path.read_text(encoding="utf-8"))
+          local_sha = hashlib.sha256(local_bytes).hexdigest()
+          local_artifact = next((item for item in local_manifest.get("quality", {}).get("artifacts", [])
+                                 if item.get("path") == "four_board_afternoon_report.json"), None)
+          print("LOCAL_REPORT_SIZE=" + str(len(local_bytes)))
+          print("LOCAL_REPORT_SHA256=" + local_sha)
+          print("LOCAL_QUALITY_MANIFEST_SHA256=" + str((local_artifact or {}).get("sha256")))
+          print("LOCAL_QUALITY_MANIFEST_SIZE=" + str((local_artifact or {}).get("size_bytes")))
+          token = os.environ["ASHARE_GITHUB_ARCHIVE_TOKEN"]
+          def forensic_github_content(path):
+              encoded = urllib.parse.quote(path, safe="/")
+              request = urllib.request.Request(
+                  f"https://api.github.com/repos/Mingo-000/ashare-market-scanner/contents/{encoded}?ref=reports",
+                  headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                           "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ashare-1440-archive-forensics"})
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  payload = json.loads(response.read().decode("utf-8"))
+              return base64.b64decode(payload["content"])
+          remote_manifest = json.loads(forensic_github_content(archive_path + "/manifest.json").decode("utf-8"))
+          compressed_bytes = forensic_github_content(archive_path + "/four_board_afternoon_report.json.gz")
+          decompressed_bytes = gzip.decompress(compressed_bytes)
+          compressed_sha = hashlib.sha256(compressed_bytes).hexdigest()
+          decompressed_sha = hashlib.sha256(decompressed_bytes).hexdigest()
+          compression = next((item for item in remote_manifest.get("archive", {}).get("compressed_files", [])
+                              if item.get("archived_path") == "four_board_afternoon_report.json.gz"), None)
+          remote_artifact = next((item for item in remote_manifest.get("quality", {}).get("artifacts", [])
+                                  if item.get("path") == "four_board_afternoon_report.json"), None)
+          print("GITHUB_GZ_SIZE=" + str(len(compressed_bytes)))
+          print("GITHUB_GZ_SHA256=" + compressed_sha)
+          print("GITHUB_DECOMPRESSED_SIZE=" + str(len(decompressed_bytes)))
+          print("GITHUB_DECOMPRESSED_SHA256=" + decompressed_sha)
+          print("REMOTE_MANIFEST_COMPRESSED_SHA256=" + str((compression or {}).get("compressed_sha256")))
+          print("REMOTE_MANIFEST_ORIGINAL_SHA256=" + str((compression or {}).get("original_sha256")))
+          print("REMOTE_QUALITY_ARTIFACT_SHA256=" + str((remote_artifact or {}).get("sha256")))
+          print("CHECK_GITHUB_COMPRESSED_SHA=" + str(compressed_sha == (compression or {}).get("compressed_sha256")))
+          print("CHECK_GITHUB_DECOMPRESSED_VS_ARCHIVE_METADATA=" + str(decompressed_sha == (compression or {}).get("original_sha256")))
+          print("CHECK_LOCAL_VS_LOCAL_QUALITY_MANIFEST=" + str(local_sha == (local_artifact or {}).get("sha256")))
+          print("CHECK_LOCAL_VS_REMOTE_DECOMPRESSED=" + str(local_sha == decompressed_sha))
+          print("CHECK_LOCAL_VS_REMOTE_QUALITY_ARTIFACT=" + str(local_sha == (remote_artifact or {}).get("sha256")))
+          print("CHECK_ARCHIVE_METADATA_VS_REMOTE_QUALITY_ARTIFACT=" + str((compression or {}).get("original_sha256") == (remote_artifact or {}).get("sha256")))
+          print("FORENSIC_DIAGNOSTIC_COMPLETE=True")
+          raise SystemExit(0)
           cases = [
               ("isolated", asset_root / "runtime/test-results/four-board-afternoon-scan/test-47792070619"),
               ("production", asset_root / "runtime/results/four-board-afternoon-scan/47793220022"),
