@@ -188,15 +188,18 @@ jobs:
         run: |
           python - <<'PY'
           import json
-          from ashare.storage.paths import results_root
+          from ashare.storage.paths import results_root, data_root
+          from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path
           root = results_root("four-board-afternoon-scan")
           report = json.loads((root / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           summary = json.loads((root / "run_summary.json").read_text(encoding="utf-8"))
+          collection_manifest = json.loads(collection_manifest_path(report["trade_date"], str(report["collection_run_id"]), data_root()).read_text(encoding="utf-8"))
           assert report["decision_time"] == "10:30", report.get("decision_time")
           assert report["target_interval"] == "10:25-10:30", report.get("target_interval")
-          assert manifest["target_time"] == "10:30", manifest.get("target_time")
-          assert manifest["target_interval"] == "10:25-10:30", manifest.get("target_interval")
+          assert collection_manifest["target_time"] == "10:30", collection_manifest.get("target_time")
+          assert collection_manifest["target_interval"] == "10:25-10:30", collection_manifest.get("target_interval")
+          assert collection_manifest["status"] == "PASS", collection_manifest.get("status")
           assert report["overall_status"] == "PASS", report.get("overall_status")
           assert len(report["boards"]) == 4
           assert all(b["status"] == "PASS" and b["coverage"] == 1.0 for b in report["boards"])
