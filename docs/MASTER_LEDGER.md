@@ -590,3 +590,15 @@
 
 - 10:45 E2E预检门禁进一步扩展：对本轮涉及的contracts、strategy adapter、auction analysis/strategy、market-context resolver及盘中编排模块执行py_compile；定向单测增加strategy layer architecture、auction input contracts及auction strategy覆盖。Workflow更新提交：`d8cb9a12e973cf240c9168452919b0a60b40a7e2`。
 - 竞价策略专项回归同步调整：源记录类型仍由采集层契约校验，但策略层不再因business_signal_time或source_timestamp的具体时钟标签拒绝数据；新增非固定时间标签仍可进入策略评估的单测。测试提交：`ab5e6375fce4d69ca9540cf19ac222a83e2ebfbe`。
+
+
+## 25. 11:10隔离E2E版本与市场行情覆盖口径核验（2026-12-08，北京时间）
+
+- 新增独立手动工作流 `.github/workflows/four-board-1110-e2e-simulation.yml`，以14:40完整E2E流程为基准，目标K线为11:05–11:10。采集步骤单独设置`TARGET_TIME=11:10`；市场环境通过采集任务`market-context-1110`生成1110版本；分析、策略、报告继续从本次采集Manifest读取时间、区间和版本，不在下游另设时间门禁。
+- 11:10运行使用独立目录`runtime/test-data/four-board-1110/<github.run_id>`、独立结果/研究/诊断运行ID及test归档模式，不覆盖正式业务数据或14:40流程。工作流仅workflow_dispatch手动触发；本次未触发，待用户在北京时间11:10手动启动。质量门禁通过后会沿用原测试SMTP配置发送测试报告，并归档至reports/test。
+- 11:10市场环境版本已加入采集层版本集合、runner任务入口和collection_task路由；工作流增加相关模块编译检查，并要求板块指数行情覆盖率与成分关系覆盖率均为100%。
+- 10:45 Run [47973326131](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/47973326131)市场数据口径复核：1119是成分关系主表中的全部行业/概念板块；305是主表中标记有板块指数行情来源的板块；814是只有成分关系、没有板块指数行情的板块。该Run的305/305指数行情全部采集成功，sector_daily_coverage=100%，成分关系覆盖率=100%，没有缺失/额外/重复/无效行情记录。接口3次请求均HTTP 200。故1119与305的差值不是采集漏数，而是数据源可提供指数行情的板块范围不同。报告应分别展示“全部板块”“有指数行情板块”“仅成分关系板块”，避免将814误解为行情采集失败。
+- 该Run的板块行情记录中`volume_change_pct`和`volume_increase_ratio`为null；这是缺少可用的前一时点/成交量变化比较值，不代表当日板块指数行情没有采集。需另行审查前一时点快照匹配和成交量字段定义，不得把它与305/305行情覆盖率混为一谈。
+- **撤销错误重试方案：**用户明确指出增加重试次数不能解决根因。已从`ashare/collectors/afternoon_1440.py`撤销目标bar缺失后的三轮重试及重试统计字段；从`ashare/orchestration/market_kline_task.py`撤销Manifest重试字段；移除重试恢复测试，改为验证缺失bar在首轮结果中被如实记录且不重试。保留`missing_target_codes`和100%覆盖门槛。沪主板目标bar缺失的首次请求根因仍未确定，不得声称已修复。
+- 主要提交：撤销重试逻辑及测试（`934a486c`、`eb8eef66`、`0c832918`）；新增11:10市场环境版本及任务入口（`6ed7537d`、`9ede6e14`、`1360c49d`）；新增11:10 E2E工作流（`069dd5ae`，后续完善提交`0ee1e50d`）。
+- **验收状态：**11:10工作流及代码已提交main，但尚未由Runner执行本次编译/单测，也未执行11:10 E2E。不得宣称11:10链路已通过。生产Cron继续暂停；未触发正式采集、正式邮件或正式归档。
