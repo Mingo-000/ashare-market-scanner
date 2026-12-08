@@ -29,6 +29,8 @@ BJ=timezone(timedelta(hours=8))
 P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 BOARDS_ORDER=("main_sh","main_sz","chinext","star")
+from ashare.orchestration.board_selection import BOARD_CODES, parse_board_selection, selection_label
+from ashare.reporting.chart_selection import select_chart_candidates
 def load_history(board):
     try:
         return load_daily_history_by_code(board)
@@ -52,88 +54,106 @@ def scan_board(board,trade_date):
     errors=collection["errors"]
     daily=load_history(board)
     valid=collection["valid_target_bars"]
-    rows=[]; candidates=[]; all_stock_rows=[]
+    rows=[]; candidates=[]; all_stock_rows=[]; analysis_failures=[]
     raw=collection["raw_rows"]; parsed=collection["parsed_rows"]; bad=collection["bad_rows"]
     completed_codes=set()
     stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","收盘价高于当日最低价","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
     for s,bars,_ in results:
-        completed_codes.add(s["code"])
-        prior_history=daily.get(s["sec_code"])
-        request=Intraday1440Input(
-            version=DataVersion(
-                trade_date=trade_date, decision_time=target_time,
-                snapshot_version=snapshot_version, source="Tencent 5-minute bars + persisted daily bars",
-                completeness_status="AVAILABLE" if prior_history is not None and len(prior_history) >= 5 else ("PARTIAL" if prior_history is not None and not prior_history.empty else "MISSING"),
-                missing_sources=() if prior_history is not None and len(prior_history) >= 5 else ("prior_daily_history_less_than_5",),
-            ),
-            board=board, stock=s, intraday_bars=bars,
-            prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
-        )
-        features,data_status=extract_intraday_features(request)
-        if features is not None and len(features.get("prior_five_daily_rows", [])) != 5:
-            features, data_status = None, "insufficient_prior_daily_history"
-        if features is not None:
-            strategy_input = prepare_strategy_input(
-                "intraday_1440", features, trade_date=trade_date,
-                snapshot_version=request.version.snapshot_version,
-                data_status=request.version.completeness_status,
+        try:
+            completed_codes.add(s["code"])
+            prior_history=daily.get(s["sec_code"])
+            request=Intraday1440Input(
+                version=DataVersion(
+                    trade_date=trade_date, decision_time=target_time,
+                    snapshot_version=snapshot_version, source="Tencent 5-minute bars + persisted daily bars",
+                    completeness_status="AVAILABLE" if prior_history is not None and len(prior_history) >= 5 else ("PARTIAL" if prior_history is not None and not prior_history.empty else "MISSING"),
+                    missing_sources=() if prior_history is not None and len(prior_history) >= 5 else ("prior_daily_history_less_than_5",),
+                ),
+                board=board, stock=s, intraday_bars=bars,
+                prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
             )
-            strategy_result = execute_strategy("intraday_1440", strategy_input, params=P)
-            rec = to_report_payload(strategy_result)
-            reason = strategy_result["reason"]
-        else:
-            rec,reason=None,data_status
-        reasons[reason]+=1
-        if rec:
-            all_stock_rows.append({**rec,"screening_result":reason})
-        else:
-            all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":s["code"],"name":s["name"],
-                "bar_time":trade_date+" "+target_time,"data_status":reason,"strategy_status":"NOT_EVALUATED",
-                "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
-                "score_total":None,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason})
-        if rec:
-            rows.append(rec)
-            checks=[
-              ("阳线",rec["session_close"]>rec["session_open"]),
-              ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
-              ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",rec["today_vs_previous_day_volume_multiple"] is not None and P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
-              ("昨日成交量/此前3个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"] is not None and rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
-              ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
-              ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
-              ("收盘价高于当日最低价",rec["session_close"]>rec["session_low"]),
-              ("A/B形态通过",rec["final_candidate"])]
-            alive=True
-            for name,ok in checks:
-                if alive and ok: counts[name]+=1
-                else: alive=False
-            if rec["final_candidate"]:
-                # Rendering is deferred to the main thread; matplotlib is not
-                # invoked concurrently with the four board scans.
-                rec["_chart_history_key"]=s["sec_code"]
-                candidates.append(rec)
+            features,data_status=extract_intraday_features(request)
+            if features is not None and len(features.get("prior_five_daily_rows", [])) != 5:
+                features, data_status = None, "insufficient_prior_daily_history"
+            if features is not None:
+                strategy_input = prepare_strategy_input(
+                    "intraday_1440", features, trade_date=trade_date,
+                    snapshot_version=request.version.snapshot_version,
+                    data_status=request.version.completeness_status,
+                )
+                strategy_result = execute_strategy("intraday_1440", strategy_input, params=P)
+                rec = to_report_payload(strategy_result)
+                reason = strategy_result["reason"]
+            else:
+                rec,reason=None,data_status
+            reasons[reason]+=1
+            if rec:
+                all_stock_rows.append({**rec,"screening_result":reason})
+            else:
+                all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":s["code"],"name":s["name"],
+                    "bar_time":trade_date+" "+target_time,"data_status":reason,"strategy_status":"NOT_EVALUATED",
+                    "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
+                    "score_total":None,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason})
+            if rec:
+                rows.append(rec)
+                checks=[
+                  ("阳线",rec["session_close"]>rec["session_open"]),
+                  ("收盘高于昨收",rec["session_close"]>rec["yesterday_close"]),
+                  ("当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍",rec["today_vs_previous_day_volume_multiple"] is not None and P["today_vs_prevday_min"]<=rec["today_vs_previous_day_volume_multiple"]<=P["today_vs_prevday_max"]),
+                  ("昨日成交量/此前3个交易日全天均量≤0.85",rec["yesterday_vs_previous_3day_avg_multiple"] is not None and rec["yesterday_vs_previous_3day_avg_multiple"]<=P["yesterday_volume_ratio_max"]),
+                  ("MA5乖离率0%–6%",P["ma5_deviation_min"]<=rec["ma5_deviation_pct"]<=P["ma5_deviation_max"]),
+                  ("上影线≤45%",rec["upper_shadow_ratio"]<=P["upper_shadow_ratio_max"]),
+                  ("收盘价高于当日最低价",rec["session_close"]>rec["session_low"]),
+                  ("A/B形态通过",rec["final_candidate"])]
+                alive=True
+                for name,ok in checks:
+                    if alive and ok: counts[name]+=1
+                    else: alive=False
+                if rec["final_candidate"]:
+                    # Rendering is deferred to the main thread; matplotlib is not
+                    # invoked concurrently with the four board scans.
+                    rec["_chart_history_key"]=s["sec_code"]
+                    candidates.append(rec)
+
+        except Exception as exc:
+            failure={"code":s.get("code",""),"name":s.get("name",""),"board":board,
+                "failure_stage":"analysis","error":repr(exc)[:240]}
+            analysis_failures.append(failure)
+            reasons["analysis_error"]+=1
+            all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":s.get("code",""),
+                "name":s.get("name",""),"bar_time":trade_date+" "+target_time,
+                "data_status":"AVAILABLE","strategy_status":"FAIL","failure_stage":"analysis",
+                "failure_reason":failure["error"],"score_total":None,"final_candidate":False,
+                "screening_result":"analysis_error","first_failed_filter":"analysis_error"})
     # Keep API failures in the full-universe CSV; do not disguise them as strategy failures.
     for err in errors:
         code=err["code"]
         if code in completed_codes: continue
         stock=next((x for x in stocks if x["code"]==code),{})
         all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":stock.get("name",""),
-            "bar_time":trade_date+" "+target_time,"data_status":"REQUEST_ERROR","strategy_status":"NOT_EVALUATED",
+            "bar_time":trade_date+" "+target_time,"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+            "failure_stage":"collection","failure_reason":err.get("error","target_bar_missing_after_two_requests"),
             "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
             "score_total":None,"final_candidate":False,"screening_result":"request_error","first_failed_filter":"request_error",
             "request_error":err["error"]})
         reasons["request_error"]+=1
     coverage=valid/max(len(stocks),1)
-    # Formal delivery requires complete target-bar coverage and zero request errors.
-    status="PASS" if len(stocks)>0 and valid==len(stocks) and not errors else "FAILED"
+    collection_fail_count=len(errors)
+    analysis_fail_count=len(analysis_failures)
+    failed_count=collection_fail_count+analysis_fail_count
+    status="PASS" if len(stocks)>0 and failed_count==0 else ("PARTIAL" if valid>0 else "FAILED")
     candidates.sort(key=lambda x:(-(x.get("score_total") or 0),
                                   -(x["today_vs_previous_day_volume_multiple"] or 0),x["code"]))
     ordered=[("股票池总数",len(stocks)),("目标K线有效",valid)]
     for k in stage_names[1:]:ordered.append((k,counts[k]))
     return {"board":board,"board_name":BOARDS[board],"universe_count":len(stocks),"valid_target_bars":valid,
       "coverage":round(coverage,4),"raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
-      "request_errors":len(errors),"errors_sample":errors[:10],"collection_file":collection["collection_file"],"status":status,"candidate_count":len(candidates),
+      "request_errors":collection_fail_count,"collection_fail_count":collection_fail_count,
+      "analysis_fail_count":analysis_fail_count,"failed_count":failed_count,
+      "analysis_failures_sample":analysis_failures[:10],
+      "errors_sample":errors[:10],"collection_file":collection["collection_file"],"status":status,"candidate_count":len(candidates),
       "ab_candidate_count":sum(bool(c["pattern_A_pass"] or c["pattern_B_pass"]) for c in candidates),
       "limit_up_count":sum(bool(c["limit_up_at_target"]) for c in candidates),
       "ab_and_limit_up_overlap_count":sum(bool((c["pattern_A_pass"] or c["pattern_B_pass"]) and c["limit_up_at_target"]) for c in candidates),
@@ -165,6 +185,9 @@ def main():
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+    selected_boards = tuple(collection_manifest.get("selected_boards") or (item.get("board") for item in collection_manifest.get("boards", [])))
+    if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
+        raise RuntimeError("Collection manifest has an empty or invalid selected_boards list")
     target_time = str(collection_manifest["target_time"])
     target_interval = str(collection_manifest["target_interval"])
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
@@ -185,35 +208,34 @@ def main():
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
-      "strategy_parameters":P,"boards":[]}
-    # Run the four independent board scans concurrently while keeping the
-    # total collector request concurrency at the former 12-worker ceiling.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(scan_board, board, trade_date): board for board in BOARDS}
+      "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
+      "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
+    with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
+        futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
         for future in as_completed(futures):
             board = futures[future]
-            print(f"STARTED {board}", flush=True)
             try:
                 result = future.result()
             except Exception as e:
                 print(f"BOARD_SCAN_FAILED {board}: {type(e).__name__}: {e!r}", flush=True)
                 result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
+                    "failure_stage":"analysis","failed_count":1,"collection_fail_count":0,"analysis_fail_count":1,
                     "universe_count": 0, "valid_target_bars": 0, "coverage": 0.0, "raw_5m_rows": 0,
                     "parsed_5m_rows": 0, "timestamp_parse_errors": 0, "request_errors": 0,
                     "candidate_count": 0, "reason_counts": {}, "filter_stages": [], "elapsed_seconds": 0,
                     "candidates": [], "validation_rows": [], "all_stock_rows": []}
             report["boards"].append(result)
-            print(f"DONE {board}: status={result['status']} coverage={result['coverage']:.2%} candidates={result['candidate_count']}", flush=True)
     report["boards"].sort(key=lambda item: BOARDS_ORDER.index(item["board"]) if item.get("board") in BOARDS_ORDER else 99)
+    chart_selection = select_chart_candidates(report["boards"], selected_boards)
+    report["chart_selection"] = chart_selection["summary"]
     for board_result in report["boards"]:
         board = board_result.get("board", "")
         daily_history = board_result.pop("_daily_history", {})
         for candidate in board_result.get("candidates", []):
             history_key = candidate.pop("_chart_history_key", candidate.get("code", ""))
-            score = candidate.get("score_total")
-            if score is not None and float(score) < 80:
+            if not candidate.get("chart_selected"):
                 candidate["chart_file"] = ""
-                candidate["chart_status"] = "OMITTED_SCORE_BELOW_80"
+                candidate["chart_status"] = "NOT_SELECTED_CAPACITY"
                 continue
             try:
                 candidate["chart_file"] = build_candidate_chart(
@@ -221,6 +243,7 @@ def main():
                     candidate, trade_date, daily_history.get(history_key), OUT,
                 )
                 candidate["chart_status"] = "GENERATED"
+                print(f"ACTION_LOG code={candidate.get('code','')} name={candidate.get('name','')} score={candidate.get('score_total','NA')}", flush=True)
             except Exception as chart_error:
                 candidate["chart_error"] = repr(chart_error)
                 candidate["chart_file"] = ""
@@ -232,9 +255,17 @@ def main():
     report["candidate_total"]=sum(x["candidate_count"] for x in report["boards"])
     report["collection_manifest_file"]=next((b.get("collection_manifest_file") for b in report["boards"] if b.get("collection_manifest_file")),None)
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
-    report["overall_status"]="PASS" if (
-        len(report["boards"])==4 and all(x["status"]=="PASS" for x in report["boards"]) and market_context["status"]=="PASS"
-    ) else "FAILED_INCOMPLETE_INPUTS"
+    any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
+    all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
+    if market_context["status"] == "PASS" and all_pass:
+        report["overall_status"] = "PASS"
+    elif market_context["status"] == "PASS" and any_valid_board:
+        report["overall_status"] = "PARTIAL"
+    else:
+        report["overall_status"] = "FAILED_INCOMPLETE_INPUTS"
+    report["collection_fail_count"] = sum(int(x.get("collection_fail_count", x.get("request_errors", 0))) for x in report["boards"])
+    report["analysis_fail_count"] = sum(int(x.get("analysis_fail_count", 0)) for x in report["boards"])
+    report["failed_total"] = report["collection_fail_count"] + report["analysis_fail_count"]
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
     report["overlap_total"]=sum(x.get("ab_and_limit_up_overlap_count",0) for x in report["boards"])
@@ -242,11 +273,7 @@ def main():
     report["score_weights"]={"shape":30,"volume":25,"ma5_position":20,"candle_quality":15,"price_position":10}
     report["scoring_note"]="初始启发式排序分数，不是成功概率；权重与分项映射需通过历史回测校准。"
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
-    report["chart_policy"] = {
-        "minimum_score_for_chart": 80,
-        "below_threshold": "candidate remains eligible and in CSV; chart is not generated or emailed",
-        "score_threshold_is_not_a_candidate_filter": True,
-    }
+    report["chart_policy"] = {**chart_selection["summary"], "score_threshold": None}
     csv_paths=save_screening_csvs(report)
     report["email_status"]="PENDING_QUALITY_GATE"
     report["archive_status"]="PENDING_QUALITY_GATE"
@@ -275,16 +302,18 @@ def main():
         "market_context_status":(report.get("market_context") or {}).get("status"),
         "market_context_summary":(report.get("market_context") or {}).get("summary",{}),
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
+        "board_selection":report["board_selection"],"collection_fail_count":report["collection_fail_count"],
+        "analysis_fail_count":report["analysis_fail_count"],"failed_total":report["failed_total"],
         "email_status":report["email_status"],"archive_status":report["archive_status"],
         "report_quality_status":quality["status"],"quality_errors":quality.get("errors",[]),
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
     quality=finalize_report("intraday",report,OUT,required_files)
 
     email_status=report["email_status"]
     archive={"status":"BLOCKED_INPUT_OR_QUALITY_FAILED"}
-    delivery_gate_pass = quality["status"] == "PASS" and report["overall_status"] == "PASS"
+    delivery_gate_pass = quality["status"] == "PASS" and report["overall_status"] in {"PASS", "PARTIAL"}
     if delivery_gate_pass:
         def deliver_email():
             if notifications_disabled:
@@ -331,8 +360,8 @@ def main():
     print("CONSOLIDATED_EMAIL_STATUS="+email_status,flush=True)
     print("REPORT_QUALITY_STATUS="+final_quality["status"],flush=True)
     print("REPORT_ARCHIVE_STATUS="+archive.get("status","FAILED"),flush=True)
-    if final_quality["status"]!="PASS" or report["overall_status"]!="PASS":
-        raise SystemExit("Intraday delivery blocked: input completeness or final report quality gate failed")
+    if final_quality["status"]!="PASS" or report["overall_status"] not in {"PASS", "PARTIAL"}:
+        raise SystemExit("Intraday delivery blocked: market context or report quality gate failed")
     if archive.get("status")!="ARCHIVED":
         raise SystemExit("Report archive failed after independent email dispatch; preserve report and retry archive only")
     if not notifications_disabled and not email_status.startswith("SMTP_ACCEPTED"):
