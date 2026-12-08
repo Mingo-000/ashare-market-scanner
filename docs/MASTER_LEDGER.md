@@ -587,3 +587,5 @@
 - 主要提交：`fa0186b8`（通用输入契约）、`a417d4bb`（策略输入适配）、`d394908c`（契约测试）、`34ed8a3c`/`0a066006`（市场快照动态版本）、`db403044`/`4deba2aa`（缺失bar重试）、`bd436076`（采集Manifest版本及诊断）、`5190eab8`（读取Manifest元数据）、`c346aba9`（分析编排读取采集Manifest）、`a53ca696`/`f2fd20d9`/`644c80fb`（10:45 E2E Workflow时间配置与动态断言）、`fe910314`/`2372901f`/`4f6b98a3`（回归测试）、`f58cbf3a`/`03118ebb`（竞价分析/策略移除固定时间门禁）、`3d699dcd`（输入契约文档）。
 - **验收状态：代码和测试已提交main，尚未在云Runner执行本轮编译/单测，也尚未重跑10:45 E2E。** 因此不能宣称沪主板缺失bar已在真实数据源重试后恢复，不能宣称完整分析/评分/图表/邮件/测试归档回读已通过。需要触发新的10:45隔离E2E Run核验。
 - 本轮未触发生产采集、正式邮件、正式归档或生产Cron；生产Cron继续暂停。10:45 E2E只有质量门禁通过后才会沿用原测试SMTP配置发送测试邮件并归档到test路径。
+
+- 10:45 E2E预检门禁进一步扩展：对本轮涉及的contracts、strategy adapter、auction analysis/strategy、market-context resolver及盘中编排模块执行py_compile；定向单测增加strategy layer architecture、auction input contracts及auction strategy覆盖。Workflow更新提交：`d8cb9a12e973cf240c9168452919b0a60b40a7e2`。
