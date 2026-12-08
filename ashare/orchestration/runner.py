@@ -13,7 +13,7 @@ BJ = timezone(timedelta(hours=8))
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a task through the unified orchestration layer.")
     parser.add_argument("--task", required=True, choices=(
-        "universe-refresh", "daily-board", "market-context-0926", "market-context-1440",
+        "universe-refresh", "daily-board", "market-context-0926", "market-context-1030", "market-context-1440",
         "market-context-1530", "market-constituents-baseline",
         "market-constituents-weekly", "auction-pool", "auction",
         "market-kline-1440", "historical-backfill", "afternoon-1440", "daily-close-analysis", "auction-analysis",
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         return refresh_main()
 
     if args.task in (
-        "market-context-0926", "market-context-1440", "market-context-1530",
+        "market-context-0926", "market-context-1030", "market-context-1440", "market-context-1530",
         "market-constituents-baseline", "market-constituents-weekly", "daily-board",
     ):
         from ashare.orchestration.collection_task import main as task_main
