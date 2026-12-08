@@ -855,3 +855,15 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 为确保修复后的代码被隔离诊断Job执行，更新workflow诊断触发注释并提交：`c4c1e46c46be69da31933111db6a9867256c59cb`。对应Four Board 14:40 E2E Simulation Run [48104755214](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104755214)创建成功，**记录更新时仍为pending**，尚未得到修复后真实压缩文件/解压文件的SHA对比结果。
 - 相关Main Offline Full-System Validation Run [48104287211](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104287211)执行SHA `1a6a0713039963d9b3e143cee3f89a911921e381)：成功；Run [48104608366](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104608366)执行SHA `a09edbce307e1cb717a690406e8d5f5fc04f8a2d)：成功。Run [48104676142](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48104676142)被取消，非业务验收失败。
 - 当前状态：`ROOT_CAUSE_1_CONFIRMED_CONTENTS_API_EMPTY_BODY / GIT_BLOBS_FALLBACK_IMPLEMENTED / ROOT_CAUSE_2_LOCAL_14_BYTE_DRIFT_PENDING / FIXED_READBACK_DIAGNOSTIC_PENDING`。不得标记14:40归档验收PASS，待Run 48104755214完成后继续处理第二个差异。
+
+
+## COS 专用身份与隔离连通性验收（2026-12-09，北京时间）
+
+- 用户已创建 COS Bucket：`ashare-research-archive-1550066518`，地域 `ap-shanghai`，私有权限；CAM 子用户 `ashare-cos-backup`、自定义策略 `AshareCOSArchiveAccess` 已由用户在控制台创建并关联；GitHub Repository Secrets `COS_SECRET_ID`、`COS_SECRET_KEY` 已由用户添加。密钥值不得进入代码、日志或聊天。
+- 当前 `main` 基线：`0bb505d3f3053dc41e62a874949f58eb3ce1b43c`。现有 `ashare/storage/paths.py` 明确规定 COS backend 尚未实现，设置 `ASHARE_STORAGE_BACKEND=cos` 会失败关闭；生产默认仍为 filesystem。
+- 新增独立手动触发工作流 `.github/workflows/cos-connectivity-validation.yml`，只在现有 Tencent Cloud self-hosted Runner 上运行；SDK 安装到该次 Run 的临时目录。固定只访问目标 Bucket，并在 `connectivity-tests/<run_id>/probe.json` 写入一份小型合成探针。
+- 验收动作：上传、HEAD大小检查、指定前缀列表、下载字节及SHA-256核对；随后尝试删除唯一的探针对象，要求CAM拒绝删除，并再次HEAD确认对象仍存在。若删除成功，工作流失败并报告权限过宽。删除被拒绝时探针对象会保留在COS（很小的测试文件），因该身份没有删除权限，不会自动清理。
+- 新增说明文档 `docs/COS_CONNECTIVITY_VALIDATION.md`。不接触A股原始数据、正式报告、研究结果、现有归档；不修改14:40/15:30等生产工作流、调度、存储根路径、Runner服务或filesystem后端；不迁移数据。
+- 腾讯云官方授权文档核对：对象级操作资源可限定为 `qcs::cos:ap-shanghai:uid/1550066518:ashare-research-archive-1550066518/*`；查询对象列表（`name/cos:GetBucket`）和HeadBucket使用桶级资源 `qcs::cos:ap-shanghai:uid/1550066518:ashare-research-archive-1550066518/`。此前已创建策略中的GetBucket资源需在真实Run中验证；若列表权限失败，应按官方桶级资源格式修正策略，而不是放宽到所有资源。
+- 分支：`feat/cos-connectivity-validation`，基于上述main SHA。工作流与说明文档已提交该分支；尚未运行真实Runner验收，故凭证有效性、实际桶策略授权和上传下载能力仍为PENDING。需通过该分支上的Actions手动运行工作流；全部验收项通过后再合并main。
+- 本轮未创建正式COS适配器，未启用COS生产后端，未执行数据迁移。后续生产适配器仍须另行完成对象版本/防覆盖、Manifest、SHA-256、原子发布、分块上传、分页读取、重试、并发和成本验证，并逐个核验业务调用方。
