@@ -12,7 +12,7 @@ from ashare.analysis.data_access.intraday_snapshots import collection_manifest_p
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
-TARGET_TIME = "14:40"
+TARGET_TIME = os.getenv("TARGET_TIME", "14:40").strip()
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -62,7 +62,7 @@ def main(trade_date: str | None = None) -> int:
     manifest = {
         "schema_version": "ashare_intraday_collection_manifest_v1",
         "trade_date": trade_date, "run_id": str(run_id), "target_time": TARGET_TIME,
-        "target_interval": "14:35-14:40", "source": "tencent_native_5m_kline",
+        "target_interval": f"{(datetime.strptime(TARGET_TIME, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}", "source": "tencent_native_5m_kline",
         "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
         "started_at_bj": started.isoformat(timespec="seconds"),
         "completed_at_bj": datetime.now(BJ).isoformat(timespec="seconds"),
