@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Daily-bar collection business module: fetch, validate, and persist one board."""
-import csv, json, re, time, os, socket
+import atexit, csv, json, re, time, os, socket, multiprocessing
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
@@ -10,6 +11,27 @@ from ashare.storage.paths import data_root, universe_path, results_root
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
 MAX_REQUEST_ATTEMPTS = 3
+DEFAULT_FETCH_WORKERS = 3
+MAX_FETCH_WORKERS = 4
+
+
+def daily_fetch_workers():
+    raw = os.getenv("DAILY_FETCH_WORKERS", str(DEFAULT_FETCH_WORKERS)).strip()
+    try:
+        workers = int(raw)
+    except ValueError as exc:
+        raise RuntimeError("DAILY_FETCH_WORKERS must be an integer") from exc
+    if not 1 <= workers <= MAX_FETCH_WORKERS:
+        raise RuntimeError(f"DAILY_FETCH_WORKERS must be between 1 and {MAX_FETCH_WORKERS}")
+    return workers
+
+
+def _init_baostock_worker():
+    """Give each spawned worker its own BaoStock session; never share sockets."""
+    login = bs.login()
+    if login.error_code != "0":
+        raise RuntimeError("BaoStock worker login failed: " + login.error_msg)
+    atexit.register(bs.logout)
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -142,11 +164,23 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
+        workers = daily_fetch_workers()
+        report["fetch_workers"] = workers
+        print(f"DAILY_FETCH_PARALLELISM workers={workers} transport=isolated-process-sessions", flush=True)
         request_start=time.monotonic()
-        for i,stock in enumerate(universe,1):
-            try:
-                one_start=time.monotonic()
-                rows, fetch_error, retries=fetch_stock_rows(stock["code"],dates[0],dates[-1])
+        with ProcessPoolExecutor(
+            max_workers=workers,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=_init_baostock_worker,
+        ) as fetch_pool:
+            fetch_futures = [
+                fetch_pool.submit(fetch_stock_rows, stock["code"], dates[0], dates[-1])
+                for stock in universe
+            ]
+            for i,(stock,fetch_future) in enumerate(zip(universe,fetch_futures),1):
+                try:
+                    one_start=time.monotonic()
+                    rows, fetch_error, retries=fetch_future.result()
                 one_elapsed=time.monotonic()-one_start
                 slowest_request=max(slowest_request,one_elapsed)
                 retry_count+=retries
