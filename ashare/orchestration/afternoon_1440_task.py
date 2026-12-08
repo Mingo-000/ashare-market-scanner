@@ -30,6 +30,7 @@ P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 BOARDS_ORDER=("main_sh","main_sz","chinext","star")
 TARGET_TIME=os.getenv("TARGET_TIME","14:40")
+TARGET_INTERVAL=f"{(datetime.strptime(TARGET_TIME, '%H:%M')-timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}"
 def load_history(board):
     try:
         return load_daily_history_by_code(board)
@@ -175,7 +176,7 @@ def main():
         "missing_files": market_context.get("missing_files", []),
         "error": market_context.get("error"),
     }
-    report={"trade_date":trade_date,"decision_time":TARGET_TIME,"target_interval":"14:35-14:40","target_bar_end_time":TARGET_TIME,
+    report={"trade_date":trade_date,"decision_time":TARGET_TIME,"target_interval":TARGET_INTERVAL,"target_bar_end_time":TARGET_TIME,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
@@ -232,7 +233,7 @@ def main():
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
     report["overlap_total"]=sum(x.get("ab_and_limit_up_overlap_count",0) for x in report["boards"])
-    report["selection_policy"]="仅A/B形态通过者进入正文推荐；14:40涨停只作为附加标签，不单独纳入候选；评分仅排序，不改变A/B硬条件；覆盖率只作诊断，缺失股票保留在全量CSV。"
+    report["selection_policy"]="仅A/B形态通过者进入正文推荐；目标时点涨停只作为附加标签，不单独纳入候选；评分仅排序，不改变A/B硬条件；覆盖率只作诊断，缺失股票保留在全量CSV。"
     report["score_weights"]={"shape":30,"volume":25,"ma5_position":20,"candle_quality":15,"price_position":10}
     report["scoring_note"]="初始启发式排序分数，不是成功概率；权重与分项映射需通过历史回测校准。"
     report["csv_universe_rows"]=sum(len(b.get("all_stock_rows",[])) for b in report["boards"])
