@@ -1,9 +1,5 @@
 name: Four Board 11:10 End-to-End Simulation
 on:
-  push:
-    branches: [main]
-    paths:
-      - "tests/e2e_triggers/10-45-pipeline.txt"
   workflow_dispatch:
     inputs:
       trade_date:
