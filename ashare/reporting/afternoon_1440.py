@@ -1,4 +1,4 @@
-"""14:40 report artifact generation; strategy and delivery are separate layers."""
+"""Intraday report artifact generation; collection provenance is rendered as metadata."""
 
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.templates.afternoon_1440 import render_email as render_afternoon_email
@@ -26,7 +26,7 @@ def write_reports(report, out_dir):
     clean={k:v for k,v in report.items()}
     for b in clean["boards"]: b.pop("validation_rows",None)
     write_json_report(out_dir/"four_board_afternoon_report.json",clean)
-    decision_time=str(report.get("decision_time","14:40"))
+    decision_time=str(report.get("decision_time") or "采集截止")
     md=[f"# A股四大板块时点筛选 {report['trade_date']} {decision_time}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
@@ -63,7 +63,7 @@ def save_candidate_chart(stock, rec, trade_date, history, out_dir):
     current=pd.DataFrame([{
         "date":pd.Timestamp(trade_date),"open":rec["session_open"],
         "high":rec["session_high"],"low":rec["session_low"],
-        "close":rec["session_close"],"volume":rec["today_cum_volume_to_1440"],
+        "close":rec["session_close"],"volume":rec["today_cum_volume_to_cutoff"],
     }])
     d=pd.concat([d[["date","open","high","low","close","volume"]],current],ignore_index=True)
     d=d.sort_values("date").drop_duplicates("date",keep="last").reset_index(drop=True)
