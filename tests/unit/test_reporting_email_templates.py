@@ -20,7 +20,7 @@ class ReportingEmailTemplateTests(unittest.TestCase):
         self.assertIn("涨停只作为附加标签", draft["plain_text"])
         self.assertIn("不单独纳入候选", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
-        self.assertIn("全市场逐股筛选结果保留在云端报告及GitHub归档中", draft["html_text"])
+        self.assertIn("全市场逐股筛选结果保留在现有报告归档中", draft["html_text"])
 
     def test_1530_template_keeps_intersection_wording(self):
         with tempfile.TemporaryDirectory() as temp:
