@@ -1,4 +1,4 @@
-"""14:40 strategy filters, A/B classification and ranking."""
+"""Intraday strategy filters, A/B classification and ranking."""
 from __future__ import annotations
 
 from ashare.strategies.adapters import evaluate_ab_daily_rows, score_afternoon_record
@@ -6,7 +6,7 @@ from ashare.strategies.scoring import score_afternoon_1440_fallback
 
 
 def evaluate_intraday_strategy(features, params):
-    """Apply the existing hard filters and A/B pattern rules to 14:40 features."""
+    """Apply the existing hard filters and A/B pattern rules to collected intraday features."""
     if features is None:
         return None, "missing_analysis_features"
     close = float(features["session_close"])
@@ -22,7 +22,7 @@ def evaluate_intraday_strategy(features, params):
     limit_pct = 0.20 if features["board"] in ("star", "chinext") else (0.05 if is_st else 0.10)
     limit_price = round(previous_close * (1 + limit_pct) + 1e-9, 2)
     limit_up = close >= limit_price - 0.011
-    decision_time = str(features.get("decision_time", "14:40"))
+    decision_time = str(features.get("decision_time") or "采集截止")
     checks = [
         (f"阳线（{decision_time}价格>当日开盘）", close > open_price),
         ("收盘高于昨收", close > previous_close),
