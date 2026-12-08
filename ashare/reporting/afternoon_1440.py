@@ -26,7 +26,8 @@ def write_reports(report, out_dir):
     clean={k:v for k,v in report.items()}
     for b in clean["boards"]: b.pop("validation_rows",None)
     write_json_report(out_dir/"four_board_afternoon_report.json",clean)
-    md=[f"# A股四大板块尾盘筛选 {report['trade_date']}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
+    decision_time=str(report.get("decision_time","14:40"))
+    md=[f"# A股四大板块时点筛选 {report['trade_date']} {decision_time}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
@@ -34,13 +35,13 @@ def write_reports(report, out_dir):
                  f"- 策略有效评估：{b.get('strategy_evaluated_count', 0)}；历史日线不足5日未评估：{b.get('strategy_excluded_history_count', 0)}",""]
         for c in b.get("candidates",[]):
             md += [f"### {c['code']} {c['name']}（{'/'.join(c['types'])}）",
-              f"- 14:40价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
-              f"- 当日截至14:40累计量/昨全天：{c['today_vs_previous_day_volume_multiple'] if c['today_vs_previous_day_volume_multiple'] is not None else 'NA'}；昨量/此前3日均量：{c['yesterday_vs_previous_3day_avg_multiple'] if c['yesterday_vs_previous_3day_avg_multiple'] is not None else 'NA'}",
+              f"- {decision_time}价格：{c['session_close']:.2f}；MA5：{c['ma5']:.2f}；乖离率：{c['ma5_deviation_pct']:.2f}%",
+              f"- 当日截至{decision_time}累计量/昨全天：{c['today_vs_previous_day_volume_multiple'] if c['today_vs_previous_day_volume_multiple'] is not None else 'NA'}；昨量/此前3日均量：{c['yesterday_vs_previous_3day_avg_multiple'] if c['yesterday_vs_previous_3day_avg_multiple'] is not None else 'NA'}",
               f"- 下影线：{c['lower_shadow_ratio']:.1%}；上影线：{c['upper_shadow_ratio']:.1%}；收盘位置：{c['close_position']:.1%}",
               f"- 初始评分：{c.get('score_total','NA')}/100（形态{c.get('score_shape','NA')}、成交量{c.get('score_volume','NA')}、MA5{c.get('score_ma5','NA')}、K线{c.get('score_candle','NA')}、价格{c.get('score_price','NA')}）",
               f"- 形态解读：{c['pattern']}",
               ("- 日线图已在云端生成；GitHub归档不上传图表文件" if c.get('chart_file') else ("- 评分低于80分，按邮件瘦身规则不生成图表" if c.get("score_total") is not None and float(c.get("score_total")) < 80 else "- 日线图生成失败")),""]
-    md += ["## 选股口径","- 仅A/B形态通过者进入候选；14:40涨停只作为附加标签，不单独纳入候选。","- 初始100分排序：形态30、成交量25、MA5位置20、K线质量15、价格位置10；不改变A/B硬条件。","- 覆盖率和个别缺失股票仅作运行诊断，不作为选股门槛；缺失股票保留在全量CSV。","- 当日截至14:40累计成交量/前一交易日全天成交量：1.1–3.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:40价格高于当日最低价","- 上影线比例：≤45%","- CSV：四板块逐股14:40 OHLCV及衍生指标。"]
+    md += ["## 选股口径","- 仅A/B形态通过者进入候选；14:40涨停只作为附加标签，不单独纳入候选。","- 初始100分排序：形态30、成交量25、MA5位置20、K线质量15、价格位置10；不改变A/B硬条件。","- 覆盖率和个别缺失股票仅作运行诊断，不作为选股门槛；缺失股票保留在全量CSV。",f"- 当日截至{decision_time}累计成交量/前一交易日全天成交量：1.1–3.5倍","- 昨日成交量/此前3个交易日全天均量：≤0.85","- MA5乖离率：0%–6%","- 下影线比例不设比例门槛，仅要求14:40价格高于当日最低价","- 上影线比例：≤45%","- CSV：四板块逐股14:40 OHLCV及衍生指标。"]
     (out_dir/"four_board_afternoon_report.md").write_text("\n".join(md)+"\n",encoding="utf-8")
 
 
