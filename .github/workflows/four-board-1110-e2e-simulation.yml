@@ -148,7 +148,7 @@ jobs:
       - name: Compile pipeline and run focused regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/contracts.py ashare/strategies/inputs.py ashare/analysis/auction.py ashare/strategies/auction.py ashare/analysis/market_context.py ashare/analysis/data_access/market_snapshots.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/runner.py ashare/orchestration/collection_task.py ashare/collectors/afternoon_1440.py ashare/analysis/contracts.py ashare/strategies/inputs.py ashare/analysis/auction.py ashare/strategies/auction.py ashare/analysis/market_context.py ashare/analysis/data_access/market_snapshots.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
           python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis tests.unit.test_strategy_input_contracts tests.unit.test_market_snapshot_resolution tests.unit.test_strategy_layer_architecture tests.unit.test_auction_input_contracts tests.unit.test_auction_strategy -v
       - name: Collect 11:10 market context snapshot
         run: |
@@ -207,6 +207,7 @@ jobs:
           assert report["email_status"].startswith("SMTP_ACCEPTED_INLINE_DAILY_CHARTS:"), report.get("email_status")
           assert report["market_context"]["summary"]["snapshot_version"] == collection_manifest["snapshot_version"], report["market_context"]["summary"]
           assert report["market_context"]["summary"]["membership_sector_coverage"] == 1.0
+          assert report["market_context"]["summary"]["sector_daily_coverage"] == 1.0
           assert report["market_context"]["summary"]["membership_snapshot_status"] == "PASS"
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
           assert manifest["archive"]["status"] == "ARCHIVED", manifest.get("archive")
