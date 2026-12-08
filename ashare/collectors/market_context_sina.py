@@ -33,7 +33,7 @@ BOARD_TREE_URL = (
     "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
     "Market_Center.getHQNodes"
 )
-VERSIONS = ("0926", "1440", "1530")
+VERSIONS = ("0926", "1030", "1045", "1440", "1530")
 
 # User-approved fixed acceptance count for this Sina board. Sina's independent
 # count endpoint reports 153, while its paginated membership endpoint and
