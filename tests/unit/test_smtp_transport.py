@@ -31,7 +31,7 @@ class SMTPTransportTests(unittest.TestCase):
         client.sendmail.assert_called_once_with(
             "sender@example.com", self.recipients, self.message.as_bytes()
         )
-        client.ehlo.assert_not_called()
+        client.ehlo.assert_called_once_with()
         client.starttls.assert_not_called()
 
     @patch("ashare.notifications.smtp.ssl.create_default_context")
@@ -47,7 +47,7 @@ class SMTPTransportTests(unittest.TestCase):
         )
 
         smtp_plain.assert_called_once_with("smtp.example.com", 587, timeout=120)
-        client.ehlo.assert_called_once_with()
+        self.assertEqual(client.ehlo.call_count, 3)
         client.starttls.assert_called_once_with(context=make_context.return_value)
         client.login.assert_called_once_with("sender@example.com", "secret")
         client.sendmail.assert_called_once_with(
