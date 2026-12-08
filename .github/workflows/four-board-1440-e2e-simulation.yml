@@ -10,12 +10,23 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
+      board_selection:
+        description: "Boards to validate"
+        required: true
+        type: choice
+        options:
+          - ALL
+          - SH
+          - SZ
+          - CY
+          - STAR
+        default: ALL
 
 permissions:
   contents: write
 
 concurrency:
-  group: four-board-1440-pipeline
+  group: four-board-1440-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -31,6 +42,8 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      BOARD_SELECTION: ${{ github.event.inputs.board_selection || 'ALL' }}
+      ASHARE_DISABLE_NOTIFICATIONS: "1"
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -46,11 +59,6 @@ jobs:
       ASHARE_RUN_ID: test-${{ github.run_id }}
       ASHARE_REPORT_ARCHIVE_MODE: test
       ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAIL_TO: ${{ secrets.EMAIL_TO }}
     defaults:
       run:
         shell: bash
@@ -70,8 +78,16 @@ jobs:
           [[ "$source_root" != "$test_root" ]] || { echo "TEST_DATA_ROOT_MUST_DIFFER_FROM_SOURCE"; exit 1; }
           [[ "$test_root" == "$ASHARE_CLOUD_ASSET_ROOT"/runtime/test-data/four-board-1440/* ]] || { echo "TEST_DATA_ROOT_OUTSIDE_ISOLATED_PREFIX"; exit 1; }
           [[ ! -e "$test_root" ]] || { echo "REFUSING_TO_REUSE_EXISTING_TEST_DATA_ROOT=$test_root"; exit 1; }
+          case "$BOARD_SELECTION" in
+            ALL) boards=(main_sh main_sz chinext star) ;;
+            SH) boards=(main_sh) ;;
+            SZ) boards=(main_sz) ;;
+            CY) boards=(chinext) ;;
+            STAR) boards=(star) ;;
+            *) echo "INVALID_BOARD_SELECTION=$BOARD_SELECTION"; exit 1 ;;
+          esac
           required=("$source_root/market_context/sina_sectors")
-          for board in main_sh main_sz chinext star; do
+          for board in "${boards[@]}"; do
             required+=("$source_root/boards/$board/universe.csv" "$source_root/boards/$board/daily")
           done
           required_kb=0
@@ -89,7 +105,7 @@ jobs:
             exit 1
           fi
           mkdir -p "$test_root/boards" "$test_root/market_context"
-          for board in main_sh main_sz chinext star; do
+          for board in "${boards[@]}"; do
             mkdir -p "$test_root/boards/$board"
             cp -a "$source_root/boards/$board/universe.csv" "$test_root/boards/$board/"
             cp -a "$source_root/boards/$board/daily" "$test_root/boards/$board/"
@@ -99,21 +115,6 @@ jobs:
           echo "TEST_DATA_ROOT=$test_root"
           echo "STAGED_INPUT_SIZE_KB=$required_kb"
           find "$test_root" -type f | wc -l | awk '{print "STAGED_INPUT_FILE_COUNT=" $1}'
-      - name: Verify original SMTP configuration is available
-        run: |
-          python - <<'PY'
-          import os
-          required = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_TO")
-          missing = [key for key in required if not os.getenv(key)]
-          if missing:
-              raise SystemExit("SMTP configuration missing required secrets: " + ",".join(missing))
-          recipients = [item.strip() for item in os.environ["EMAIL_TO"].split(",") if item.strip()]
-          if not recipients:
-              raise SystemExit("EMAIL_TO contains no recipients")
-          int(os.environ["SMTP_PORT"])
-          print("SMTP_CONFIGURATION_READY=True")
-          print("SMTP_RECIPIENT_COUNT=" + str(len(recipients)))
-          PY
       - name: Preflight persisted daily history for all four boards
         run: |
           python - <<'PY'
@@ -121,7 +122,9 @@ jobs:
           from ashare.storage.paths import data_root
           from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
           root = data_root()
-          for board in ("main_sh", "main_sz", "chinext", "star"):
+          selection = os.environ.get("BOARD_SELECTION", "ALL")
+          selected = {"ALL": ("main_sh", "main_sz", "chinext", "star"), "SH": ("main_sh",), "SZ": ("main_sz",), "CY": ("chinext",), "STAR": ("star",)}[selection]
+          for board in selected:
               folder = root / "boards" / board / "daily"
               files = sorted(folder.glob("*.csv")) if folder.is_dir() else []
               print(f"DAILY_PREFLIGHT {board}: folder_exists={folder.is_dir()} csv_files={len(files)} first={files[0].name if files else None} last={files[-1].name if files else None}", flush=True)
@@ -200,11 +203,22 @@ jobs:
           collection_manifest = json.loads(Path(collection_manifest_path).read_text(encoding="utf-8"))
           assert report["decision_time"] == collection_manifest["target_time"], report.get("decision_time")
           assert report["overall_status"] in {"PASS", "PARTIAL"}, report.get("overall_status")
-          assert len(report["boards"]) == 4
-          assert any(int(b.get("valid_target_bars", 0)) > 0 for b in report["boards"])
+          selection = os.environ.get("BOARD_SELECTION", "ALL")
+          expected = {"ALL": ["main_sh", "main_sz", "chinext", "star"], "SH": ["main_sh"], "SZ": ["main_sz"], "CY": ["chinext"], "STAR": ["star"]}[selection]
+          expected_unselected = [board for board in ("main_sh", "main_sz", "chinext", "star") if board not in expected]
+          assert report["selected_boards"] == expected, (report.get("selected_boards"), expected)
+          assert report["unselected_boards"] == expected_unselected, report.get("unselected_boards")
+          assert [b["board"] for b in report["boards"]] == expected
           assert all(b["status"] in {"PASS", "PARTIAL", "FAILED"} for b in report["boards"])
           assert all(0.0 <= float(b.get("coverage", 0.0)) <= 1.0 for b in report["boards"])
-          assert report["email_status"].startswith("SMTP_ACCEPTED_INLINE_DAILY_CHARTS:"), report.get("email_status")
+          for board in report["boards"]:
+              failed = int(board.get("failed_count", 0))
+              valid = int(board.get("valid_target_bars", 0))
+              if board["status"] == "PARTIAL":
+                  assert failed > 0 and valid > 0, board
+              if board["status"] == "PASS":
+                  assert failed == 0 and valid == int(board.get("universe_count", 0)) > 0, board
+          assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
           assert report["market_context"]["summary"]["membership_sector_coverage"] == 1.0
           assert report["market_context"]["summary"]["membership_snapshot_status"] == "PASS"
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
@@ -215,6 +229,12 @@ jobs:
           for name in ("全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt"):
               path = root / name
               assert path.is_file() and path.stat().st_size > 0, name
+          expected_quotas = {"main_sh": 12, "main_sz": 12, "chinext": 8, "star": 8}
+          expected_selected_quotas = {board: expected_quotas[board] for board in expected}
+          chart_policy = report.get("chart_selection", {})
+          assert chart_policy.get("initial_board_quotas") == expected_selected_quotas, chart_policy
+          assert int(chart_policy.get("selected_capacity", -1)) == sum(expected_selected_quotas.values()), chart_policy
+          assert int(chart_policy.get("selected_capacity", 0)) <= 40
           chart_paths = []
           for board in report["boards"]:
               for candidate in board.get("candidates", []):
@@ -225,14 +245,16 @@ jobs:
                   assert chart_path.is_file() and chart_path.stat().st_size > 0, str(chart_path)
                   chart_paths.append(chart_path)
           assert len(chart_paths) <= 40, f"image capacity exceeded: {len(chart_paths)}"
+          assert len(chart_paths) <= int(chart_policy["selected_capacity"])
           assert len(chart_paths) == int(report.get("chart_selection", {}).get("generated_image_count", len(chart_paths)))
           html = (root / "email_body.html").read_text(encoding="utf-8")
           inline_count = html.count("src='cid:daily-")
-          smtp_inline_count = int(report["email_status"].rsplit(":", 1)[1])
-          assert inline_count == len(chart_paths) == smtp_inline_count, (inline_count, len(chart_paths), smtp_inline_count)
-          print("EMAIL_SMTP_ACCEPTED=" + report["email_status"])
+          assert inline_count == len(chart_paths), (inline_count, len(chart_paths))
+          print("EMAIL_NOT_SENT_SIMULATION=" + report["email_status"])
           print("EMAIL_INLINE_CHART_COUNT=" + str(inline_count))
           print("EMAIL_CSV_ATTACHMENTS=全市场逐股筛选结果.csv;候选股票明细.csv")
+          print("E2E_1440_TEST_BOARD_SELECTION=" + selection)
+          print("E2E_1440_TEST_UNSELECTED_BOARDS=" + json.dumps(expected_unselected))
           print("E2E_1440_TEST_STATUS=PASS")
           print("E2E_1440_TEST_DECISION_TIME=14:40")
           print("E2E_1440_TEST_EXECUTION_START_BJ=" + summary["execution_started_at_bj"])
