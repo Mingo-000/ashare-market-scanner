@@ -187,7 +187,7 @@ def _select_archive_files(report_type: str, root: Path) -> tuple[list[Path], lis
     ]
     selected = [
         p for p in all_files
-        if not (report_type == "daily_1440" and p.relative_to(root).parts[0] == "charts")
+        if not (report_type in {"intraday", "daily_1440"} and p.relative_to(root).parts[0] == "charts")
     ]
     return selected, excluded
 
