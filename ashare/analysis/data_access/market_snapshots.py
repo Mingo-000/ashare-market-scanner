@@ -8,7 +8,6 @@ import pandas as pd
 
 from ashare.storage.paths import data_root
 
-VALID_SNAPSHOT_VERSIONS = ("0926", "1030", "1045", "1440", "1530")
 
 
 def _latest_membership_snapshot(base: Path):
@@ -39,8 +38,8 @@ def resolve_market_context_files(
     No silent fallback to another intraday snapshot is allowed. Previous daily
     context is the latest same-version snapshot strictly earlier than trade_date.
     """
-    if snapshot_version not in VALID_SNAPSHOT_VERSIONS:
-        raise ValueError(f"snapshot_version must be one of {VALID_SNAPSHOT_VERSIONS}")
+    if not snapshot_version or not str(snapshot_version).replace("_", "").replace("-", "").isalnum():
+        raise ValueError("snapshot_version must be a non-empty collection identifier")
     base = Path(context_root) if context_root is not None else (
         data_root() / "market_context" / "sina_sectors"
     )
