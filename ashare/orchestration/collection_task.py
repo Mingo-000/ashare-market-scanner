@@ -53,7 +53,7 @@ def main(task: str | None = None) -> int:
         accepted = {"PASS", "SKIPPED_ALREADY_COLLECTED", "ALREADY_INITIALIZED", "SKIPPED_NOT_LAST_TRADING_DAY"}
         return 0 if all(item.get("status") in accepted for item in results.values()) else 2
 
-    if task in ("market-context-0926", "market-context-1030", "market-context-1440", "market-context-1530"):
+    if task in ("market-context-0926", "market-context-1030", "market-context-1045", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
         version = task.rsplit("-", 1)[1]
         result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
