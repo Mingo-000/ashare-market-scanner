@@ -60,6 +60,28 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             self.assertEqual(payload["stocks"][0]["bars"][0]["dt"], "2026-12-04T14:40:00")
             self.assertEqual(payload["request_errors"], [])
 
+    @patch("ashare.collectors.afternoon_1440.fetch")
+    @patch("ashare.collectors.afternoon_1440.load_universe")
+    @patch("ashare.storage.paths.data_root")
+    def test_missing_target_bar_is_retried_and_recovered(self, data_root, load_universe, fetch_mock):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_root.return_value = Path(temp_dir)
+            load_universe.return_value = [self.stock]
+            target_bar = {
+                "dt": datetime(2026, 12, 4, 10, 45),
+                "open": 10.0, "close": 10.2, "high": 10.3,
+                "low": 9.9, "volume": 12.0,
+            }
+            fetch_mock.side_effect = [
+                (self.stock, [], {"raw": 0, "parsed": 0, "bad": 0}),
+                (self.stock, [target_bar], {"raw": 1, "parsed": 1, "bad": 0}),
+            ]
+            result = collect_board("main_sh", "2026-12-04", target_time="10:45", max_workers=1)
+            self.assertEqual(result["valid_target_bars"], 1)
+            self.assertEqual(result["missing_target_codes"], [])
+            self.assertEqual(result["results"][0][2]["target_bar_retry_attempts"], 1)
+            self.assertEqual(fetch_mock.call_count, 2)
+
     @patch("ashare.collectors.afternoon_1440.requests.get")
     def test_fetch_normalizes_rows_and_counts_bad_rows(self, get):
         response = Mock()
