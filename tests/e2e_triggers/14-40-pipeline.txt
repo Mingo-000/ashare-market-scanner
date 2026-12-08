@@ -7,3 +7,4 @@ Isolated E2E mode: stage only selected-board source snapshots; notifications dis
 
 [diagnose] Measure optimized MIME size from the preserved production 14:40 report; no mail send or archive write.
 BOARD_SELECTION=ALL
+
