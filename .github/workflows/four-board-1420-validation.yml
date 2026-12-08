@@ -1,0 +1,110 @@
+name: TEST - Four Board 14:15-14:20 Collection and 14:40 Analysis Chain
+on:
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Trading date in Beijing time; blank means today"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: four-board-1420-validation
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: main
+
+  pipeline:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_TASK: afternoon-scan
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ format('{0}/runtime/results-1420-test/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
+      ASHARE_DISABLE_NOTIFICATIONS: "true"
+      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Normalize and validate requested Beijing trade date
+        id: normalize-trade-date
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+
+          raw = os.environ.get("TRADE_DATE", "").strip()
+          if not raw:
+              print("TRADE_DATE=default-today")
+              raise SystemExit(0)
+
+          try:
+              parsed = date.fromisoformat(raw)
+          except ValueError:
+              parsed = None
+              for fmt in ("%m/%d", "%m-%d"):
+                  try:
+                      value = datetime.strptime(raw, fmt)
+                      parsed = date(datetime.now(ZoneInfo("Asia/Shanghai")).year, value.month, value.day)
+                      break
+                  except ValueError:
+                      continue
+              if parsed is None:
+                  raise SystemExit("Invalid trade_date. Use YYYY-MM-DD, or M/D for the current year.")
+
+          if parsed > datetime.now(ZoneInfo("Asia/Shanghai")).date():
+              raise SystemExit(f"Future trade_date is not allowed: {parsed.isoformat()}")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"TRADE_DATE={parsed.isoformat()}\n")
+          print(f"Normalized TRADE_DATE={parsed.isoformat()}")
+          PY
+      - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
+        run: |
+          python -c "import requests, pandas, matplotlib"
+      - name: Compile 14:40 pipeline and run focused regression tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
+      - name: Collect 14:40 market context snapshot
+        run: |
+          if python -m ashare.orchestration.runner --task market-context-1420; then
+            echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
+          else
+            echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; analysis will record and gate it"
+          fi
+      - name: Collect and freeze four-board 14:35-14:40 K-line snapshots
+        env:
+          TARGET_TIME: "14:20"
+        run: python -m ashare.orchestration.runner --task market-kline-1440
+      - name: Analyze frozen snapshots, generate report and quality-gate delivery
+        run: python -m ashare.orchestration.runner --task afternoon-1440
