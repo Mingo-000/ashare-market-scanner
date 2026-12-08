@@ -66,6 +66,13 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
         self.assertIsNotNone(record["score_total"])
 
+    def test_missing_collection_cutoff_is_not_inferred_from_future_rows(self):
+        features, reason = extract_intraday_features(
+            self.stock, self.bars, self.history, "2026-12-04"
+        )
+        self.assertIsNone(features)
+        self.assertEqual(reason, "missing_collection_cutoff")
+
     def test_all_three_temporary_moving_averages_use_the_signal_price(self):
         history = pd.DataFrame([
             {"date": pd.Timestamp("2026-10-01") + pd.Timedelta(days=i),
