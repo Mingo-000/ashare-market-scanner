@@ -31,6 +31,8 @@ class Intraday1440Input:
     prior_daily_bars: Sequence[Mapping[str, Any]]
 
     def __post_init__(self):
+        # Collection metadata is descriptive; do not impose a fixed clock gate.
+        pass
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,8 @@ class DailyCloseInput:
     daily_bars_through_decision: Sequence[Mapping[str, Any]]
 
     def __post_init__(self):
+        # Collection metadata is descriptive; do not impose a fixed clock gate.
+        pass
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,8 @@ class AuctionInput:
     prior_daily_history_by_code: Mapping[str, Sequence[Mapping[str, Any]]] = field(default_factory=dict)
 
     def __post_init__(self):
+        # Collection metadata is descriptive; do not impose a fixed clock gate.
+        pass
 
 
 @dataclass(frozen=True)
