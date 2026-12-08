@@ -42,7 +42,6 @@ def main(trade_date: str | None = None) -> int:
                 "board": board, "status": status, "universe_count": universe,
                 "valid_target_bars": valid, "missing_target_bars": max(universe-valid, 0),
                 "missing_target_codes": list(result.get("missing_target_codes") or []),
-                "target_bar_retry_attempts": dict(result.get("target_bar_retry_attempts") or {}),
                 "coverage": round(valid/max(universe, 1), 4),
                 "raw_5m_rows": int(result.get("raw_rows", 0)),
                 "parsed_5m_rows": int(result.get("parsed_rows", 0)),
