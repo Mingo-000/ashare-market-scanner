@@ -210,7 +210,7 @@ jobs:
           assert report["market_context"]["summary"]["membership_snapshot_status"] == "PASS"
           assert manifest["quality"]["status"] == "PASS", manifest.get("quality")
           assert manifest["archive"]["status"] == "ARCHIVED", manifest.get("archive")
-          assert manifest["archive"]["path"].startswith("test/daily_1440/")
+          assert manifest["archive"]["path"].startswith("test/intraday/")
           assert summary["decision_time"] == collection_manifest["target_time"]
           assert summary["execution_started_at_bj"] and summary["execution_completed_at_bj"]
           for name in ("全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt"):
