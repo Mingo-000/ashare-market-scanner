@@ -124,7 +124,7 @@ def collect_board(
             for bar in bars
         )
     ]
-    raw = sum(stats["raw"] for _, _, stats in results)
+    valid = len(stocks) - len(missing_target_codes)\n    raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
 
