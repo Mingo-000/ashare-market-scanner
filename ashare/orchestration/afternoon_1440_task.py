@@ -190,6 +190,19 @@ def write_reports(report):
     return write_afternoon_reports(report, OUT)
 
 
+def _update_delivery_summary(summary, email_status, archive, completed_at_bj):
+    """Record delivery outcomes without mutating the archived report snapshot."""
+    summary.update({
+        "execution_completed_at_bj": completed_at_bj,
+        "email_status": email_status,
+        "archive_status": archive.get("status", "FAILED"),
+        "archive_path": archive.get("path"),
+        "archive_commit_sha": archive.get("commit_sha"),
+        "archive_receipt_commit_sha": archive.get("receipt_commit_sha"),
+    })
+    return summary
+
+
 def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
@@ -405,18 +418,11 @@ def main():
         email_status="BLOCKED_INPUT_OR_QUALITY_FAILED"
         record_archive_status(OUT,"BLOCKED_INPUT_OR_QUALITY_FAILED")
 
-    report["email_status"]=email_status
-    report["archive_status"]=archive.get("status","FAILED")
-    report["execution_completed_at_bj"]=datetime.now(BJ).isoformat(timespec="seconds")
-    write_reports(report)
-    summary.update({
-        "execution_completed_at_bj":report["execution_completed_at_bj"],
-        "email_status":email_status,
-        "archive_status":report["archive_status"],
-        "archive_path":archive.get("path"),
-        "archive_commit_sha":archive.get("commit_sha"),
-        "archive_receipt_commit_sha":archive.get("receipt_commit_sha"),
-    })
+    # The report was frozen before the parallel delivery channels started.
+    # Do not rewrite it after archive_report(): the remote archived copy must
+    # remain byte-for-byte identical to the local report artifact.
+    delivery_completed_at_bj=datetime.now(BJ).isoformat(timespec="seconds")
+    _update_delivery_summary(summary, email_status, archive, delivery_completed_at_bj)
     write_json_report(OUT/"run_summary.json",summary)
     final_quality=finalize_report("intraday",report,OUT,required_files)
     if archive.get("status"):
