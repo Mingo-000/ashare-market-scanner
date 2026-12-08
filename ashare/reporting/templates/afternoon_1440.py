@@ -49,7 +49,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     html = ["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
         f"<h2>A股时点筛选｜{escape(date)} {escape(decision_time)}</h2>",
         f"<p>总体状态：<b>{escape(str(report.get('overall_status')))}</b>；板块选择：{escape(str(report.get('board_selection', 'ALL')))}</p>",
-        f"<p>AB形态候选：<b>{total}只</b>；其中{escape(decision_time)}时点涨停：{limit_total}只。</p>",
+        f"<p>AB形态候选：<b>{total}只</b>；其中{escape(decision_time)}时点涨停：{limit_total}只。涨停只作为附加标签，不单独纳入候选。</p>",
         f"<p>FAIL：{failures}（采集 {collection_failures}；分析 {analysis_failures}）；图片 {chart_count}张（最多40张，无评分门槛）。</p>",
         f"<p>{escape(market_text)}</p>",
         "<p>全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>",

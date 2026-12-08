@@ -14,7 +14,11 @@ class ReportingRebuildTests(unittest.TestCase):
             report = {"trade_date": "2026-12-07", "candidate_total": 0,
                 "overall_status": "PASS", "email_status": "NOT_SENT_SIMULATION", "csv_universe_rows": 0,
                 "limit_up_total": 0, "ab_candidate_total": 0, "overlap_total": 0,
-                "market_context": {"status": "PASS", "summary": {}}, "boards": []}
+                "selected_boards": ["main_sh"], "board_selection": "SH",
+                "market_context": {"status": "PASS", "summary": {}},
+                "boards": [{"board":"main_sh","board_name":"沪市主板","status":"PASS",
+                    "universe_count":1,"valid_target_bars":1,"coverage":1.0,"candidate_count":0,
+                    "filter_stages":[],"candidates":[],"all_stock_rows":[]}]}
             (source / "four_board_afternoon_report.json").write_text(
                 json.dumps(report, ensure_ascii=False), encoding="utf-8")
             result = rebuild_report("intraday", source, output)

@@ -80,7 +80,6 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
             normalized = dict(bar)
             normalized["dt"] = datetime.fromisoformat(str(bar["dt"]))
             bars.append(normalized)
-        stocks.append(stock)
         results.append((stock, bars, dict(item.get("parse_stats") or {})))
     if len(stocks) != int(payload.get("universe_count", -1)):
         raise ValueError(f"Persisted {board} collection universe count mismatch")

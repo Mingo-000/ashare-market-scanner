@@ -219,7 +219,6 @@ def main():
             except Exception as e:
                 try:
                     failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
-                    universe = failed_snapshot["stocks"]
                     valid_results = failed_snapshot["results"]
                     collection_failures = failed_snapshot["failures"]
                     all_rows = []
@@ -231,16 +230,25 @@ def main():
                         all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
                             "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
                             "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
-                    universe_count = len(universe)
-                    valid_count = len(valid_results)
+                    universe_count = failed_snapshot["universe_count"]
+                    valid_count = failed_snapshot["valid_target_bars"]
                     collection_fail_count = len(collection_failures)
-                    analysis_fail_count = valid_count
+                    analysis_fail_count = len(valid_results)
                     coverage = failed_snapshot["coverage"]
+                    failure_stage = "analysis"
                 except Exception:
-                    all_rows=[]; universe_count=0; valid_count=0
-                    collection_fail_count=0; analysis_fail_count=1; coverage=0.0
+                    manifest_board = next((item for item in collection_manifest.get("boards", []) if item.get("board") == board), {})
+                    universe_count = int(manifest_board.get("universe_count", 0))
+                    valid_count = int(manifest_board.get("valid_target_bars", 0))
+                    collection_fail_count = int(manifest_board.get("failed_count", manifest_board.get("request_errors", 0)))
+                    if valid_count == 0:
+                        collection_fail_count = max(collection_fail_count, universe_count, 1)
+                    analysis_fail_count = 0
+                    coverage = float(manifest_board.get("coverage", 0.0))
+                    failure_stage = "collection"
+                    all_rows=[]
                 result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
-                    "failure_stage":"analysis","failed_count":collection_fail_count+analysis_fail_count,
+                    "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
                     "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
                     "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
                     "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,

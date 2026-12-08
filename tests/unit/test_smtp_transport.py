@@ -15,6 +15,7 @@ class SMTPTransportTests(unittest.TestCase):
     @patch("ashare.notifications.smtp.smtplib.SMTP")
     def test_port_465_uses_implicit_tls(self, smtp_plain, smtp_ssl, make_context):
         client = MagicMock()
+        client.esmtp_features = {}
         smtp_ssl.return_value.__enter__.return_value = client
 
         send_mime_message(
@@ -37,6 +38,7 @@ class SMTPTransportTests(unittest.TestCase):
     @patch("ashare.notifications.smtp.smtplib.SMTP")
     def test_other_ports_use_starttls(self, smtp_plain, make_context):
         client = MagicMock()
+        client.esmtp_features = {}
         smtp_plain.return_value.__enter__.return_value = client
 
         send_mime_message(

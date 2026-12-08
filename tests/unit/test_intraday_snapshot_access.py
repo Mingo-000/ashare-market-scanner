@@ -45,6 +45,30 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
             self.assertEqual(result["results"][0][1][0]["dt"], datetime(2026, 12, 7, 14, 40))
             self.assertEqual(result["stocks"][0]["code"], "600001")
 
+    def test_snapshot_reader_excludes_stocks_without_exact_target_bar(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, artifact, manifest_path = self._fixture(root)
+            payload = json.loads(artifact.read_text(encoding="utf-8"))
+            payload["stocks"][0]["bars"][0]["dt"] = "2026-12-07T14:35:00"
+            artifact.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["boards"][0]["sha256"] = digest
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            result = load_intraday_board_snapshot("main_sh", trade_date, run_id, root=root)
+        self.assertEqual(result["results"], [])
+        self.assertEqual(result["valid_target_bars"], 0)
+        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["failures"][0]["failure_stage"], "collection")
+
+    def test_unselected_board_is_not_loaded_as_a_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trade_date, run_id, _, _ = self._fixture(root)
+            with self.assertRaisesRegex(ValueError, "was not selected"):
+                load_intraday_board_snapshot("star", trade_date, run_id, root=root)
+
     def test_rejects_modified_collection_artifact_by_sha256(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
