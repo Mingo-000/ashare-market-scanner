@@ -24,7 +24,7 @@ class SMTPTransportTests(unittest.TestCase):
         )
 
         smtp_ssl.assert_called_once_with(
-            "smtp.example.com", 465, context=make_context.return_value, timeout=25
+            "smtp.example.com", 465, context=make_context.return_value, timeout=120
         )
         smtp_plain.assert_not_called()
         client.login.assert_called_once_with("sender@example.com", "secret")
@@ -46,7 +46,7 @@ class SMTPTransportTests(unittest.TestCase):
             password="secret", recipients=self.recipients,
         )
 
-        smtp_plain.assert_called_once_with("smtp.example.com", 587, timeout=25)
+        smtp_plain.assert_called_once_with("smtp.example.com", 587, timeout=120)
         client.ehlo.assert_called_once_with()
         client.starttls.assert_called_once_with(context=make_context.return_value)
         client.login.assert_called_once_with("sender@example.com", "secret")
