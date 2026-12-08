@@ -753,3 +753,11 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 测试状态：BLOCKED_BY_BOOTSTRAP_GITHUB_API_403。
 - 业务验收：NOT_RUN。
 - 生产14:40调度/正式Cron：未更改；本轮未启动正式任务。
+### 14:40全市场CSV完整性补强（追加记录，2026-12-08）
+- 在继续调用链审查时发现：如果某板块快照文件整体不可读/校验失败，原分析降级分支会保留该板块失败状态，但可能没有逐股行写入全市场CSV。已补强：快照整体不可用时，尝试从同一canonical板块股票池重新读取股票代码/名称，并为该板块每只股票写入collection FAIL行；该板块有效目标K线数按0处理，避免把不可读取的快照计为有效数据。
+- 报告质量门禁新增全市场CSV实际行数与所选板块原始universe_count总和的交叉核验，防止csv_universe_rows自报值与原始股票池不一致时误判PASS。新增单元测试覆盖CSV行数不足的情况。
+- 补强代码提交：b395de4236df1fc74dfb7f949478741dcac2f55d。测试fixture换行修正提交：61f150f1eb58731dbb4b99bebcbffaad5d337b7f。当前main HEAD：61f150f1eb58731dbb4b99bebcbffaad5d337b7f。
+- 最新Main Offline Full-System Validation Run 48054348565（SHA 61f150f1）仍在Bootstrap阶段失败，原因仍是GitHub API读取该commit返回HTTP 403；validate Job被跳过，未执行编译或单元测试。此前SHA b395de42的Main Offline Full-System Validation Run 48054251633也因同一Bootstrap HTTP 403失败。
+- SHA b395de42对应的Reporting Layer Unit, Contract and Archive Tests Run 48054251557同样因Bootstrap HTTP 403失败并跳过测试。SHA 61f150f1对应Reporting Layer Unit, Contract and Archive Tests Run 48054348614在本次台账更新时仍处于Bootstrap运行中，尚无测试结果。
+- 当前完成的是代码实现及静态调用链核对；尚无当前HEAD的成功py_compile、单元测试或真实ALL/单板块业务验收。Bootstrap API 403仍是测试执行阻塞项，不能把Workflow的failure表述成代码测试失败，也不能表述为通过。
+- 静态搜索确认14:40目标K线采集器没有三次重试逻辑；仓库中daily日线采集器存在独立的MAX_REQUEST_ATTEMPTS重试配置，不属于本次14:40目标K线采集逻辑。14:40图表选择模块没有80分门槛；低于80分候选被测试覆盖为可入选。
