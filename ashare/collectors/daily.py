@@ -181,102 +181,102 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                 try:
                     one_start=time.monotonic()
                     rows, fetch_error, retries=fetch_future.result()
-                one_elapsed=time.monotonic()-one_start
-                slowest_request=max(slowest_request,one_elapsed)
-                retry_count+=retries
-                if fetch_error is not None:
-                    if "timeout" in fetch_error.lower():
-                        timeout_count+=1
-                    errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
-                                   "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
-                                   "elapsed_seconds":round(one_elapsed,2)})
-                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                                    "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                    "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
-                    continue
-                unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
-                if unexpected:
-                    errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
-                rows=[r for r in rows if r.get("date","") in date_set]
-                received+=len(rows); got_dates={r.get("date","") for r in rows}
-                # A stock is expected only from its first returned session in
-                # this window (new listings are not expected before listing).
-                first_returned_date=min(got_dates) if got_dates else dates[0]
-                expected_dates={d for d in dates if d >= first_returned_date}
-                missing=sorted(expected_dates-got_dates)
-                counts_by_date={}
-                for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
-                duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
-                duplicate_rows+=duplicate_for_stock
-                duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
-                stock_invalid=duplicate_for_stock
-                for r in rows:
-                    if r.get("date","") in duplicate_date_values: continue
-                    missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
-                    malformed=[]
-                    nums={}
-                    for k in PRICE_FIELDS:
-                        v=r.get(k,"").strip()
-                        if v:
-                            try:
-                                nums[k]=float(v)
-                                if nums[k]<=0: malformed.append(k)
-                            except ValueError: malformed.append(k)
-                    status=r.get("tradestatus","").strip()
-                    volume=r.get("volume","").strip()
-                    amount=r.get("amount","").strip()
-                    repair_note=None
-                    # BaoStock documents suspended daily bars as unchanged OHLC,
-                    # zero volume/amount, and blank turnover. Only repair blank
-                    # volume/amount when the explicit status is suspended and
-                    # all four valid OHLC values are identical.
-                    if status=="0" and not missing_prices and not malformed:
-                        if len(set(nums.values()))==1:
-                            if not volume: volume="0"
-                            if not amount: amount="0"
-                            repair_note="suspended_status_confirmed_zero_volume_amount"
+                    one_elapsed=time.monotonic()-one_start
+                    slowest_request=max(slowest_request,one_elapsed)
+                    retry_count+=retries
+                    if fetch_error is not None:
+                        if "timeout" in fetch_error.lower():
+                            timeout_count+=1
+                        errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
+                                       "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
+                                       "elapsed_seconds":round(one_elapsed,2)})
+                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                                        "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                        continue
+                    unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
+                    if unexpected:
+                        errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
+                    rows=[r for r in rows if r.get("date","") in date_set]
+                    received+=len(rows); got_dates={r.get("date","") for r in rows}
+                    # A stock is expected only from its first returned session in
+                    # this window (new listings are not expected before listing).
+                    first_returned_date=min(got_dates) if got_dates else dates[0]
+                    expected_dates={d for d in dates if d >= first_returned_date}
+                    missing=sorted(expected_dates-got_dates)
+                    counts_by_date={}
+                    for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
+                    duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
+                    duplicate_rows+=duplicate_for_stock
+                    duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
+                    stock_invalid=duplicate_for_stock
+                    for r in rows:
+                        if r.get("date","") in duplicate_date_values: continue
+                        missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
+                        malformed=[]
+                        nums={}
+                        for k in PRICE_FIELDS:
+                            v=r.get(k,"").strip()
+                            if v:
+                                try:
+                                    nums[k]=float(v)
+                                    if nums[k]<=0: malformed.append(k)
+                                except ValueError: malformed.append(k)
+                        status=r.get("tradestatus","").strip()
+                        volume=r.get("volume","").strip()
+                        amount=r.get("amount","").strip()
+                        repair_note=None
+                        # BaoStock documents suspended daily bars as unchanged OHLC,
+                        # zero volume/amount, and blank turnover. Only repair blank
+                        # volume/amount when the explicit status is suspended and
+                        # all four valid OHLC values are identical.
+                        if status=="0" and not missing_prices and not malformed:
+                            if len(set(nums.values()))==1:
+                                if not volume: volume="0"
+                                if not amount: amount="0"
+                                repair_note="suspended_status_confirmed_zero_volume_amount"
+                            else:
+                                malformed.append("suspended_ohlc_not_identical")
+                        missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
+                        for k,v in (("volume",volume),("amount",amount)):
+                            if v:
+                                try:
+                                    if float(v)<0: malformed.append(k)
+                                except ValueError: malformed.append(k)
+                        if status not in ("0","1"): malformed.append("tradestatus")
+                        if status=="1" and (not r.get("volume","").strip() or not r.get("amount","").strip()):
+                            missing_fields=[*missing_fields, *[k for k in ("volume","amount") if not r.get(k,"").strip()]]
+                        if missing_fields or malformed:
+                            invalid+=1; stock_invalid+=1
+                            for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
+                            if len(invalid_examples)<100:
+                                invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
+                                  "tradestatus":status,"empty_fields":sorted(set(missing_fields)),
+                                  "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                         else:
-                            malformed.append("suspended_ohlc_not_identical")
-                    missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
-                    for k,v in (("volume",volume),("amount",amount)):
-                        if v:
-                            try:
-                                if float(v)<0: malformed.append(k)
-                            except ValueError: malformed.append(k)
-                    if status not in ("0","1"): malformed.append("tradestatus")
-                    if status=="1" and (not r.get("volume","").strip() or not r.get("amount","").strip()):
-                        missing_fields=[*missing_fields, *[k for k in ("volume","amount") if not r.get(k,"").strip()]]
-                    if missing_fields or malformed:
-                        invalid+=1; stock_invalid+=1
-                        for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
-                        if len(invalid_examples)<100:
-                            invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
-                              "tradestatus":status,"empty_fields":sorted(set(missing_fields)),
-                              "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
-                    else:
-                        valid+=1
-                        valid_expected_keys.add((stock["code"],r["date"]))
-                        valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
-                          "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
-                          "volume":volume,"amount":amount,"tradestatus":status})
-                results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                  "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
-                  "first_returned_date":first_returned_date,
-                  "missing_dates":missing,"unexpected_dates":unexpected,
-                  "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
-            except Exception as e:
-                errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
-                if not any(x["code"]==stock["code"] for x in results):
+                            valid+=1
+                            valid_expected_keys.add((stock["code"],r["date"]))
+                            valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
+                              "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
+                              "volume":volume,"amount":amount,"tradestatus":status})
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                                    "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                    "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
-            if i%20==0 or i==len(universe):
-                elapsed=time.monotonic()-progress_started
-                avg=elapsed/i
-                eta=max(0,avg*(len(universe)-i))
-                print("progress %d/%d (%.1f%%) successful=%d errors=%d retries=%d timeouts=%d rows=%d invalid=%d elapsed=%.1fmin eta=%.1fmin"%
-                      (i,len(universe),100*i/len(universe),len(results),len(errors),retry_count,
-                       timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
+                      "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
+                      "first_returned_date":first_returned_date,
+                      "missing_dates":missing,"unexpected_dates":unexpected,
+                      "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
+                except Exception as e:
+                    errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
+                    if not any(x["code"]==stock["code"] for x in results):
+                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                                        "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                if i%20==0 or i==len(universe):
+                    elapsed=time.monotonic()-progress_started
+                    avg=elapsed/i
+                    eta=max(0,avg*(len(universe)-i))
+                    print("progress %d/%d (%.1f%%) successful=%d errors=%d retries=%d timeouts=%d rows=%d invalid=%d elapsed=%.1fmin eta=%.1fmin"%
+                          (i,len(universe),100*i/len(universe),len(results),len(errors),retry_count,
+                           timeout_count,received,invalid,elapsed/60,eta/60),flush=True)
 
         req_elapsed=time.monotonic()-request_start
         # No historical-universe audit: collect current active board universe only.
