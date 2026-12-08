@@ -1,4 +1,4 @@
-"""14:40 intraday feature extraction only; no candidate rules, A/B tags or scoring."""
+"""Intraday feature extraction only; collection supplies the information cutoff."""
 from __future__ import annotations
 
 import pandas as pd
@@ -9,8 +9,8 @@ from ashare.features.volume import previous_volume_vs_prior3_average, volume_rat
 BOARDS = {"main_sh": "沪市主板", "main_sz": "深市主板", "chinext": "创业板", "star": "科创板"}
 
 
-def extract_intraday_features(request, bars=None, hist=None, trade_date=None, target_time="14:40"):
-    """Return the 14:40 data feature snapshot, strictly excluding future bars.
+def extract_intraday_features(request, bars=None, hist=None, trade_date=None, target_time=None):
+    """Return the collected intraday feature snapshot, strictly excluding future bars.
 
     Production callers pass Intraday1440Input; positional arguments remain
     available for isolated legacy unit fixtures during this staged migration.
@@ -20,9 +20,14 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         bars = request.intraday_bars
         hist = pd.DataFrame(request.prior_daily_bars)
         trade_date = request.version.trade_date
-        target_time = request.version.decision_time
+        target_time = request.version.decision_time or target_time
     else:
         stock = request
+    if target_time is None:
+        available = [bar["dt"] for bar in bars if bar["dt"].strftime("%Y-%m-%d") == trade_date]
+        if not available:
+            return None, "missing_target_bar"
+        target_time = max(available).strftime("%H:%M")
     day = [
         bar for bar in bars
         if bar["dt"].strftime("%Y-%m-%d") == trade_date
@@ -107,7 +112,7 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         "intraday_volume_factor": volume_factor,
         "session_open": session_open, "session_high": session_high,
         "session_low": session_low, "session_close": session_close,
-        "today_cum_volume_to_1440": today_volume,
+        "today_cum_volume_to_cutoff": today_volume,
         "today_cum_volume_raw": today_volume_raw,
         "today_vs_previous_day_volume_multiple": volume_multiple,
         "previous_day_full_volume": previous_volume,
