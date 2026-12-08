@@ -813,3 +813,35 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 ### 14:40配额配置硬上限补强（2026-12-08，北京时间）
 - 复核配置化配额时发现：默认12:12:8:8总计40张，但如果未来通过`ASHARE_1440_CHART_QUOTAS`把所选板块配额总和配置到40以上，原实现虽将summary capacity限制为40，却仍可能按各板块初始配额选出超过40张。为确保“无论配置如何，绝不超过40张”，现增加所选板块配额总和硬校验：大于40时明确报错；单板块运行仅校验该所选板块配额，不把未选板块额度计入。新增两项单测覆盖超配报错和单板块40张配置。
 - 本修复不改变默认12:12:8:8、不改变正常补位逻辑、不改变评分或策略规则。
+
+
+### 14:40本轮最终离线与归档验收结论（2026-12-08，北京时间）
+
+#### 最终代码验收基线
+- 本轮最终业务代码验收SHA：`b93ac8b6a37a2e0c669df347d6729cfbef956015`。该SHA包含14:40改造、旧80分制图文档清理、报告门禁测试增强，以及图表配额配置硬上限修复。后续如只更新本台账，仍以此SHA作为本轮代码测试基线。
+- 关键增量提交：`d72bdafd0c13809e966d434fbfd3590fccbd1c53`（同步移除文档中80分制图旧规则，并增强0/80/100分无图的报告门禁测试）；`b93ac8b6a37a2e0c669df347d6729cfbef956015`（配置化配额所选板块总额不得超过40，单板块只校验该板块配额，并增加两项回归测试）。
+
+#### 当前SHA测试结果
+- Main Offline Full-System Validation Run [48074240516](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48074240516)，head SHA `b93ac8b6a37a2e0c669df347d6729cfbef956015`：Bootstrap PASS；全部应用及测试代码`compileall` PASS；**334/334全仓单元测试PASS**；临时测试目录清理PASS。新增配额超40时报错、单板块自定义40张容量、低于80分候选可入选等测试均通过。
+- Reporting Layer Unit, Contract and Archive Tests Run [48074240110](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48074240110)，head SHA同上：Bootstrap PASS；Reporting/Notifications/14:40 orchestration编译PASS；**31/31报告层回归测试PASS**；隔离reports归档与远端SHA256回读PASS。
+- 隔离归档测试内容commit：`e825f7a55c6a30f577d4db1983a3525b67e59594`；receipt commit：`a3e42c266a34f43ef7a75b16dccba93323384ce2`；路径：`test/reporting-test-48074240110`；报告文件SHA256：`b8739fa339621cf45bc49dd3eb60991fe70fbd323925aecb4711a07622ffcb01`。13,000,014字节JSON压缩为31,609字节，解压回读SHA256一致；manifest回读、commit读取均通过；`notification_status=NOT_SENT`，未发送邮件。
+- 前一代码SHA `d72bdafd0c13809e966d434fbfd3590fccbd1c53` 的Run [48073809940](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48073809940)（332/332全仓单测PASS）及Run [48073810088](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48073810088)（31/31报告层测试及隔离归档回读PASS）为中间回归；最终以b93ac8b的334/334及对应报告层Run为准。
+- Run 48074240516、48074240110、48073809940、48073810088均无GitHub Actions Artifacts。
+
+#### 规则核对最终结果
+- 14:40目标K线请求：单股首次请求+最多一次重试，总请求最多2次；collector内部fetch每次仅调用一次HTTP GET。未发现14:40采集器存在三次请求路径。其他任务的重试配置不属于本次目标K线采集器，不作误改。
+- 图片：默认配额沪主板12、深主板12、创业板8、科创板8；只在所选板块之间释放和补位；未选择板块配额不计入单板块任务。总数硬上限40；若所选板块配置配额总和超过40则显式拒绝配置，避免自定义配置突破40张。
+- 评分：代码与当前有效说明文档均无80分制图门槛。质量门禁不要求任何评分的候选必须有图；图片选择只受所选板块配额、跨板块补位排序和40张硬上限控制。旧历史记录中的80分规则作为历史留痕，已被本节及前述第7节明确废止。
+- Action Log：仅在`save_candidate_chart()`执行`fig.savefig(path)`并成功返回后输出代码、名称、评分；候选图表选择上限不超过40，因此日志最多40条；没有逐股全量日志。
+- FAIL隔离、PARTIAL状态、采集/分析失败分项、原始universe CSV覆盖门禁、ALL与单板块质量状态均有单元测试覆盖。当前334项全仓测试通过。
+- 14:40正式Pipeline仍为Bootstrap + 单一Pipeline Job；board_selection默认ALL，支持SH/SZ/CY/STAR及组合；没有拆分4个Job。
+- 未新增Artifacts、独立结果存储、板块归档或持久化目录；保留原有邮件和reports归档实现。策略硬条件、评分方法、数据源、Runner分配未改变。
+- 未修改任何正式Cron。当前14:40策略/报告workflow为手动workflow_dispatch；独立UTC 06:40（北京时间14:40）schedule是时钟/NTP检查，不执行市场采集、分析、邮件或归档；14:40市场环境采集入口也是手动。上述schedule配置未改动。
+
+#### 仍未完成的真实业务验收（不得视为PASS）
+1. 未执行真实行情源的ALL四板块14:40隔离业务E2E，也未分别执行SH/SZ/CY/STAR单板块真实业务E2E；因此真实行情请求、目标K线覆盖、实际FAIL/PARTIAL数据表现、图表实际生成数量仍没有端到端业务Run证据。
+2. 未进行SMTP发送/收件箱投递验收。现有`four-board-1440-e2e-simulation.yml`使用原始配置的`EMAIL_TO`，会向现有收件人发送测试报告；为避免未经授权向真实收件人发送测试邮件，本轮没有启动该E2E workflow。报告层归档测试明确`NOT_SENT`。
+3. 已通过独立reports测试归档写入、manifest回读、gzip解压和SHA256回读；这不是正式14:40报告归档验收。
+4. 正式14:40采集、分析、邮件、归档没有启动；正式定时配置没有修改。不得将334项单测及隔离归档测试描述为正式业务验收完成。
+
+**最终状态：**`IMPLEMENTED / COMPILE_PASS / 334_UNIT_TESTS_PASS / REPORT_ARCHIVE_INTEGRATION_PASS / BUSINESS_E2E_PENDING`。下一步仅需在不触发正式14:40生产任务的前提下，建立不向原始收件人发送邮件的隔离E2E方式，再分别验收ALL与单板块真实数据路径；若要验收SMTP接受，需使用经用户明确授权的专用测试收件人。
