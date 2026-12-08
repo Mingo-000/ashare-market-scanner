@@ -69,6 +69,18 @@ jobs:
       - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
         run: |
           python -c "import requests, pandas, matplotlib"
+      - name: Resolve isolated E2E board selection
+        run: |
+          set -euo pipefail
+          selection="${BOARD_SELECTION:-ALL}"
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            marker="tests/e2e_triggers/14-40-pipeline.txt"
+            requested="$(sed -n 's/^BOARD_SELECTION=//p' "$marker" | tail -n 1)"
+            selection="${requested:-ALL}"
+          fi
+          case "$selection" in ALL|SH|SZ|CY|STAR) ;; *) echo "INVALID_BOARD_SELECTION=$selection"; exit 1 ;; esac
+          echo "BOARD_SELECTION=$selection" >> "$GITHUB_ENV"
+          echo "E2E_BOARD_SELECTION=$selection"
       - name: Stage immutable input data into run-scoped test root
         run: |
           set -euo pipefail
@@ -219,6 +231,8 @@ jobs:
                   assert failed > 0 and valid > 0, board
               if board["status"] == "PASS":
                   assert failed == 0 and valid == int(board.get("universe_count", 0)) > 0, board
+              if board["status"] == "FAILED" and valid > 0:
+                  assert board.get("failure_stage") == "analysis", board
           assert report["email_status"] == "NOT_SENT_SIMULATION", report.get("email_status")
           assert collection_manifest["selected_boards"] == expected
           assert collection_manifest["unselected_boards"] == expected_unselected
