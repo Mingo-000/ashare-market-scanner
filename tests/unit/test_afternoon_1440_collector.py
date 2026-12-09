@@ -31,7 +31,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
-    @patch("ashare.storage.paths.data_root")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_collect_board_persists_normalized_rows_and_collection_audit(
         self, data_root, load_universe, fetch_mock
     ):
@@ -62,7 +62,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
-    @patch("ashare.storage.paths.data_root")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_missing_target_bar_is_retried_once_then_marked_fail(self, data_root, load_universe, fetch_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
@@ -81,7 +81,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
-    @patch("ashare.storage.paths.data_root")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_missing_target_bar_is_fail_without_suspension_classification(self, data_root, load_universe, fetch_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
@@ -99,7 +99,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
-    @patch("ashare.storage.paths.data_root")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_missing_target_bar_is_recovered_by_second_attempt(self, data_root, load_universe, fetch_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
@@ -119,7 +119,7 @@ class Afternoon1440CollectorTests(unittest.TestCase):
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
-    @patch("ashare.storage.paths.data_root")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_one_stock_fail_does_not_abort_board_collection(self, data_root, load_universe, fetch_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
