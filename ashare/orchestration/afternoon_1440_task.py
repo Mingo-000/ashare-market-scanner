@@ -246,7 +246,7 @@ def main():
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     if collect_market:
         try:
-            market_context = analyze_market_context(trade_date, snapshot_version)
+            market_context = analyze_market_context(trade_date, market_context_version)
         except Exception as context_error:
             market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
