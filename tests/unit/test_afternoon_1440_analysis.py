@@ -5,6 +5,7 @@ from datetime import datetime
 import pandas as pd
 
 from ashare.analysis.afternoon_1440 import extract_intraday_features
+from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.afternoon_1440 import evaluate_intraday_strategy
 
 PARAMS = {
@@ -65,6 +66,29 @@ class Afternoon1440AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(record["lower_shadow_ratio"], 0.5)
         self.assertAlmostEqual(record["upper_shadow_ratio"], 0.25)
         self.assertIsNotNone(record["score_total"])
+
+    def test_compact_selected_bar_uses_persisted_session_summary(self):
+        request = Intraday1440Input(
+            version=DataVersion(
+                trade_date="2026-12-04", decision_time="14:40",
+                snapshot_version="1440", source="test",
+                completeness_status="AVAILABLE",
+            ),
+            board="main_sh", stock=self.stock,
+            intraday_bars=[self.bars[1]],
+            prior_daily_bars=self.history.to_dict("records"),
+            session_summary={
+                "session_open": 9.6, "session_high": 10.0, "session_low": 9.2,
+                "session_volume_raw": 100.0, "session_bar_count": 2,
+            },
+        )
+        features, status = extract_intraday_features(request)
+        self.assertEqual(status, "features_ready")
+        self.assertEqual(features["session_open"], 9.6)
+        self.assertEqual(features["session_high"], 10.0)
+        self.assertEqual(features["session_low"], 9.2)
+        self.assertEqual(features["today_cum_volume_raw"], 100.0)
+        self.assertEqual(features["bar_time"], "2026-12-04 14:40")
 
     def test_missing_collection_cutoff_is_not_inferred_from_future_rows(self):
         features, reason = extract_intraday_features(
