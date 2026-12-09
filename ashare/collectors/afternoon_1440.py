@@ -11,6 +11,7 @@ BJ = ZoneInfo('Asia/Shanghai')
 import pandas as pd
 import requests
 
+from ashare.storage.paths import data_root
 from ashare.providers.tencent import (
     DAILY_KLINE_TIMEOUT,
     DAILY_KLINE_URL,
