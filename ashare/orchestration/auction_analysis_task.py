@@ -250,6 +250,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         market_status = market_collection_status
         market_context["status"] = market_collection_status
         market_context["collection_verification"] = market_receipt.get("verification_status")
+        analysis["market_context_status"] = market_collection_status
     final_missing_sources = list(version.missing_sources)
     if market_failed:
         final_missing_sources.append("market_context_0926_run_verification")
