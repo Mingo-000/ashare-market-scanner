@@ -135,16 +135,17 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
     }
     if rows is None or rows.empty:
         status_map = {
-            "error": "REQUEST_FAILED",
-            "empty": "MISSING_TARGET_BAR",
+            "error": "FAIL",
+            "fail": "FAIL",
+            "empty": "FAIL",
             "no_auction_rows_for_trade_date": "NO_TRADE_RECORD",
-            "suspended": "SUSPENDED",
-            "no_trade_record": "NO_TRADE_RECORD",
-            "request_failed": "REQUEST_FAILED",
-            "parse_failed": "PARSE_FAILED",
-            "missing_target_bar": "MISSING_TARGET_BAR",
-            "unknown_status_no_auction_record": "UNKNOWN_STATUS_NO_AUCTION_RECORD",
-            "unknown_status_missing_0926": "UNKNOWN_STATUS_MISSING_0926",
+            "suspended": "FAIL",
+            "no_trade_record": "FAIL",
+            "request_failed": "FAIL",
+            "parse_failed": "FAIL",
+            "missing_target_bar": "FAIL",
+            "unknown_status_no_auction_record": "FAIL",
+            "unknown_status_missing_0926": "FAIL",
         }
         record["row_status"] = status_map.get(source_status, source_status if source_status in special_statuses else "MISSING_TARGET_BAR")
         record["error"] = "No usable 09:26 provider row"
@@ -329,7 +330,7 @@ def main(trade_date: str | None = None):
             error_text = str(audit.get("error", ""))
             source_status = "parse_failed" if "No recognizable time column" in error_text or "Missing provider time column" in error_text else "request_failed"
         elif not audit.get("supplemental_0926_present"):
-            source_status = "request_failed" if audit.get("status") == "error" else "missing_target_bar"
+            source_status = "FAIL"
         final_record = standardize_final_result(rows, stock, trade_date, collected_at, source_status)
         final_record.update({
             "request_count": int(audit.get("attempts", 0) or 0),
