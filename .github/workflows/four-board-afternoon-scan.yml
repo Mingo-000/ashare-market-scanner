@@ -22,7 +22,7 @@ on:
         type: string
         default: "14:40"
       market_context_version:
-        description: "Sina market snapshot version, independent of the 5-minute target time"
+        description: "Sina snapshot version; must not be later than the selected 5-minute cutoff"
         required: true
         type: choice
         options:
