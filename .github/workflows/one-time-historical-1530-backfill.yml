@@ -1,0 +1,216 @@
+name: ONE-TIME 15:30 Historical Backfill (2026-12-07)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Audit only, or collect after reviewing the audit"
+        required: true
+        default: audit
+        type: choice
+        options:
+          - audit
+          - collect
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-1530-historical-backfill-20261207
+  cancel-in-progress: false
+
+jobs:
+  historical-1530:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 180
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      TRADE_DATE: "2026-12-07"
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Checkout immutable main launcher and pinned development code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: main_code
+          persist-credentials: false
+
+      - name: Checkout pinned development revision
+        uses: actions/checkout@v4
+        with:
+          ref: c2c8bed5a904af8b7bea93a01d6aa8b1368f5965
+          path: dev_code
+          persist-credentials: false
+
+      - name: Verify refs and activate persistent cloud Python
+        working-directory: main_code
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF}" = "refs/heads/main"
+          test "$(git -C "$GITHUB_WORKSPACE/dev_code" rev-parse HEAD)" = "c2c8bed5a904af8b7bea93a01d6aa8b1368f5965"
+          bash scripts/activate_cloud_python.sh
+
+      - name: Compile and run focused historical-universe tests
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
+          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_historical_universe -v
+
+      - name: Audit historical universe and existing 2026-12-07 files (read-only)
+        if: ${{ inputs.mode == 'audit' || inputs.mode == 'collect' }}
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, hashlib, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path(os.environ["GITHUB_WORKSPACE"]) / "main_code"))
+          import baostock as bs
+          from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+          day = os.environ["TRADE_DATE"]
+          data = Path(os.environ["ASHARE_DATA_ROOT"])
+          login, connection_slot = login_with_slot(bs)
+          if login.error_code != "0":
+              raise RuntimeError("BaoStock login failed: " + login.error_msg)
+          try:
+              cal = bs.query_trade_dates(start_date=day, end_date=day)
+              cal_rows = []
+              while cal.next():
+                  cal_rows.append(dict(zip(cal.fields, cal.get_row_data())))
+              if cal.error_code != "0" or not cal_rows or cal_rows[0].get("is_trading_day") != "1":
+                  raise RuntimeError(f"{day} is not confirmed as a BaoStock trading day: {cal_rows}")
+              rs = bs.query_all_stock(day=day)
+              if rs.error_code != "0":
+                  raise RuntimeError("Historical universe query failed: " + rs.error_msg)
+              counts = {"main_sh": 0, "main_sz": 0, "chinext": 0, "star": 0}
+              samples = {key: [] for key in counts}
+              seen = set()
+              while rs.next():
+                  row = dict(zip(rs.fields, rs.get_row_data()))
+                  code = (row.get("code") or "").strip()
+                  name = (row.get("code_name") or "").strip()
+                  board = None
+                  if code.startswith("sh.60"): board = "main_sh"
+                  elif code.startswith("sz.00"): board = "main_sz"
+                  elif code.startswith("sz.30"): board = "chinext"
+                  elif code.startswith("sh.68"): board = "star"
+                  if board:
+                      if code in seen: raise RuntimeError("Duplicate historical code: " + code)
+                      seen.add(code)
+                      counts[board] += 1
+                      if len(samples[board]) < 3: samples[board].append({"code": code, "name": name, "tradeStatus": row.get("tradeStatus")})
+              if rs.error_code != "0": raise RuntimeError("Historical universe read failed: " + rs.error_msg)
+          finally:
+              logout_with_slot(bs, connection_slot)
+          files = {}
+          for board in ("main_sh", "main_sz", "chinext", "star"):
+              path = data / "boards" / board / "daily" / (day + ".csv")
+              item = {"exists": path.is_file(), "path": str(path)}
+              if path.is_file():
+                  raw = path.read_bytes()
+                  with path.open(newline="", encoding="utf-8-sig") as f:
+                      rows = list(csv.DictReader(f))
+                  codes = [r.get("code", "") for r in rows]
+                  item.update({"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+                               "rows": len(rows), "duplicate_codes": len(codes)-len(set(codes)),
+                               "dates": sorted(set(r.get("date", "") for r in rows))})
+              files[board] = item
+          pool = data / "auction_daily" / (day + "_pool.csv")
+          pool_info = {"exists": pool.is_file(), "path": str(pool)}
+          if pool.is_file():
+              raw = pool.read_bytes()
+              with pool.open(newline="", encoding="utf-8-sig") as f: pool_rows = list(csv.DictReader(f))
+              pool_info.update({"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "rows": len(pool_rows)})
+          print(json.dumps({"trade_date": day, "trading_calendar": cal_rows,
+                            "historical_universe_counts": counts, "sample_codes": samples,
+                            "existing_daily_files": files, "existing_auction_pool": pool_info},
+                           ensure_ascii=False, indent=2))
+          PY
+
+      - name: Stop after read-only audit
+        if: ${{ inputs.mode == 'audit' }}
+        run: echo "AUDIT_ONLY: no business data was collected or modified."
+
+      - name: Collect historical daily bars for all four boards
+        if: ${{ inputs.mode == 'collect' }}
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+          ALLOW_INCOMPLETE_DAILY: "true"
+          DAILY_FETCH_WORKERS: "1"
+          HISTORY_DAYS: "1"
+        run: |
+          set -euo pipefail
+          for board in main_sh main_sz chinext star; do
+            echo "COLLECT_HISTORICAL_DAILY board=$board trade_date=$TRADE_DATE"
+            python -m ashare.orchestration.runner --task daily-board --board "$board" --trade-date "$TRADE_DATE"
+          done
+
+      - name: Collect Sina 15:30 market context
+        if: ${{ inputs.mode == 'collect' }}
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+        run: python -m ashare.orchestration.runner --task market-context-1530 --trade-date "$TRADE_DATE"
+
+      - name: Freeze 2026-12-07 prior-session main-board limit-up pool
+        if: ${{ inputs.mode == 'collect' }}
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+        run: python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
+
+      - name: Verify final daily, market, pool reports and checksums
+        if: ${{ inputs.mode == 'collect' }}
+        working-directory: dev_code
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, hashlib, json, os
+          from pathlib import Path
+          data = Path(os.environ["ASHARE_DATA_ROOT"])
+          results = Path(os.environ["ASHARE_RESULTS_ROOT"])
+          day = os.environ["TRADE_DATE"]
+          out = {"trade_date": day, "boards": {}}
+          for board in ("main_sh", "main_sz", "chinext", "star"):
+              report = results / "board-daily-collection" / (board + "_baostock_report.json")
+              path = data / "boards" / board / "daily" / (day + ".csv")
+              if not report.is_file() or not path.is_file():
+                  raise RuntimeError(f"Missing daily report or data for {board}")
+              r = json.loads(report.read_text(encoding="utf-8"))
+              raw = path.read_bytes()
+              out["boards"][board] = {
+                  "universe_source": r.get("collection_universe_source"),
+                  "universe_date": r.get("collection_universe_date"),
+                  "universe_count": r.get("universe_count"),
+                  "coverage": r.get("stock_session_coverage"),
+                  "failed_code_count": r.get("failed_code_count"),
+                  "verdict": r.get("verdict"),
+                  "daily_file_bytes": len(raw),
+                  "daily_file_sha256": hashlib.sha256(raw).hexdigest(),
+                  "daily_file": str(path),
+                  "report_file": str(report),
+              }
+              if r.get("collection_universe_source") != "baostock_query_all_stock" or r.get("collection_universe_date") != day:
+                  raise RuntimeError(f"Wrong historical universe provenance for {board}")
+          pool = data / "auction_daily" / (day + "_pool.csv")
+          if not pool.is_file(): raise RuntimeError("Historical auction pool was not created")
+          raw = pool.read_bytes()
+          with pool.open(newline="", encoding="utf-8-sig") as f: pool_rows = list(csv.DictReader(f))
+          out["auction_pool"] = {"path": str(pool), "rows": len(pool_rows), "bytes": len(raw),
+                                 "sha256": hashlib.sha256(raw).hexdigest()}
+          print(json.dumps(out, ensure_ascii=False, indent=2))
+          PY
