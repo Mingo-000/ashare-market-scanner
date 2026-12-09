@@ -7,6 +7,21 @@ on:
         description: "Trading date (Beijing time; collector only accepts today)"
         required: false
         type: string
+      collect_market:
+        description: "Collect optional Sina market environment and industry/concept sector quotes"
+        required: true
+        type: boolean
+        default: true
+      send_email:
+        description: "Send final 09:26 report email (turn off for tests)"
+        required: true
+        type: boolean
+        default: true
+      validation_only:
+        description: "Compile and run unit tests only; no collection, analysis, email or archive"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,10 +38,12 @@ jobs:
 
   collect:
     needs: bootstrap
+    if: ${{ !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -46,6 +63,7 @@ jobs:
       - name: Check collector dependencies
         run: python -c "import akshare, baostock, pandas, requests"
       - name: Collect 09:26 market context and auction source records
+        if: ${{ !inputs.validation_only }}
         run: |
           set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
@@ -56,10 +74,13 @@ jobs:
 
   analyze:
     needs: [bootstrap, collect]
+    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || needs.collect.result == 'success' || needs.collect.result == 'failure' || needs.collect.result == 'skipped') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 30
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -82,12 +103,14 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Check analysis dependencies and compile exact task interfaces
+      - name: Check analysis dependencies, compile interfaces and run focused tests
         run: |
           set -euo pipefail
           python -c "import pandas"
-          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_analysis_task.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/strategies/auction.py
+          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_task.py ashare/orchestration/auction_analysis_task.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/reporting/auction.py ashare/reporting/templates/auction.py ashare/reporting/lifecycle.py ashare/strategies/auction.py
+          python -m unittest tests.unit.test_reporting_lifecycle -v
       - name: Analyze persisted auction inputs and save independent results
+        if: ${{ !inputs.validation_only }}
         run: |
           set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
