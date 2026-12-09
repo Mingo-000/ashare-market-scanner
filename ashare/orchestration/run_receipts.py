@@ -19,11 +19,19 @@ def current_run_identity() -> dict[str, str]:
     return {"run_id": run_id, "run_attempt": attempt, "commit_sha": commit_sha}
 
 
-def _receipt_path(workflow: str, trade_date: str, component: str) -> Path:
+def _receipt_path(workflow: str, trade_date: str, component: str, identity: dict[str, str] | None = None) -> Path:
     for label, value in (("workflow", workflow), ("trade_date", trade_date), ("component", component)):
         if not value or value in {".", ".."} or "/" in value or "\\" in value:
             raise ValueError(f"Invalid receipt {label}: {value!r}")
-    return results_root("collection-receipts") / workflow / trade_date / f"{component}.json"
+    identity = identity or current_run_identity()
+    run_id = identity["run_id"]
+    attempt = identity["run_attempt"]
+    if not run_id or run_id == "local" or not run_id.replace("-", "").replace("_", "").isalnum():
+        raise ValueError(f"Invalid Actions run_id: {run_id!r}")
+    if not attempt.isdigit() or int(attempt) < 1:
+        raise ValueError(f"Invalid Actions run_attempt: {attempt!r}")
+    return (results_root("collection-receipts") / workflow / trade_date /
+            f"{component}-run-{run_id}-attempt-{attempt}.json")
 
 
 def record_collection_receipt(
@@ -35,7 +43,7 @@ def record_collection_receipt(
 ) -> dict[str, Any]:
     """Atomically write one component receipt under this workflow run and attempt."""
     identity = current_run_identity()
-    path = _receipt_path(workflow, trade_date, component)
+    path = _receipt_path(workflow, trade_date, component, identity)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         **identity,
@@ -68,7 +76,11 @@ def verify_collection_receipt(
     component: str,
 ) -> dict[str, Any]:
     """Verify exact Run ID, Run Attempt and source commit; never accept date-only matches."""
-    path = _receipt_path(workflow, trade_date, component)
+    identity = current_run_identity()
+    try:
+        path = _receipt_path(workflow, trade_date, component, identity)
+    except ValueError as exc:
+        return {"verification_status": "INVALID_RUN_IDENTITY", "status": "FAIL", "error": str(exc)}
     if not path.is_file():
         return {"verification_status": "MISSING_RECEIPT", "status": "FAIL", "receipt_path": str(path)}
     try:
@@ -80,7 +92,7 @@ def verify_collection_receipt(
         if str(payload.get(field, "")) != expected_value:
             return {"verification_status": "RECEIPT_SCOPE_MISMATCH", "status": "FAIL",
                     "receipt_path": str(path), "receipt": payload, "mismatched_field": field}
-    expected = current_run_identity()
+    expected = identity
     for field, mismatch in (
         ("run_id", "RUN_ID_MISMATCH"),
         ("run_attempt", "RUN_ATTEMPT_MISMATCH"),
@@ -90,10 +102,21 @@ def verify_collection_receipt(
             return {"verification_status": mismatch, "status": "FAIL",
                     "receipt_path": str(path), "receipt": payload,
                     "expected_identity": expected}
+    if str(payload.get("status", "")).upper() not in {"PASS", "PARTIAL"}:
+        return {"verification_status": "COLLECTION_STATUS_NOT_USABLE", "status": "FAIL",
+                "receipt_path": str(path), "receipt": payload}
     details = payload.get("details") or {}
-    for path_key in ("snapshot_path", "report_path", "bars_path", "failures_path"):
+    artifact_keys = ("snapshot_path", "report_path", "bars_path", "failures_path")
+    present_artifacts = [key for key in artifact_keys if details.get(key)]
+    if not present_artifacts:
+        return {"verification_status": "RECEIPT_HAS_NO_ARTIFACTS", "status": "FAIL",
+                "receipt_path": str(path), "receipt": payload}
+    for path_key in artifact_keys:
         recorded_path = details.get(path_key)
         expected_hash = details.get(path_key + "_sha256")
+        if recorded_path and not expected_hash:
+            return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
+                    "receipt_path": str(path), "receipt": payload, "artifact_path": recorded_path}
         if recorded_path and expected_hash:
             actual_hash = file_sha256(recorded_path)
             if actual_hash is None:
@@ -106,6 +129,9 @@ def verify_collection_receipt(
     for artifact in details.get("artifacts", []):
         artifact_path = artifact.get("path")
         expected_hash = artifact.get("sha256")
+        if artifact_path and not expected_hash:
+            return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
+                    "receipt_path": str(path), "receipt": payload, "artifact_path": artifact_path}
         if artifact_path and expected_hash:
             actual_hash = file_sha256(artifact_path)
             if actual_hash is None or actual_hash != expected_hash:
