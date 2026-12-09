@@ -113,7 +113,7 @@ def build_auction_email_draft(report):
     market_context = report.get("market_context", {})
     market_status = market_context.get("collection_status", market_context.get("status", "MISSING"))
     failure_lines = [
-        f"数据失败：{item.get('type')}｜状态 {item.get('status')}｜缺失 {item.get('missing_sources', item.get('missing_files', []))}"
+        f"数据失败：{item.get('type')}｜状态 {item.get('status')}｜行业覆盖 {item.get('industry_sector_daily_coverage')}｜概念覆盖 {item.get('concept_sector_daily_coverage')}｜成分覆盖 {item.get('membership_sector_coverage')}｜缺失 {item.get('missing_sources', item.get('missing_files', []))}"
         for item in report.get("failure_types", [])
     ]
     plain = (
