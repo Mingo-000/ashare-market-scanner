@@ -62,7 +62,7 @@ def scan_board(board,trade_date):
     stage_names=["目标K线有效","阳线","收盘高于昨收","当日截至采集时间累计成交量/前一交易日全天成交量1.1–3.5倍","昨日成交量/此前3个交易日全天均量≤0.85","MA5乖离率0%–6%","上影线≤45%","收盘价高于当日最低价","A/B形态通过"]
     counts={k:0 for k in stage_names}; counts["股票池总数"]=len(stocks)
     reasons=defaultdict(int)
-    for s,bars,_ in results:
+    for s,bars,parse_stats in results:
         analysis_reason = None
         counts_before = dict(counts)
         try:
@@ -77,6 +77,7 @@ def scan_board(board,trade_date):
                 ),
                 board=board, stock=s, intraday_bars=bars,
                 prior_daily_bars=prior_history.to_dict("records") if prior_history is not None and not prior_history.empty else (),
+                session_summary=parse_stats.get("session_summary", {}),
             )
             features,data_status=extract_intraday_features(request)
             if features is not None and len(features.get("prior_five_daily_rows", [])) != 5:
