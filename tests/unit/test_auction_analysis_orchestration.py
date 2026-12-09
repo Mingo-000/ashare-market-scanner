@@ -67,7 +67,8 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             def results_path(namespace):
                 return results / namespace / "current"
 
-            market_snapshot = root / "market_context_0926.csv"
+            market_snapshot = root / "market_context" / "sina_sectors" / "daily" / f"{trade_date}_0926.csv"
+            market_snapshot.parent.mkdir(parents=True, exist_ok=True)
             market_snapshot.write_text("sector,value\\nindustry,1\\n", encoding="utf-8")
             run_env = {
                 "COLLECT_MARKET": "true", "ASHARE_DISABLE_NOTIFICATIONS": "1",
@@ -88,6 +89,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
                 with patch("ashare.orchestration.auction_analysis_task.data_root", return_value=root), \
                      patch("ashare.orchestration.auction_analysis_task.results_root", side_effect=results_path), \
                      patch("ashare.orchestration.auction_analysis_task.load_board_daily_bars", return_value=history), \
+                     patch("ashare.analysis.data_access.market_snapshots.data_root", return_value=root), \
                      patch("ashare.orchestration.auction_analysis_task.analyze_market_context", return_value={
                          "status": "MISSING", "summary": {}, "missing_files": ["sector_daily:NOT_FOUND"],
                          "stock_context": {},
