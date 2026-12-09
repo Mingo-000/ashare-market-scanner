@@ -125,7 +125,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
         else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
               else "REUSED_EXISTING")
     )
-    market_failed = collect_market and market_collection_status != "PASS"
+    market_failed = collect_market and (market_collection_status != "PASS" or market_context.get("status") not in {"PASS", "AVAILABLE"})
     if collect_market and market_failed:
         market_context["status"] = market_collection_status
         market_context["collection_verification"] = market_receipt.get("verification_status")
