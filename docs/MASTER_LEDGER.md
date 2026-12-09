@@ -919,3 +919,10 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 业务编排与配置：09:26分析`83e25625300d0c84df903589f247b240e6552a6c`；14:40报告/归档状态`151ad5ea37fa328826e87b2df28173e9a22fccb8`；15:30报告/归档状态`008fe1f0e580a3aa4447bd089b0eeeadaf589a5e`；15:30允许保留部分成功日线结果`dfd9419b67bef7b0aed1ec423edb3413c97d77ee`。
 - 独立时钟workflow删除提交：`fd4f06e02f81618f083ad6414037aa7415388119`。主台账与工作流清单同步提交：`f9247c0a51901ffce0195edeb9baf7817584a56f`、`3fdd2809d73af7757b9b0a0956d9fb1d4043f746`、`58f4820d955261882484dc5e2ca3bdaeea7ba2d8`。
 - 本轮代码和配置已提交，但尚未在最新SHA执行compileall、全量单测或三个业务的隔离真实E2E；也未触发正式业务任务或发送邮件。状态：`IMPLEMENTED_PENDING_OFFLINE_AND_REAL_E2E`。后续必须先在最新main SHA完成离线验证，再按09:26→14:40→15:30顺序进行隔离E2E。
+
+
+### 任务2离线回归最终结果（2026-12-09，北京时间）
+
+- 最终离线验证Run：[48205057642](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48205057642)，执行SHA：`7b4a7a7787770d7c35349739196b06ad2215d304`。Bootstrap PASS；main-only workflow引用检查PASS；全仓`compileall` PASS；**351/351单元测试PASS**；隔离临时目录清理PASS。
+- 报告层专项Run：[48204552344](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48204552344)，执行SHA `bbc14a2fed7482d7a7d274e8b83c5c7160f1d387`，报告层32项测试PASS。最终351项全仓测试已在更新后的SHA覆盖所有相关代码。
+- 当前状态：`OFFLINE_VALIDATION_PASS / BUSINESS_E2E_PENDING`。本轮未启动09:26、14:40或15:30正式业务任务；未发送邮件；未恢复任何正式schedule。后续必须按09:26→14:40→15:30顺序进行隔离真实E2E，测试邮件继续禁发。
