@@ -249,6 +249,8 @@ jobs:
           import gzip
           import json
           import os
+          import time
+          import http.client
           import urllib.error
           import urllib.parse
           import urllib.request
@@ -398,31 +400,54 @@ jobs:
           print("E2E_1440_TEST_ARCHIVE=" + manifest["archive"]["path"])
           archive_path = manifest["archive"]["path"]
           token = os.environ["ASHARE_GITHUB_ARCHIVE_TOKEN"]
+          def read_http(request, path, timeout=120):
+              last_error = None
+              for attempt in range(1, 4):
+                  try:
+                      with urllib.request.urlopen(request, timeout=timeout) as response:
+                          expected = response.headers.get("Content-Length")
+                          chunks = []
+                          while True:
+                              chunk = response.read(1024 * 1024)
+                              if not chunk:
+                                  break
+                              chunks.append(chunk)
+                          body = b"".join(chunks)
+                          if expected and len(body) != int(expected):
+                              raise IOError(f"incomplete HTTP body for {path}: got {len(body)} of {expected} bytes")
+                          return body
+                  except (http.client.IncompleteRead, urllib.error.URLError, OSError) as exc:
+                      last_error = exc
+                      print(f"ARCHIVE_READBACK_RETRY path={path} attempt={attempt}/3 error={type(exc).__name__}", flush=True)
+                      if attempt < 3:
+                          time.sleep(attempt)
+              raise RuntimeError(f"archive readback failed after 3 attempts for {path}: {last_error!r}")
+
           def github_content(path):
               encoded = urllib.parse.quote(path, safe="/")
               request = urllib.request.Request(
                   f"https://api.github.com/repos/Mingo-000/ashare-market-scanner/contents/{encoded}?ref=reports",
                   headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
                            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ashare-1440-e2e-readback"})
-              with urllib.request.urlopen(request, timeout=60) as response:
-                  payload = json.loads(response.read().decode("utf-8"))
+              payload = json.loads(read_http(request, path).decode("utf-8"))
               content = payload.get("content", "").strip()
               if content:
                   return base64.b64decode(content)
-              # GitHub Contents API omits the body for files larger than 1 MB.
-              # Fall back to the Git Blobs API using the exact blob SHA.
+              # Contents API omits file bodies above 1 MB. Request the exact Git blob
+              # as raw bytes to avoid a large base64 JSON response being truncated.
               blob_sha = payload.get("sha")
               if not blob_sha:
                   raise RuntimeError(f"GitHub Contents API returned no body or blob SHA for {path}")
               blob_request = urllib.request.Request(
                   f"https://api.github.com/repos/Mingo-000/ashare-market-scanner/git/blobs/{blob_sha}",
-                  headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                  headers={"Accept": "application/vnd.github.raw", "Authorization": f"Bearer {token}",
                            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ashare-1440-e2e-readback"})
-              with urllib.request.urlopen(blob_request, timeout=60) as response:
-                  blob_payload = json.loads(response.read().decode("utf-8"))
-              if blob_payload.get("encoding") != "base64" or not blob_payload.get("content"):
-                  raise RuntimeError(f"Git Blobs API did not return base64 content for {path}: {blob_payload.get('encoding')}")
-              return base64.b64decode(blob_payload["content"])
+              raw = read_http(blob_request, path)
+              if raw.lstrip().startswith(b"{"):
+                  blob_payload = json.loads(raw.decode("utf-8"))
+                  if blob_payload.get("encoding") == "base64" and blob_payload.get("content"):
+                      return base64.b64decode(blob_payload["content"])
+              return raw
           remote_manifest = json.loads(github_content(archive_path + "/manifest.json").decode("utf-8"))
           assert remote_manifest["archive"]["status"] == "ARCHIVED"
           assert remote_manifest["archive"]["path"] == archive_path
