@@ -14,6 +14,7 @@ from ashare.orchestration.board_selection import BOARD_CODES, parse_board_select
 BJ = timezone(timedelta(hours=8))
 BOARDS = BOARD_CODES
 TARGET_TIME = os.getenv("COLLECTION_TIME", os.getenv("TARGET_TIME", "14:40")).strip()
+MARKET_CONTEXT_VERSION = os.getenv("MARKET_CONTEXT_VERSION", "1440").strip()
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -79,6 +80,7 @@ def main(trade_date: str | None = None) -> int:
         "schema_version": "ashare_intraday_collection_manifest_v1",
         "trade_date": trade_date, "run_id": str(run_id), "target_time": TARGET_TIME,
         "snapshot_version": TARGET_TIME.replace(":", ""),
+        "market_context_version": MARKET_CONTEXT_VERSION,
         "target_interval": f"{(datetime.strptime(TARGET_TIME, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}", "source": "tencent_native_5m_kline",
         "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
         "board_selection": selection_label(selected_boards),
