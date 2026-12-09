@@ -97,16 +97,13 @@ def main():
         verify_collection_receipt("daily_close", date, "market_context_1530")
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
-    if collect_market and market_receipt.get("verification_status") != "VERIFIED":
-        market_status = "UNVERIFIED_RUN"
-    elif collect_market and market_receipt.get("status") not in {"PASS", "REUSED_EXISTING"}:
-        market_status = "FAIL"
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
         else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
               else "REUSED_EXISTING")
     )
     if collect_market and market_collection_status != "PASS":
+        market_status = market_collection_status
         market_context["status"] = market_collection_status
         market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
