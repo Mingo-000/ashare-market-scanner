@@ -1,0 +1,238 @@
+name: 09:26 and 15:30 Fail-Isolation and Archive E2E
+
+on:
+  push:
+    branches: [fix/0926-1530-fail-isolation-archive-20261209]
+    paths:
+      - "tests/e2e_triggers/0926-1530.txt"
+  workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Historical trading date (Beijing time)"
+        required: false
+        type: string
+        default: "2026-12-08"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: timepoint-0926-1530-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_branch-test-bootstrap.yml
+
+  validate:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/pycache
+      PIP_CACHE_DIR: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/pip-cache
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_DATA_ROOT: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/data
+      ASHARE_RESULTS_ROOT: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/results
+      ASHARE_RESEARCH_ROOT: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/research
+      ASHARE_DIAGNOSTICS_ROOT: ${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}/diagnostics
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ""
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      EMAIL_TO: ""
+      EMAIL_FROM: ""
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Create isolated validation directories
+        run: |
+          set -euo pipefail
+          mkdir -p "$PYTHONPYCACHEPREFIX" "$PIP_CACHE_DIR" "$ASHARE_DATA_ROOT" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
+      - name: Verify persistent dependencies
+        run: python -c "import requests, pandas, matplotlib, baostock, akshare"
+      - name: Compile all application and test modules
+        run: python -m compileall -q ashare tests
+      - name: Run complete offline unittest suite
+        run: python -m unittest discover -s tests -p 'test*.py' -v
+      - name: Remove isolated validation directories
+        if: always()
+        run: rm -rf "${{ github.workspace }}/.ashare-timepoint-validation/${{ github.run_id }}"
+
+  e2e-0926:
+    needs: [bootstrap, validate]
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_SOURCE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_SOURCE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-data/timepoint-0926/${{ github.run_id }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-results/timepoint-0926/${{ github.run_id }}
+      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-research/timepoint-0926/${{ github.run_id }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-diagnostics/timepoint-0926/${{ github.run_id }}
+      ASHARE_RUN_ID: test-${{ github.run_id }}-0926
+      ASHARE_REPORT_ARCHIVE_MODE: test
+      ASHARE_DISABLE_NOTIFICATIONS: "1"
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Resolve historical trade date
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            trade_date="$(sed -n 's/^TRADE_DATE=//p' tests/e2e_triggers/0926-1530.txt | tail -n 1)"
+          else
+            trade_date="${TRADE_DATE:-2026-12-08}"
+          fi
+          [[ "$trade_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "INVALID_TRADE_DATE=$trade_date"; exit 1; }
+          echo "TRADE_DATE=$trade_date" >> "$GITHUB_ENV"
+          echo "E2E_TRADE_DATE=$trade_date"
+      - name: Stage read-only 09:26 source inputs into isolated test root
+        run: |
+          set -euo pipefail
+          source="$ASHARE_SOURCE_DATA_ROOT"
+          target="$ASHARE_DATA_ROOT"
+          [[ -d "$source/auction_daily" ]] || { echo "MISSING_SOURCE_AUCTION_DAILY"; exit 1; }
+          [[ -d "$source/market_context" ]] || { echo "MISSING_SOURCE_MARKET_CONTEXT"; exit 1; }
+          [[ ! -e "$target" ]] || { echo "REFUSING_EXISTING_TEST_ROOT=$target"; exit 1; }
+          mkdir -p "$target/boards"
+          cp -a "$source/auction_daily" "$target/"
+          cp -a "$source/market_context" "$target/"
+          for board in main_sh main_sz; do
+            [[ -d "$source/boards/$board/daily" ]] || { echo "MISSING_PRIOR_DAILY_HISTORY=$board"; exit 1; }
+            mkdir -p "$target/boards/$board"
+            cp -a "$source/boards/$board/daily" "$target/boards/$board/"
+          done
+          close_source="$ASHARE_SOURCE_RESULTS_ROOT/four-board-daily-close"
+          if [[ -d "$close_source" ]]; then
+            mkdir -p "$ASHARE_RESULTS_ROOT"
+            cp -a "$close_source" "$ASHARE_RESULTS_ROOT/"
+          fi
+          echo "E2E_0926_SOURCE_ROOT=$source"
+          echo "E2E_0926_TEST_ROOT=$target"
+          echo "E2E_0926_TRADE_DATE=$TRADE_DATE"
+      - name: Analyze persisted 09:26 inputs without recollection
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.runner --task auction-analysis --trade-date "$TRADE_DATE"
+      - name: Verify 09:26 report and remote archive readback
+        run: |
+          set -euo pipefail
+          report_dir="$ASHARE_RESULTS_ROOT/auction-report/$TRADE_DATE/$ASHARE_RUN_ID"
+          [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_0926_REPORT_MANIFEST=$report_dir"; exit 1; }
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "auction-report" / os.environ["TRADE_DATE"] / os.environ["ASHARE_RUN_ID"]
+          report = json.loads((root / "auction_analysis_report.json").read_text(encoding="utf-8"))
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert report.get("notification_status") == "NOT_SENT_SIMULATION", report.get("notification_status")
+          assert manifest.get("quality", {}).get("status") == "PASS", manifest.get("quality")
+          assert manifest.get("status") == "TEST", manifest.get("status")
+          assert (root / "failed_codes.csv").is_file()
+          assert int(report.get("failed_count", -1)) >= 0
+          assert manifest.get("report_type") == "auction"
+          assert manifest.get("archive", {}).get("path", "").startswith("test/auction/")
+          print("E2E_0926_REPORT_STATUS=" + str(report.get("status")))
+          print("E2E_0926_FAILED_COUNT=" + str(report.get("failed_count")))
+          print("E2E_0926_ARCHIVE_PATH=" + str(manifest["archive"]["path"]))
+          PY
+          python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
+
+  e2e-1530:
+    needs: [bootstrap, validate, e2e-0926]
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_SOURCE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-data/timepoint-1530/${{ github.run_id }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-results/timepoint-1530/${{ github.run_id }}
+      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-research/timepoint-1530/${{ github.run_id }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}/runtime/test-diagnostics/timepoint-1530/${{ github.run_id }}
+      ASHARE_RUN_ID: test-${{ github.run_id }}-1530
+      ASHARE_REPORT_ARCHIVE_MODE: test
+      ASHARE_DISABLE_NOTIFICATIONS: "1"
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Resolve historical trade date
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            trade_date="$(sed -n 's/^TRADE_DATE=//p' tests/e2e_triggers/0926-1530.txt | tail -n 1)"
+          else
+            trade_date="${TRADE_DATE:-2026-12-08}"
+          fi
+          [[ "$trade_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "INVALID_TRADE_DATE=$trade_date"; exit 1; }
+          echo "TRADE_DATE=$trade_date" >> "$GITHUB_ENV"
+          echo "E2E_TRADE_DATE=$trade_date"
+      - name: Stage read-only four-board daily inputs into isolated test root
+        run: |
+          set -euo pipefail
+          source="$ASHARE_SOURCE_DATA_ROOT"
+          target="$ASHARE_DATA_ROOT"
+          [[ -d "$source/market_context" ]] || { echo "MISSING_SOURCE_MARKET_CONTEXT"; exit 1; }
+          [[ ! -e "$target" ]] || { echo "REFUSING_EXISTING_TEST_ROOT=$target"; exit 1; }
+          mkdir -p "$target/boards"
+          cp -a "$source/market_context" "$target/"
+          for board in main_sh main_sz chinext star; do
+            [[ -f "$source/boards/$board/universe.csv" ]] || { echo "MISSING_UNIVERSE=$board"; exit 1; }
+            [[ -d "$source/boards/$board/daily" ]] || { echo "MISSING_DAILY_HISTORY=$board"; exit 1; }
+            mkdir -p "$target/boards/$board"
+            cp -a "$source/boards/$board/universe.csv" "$target/boards/$board/"
+            cp -a "$source/boards/$board/daily" "$target/boards/$board/"
+          done
+          echo "E2E_1530_SOURCE_ROOT=$source"
+          echo "E2E_1530_TEST_ROOT=$target"
+          echo "E2E_1530_TRADE_DATE=$TRADE_DATE"
+      - name: Analyze persisted 15:30 inputs without recollection
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.runner --task daily-close-analysis --trade-date "$TRADE_DATE"
+      - name: Verify 15:30 report and remote archive readback
+        run: |
+          set -euo pipefail
+          report_dir="$ASHARE_RESULTS_ROOT/four-board-daily-close"
+          [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_1530_REPORT_MANIFEST=$report_dir"; exit 1; }
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "four-board-daily-close"
+          report = json.loads((root / "four_board_daily_close_report.json").read_text(encoding="utf-8"))
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert report.get("email_status") == "NOT_SENT_SIMULATION", report.get("email_status")
+          assert manifest.get("quality", {}).get("status") == "PASS", manifest.get("quality")
+          assert manifest.get("status") == "TEST", manifest.get("status")
+          assert (root / "failed_codes.csv").is_file()
+          assert manifest.get("report_type") == "daily_close"
+          assert manifest.get("archive", {}).get("path", "").startswith("test/daily_close/")
+          print("E2E_1530_REPORT_STATUS=" + str(report.get("overall_status")))
+          print("E2E_1530_FAILED_COUNT=" + str(report.get("failed_count")))
+          print("E2E_1530_ARCHIVE_PATH=" + str(manifest["archive"]["path"]))
+          PY
+          python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"

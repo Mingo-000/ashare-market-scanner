@@ -30,29 +30,17 @@ BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板",
 MAIN=("main_sh","main_sz")
 
 def load_board(board, trade_date):
-    universe=load_board_universe(board)
-    daily=load_board_daily_bars(board, end_date=trade_date)
-    if daily.empty:
-        raise RuntimeError(f"{board}: no persisted daily bars through {trade_date}")
-    latest = daily["date"].max().strftime("%Y-%m-%d")
-    if latest != trade_date:
-        raise RuntimeError(f"{board}: latest daily bar is {latest}, expected {trade_date}")
-    if universe.empty:
-        raise RuntimeError(f"{board}: stock universe is empty")
-    expected_codes = set(universe["code"].astype(str).str.strip())
-    grouped = {str(k):g.reset_index(drop=True) for k,g in daily.groupby("code")}
-    missing_codes = sorted(expected_codes - set(grouped))
-    stale_codes = sorted(
-        code for code in expected_codes.intersection(grouped)
-        if grouped[code]["date"].max().strftime("%Y-%m-%d") != trade_date
-    )
-    if missing_codes or stale_codes:
-        raise RuntimeError(
-            f"{board}: exact-date daily-bar coverage failed; "
-            f"missing={len(missing_codes)} sample={missing_codes[:10]}; "
-            f"stale={len(stale_codes)} sample={stale_codes[:10]}"
-        )
-    return universe,grouped
+    """Load a board without turning missing symbols into a board-wide exception."""
+    universe = load_board_universe(board)
+    daily = load_board_daily_bars(board, end_date=trade_date)
+    grouped = {}
+    if not daily.empty:
+        grouped = {
+            str(code): group.sort_values("date").reset_index(drop=True)
+            for code, group in daily.groupby("code")
+        }
+    return universe, grouped
+
 
 def make_chart(rec, history):
     return build_close_chart(rec, history, OUT)
@@ -68,47 +56,104 @@ def build_email_draft(date, candidates, boards, all_rows, candidate_csv, all_csv
         BOARDS, MAIN, OUT, market_context=market_context,
     )
 
+
 def send_email(draft):
     return send_close_email(draft)
 
 
+def _has_exact_trade_date(history, trade_date):
+    if history is None or history.empty or "date" not in history:
+        return False
+    latest = pd.to_datetime(history["date"], errors="coerce").max()
+    return pd.notna(latest) and latest.strftime("%Y-%m-%d") == trade_date
+
+
+def _append_failure(rows, board, stock, reason, stage="collection"):
+    rows.append({
+        "trade_date": stock.get("trade_date", ""),
+        "board": board,
+        "board_name": BOARDS[board],
+        "code": str(stock.get("code", "")).split(".")[-1],
+        "name": stock.get("name", ""),
+        "data_status": "FAIL",
+        "failure_stage": stage,
+        "data_error": str(reason),
+        "screening_result": "FAIL",
+        "strategy_status": "NOT_EVALUATED",
+    })
+
+
 def main():
-    date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
+    date = os.getenv("TRADE_DATE", datetime.now(BJ).strftime("%Y-%m-%d"))
     run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
-    market_context = analyze_market_context(date, "1530")
+    try:
+        market_context = analyze_market_context(date, "1530")
+        market_context_error = None
+    except Exception as exc:
+        market_context = {"status": "MISSING", "summary": {}, "missing_files": []}
+        market_context_error = f"{type(exc).__name__}: {exc}"
     market_status = str(market_context.get("status", "MISSING"))
     market_context_summary = {
         "status": market_status,
         "snapshot_version": market_context.get("snapshot_version"),
         "summary": market_context.get("summary", {}),
         "missing_files": market_context.get("missing_files", []),
+        "error": market_context_error,
     }
-    if market_status not in ("AVAILABLE", "PASS"):
-        raise RuntimeError(f"15:30 market-context quality gate failed: {market_context_summary}")
 
-    all_rows=[]; candidates=[]; limit_up_rows=[]; board_data={}
+    all_rows = []
+    candidates = []
+    limit_up_rows = []
+    board_data = {}
+    failed_rows = []
     for board in BOARDS:
-        print("LOAD",board,flush=True)
+        print("LOAD", board, flush=True)
         try:
-            universe,histories=load_board(board,date)
-            board_data[board]={"universe":len(universe),"history":histories,"history_count":len(histories),"status":"OK"}
+            universe, histories = load_board(board, date)
+            if universe.empty:
+                raise RuntimeError(f"{board}: canonical stock universe is empty")
+            valid_target_bars = 0
+            collection_failed_codes = []
+            analysis_failed_codes = []
             if board in MAIN:
-                for _,s in universe.iterrows():
-                    code=str(s["code"])
-                    stock=s.to_dict()
-                    history=histories.get(code)
-                    request=DailyCloseInput(
-                        version=DataVersion(
-                            trade_date=date, decision_time="15:30",
-                            snapshot_version="1530", source="persisted four-board daily bars",
-                            completeness_status="AVAILABLE" if history is not None and not history.empty else "MISSING",
-                            missing_sources=() if history is not None and not history.empty else ("daily_history",),
-                        ),
-                        board=board, stock=stock,
-                        daily_bars_through_decision=history.to_dict("records") if history is not None and not history.empty else (),
-                    )
-                    features,data_status=analyze_daily_close(request,board_names=BOARDS)
-                    if features is not None:
+                for _, stock_row in universe.iterrows():
+                    stock = stock_row.to_dict()
+                    code = str(stock["code"])
+                    history = histories.get(code)
+                    if not _has_exact_trade_date(history, date):
+                        reason = "Missing exact-date daily bar after bounded collection attempts"
+                        collection_failed_codes.append(code)
+                        failed_rows.append({
+                            "trade_date": date, "board": board, "board_name": BOARDS[board],
+                            "code": code.split(".")[-1], "name": stock.get("name", ""),
+                            "status": "FAIL", "failure_stage": "collection", "error": reason,
+                            "attempts": 2,
+                        })
+                        _append_failure(all_rows, board, {**stock, "trade_date": date}, reason)
+                        continue
+                    valid_target_bars += 1
+                    try:
+                        request = DailyCloseInput(
+                            version=DataVersion(
+                                trade_date=date, decision_time="15:30",
+                                snapshot_version="1530", source="persisted four-board daily bars",
+                                completeness_status="AVAILABLE", missing_sources=(),
+                            ),
+                            board=board, stock=stock,
+                            daily_bars_through_decision=history.to_dict("records"),
+                        )
+                        features, data_status = analyze_daily_close(request, board_names=BOARDS)
+                        if features is None:
+                            reason = str(data_status or "Daily-close analysis returned no features")
+                            analysis_failed_codes.append(code)
+                            failed_rows.append({
+                                "trade_date": date, "board": board, "board_name": BOARDS[board],
+                                "code": code.split(".")[-1], "name": stock.get("name", ""),
+                                "status": "FAIL", "failure_stage": "analysis", "error": reason,
+                                "attempts": 0,
+                            })
+                            _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
+                            continue
                         strategy_input = prepare_strategy_input(
                             "daily_close", features, trade_date=date,
                             snapshot_version=request.version.snapshot_version,
@@ -117,82 +162,192 @@ def main():
                         strategy_result = execute_strategy("daily_close", strategy_input, params=P)
                         rec = to_report_payload(strategy_result)
                         reason = strategy_result["reason"]
+                        row = {
+                            "trade_date": date, "board": board, "board_name": BOARDS[board],
+                            "code": code.split(".")[-1], "name": stock["name"],
+                            "data_status": "AVAILABLE", "screening_result": reason,
+                        }
+                        if rec:
+                            row.update(rec)
+                            rec["full_code"] = code
+                            limit_up_rows.append(rec)
+                            if rec["pattern_A"] or rec["pattern_B"]:
+                                candidates.append(rec)
+                        all_rows.append(row)
+                    except Exception as exc:
+                        reason = f"{type(exc).__name__}: {exc}"
+                        analysis_failed_codes.append(code)
+                        failed_rows.append({
+                            "trade_date": date, "board": board, "board_name": BOARDS[board],
+                            "code": code.split(".")[-1], "name": stock.get("name", ""),
+                            "status": "FAIL", "failure_stage": "analysis", "error": reason,
+                            "attempts": 0,
+                        })
+                        _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
+            else:
+                for _, stock_row in universe.iterrows():
+                    stock = stock_row.to_dict()
+                    code = str(stock["code"])
+                    history = histories.get(code)
+                    if _has_exact_trade_date(history, date):
+                        valid_target_bars += 1
                     else:
-                        rec,reason=None,data_status
-                    row={"board":board,"board_name":BOARDS[board],"code":code.split(".")[-1],"name":s["name"],"screening_result":reason}
-                    if rec:
-                        row.update(rec); rec["full_code"]=code
-                        limit_up_rows.append(rec)
-                        if rec["pattern_A"] or rec["pattern_B"]: candidates.append(rec)
-                    all_rows.append(row)
-        except Exception as e:
-            board_data[board]={"universe":0,"history":{},"history_count":0,"status":"FAILED","error":repr(e)}
-            print("BOARD_FAILED",board,repr(e),flush=True)
-
-    failed_boards = {board: item for board,item in board_data.items() if item.get("status") != "OK"}
-    if len(board_data) != len(BOARDS) or failed_boards:
-        raise RuntimeError(f"15:30 four-board data quality gate failed: {failed_boards or board_data}")
+                        collection_failed_codes.append(code)
+                        failed_rows.append({
+                            "trade_date": date, "board": board, "board_name": BOARDS[board],
+                            "code": code.split(".")[-1], "name": stock.get("name", ""),
+                            "status": "FAIL", "failure_stage": "collection",
+                            "error": "Missing exact-date daily bar after bounded collection attempts",
+                            "attempts": 2,
+                        })
+            failed_count = len(set(collection_failed_codes + analysis_failed_codes))
+            status = "PASS" if failed_count == 0 else ("PARTIAL" if valid_target_bars > 0 else "FAILED")
+            board_data[board] = {
+                "universe": len(universe), "history": histories, "history_count": len(histories),
+                "universe_count": len(universe), "valid_target_bars": valid_target_bars,
+                "collection_fail_count": len(collection_failed_codes),
+                "analysis_fail_count": len(analysis_failed_codes),
+                "failed_count": failed_count,
+                "failed_codes": sorted(set(collection_failed_codes + analysis_failed_codes)),
+                "status": status,
+            }
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            try:
+                universe = load_board_universe(board)
+            except Exception:
+                universe = pd.DataFrame()
+            failed_codes = []
+            for _, stock_row in universe.iterrows():
+                stock = stock_row.to_dict()
+                code = str(stock.get("code", ""))
+                failed_codes.append(code)
+                failed_rows.append({
+                    "trade_date": date, "board": board, "board_name": BOARDS[board],
+                    "code": code.split(".")[-1], "name": stock.get("name", ""),
+                    "status": "FAIL", "failure_stage": "collection", "error": error,
+                    "attempts": 0,
+                })
+                if board in MAIN:
+                    _append_failure(all_rows, board, {**stock, "trade_date": date}, error)
+            board_data[board] = {
+                "universe": len(universe), "history": {}, "history_count": 0,
+                "universe_count": len(universe), "valid_target_bars": 0,
+                "collection_fail_count": len(failed_codes), "analysis_fail_count": 0,
+                "failed_count": len(failed_codes), "failed_codes": failed_codes,
+                "status": "FAILED", "error": error,
+            }
+            print("BOARD_FAILED", board, error, flush=True)
 
     for row in all_rows:
-        attach_stock_context(row, market_context)
+        try:
+            attach_stock_context(row, market_context)
+        except Exception as exc:
+            row["market_context_status"] = "MISSING"
+            row["market_context_error"] = f"{type(exc).__name__}: {exc}"
     for row in candidates:
-        attach_stock_context(row, market_context)
+        try:
+            attach_stock_context(row, market_context)
+        except Exception:
+            row["market_context_status"] = "MISSING"
     for row in limit_up_rows:
-        attach_stock_context(row, market_context)
-    candidate_csv=OUT/"沪深主板AB与收盘涨停交集.csv"
-    all_csv=OUT/"沪深主板全市场逐股筛选结果.csv"
-    save_csv(candidate_csv,candidates); save_csv(all_csv,all_rows)
-    save_csv(OUT/"close_candidates.csv",candidates)
-    save_csv(OUT/"limit_up_candidates.csv",limit_up_rows)
-    report={"trade_date":date,"run_id":run_id,
-      "selection_policy":"沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
-      "candidate_count":len(candidates),"limit_up_pool_count":len(limit_up_rows),"main_board_universe_rows":len(all_rows),
-      "board_status":{k:{x:y for x,y in v.items() if x!="history"} for k,v in board_data.items()},"market_context":market_context_summary,
-      "collection_policy":"All four board daily datasets and 15:30 market context must be present for this trade date before analysis.",
-      "email_status":"PENDING_QUALITY_GATE","archive_status":"PENDING_QUALITY_GATE",
-      "strategy_parameters":P,"candidates":[{k:v for k,v in c.items() if k!="full_code"} for c in candidates]}
-    OUT.mkdir(parents=True,exist_ok=True)
-    write_json_report(OUT/"four_board_daily_close_report.json",report)
+        try:
+            attach_stock_context(row, market_context)
+        except Exception:
+            row["market_context_status"] = "MISSING"
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    candidate_csv = OUT / "沪深主板AB与收盘涨停交集.csv"
+    all_csv = OUT / "沪深主板全市场逐股筛选结果.csv"
+    save_csv(candidate_csv, candidates)
+    save_csv(all_csv, all_rows)
+    save_csv(OUT / "close_candidates.csv", candidates)
+    save_csv(OUT / "limit_up_candidates.csv", limit_up_rows)
+    save_csv(OUT / "failed_codes.csv", failed_rows)
+
+    valid_main_rows = sum(1 for row in all_rows if row.get("data_status") == "AVAILABLE")
+    failed_count = len(failed_rows)
+    overall_status = "PASS" if failed_count == 0 and market_status in {"PASS", "AVAILABLE"} else (
+        "PARTIAL" if valid_main_rows > 0 or any(v.get("valid_target_bars", 0) for v in board_data.values())
+        else "FAILED"
+    )
+    report = {
+        "trade_date": date, "run_id": run_id, "overall_status": overall_status,
+        "selection_policy": "沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
+        "candidate_count": len(candidates), "limit_up_pool_count": len(limit_up_rows),
+        "main_board_universe_rows": len(all_rows), "failed_count": failed_count,
+        "valid_main_board_rows": valid_main_rows,
+        "board_status": {
+            k: {x: y for x, y in v.items() if x != "history"}
+            for k, v in board_data.items()
+        },
+        "market_context": market_context_summary,
+        "collection_policy": "Each stock is read at most twice. A stock still missing its exact-date bar is FAIL; valid stocks and other boards continue independently.",
+        "email_status": "PENDING_QUALITY_GATE", "archive_status": "PENDING_QUALITY_GATE",
+        "strategy_parameters": P,
+        "candidates": [{k: v for k, v in c.items() if k != "full_code"} for c in candidates],
+    }
+    write_json_report(OUT / "four_board_daily_close_report.json", report)
     write_report_markdown(report, OUT)
-    email_draft = build_email_draft(date,candidates,board_data,all_rows,candidate_csv,all_csv,market_context_summary)
-    quality = finalize_report("daily_close", report, OUT, [
+    try:
+        email_draft = build_email_draft(
+            date, candidates, board_data, all_rows, candidate_csv, all_csv, market_context_summary
+        )
+        chart_generation_error = None
+    except Exception as exc:
+        chart_generation_error = f"{type(exc).__name__}: {exc}"
+        from ashare.reporting.lifecycle import save_email_draft
+        fallback = {
+            "subject": f"A股15:30收盘报告｜{date}",
+            "plain_text": f"15:30收盘报告｜{date}\n图表生成遇到错误：{chart_generation_error}\n请查看报告及失败股票清单。",
+            "html_text": f"<html><body><h1>15:30收盘报告｜{date}</h1><p>图表生成遇到错误：{chart_generation_error}</p><p>请查看报告及失败股票清单。</p></body></html>",
+            "attachments": [(candidate_csv.name, candidate_csv.read_bytes(), "csv")],
+        }
+        email_draft = save_email_draft(fallback, OUT)
+        report["chart_generation_error"] = chart_generation_error
+    required_files = [
         "four_board_daily_close_report.json", "report.md",
         "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
-        "close_candidates.csv", "limit_up_candidates.csv", "email_body.html", "email_body.txt",
-    ])
+        "close_candidates.csv", "limit_up_candidates.csv", "failed_codes.csv",
+        "email_body.html", "email_body.txt",
+    ]
+    quality = finalize_report("daily_close", report, OUT, required_files)
     report["report_quality_status"] = quality["status"]
     notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
-    if quality["status"] != "PASS":
-        report["email_status"] = "BLOCKED_QUALITY_FAILED"
-        report["archive_status"] = "BLOCKED_QUALITY_FAILED"
-        record_archive_status(OUT, "BLOCKED_QUALITY_FAILED")
+    delivery_eligible = quality["status"] == "PASS" and valid_main_rows > 0
+    if notifications_disabled:
+        report["email_status"] = "NOT_SENT_SIMULATION"
+    elif delivery_eligible:
+        try:
+            report["email_status"] = send_email(email_draft)
+        except Exception as exc:
+            report["email_status"] = "ERROR:" + repr(exc)
     else:
-        if notifications_disabled:
-            report["email_status"] = "NOT_SENT_SIMULATION"
-        else:
-            try:
-                report["email_status"] = send_email(email_draft)
-            except Exception as exc:
-                report["email_status"] = "ERROR:" + repr(exc)
-        manifest_path = OUT / "manifest.json"
-        if manifest_path.is_file():
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest["notification_status"] = report["email_status"]
-            write_json_report(manifest_path, manifest)
+        report["email_status"] = "BLOCKED_QUALITY_FAILED" if quality["status"] != "PASS" else "BLOCKED_INCOMPLETE_DATA"
+
+    # Freeze the final report artifacts before archive; never rewrite them after upload.
+    report["archive_status"] = "PENDING"
+    write_json_report(OUT / "four_board_daily_close_report.json", report)
+    write_report_markdown(report, OUT)
+    quality = finalize_report("daily_close", report, OUT, required_files)
+    report["report_quality_status"] = quality["status"]
+    if quality["status"] == "PASS":
         try:
             archive = archive_report("daily_close", date, run_id, OUT)
             report["archive_status"] = archive["status"]
+            record_archive_status(OUT, archive["status"], details=archive)
         except Exception as archive_error:
             record_archive_status(OUT, "FAILED", repr(archive_error))
             report["archive_status"] = "FAILED"
-    write_json_report(OUT/"four_board_daily_close_report.json",report)
-    write_report_markdown(report, OUT)
-    print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{"candidates":report["candidates"]},ensure_ascii=False,indent=2),flush=True)
-    if quality["status"] != "PASS":
-        raise SystemExit("Report quality gate failed; notification and formal archive blocked")
-    if not notifications_disabled and not report["email_status"].startswith("SMTP_ACCEPTED"):
-        raise SystemExit("Email not accepted: "+report["email_status"])
-    if report["archive_status"] != "ARCHIVED":
-        print("ARCHIVE_PENDING_OR_FAILED: local report retained; archive can be retried independently.", flush=True)
+    else:
+        report["archive_status"] = "BLOCKED_QUALITY_FAILED"
+        record_archive_status(OUT, "BLOCKED_QUALITY_FAILED")
+    print(json.dumps({
+        k: v for k, v in report.items() if k not in {"candidates", "strategy_parameters"}
+    } | {"candidates": report["candidates"]}, ensure_ascii=False, indent=2), flush=True)
+    if report["report_quality_status"] != "PASS":
+        raise SystemExit("Report quality gate failed; local diagnostic report retained, notification and archive blocked")
+
+
 
 if __name__=="__main__": main()

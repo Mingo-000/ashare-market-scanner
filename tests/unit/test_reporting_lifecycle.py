@@ -29,6 +29,17 @@ class ReportingLifecycleTests(unittest.TestCase):
             self.assertEqual(manifest["archive"]["branch"], "reports")
             self.assertNotIn("SMTP_PASSWORD", json.dumps(manifest))
 
+    def test_timepoint_test_archive_manifest_is_marked_test(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "report.json").write_text("{}", encoding="utf-8")
+            quality = {"status": "PASS", "artifacts": [{"path": "report.json", "sha256": "abc"}]}
+            with patch.dict(os.environ, {"ASHARE_REPORT_ARCHIVE_MODE": "test"}):
+                path = write_manifest("daily_close", {"trade_date": "2026-12-08"}, root, quality,
+                                      run_id="test-run-1530", code_sha="deadbeef")
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "TEST")
+
     def test_passing_test_report_manifest_is_not_marked_formal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -159,16 +170,61 @@ class ReportingLifecycleTests(unittest.TestCase):
         self.assertEqual([p.name for p in selected], ["report.json"])
         self.assertEqual(excluded, ["charts/600001.png"])
 
-    def test_other_archive_types_keep_chart_images(self):
+    def test_auction_and_daily_close_archives_exclude_all_chart_images(self):
+        for report_type in ("auction", "daily_close"):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "report.json").write_text("{}", encoding="utf-8")
+                (root / "charts").mkdir()
+                (root / "charts" / "nested.png").write_bytes(b"chart")
+                (root / "close_main_sh_600001.png").write_bytes(b"chart")
+                selected, excluded = _select_archive_files(report_type, root)
+            self.assertEqual({p.relative_to(root).as_posix() for p in selected}, {"report.json"})
+            self.assertEqual(set(excluded), {"charts/nested.png", "close_main_sh_600001.png"})
+
+    def test_partial_daily_close_report_with_failures_is_quality_valid(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "report.json").write_text("{}", encoding="utf-8")
-            (root / "charts").mkdir()
-            (root / "charts" / "600001.png").write_bytes(b"chart")
-            selected, excluded = _select_archive_files("daily_close", root)
-        self.assertEqual({p.relative_to(root).as_posix() for p in selected},
-                         {"report.json", "charts/600001.png"})
-        self.assertEqual(excluded, [])
+            (root / "failed_codes.csv").write_text(
+                "trade_date,board,code,status,error\n2026-12-08,main_sh,600001,FAIL,missing bar\n",
+                encoding="utf-8",
+            )
+            report = {
+                "trade_date": "2026-12-08",
+                "overall_status": "PARTIAL",
+                "candidate_count": 0,
+                "limit_up_pool_count": 0,
+                "main_board_universe_rows": 0,
+                "failed_count": 1,
+                "board_status": {
+                    "main_sh": {"status": "PARTIAL", "valid_target_bars": 1},
+                    "main_sz": {"status": "PASS", "valid_target_bars": 1},
+                    "chinext": {"status": "FAILED", "valid_target_bars": 0},
+                    "star": {"status": "PASS", "valid_target_bars": 1},
+                },
+                "market_context": {"status": "PASS"},
+                "candidates": [],
+            }
+            result = validate_report("daily_close", report, root, [])
+        self.assertEqual(result["status"], "PASS", result["errors"])
+
+    def test_partial_auction_report_with_failures_is_quality_valid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "auction_full_pool_analysis.csv").write_text(
+                "code\n600001\n600002\n", encoding="utf-8"
+            )
+            (root / "failed_codes.csv").write_text(
+                "code,status\n600002,FAIL\n", encoding="utf-8"
+            )
+            report = {
+                "trade_date": "2026-12-08",
+                "pool_count": 2,
+                "failed_count": 1,
+                "market_context": {"status": "PASS", "input_completeness_status": "PARTIAL"},
+            }
+            result = validate_report("auction", report, root, [])
+        self.assertEqual(result["status"], "PASS", result["errors"])
 
     def test_archive_without_write_token_is_explicitly_blocked(self):
         with tempfile.TemporaryDirectory() as temp:

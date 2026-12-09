@@ -61,7 +61,7 @@ class AuctionFinalResultTests(unittest.TestCase):
         result = standardize_final_result(
             provider_rows(**{"最新价": 4.25}), STOCK, "2026-12-03", "collected"
         )
-        self.assertEqual(result["row_status"], "ANOMALOUS_PRICE_FIELD_CONFLICT")
+        self.assertEqual(result["row_status"], "FAIL")
         self.assertEqual(result["price_field_check"], "MISMATCH")
         self.assertEqual(result["auction_price"], "")
 
@@ -81,65 +81,41 @@ class AuctionFinalResultTests(unittest.TestCase):
     def test_duplicate_0926_rows_are_anomalous(self):
         rows = pd.concat([provider_rows(), provider_rows()], ignore_index=True)
         result = standardize_final_result(rows, STOCK, "2026-12-03", "collected")
-        self.assertEqual(result["row_status"], "ANOMALOUS_DUPLICATE_0926")
+        self.assertEqual(result["row_status"], "FAIL")
 
     def test_non_finite_provider_values_are_rejected(self):
         result = standardize_final_result(
             provider_rows(**{"成交量": float("inf")}), STOCK, "2026-12-03", "collected"
         )
-        self.assertEqual(result["row_status"], "ANOMALOUS_VOLUME")
+        self.assertEqual(result["row_status"], "FAIL")
         result = standardize_final_result(
             provider_rows(**{"收盘": float("inf"), "最新价": float("inf")}),
             STOCK, "2026-12-03", "collected"
         )
-        self.assertEqual(result["row_status"], "ANOMALOUS_MISSING_PRICE")
+        self.assertEqual(result["row_status"], "FAIL")
 
     def test_missing_previous_daily_volume_is_anomalous(self):
         stock = dict(STOCK)
         stock["previous_volume_shares"] = ""
         result = standardize_final_result(provider_rows(), stock, "2026-12-03", "collected")
-        self.assertEqual(result["row_status"], "ANOMALOUS_PREVIOUS_VOLUME")
+        self.assertEqual(result["row_status"], "FAIL")
         self.assertEqual(result["auction_volume_to_prevday_pct"], "")
 
 
-    def test_unreadable_suspension_hint_is_still_generic_fail(self):
-        result = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "suspended"
-        )
+    def test_empty_source_is_always_generic_fail(self):
+        result = standardize_final_result(pd.DataFrame(), STOCK, "2026-12-03", "collected")
         self.assertEqual(result["row_status"], "FAIL")
         self.assertEqual(result["auction_price"], "")
+        self.assertNotIn("status_source", result)
+        self.assertNotIn("tradestatus", result)
 
-    def test_no_trade_record_and_unknown_status_are_distinct(self):
-        no_record = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "no_trade_record"
-        )
-        unknown = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "unknown_status_no_auction_record"
-        )
-        self.assertEqual(no_record["row_status"], "FAIL")
-        self.assertEqual(unknown["row_status"], "FAIL")
-
-    def test_request_and_parse_failures_are_distinct(self):
-        request_failed = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "request_failed"
-        )
-        parse_failed = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "parse_failed"
-        )
-        self.assertEqual(request_failed["row_status"], "FAIL")
-        self.assertEqual(parse_failed["row_status"], "FAIL")
-
-    def test_persistence_replaces_old_suspended_label_with_generic_fail(self):
-        suspended = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "first", "suspended"
-        )
-        unknown = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "retry", "unknown_status_no_auction_record"
-        )
+    def test_persistence_keeps_only_generic_fail_status(self):
+        first = standardize_final_result(pd.DataFrame(), STOCK, "2026-12-03", "first", "FAIL")
+        retry = standardize_final_result(pd.DataFrame(), STOCK, "2026-12-03", "retry", "FAIL")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "auction_final.csv"
-            self.assertEqual(persist_final_result_records(path, [suspended]), 1)
-            self.assertEqual(persist_final_result_records(path, [unknown]), 1)
+            self.assertEqual(persist_final_result_records(path, [first]), 1)
+            self.assertEqual(persist_final_result_records(path, [retry]), 1)
             saved = pd.read_csv(path, dtype={"code": str})
             self.assertEqual(saved.iloc[0]["row_status"], "FAIL")
 

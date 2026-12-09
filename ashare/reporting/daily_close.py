@@ -41,6 +41,9 @@ def build_email_draft(date, candidates, boards, all_rows, candidate_csv, all_csv
     draft = render_email(date, candidates, boards, board_names, main_boards, Path(out_dir),
         candidate_csv, all_csv, market_context=market_context,
         chart_builder=lambda rec, history: make_chart(rec, history, out_dir))
+    failed_csv = Path(out_dir) / "failed_codes.csv"
+    if failed_csv.is_file() and failed_csv.stat().st_size > 0:
+        draft.setdefault("attachments", []).append((failed_csv.name, failed_csv.read_bytes(), "csv"))
     return save_email_draft(draft, out_dir)
 
 def write_report_markdown(report, out_dir):

@@ -16,10 +16,14 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
         f"量能变化 {industry.get('average_volume_change_pct')}%、正流入比例 {industry.get('positive_main_flow_ratio')}；"
         f"概念涨幅均值 {concept.get('average_change_pct')}%、上涨比例 {concept.get('positive_change_ratio')}、"
         f"量能变化 {concept.get('average_volume_change_pct')}%、正流入比例 {concept.get('positive_main_flow_ratio')}。")
+    failed_total = sum(int(item.get("failed_count", 0) or 0) for item in boards.values())
+    valid_total = sum(int(item.get("valid_target_bars", 0) or 0) for item in boards.values())
     plain = [f"日期：{date}", f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
+        f"四板块有效目标日线：{valid_total}只；失败：{failed_total}只。",
         "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。", context]
     html = [f"<html><body><h2>A股收盘筛选｜{escape(str(date))}</h2>",
         f"<p>沪深主板同时符合A/B形态（A或B）且收盘涨停：<b>{len(candidates)}只</b>。仅列交集，不列AB或涨停单独命中者。</p>",
+        f"<p>四板块有效目标日线：{valid_total}只；失败：<b>{failed_total}只</b>。失败代码见附件。</p>",
         f"<p>{escape(context)}</p>"]
     images = []
     for board in main_boards:
@@ -47,10 +51,18 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
 
 def render_markdown(report: Mapping[str, Any]) -> str:
     lines = [f"# A股收盘筛选｜{report.get('trade_date', 'UNKNOWN')}", "",
+        f"- 总体状态：{report.get('overall_status', 'UNKNOWN')}",
         f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
         f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
+        f"- 失败股票：{report.get('failed_count', 0)}只（明细见 failed_codes.csv）",
         f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}", "",
-        "## 候选股票（仅A/B形态与收盘涨停交集）", ""]
+        "## 四板块数据状态", ""]
+    for board, item in report.get("board_status", {}).items():
+        lines.append(
+            f"- {board}：{item.get('status')}；有效目标日线 {item.get('valid_target_bars', 0)}；"
+            f"失败 {item.get('failed_count', 0)}"
+        )
+    lines.extend(["", "## 候选股票（仅A/B形态与收盘涨停交集）", ""])
     for r in report.get("candidates", []):
         lines.append(f"- {r.get('board')} {r.get('code')} {r.get('name')}｜{' / '.join(r.get('types', []))}｜收盘 {r.get('close', 'NA')}｜涨停价 {r.get('limit_price', 'NA')}｜量比 {r.get('volume_ratio', 'NA')}｜MA5乖离 {r.get('ma5_deviation_pct', 'NA')}%")
     lines.extend(["", "## 口径说明",

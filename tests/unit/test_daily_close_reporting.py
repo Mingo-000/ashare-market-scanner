@@ -71,6 +71,12 @@ class DailyCloseReportingTests(unittest.TestCase):
         self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv"])
         self.assertEqual(parts[0].get_payload()[1].get_filename(), "candidate.png")
 
+    def test_failed_codes_csv_is_attached_when_present(self):
+        failed_csv = self.out / "failed_codes.csv"
+        failed_csv.write_text("code,status\n600002,FAIL\n", encoding="utf-8")
+        draft = self._draft()
+        self.assertTrue(any(item[0] == "failed_codes.csv" for item in draft["attachments"]))
+
     def test_empty_candidate_email_does_not_create_inline_images(self):
         env = {
             "SMTP_HOST": "smtp.invalid", "SMTP_PORT": "465",

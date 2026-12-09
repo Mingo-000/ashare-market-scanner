@@ -1,0 +1,72 @@
+name: Branch Isolated Code Bootstrap
+
+on:
+  workflow_call:
+    outputs:
+      code_root:
+        description: Verified immutable branch code directory
+        value: ${{ jobs.bootstrap.outputs.code_root }}
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    outputs:
+      code_root: ${{ steps.install.outputs.code_root }}
+    env:
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+    steps:
+      - name: Checkout exact isolated branch workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: branch-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify branch identity and cache immutable source
+        id: install
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_branch="refs/heads/fix/0926-1530-fail-isolation-archive-20261209"
+          [[ "$GITHUB_REF" == "$expected_branch" ]] || {
+            echo "::error::This bootstrap is restricted to $expected_branch"
+            exit 1
+          }
+          [[ "${ASHARE_STORAGE_BACKEND,,}" == "filesystem" ]] || {
+            echo "::error::Only filesystem storage is permitted for isolated validation"
+            exit 1
+          }
+          test -d "$ASHARE_CLOUD_ASSET_ROOT" || {
+            echo "::error::Cloud asset root missing"
+            exit 1
+          }
+          actual_sha="$(git -C branch-source rev-parse HEAD)"
+          [[ "$actual_sha" == "$GITHUB_SHA" ]] || {
+            echo "::error::Checkout SHA mismatch expected=$GITHUB_SHA actual=$actual_sha"
+            exit 1
+          }
+          code_base="$ASHARE_CLOUD_ASSET_ROOT/runtime/code"
+          target="$code_base/$GITHUB_SHA"
+          mkdir -p "$code_base"
+          if [[ -e "$target" ]]; then
+            [[ -f "$target/.source_sha" && "$(cat "$target/.source_sha")" == "$GITHUB_SHA" ]] || {
+              echo "::error::Existing code cache is not verifiable: $target"
+              exit 1
+            }
+          else
+            stage="$code_base/.stage-$GITHUB_RUN_ID"
+            [[ ! -e "$stage" ]] || { echo "::error::Stage path already exists: $stage"; exit 1; }
+            mkdir "$stage"
+            cp -a branch-source/. "$stage/"
+            printf '%s\n' "$GITHUB_SHA" > "$stage/.source_sha"
+            mv "$stage" "$target"
+          fi
+          echo "CODE_SHA=$GITHUB_SHA"
+          echo "CODE_ROOT=$target"
+          echo "code_root=$target" >> "$GITHUB_OUTPUT"

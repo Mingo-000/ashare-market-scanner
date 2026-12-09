@@ -90,8 +90,13 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             errors.append(f"chart_selection_count_mismatch:{chart_count}!={declared}")
 
     elif report_type == "daily_close":
-        if any(v.get("status") != "OK" for v in report.get("board_status", {}).values()):
-            errors.append("one_or_more_board_inputs_not_ok")
+        board_status = report.get("board_status", {})
+        if not board_status:
+            errors.append("daily_close_board_status_missing")
+        if any(v.get("status") not in {"PASS", "PARTIAL", "FAILED", "OK"} for v in board_status.values()):
+            errors.append("invalid_daily_close_board_status")
+        if not any(int(v.get("valid_target_bars", v.get("valid_stocks", 0)) or 0) > 0 for v in board_status.values()):
+            errors.append("no_daily_close_board_has_valid_data")
         if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
             errors.append("market_context_not_complete")
         checks = [
@@ -105,6 +110,12 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             if path.is_file():
                 actual = _csv_data_rows(path)
                 if actual != expected: errors.append(f"{label}_csv_count_mismatch:{actual}!={expected}")
+        failed_path = root / "failed_codes.csv"
+        if failed_path.is_file():
+            actual_failed = _csv_data_rows(failed_path)
+            expected_failed = int(report.get("failed_count", actual_failed))
+            if actual_failed != expected_failed:
+                errors.append(f"failed_codes_csv_count_mismatch:{actual_failed}!={expected_failed}")
         for candidate in report.get("candidates", []):
             chart = root / f"close_{candidate.get('board')}_{candidate.get('code')}.png"
             if not chart.is_file(): errors.append(f"missing_candidate_chart:{chart.name}")
@@ -113,13 +124,19 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         context = report.get("market_context") or {}
         if context.get("status") not in {"PASS", "AVAILABLE"}:
             errors.append("market_context_not_complete")
-        if context.get("input_completeness_status") != "AVAILABLE":
-            errors.append("auction_input_completeness_not_available")
+        if context.get("input_completeness_status") not in {"AVAILABLE", "PARTIAL"}:
+            errors.append("auction_input_completeness_not_deliverable")
         path = root / "auction_full_pool_analysis.csv"
         if path.is_file():
             actual = _csv_data_rows(path)
             expected = int(report.get("pool_count", -1))
             if actual != expected: errors.append(f"auction_pool_csv_count_mismatch:{actual}!={expected}")
+        failed_path = root / "failed_codes.csv"
+        if failed_path.is_file():
+            actual_failed = _csv_data_rows(failed_path)
+            expected_failed = int(report.get("failed_count", actual_failed))
+            if actual_failed != expected_failed:
+                errors.append(f"failed_codes_csv_count_mismatch:{actual_failed}!={expected_failed}")
 
     artifacts = []
     for path in sorted(root.rglob("*")):
@@ -140,7 +157,13 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
     quality_status = quality.get("status")
-    manifest_status = ("TEST" if report_type == "test" else "FORMAL") if quality_status == "PASS" else "DIAGNOSTIC_NOT_FORMAL"
+    test_mode = (
+        report_type == "test"
+        or os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test"
+    )
+    manifest_status = (
+        "TEST" if test_mode else "FORMAL"
+    ) if quality_status == "PASS" else "DIAGNOSTIC_NOT_FORMAL"
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
         "status": manifest_status,
         "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"),
@@ -195,14 +218,18 @@ ARCHIVE_COMPRESS_THRESHOLD_BYTES = 8 * 1024 * 1024
 
 def _select_archive_files(report_type: str, root: Path) -> tuple[list[Path], list[str]]:
     all_files = sorted(p for p in Path(root).rglob("*") if p.is_file())
-    excluded = [
-        p.relative_to(root).as_posix() for p in all_files
-        if report_type in {"intraday", "daily_1440"} and p.relative_to(root).parts[0] == "charts"
-    ]
-    selected = [
-        p for p in all_files
-        if not (report_type in {"intraday", "daily_1440"} and p.relative_to(root).parts[0] == "charts")
-    ]
+    chart_archive_types = {"intraday", "daily_1440", "auction", "daily_close"}
+    def is_chart(path: Path) -> bool:
+        relative = path.relative_to(root)
+        return (
+            report_type in chart_archive_types
+            and (
+                relative.parts[0] == "charts"
+                or path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+            )
+        )
+    excluded = [p.relative_to(root).as_posix() for p in all_files if is_chart(p)]
+    selected = [p for p in all_files if not is_chart(p)]
     return selected, excluded
 
 
@@ -250,7 +277,9 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     elif report_type == "intraday": relative = f"daily/{year}/{trade_date}/intraday/{run_id}"
     elif report_type == "daily_1440" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/daily_1440/{year}/{trade_date}/{run_id}"
     elif report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
+    elif report_type == "daily_close" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/daily_close/{year}/{trade_date}/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
+    elif report_type == "auction" and os.getenv("ASHARE_REPORT_ARCHIVE_MODE", "production").strip().lower() == "test": relative = f"test/auction/{year}/{trade_date}/{run_id}"
     elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
     elif report_type in {"replay", "optimization"}:
         if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
@@ -261,7 +290,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     archive_manifest = dict(manifest)
     archive_manifest["files"] = [
         item for item in manifest.get("files", [])
-        if not (report_type in {"intraday", "daily_1440"} and str(item.get("path", "")).startswith("charts/"))
+        if item.get("path") not in set(excluded_chart_files)
     ]
     prefix = f"{relative}/"
     try:

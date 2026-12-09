@@ -37,6 +37,7 @@ def build_auction_report(
     rows: Sequence[Mapping[str, Any]],
     output_dir: Path,
     market_context: Mapping[str, Any] | None = None,
+    failure_rows: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Persist the full-pool audit CSV, JSON summary and rendered HTML body."""
     output_dir = Path(output_dir)
@@ -64,10 +65,15 @@ def build_auction_report(
     csv_path = output_dir / "auction_full_pool_analysis.csv"
     json_path = output_dir / "auction_analysis_report.json"
     body_path = output_dir / "auction_report_body.html"
+    failed_csv_path = output_dir / "failed_codes.csv"
+    failed_records = [dict(row) for row in (failure_rows or [])]
     write_csv_rows(csv_path, records, exclude_nested=True)
+    write_csv_rows(failed_csv_path, failed_records, exclude_nested=True)
     report = {
         "trade_date": trade_date,
         "pool_count": len(records),
+        "failed_count": len(failed_records),
+        "failed_codes_file": str(failed_csv_path),
         "auction_gate_counts": dict(gate_counts),
         "ab_pattern_strategy_counts": dict(ab_counts),
         "ordinary_limit_up_strategy_counts": dict(ordinary_counts),
@@ -94,6 +100,7 @@ def build_auction_report(
     quality = finalize_report("auction", report, output_dir, [
         "auction_full_pool_analysis.csv", "auction_analysis_report.json",
         "auction_report_body.html", "email_body.html", "email_body.txt",
+        "failed_codes.csv",
     ])
     report["report_quality"] = quality
     report["archive_status"] = "PENDING_NOTIFICATION_AND_ARCHIVE"
@@ -110,10 +117,14 @@ def build_auction_email_draft(report):
     market_status = report.get("market_context", {}).get("status", "MISSING")
     plain = (
         f"09:25竞价分析｜{date}\n"
-        f"股票池：{report.get('pool_count', 0)}只；买入推荐：{report.get('recommendation_count', 0)}只。\n"
-        f"市场环境数据状态：{market_status}。\n全量逐股分析见CSV附件。"
+        f"股票池：{report.get('pool_count', 0)}只；买入推荐：{report.get('recommendation_count', 0)}只；失败：{report.get('failed_count', 0)}只。\n"
+        f"市场环境数据状态：{market_status}。\n全量逐股分析及失败代码见CSV附件。"
     )
+    failed_csv_path = body_path.parent / "failed_codes.csv"
+    attachments = [(csv_path.name, csv_path.read_bytes(), "csv")]
+    if failed_csv_path.is_file():
+        attachments.append((failed_csv_path.name, failed_csv_path.read_bytes(), "csv"))
     draft = {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
         "html_text": body_path.read_text(encoding="utf-8"),
-        "attachments": [(csv_path.name, csv_path.read_bytes(), "csv")]}
+        "attachments": attachments}
     return save_email_draft(draft, body_path.parent)

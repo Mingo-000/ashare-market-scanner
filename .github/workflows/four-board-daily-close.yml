@@ -185,8 +185,8 @@ jobs:
           fi
 
   close-analysis:
-    needs: [bootstrap, market-context, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.market-context.result == 'success' && needs.auction-pool.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all')) }}
+    needs: [bootstrap, market-context, daily-boards]
+    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.daily-boards.result == 'success' || needs.daily-boards.result == 'failure') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
