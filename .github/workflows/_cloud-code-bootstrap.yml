@@ -4,9 +4,14 @@ on:
   workflow_call:
     inputs:
       code_ref:
-        description: Fixed business-code source is main; any supplied value must match
+        description: "main for production, or exact event SHA for explicitly enabled branch testing"
         required: false
         type: string
+      allow_non_main_ref:
+        description: "Allow this caller to test its exact immutable event SHA from a non-main ref"
+        required: false
+        default: false
+        type: boolean
     outputs:
       code_root:
         description: Verified cloud code directory for the main business-code SHA
@@ -41,6 +46,7 @@ jobs:
           CODE_REF_INPUT: ${{ inputs.code_ref }}
           RUN_REF: ${{ github.ref }}
           CODE_SHA_INPUT: ${{ github.sha }}
+          ALLOW_NON_MAIN_REF: ${{ inputs.allow_non_main_ref }}
         run: |
           set -euo pipefail
           if [ "${ASHARE_STORAGE_BACKEND,,}" != "filesystem" ]; then
@@ -56,11 +62,22 @@ jobs:
           test -d "$ASHARE_DATA_ROOT" || { echo "::error::Cloud data root missing"; exit 1; }
           CODE_BASE="$ASHARE_CLOUD_ASSET_ROOT/runtime/code"
           CODE_REF="main"
-          if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "$CODE_REF" ]; then
-            echo "::error::Only main is an allowed business-code source"; exit 1
-          fi
-          if [ "$RUN_REF" != "refs/heads/main" ]; then
-            echo "::error::Formal business workflows must be dispatched from refs/heads/main"; exit 1
+          if [ "${ALLOW_NON_MAIN_REF,,}" = "true" ]; then
+            if [ -z "$CODE_REF_INPUT" ] || [ "$CODE_REF_INPUT" != "$CODE_SHA_INPUT" ]; then
+              echo "::error::Branch testing must pin code_ref to the exact event SHA"; exit 1
+            fi
+            case "${GITHUB_EVENT_NAME:-}" in
+              workflow_dispatch|push) ;;
+              *) echo "::error::Branch testing is allowed only for manual or push validation events"; exit 1 ;;
+            esac
+            CODE_REF="$CODE_REF_INPUT"
+          else
+            if [ -n "$CODE_REF_INPUT" ] && [ "$CODE_REF_INPUT" != "main" ]; then
+              echo "::error::Only main is an allowed business-code source"; exit 1
+            fi
+            if [ "$RUN_REF" != "refs/heads/main" ]; then
+              echo "::error::Formal business workflows must be dispatched from refs/heads/main"; exit 1
+            fi
           fi
           mkdir -p "$CODE_BASE" "$ASHARE_RESULTS_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_DIAGNOSTICS_ROOT"
           # Resolve and download the exact branch snapshot through the GitHub REST API.
@@ -70,7 +87,7 @@ jobs:
           import http.client, io, os, pathlib, re, shutil, sys, tarfile, time, urllib.error, urllib.request
           repo = os.environ["GITHUB_REPOSITORY"]
           token = os.environ["GH_TOKEN"]
-          code_ref = "main"
+          code_ref = os.environ.get("CODE_REF_INPUT", "main").strip() or "main"
           target_sha = os.environ["CODE_SHA_INPUT"].strip().lower()
           if not re.fullmatch(r"[0-9a-f]{40}", target_sha):
               raise RuntimeError("Workflow event did not provide a valid immutable commit SHA")

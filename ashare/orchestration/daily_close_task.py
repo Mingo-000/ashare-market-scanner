@@ -28,6 +28,23 @@ BJ=timezone(timedelta(hours=8))
 P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
 MAIN=("main_sh","main_sz")
+BOARD_ALIASES={"SH":"main_sh","SZ":"main_sz","CY":"chinext","STAR":"star"}
+
+def selected_boards():
+    raw=os.getenv("BOARD_SELECTION", "ALL").strip()
+    if not raw or raw.upper()=="ALL":
+        return tuple(BOARDS)
+    selected=[]
+    for item in raw.split(","):
+        key=item.strip()
+        board=BOARD_ALIASES.get(key.upper(), key)
+        if board not in BOARDS:
+            raise ValueError(f"Unsupported BOARD_SELECTION item: {key}")
+        if board not in selected:
+            selected.append(board)
+    if not selected:
+        raise ValueError("BOARD_SELECTION selected no boards")
+    return tuple(selected)
 
 def load_board(board, trade_date):
     """Load a board without turning missing symbols into a board-wide exception."""
@@ -53,7 +70,7 @@ def save_csv(path, rows):
 def build_email_draft(date, candidates, boards, all_rows, candidate_csv, all_csv, market_context=None):
     return build_close_email_draft(
         date, candidates, boards, all_rows, candidate_csv, all_csv,
-        BOARDS, MAIN, OUT, market_context=market_context,
+        BOARDS, tuple(BOARDS), OUT, market_context=market_context,
     )
 
 
@@ -106,17 +123,26 @@ def main():
     limit_up_rows = []
     board_data = {}
     failed_rows = []
-    for board in BOARDS:
+    for board in selected_boards():
         print("LOAD", board, flush=True)
         try:
             universe, histories = load_board(board, date)
+            target_codes = {code for code, history in histories.items() if _has_exact_trade_date(history, date)}
+            if not target_codes:
+                board_data[board] = {
+                    "universe": len(universe), "history": histories, "history_count": len(histories),
+                    "universe_count": len(universe), "valid_target_bars": 0,
+                    "collection_fail_count": 0, "analysis_fail_count": 0,
+                    "failed_count": 0, "failed_codes": [], "status": "NOT_COLLECTED",
+                }
+                print("BOARD_SKIPPED_NO_TARGET_DATE_DATA", board, date, flush=True)
+                continue
             if universe.empty:
                 raise RuntimeError(f"{board}: canonical stock universe is empty")
             valid_target_bars = 0
             collection_failed_codes = []
             analysis_failed_codes = []
-            if board in MAIN:
-                for _, stock_row in universe.iterrows():
+            for _, stock_row in universe.iterrows():
                     stock = stock_row.to_dict()
                     code = str(stock["code"])
                     history = histories.get(code)
@@ -184,22 +210,6 @@ def main():
                             "attempts": 0,
                         })
                         _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
-            else:
-                for _, stock_row in universe.iterrows():
-                    stock = stock_row.to_dict()
-                    code = str(stock["code"])
-                    history = histories.get(code)
-                    if _has_exact_trade_date(history, date):
-                        valid_target_bars += 1
-                    else:
-                        collection_failed_codes.append(code)
-                        failed_rows.append({
-                            "trade_date": date, "board": board, "board_name": BOARDS[board],
-                            "code": code.split(".")[-1], "name": stock.get("name", ""),
-                            "status": "FAIL", "failure_stage": "collection",
-                            "error": "Missing exact-date daily bar after bounded collection attempts",
-                            "attempts": 2,
-                        })
             failed_count = len(set(collection_failed_codes + analysis_failed_codes))
             status = "PASS" if failed_count == 0 else ("PARTIAL" if valid_target_bars > 0 else "FAILED")
             board_data[board] = {
@@ -213,6 +223,13 @@ def main():
             }
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, FileNotFoundError) and "No daily CSV files" in str(exc):
+                board_data[board] = {"universe": 0, "history": {}, "history_count": 0,
+                    "universe_count": 0, "valid_target_bars": 0, "collection_fail_count": 0,
+                    "analysis_fail_count": 0, "failed_count": 0, "failed_codes": [],
+                    "status": "NOT_COLLECTED"}
+                print("BOARD_SKIPPED_NO_DAILY_FILES", board, flush=True)
+                continue
             try:
                 universe = load_board_universe(board)
             except Exception:
@@ -228,8 +245,7 @@ def main():
                     "status": "FAIL", "failure_stage": "collection", "error": error,
                     "attempts": 0,
                 })
-                if board in MAIN:
-                    _append_failure(all_rows, board, {**stock, "trade_date": date}, error)
+                _append_failure(all_rows, board, {**stock, "trade_date": date}, error)
             board_data[board] = {
                 "universe": len(universe), "history": {}, "history_count": 0,
                 "universe_count": len(universe), "valid_target_bars": 0,
@@ -257,8 +273,8 @@ def main():
             row["market_context_status"] = "MISSING"
 
     OUT.mkdir(parents=True, exist_ok=True)
-    candidate_csv = OUT / "沪深主板AB与收盘涨停交集.csv"
-    all_csv = OUT / "沪深主板全市场逐股筛选结果.csv"
+    candidate_csv = OUT / "实际采集板块AB与收盘涨停交集.csv"
+    all_csv = OUT / "实际采集板块全市场逐股筛选结果.csv"
     save_csv(candidate_csv, candidates)
     save_csv(all_csv, all_rows)
     save_csv(OUT / "close_candidates.csv", candidates)
@@ -273,10 +289,10 @@ def main():
     )
     report = {
         "trade_date": date, "run_id": run_id, "overall_status": overall_status,
-        "selection_policy": "沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
+        "selection_policy": "仅处理BOARD_SELECTION指定且存在目标日期日线数据的板块；各板块按自身涨停幅度执行(A OR B) AND 收盘涨停；仅交集为策略候选，另存收盘涨停股；不设置日常覆盖率门槛",
         "candidate_count": len(candidates), "limit_up_pool_count": len(limit_up_rows),
-        "main_board_universe_rows": len(all_rows), "failed_count": failed_count,
-        "valid_main_board_rows": valid_main_rows,
+        "analyzed_universe_rows": len(all_rows), "failed_count": failed_count,
+        "valid_analyzed_rows": valid_main_rows,
         "board_status": {
             k: {x: y for x, y in v.items() if x != "history"}
             for k, v in board_data.items()
@@ -307,7 +323,7 @@ def main():
         report["chart_generation_error"] = chart_generation_error
     required_files = [
         "four_board_daily_close_report.json", "report.md",
-        "沪深主板AB与收盘涨停交集.csv", "沪深主板全市场逐股筛选结果.csv",
+        "实际采集板块AB与收盘涨停交集.csv", "实际采集板块全市场逐股筛选结果.csv",
         "close_candidates.csv", "limit_up_candidates.csv", "failed_codes.csv",
         "email_body.html", "email_body.txt",
     ]

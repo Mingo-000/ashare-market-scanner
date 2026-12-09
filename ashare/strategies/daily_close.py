@@ -2,18 +2,29 @@
 from ashare.strategies.adapters import evaluate_ab_daily_rows
 
 
+def _daily_limit_ratio(board: str, trade_date: str) -> float:
+    """Normal daily price-limit ratio for the four supported boards."""
+    if board in ("main_sh", "main_sz"):
+        return 0.10
+    if board == "star":
+        return 0.20
+    if board == "chinext":
+        return 0.20 if trade_date >= "2020-08-24" else 0.10
+    raise ValueError(f"Unsupported board for daily-close strategy: {board!r}")
+
+
 def evaluate_daily_close(features, params):
-    """Apply the main-board close-limit-up intersection and A/B rules."""
+    """Apply A/B-pattern and board-specific closing-limit-up rules."""
     if features is None:
         return None, "missing_analysis_features"
     name = str(features["name"])
     if "ST" in name.upper() or "退" in name:
         return None, "excluded_st_delisting"
-    if features["board"] not in ("main_sh", "main_sz"):
-        return None, "not_main_board_strategy"
+    board = str(features["board"])
     previous_close = float(features["previous_close"])
     close = float(features["close"])
-    limit_price = round(previous_close * 1.10 + 1e-9, 2)
+    limit_ratio = _daily_limit_ratio(board, str(features["trade_date"]))
+    limit_price = round(previous_close * (1.0 + limit_ratio) + 1e-9, 2)
     if abs(close - limit_price) > 0.011:
         return None, "not_close_limit_up"
     base = (
@@ -37,7 +48,7 @@ def evaluate_daily_close(features, params):
     pattern_b = bool(base and ab["pattern_b"])
     types = (["A"] if pattern_a else []) + (["B"] if pattern_b else []) + ["涨停"]
     return ({
-        "signal_date": features["trade_date"], "board": features["board"],
+        "signal_date": features["trade_date"], "board": board,
         "board_name": features["board_name"], "code": features["code"],
         "name": name, "types": types, "pattern_A": pattern_a,
         "pattern_B": pattern_b, "limit_up_close": True,
