@@ -1,6 +1,6 @@
 # 当前GitHub Actions工作流清单
 
-最后核验：2026-12-08（北京时间）
+最后核验：2026-12-09（北京时间）
 仓库：`Mingo-000/ashare-market-scanner`
 **唯一正式workflow来源：** `main/.github/workflows/`
 
@@ -15,7 +15,6 @@
 | `auction-analysis.yml` | 仅手动（生产调度暂停） | 09:26竞价采集→分析→质量门禁→邮件→归档的顺序入口；不再配置09:30 Cron |
 | `cloud-migration.yml` | 手动；仅修改本文件时push | 一次性云端资产迁移；脚本直接定义在main workflow内，未触发 |
 | `cloud-migration-resume.yml` | 仅修改本文件时push | 一次性迁移续传；使用固定历史Run ID，未触发，执行前必须重新核对迁移现场 |
-| `four-board-1440-clock-validation.yml` | 工作日北京时间14:40定时；手动 | 仅唤起云端Runner，记录北京时间/UTC及主机NTP同步状态；不读取行情、不采集、不分析、不发邮件、不归档 |
 | `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
 | `four-board-afternoon-scan.yml` | 仅手动（生产调度暂停） | 市场环境采集与四板块K线采集；TARGET_TIME只在K线采集步骤配置。分析/策略/报告/归档读取采集Manifest，不绑定固定时间，报告类型为通用intraday；输入完整且报告质量通过才允许邮件/归档 |
 | `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
