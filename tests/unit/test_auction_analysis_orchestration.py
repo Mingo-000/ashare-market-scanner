@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from ashare.orchestration.auction_analysis_task import run_auction_analysis
+from ashare.orchestration.run_receipts import record_collection_receipt
 
 
 class AuctionAnalysisOrchestrationTests(unittest.TestCase):
@@ -65,17 +67,33 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             def results_path(namespace):
                 return results / namespace / "current"
 
-            with patch("ashare.orchestration.auction_analysis_task.data_root", return_value=root), \
-                 patch("ashare.orchestration.auction_analysis_task.results_root", side_effect=results_path), \
-                 patch("ashare.orchestration.auction_analysis_task.load_board_daily_bars", return_value=history), \
-                 patch("ashare.orchestration.auction_analysis_task.analyze_market_context", return_value={
-                     "status": "MISSING", "summary": {}, "missing_files": ["sector_daily:NOT_FOUND"],
-                     "stock_context": {},
-                 }), \
-                 patch("ashare.analysis.auction.attach_stock_context", side_effect=lambda row, context: row), \
-                 patch.dict(os.environ, {"COLLECT_MARKET": "true", "ASHARE_DISABLE_NOTIFICATIONS": "1",
-                                         "ASHARE_RUN_ID": "test-run"}, clear=True):
-                result = run_auction_analysis(trade_date)
+            market_snapshot = root / "market_context_0926.csv"
+            market_snapshot.write_text("sector,value\\nindustry,1\\n", encoding="utf-8")
+            run_env = {
+                "COLLECT_MARKET": "true", "ASHARE_DISABLE_NOTIFICATIONS": "1",
+                "ASHARE_RUN_ID": "test-run", "ASHARE_RUN_ATTEMPT": "1",
+                "ASHARE_GITHUB_SHA": "a" * 40,
+            }
+            with patch.dict(os.environ, run_env, clear=True), \
+                 patch("ashare.orchestration.run_receipts.results_root", side_effect=results_path):
+                record_collection_receipt(
+                    "auction_0926", trade_date, "auction_data", "PASS",
+                    {"snapshot_path": str(auction_dir / f"{trade_date}_final.csv"),
+                     "report_path": str(auction_dir / f"{trade_date}_report.json")},
+                )
+                record_collection_receipt(
+                    "auction_0926", trade_date, "market_context_0926", "PASS",
+                    {"snapshot_path": str(market_snapshot)},
+                )
+                with patch("ashare.orchestration.auction_analysis_task.data_root", return_value=root), \
+                     patch("ashare.orchestration.auction_analysis_task.results_root", side_effect=results_path), \
+                     patch("ashare.orchestration.auction_analysis_task.load_board_daily_bars", return_value=history), \
+                     patch("ashare.orchestration.auction_analysis_task.analyze_market_context", return_value={
+                         "status": "MISSING", "summary": {}, "missing_files": ["sector_daily:NOT_FOUND"],
+                         "stock_context": {},
+                     }), \
+                     patch("ashare.analysis.auction.attach_stock_context", side_effect=lambda row, context: row):
+                    result = run_auction_analysis(trade_date)
 
             self.assertEqual(result["record_count"], 1)
             self.assertEqual(result["analyzed_count"], 1)
