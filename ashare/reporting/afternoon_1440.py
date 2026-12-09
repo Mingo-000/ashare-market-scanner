@@ -27,7 +27,13 @@ def write_reports(report, out_dir):
     for b in clean["boards"]: b.pop("validation_rows",None)
     write_json_report(out_dir/"four_board_afternoon_report.json",clean)
     decision_time=str(report.get("decision_time") or "采集截止")
-    md=[f"# A股四大板块时点筛选 {report['trade_date']} {decision_time}","",f"- 候选总数：{report['candidate_total']}",f"- 总体状态：{report['overall_status']}",f"- 邮件状态：{report.get('email_status','PENDING')}",""]
+    md=[f"# A股四大板块时点筛选 {report['trade_date']} {decision_time}","",
+        f"- 候选总数：{report['candidate_total']}",
+        f"- 总体状态：{report['overall_status']}",
+        f"- 数据质量：{report.get('data_quality_status', 'UNASSESSED')}",
+        f"- 市场数据：{report.get('market_context', {}).get('status', 'MISSING')}",
+        f"- 采集范围：市场数据={'是' if report.get('collection_selection', {}).get('collect_market') else '否'}；日内数据={'是' if report.get('collection_selection', {}).get('collect_intraday') else '否'}；板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}",
+        f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
         md += [f"|{x['filter']}|{x['passed']}|{x['eliminated']}|" for x in b["filter_stages"]]
@@ -42,6 +48,17 @@ def write_reports(report, out_dir):
               f"- 初始评分：{c.get('score_total','NA')}/100（形态{c.get('score_shape','NA')}、成交量{c.get('score_volume','NA')}、MA5{c.get('score_ma5','NA')}、K线{c.get('score_candle','NA')}、价格{c.get('score_price','NA')}）",
               f"- 形态解读：{c['pattern']}",
               ("- 日线图已生成" if c.get('chart_file') else ("- 未入选图片容量配额" if c.get("chart_status") == "NOT_SELECTED_CAPACITY" else "- 日线图生成失败")),""]
+    if report.get("failure_types"):
+        md += ["## 数据质量失败明细"]
+        for failure in report["failure_types"]:
+            md.append(
+                f"- {failure.get('type')}｜状态 {failure.get('status')}"
+                f"｜行业覆盖 {failure.get('industry_sector_daily_coverage')}"
+                f"｜概念覆盖 {failure.get('concept_sector_daily_coverage')}"
+                f"｜成分覆盖 {failure.get('membership_sector_coverage')}"
+                f"｜缺失 {failure.get('missing_files', [])}"
+            )
+        md.append("")
     md += ["## 运行与选股口径",f"- 板块选择：{report.get('board_selection', 'ALL')}",
         f"- 总体FAIL：{report.get('failed_total', 0)}（采集 {report.get('collection_fail_count', 0)}；分析 {report.get('analysis_fail_count', 0)}）",
         f"- 图片：{report.get('chart_selection', {}).get('selected_candidate_count', 0)}/{report.get('chart_selection', {}).get('selected_capacity', 40)}，最多40张，无评分门槛",
