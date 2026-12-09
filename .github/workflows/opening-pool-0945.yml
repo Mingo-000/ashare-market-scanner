@@ -8,7 +8,7 @@ on:
         required: false
         type: string
       collect_market:
-        description: "Collect/reuse the same-day Sina 09:26 market context"
+        description: "Collect the same-day Sina 09:45 market context"
         required: true
         type: boolean
         default: true
