@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,8 +15,8 @@ from ashare.storage.paths import results_root
 
 def current_run_identity() -> dict[str, str]:
     run_id = str(os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local")
-    attempt = str(os.getenv("ASHARE_RUN_ATTEMPT") or os.getenv("GITHUB_RUN_ATTEMPT") or "1")
-    commit_sha = str(os.getenv("ASHARE_GITHUB_SHA") or os.getenv("GITHUB_SHA") or "unknown")
+    attempt = str(os.getenv("ASHARE_RUN_ATTEMPT") or os.getenv("GITHUB_RUN_ATTEMPT") or "")
+    commit_sha = str(os.getenv("ASHARE_GITHUB_SHA") or os.getenv("GITHUB_SHA") or "")
     return {"run_id": run_id, "run_attempt": attempt, "commit_sha": commit_sha}
 
 
@@ -30,6 +31,9 @@ def _receipt_path(workflow: str, trade_date: str, component: str, identity: dict
         raise ValueError(f"Invalid Actions run_id: {run_id!r}")
     if not attempt.isdigit() or int(attempt) < 1:
         raise ValueError(f"Invalid Actions run_attempt: {attempt!r}")
+    commit_sha = identity["commit_sha"]
+    if not re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", commit_sha):
+        raise ValueError(f"Invalid Actions commit_sha: {commit_sha!r}")
     return (results_root("collection-receipts") / workflow / trade_date /
             f"{component}-run-{run_id}-attempt-{attempt}.json")
 
