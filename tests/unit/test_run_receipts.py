@@ -65,6 +65,47 @@ class RunReceiptTests(unittest.TestCase):
             "COMMIT_SHA_MISMATCH",
         )
 
+    def test_reused_existing_receipt_is_not_usable(self):
+        snapshot = self.root / "old.csv"
+        snapshot.write_text("old", encoding="utf-8")
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530", "REUSED_EXISTING",
+            {"snapshot_path": str(snapshot)},
+        )
+        result = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530"
+        )
+        self.assertEqual(result["verification_status"], "COLLECTION_STATUS_NOT_USABLE")
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_pass_receipt_without_any_snapshot_fails_closed(self):
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530", "PASS", {}
+        )
+        result = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530"
+        )
+        self.assertEqual(result["verification_status"], "RECEIPT_HAS_NO_ARTIFACTS")
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_receipts_are_isolated_by_run_id_and_attempt(self):
+        snapshot = self.root / "isolated.csv"
+        snapshot.write_text("content", encoding="utf-8")
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "daily_bars_main_sh", "PASS",
+            {"snapshot_path": str(snapshot)},
+        )
+        first_path = run_receipts._receipt_path(
+            "daily_close", "2026-12-10", "daily_bars_main_sh"
+        )
+        os.environ["ASHARE_RUN_ATTEMPT"] = "3"
+        second_path = run_receipts._receipt_path(
+            "daily_close", "2026-12-10", "daily_bars_main_sh"
+        )
+        self.assertNotEqual(first_path, second_path)
+        self.assertIn("attempt-2", first_path.name)
+        self.assertIn("attempt-3", second_path.name)
+
     def test_missing_receipt_fails_closed(self):
         result = run_receipts.verify_collection_receipt(
             "daily_close", "2026-12-10", "market_context_1530"
