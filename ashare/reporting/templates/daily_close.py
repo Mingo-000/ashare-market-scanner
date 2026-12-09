@@ -11,7 +11,7 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
     market = market_context or {}
     summary = market.get("summary", {})
     industry, concept = summary.get("industry", {}), summary.get("concept", {})
-    context = (f"市场环境数据：{market.get('status', 'MISSING')}；"
+    context = (f"市场环境数据：{market.get('collection_status', market.get('status', 'MISSING'))}；"
         f"行业涨幅均值 {industry.get('average_change_pct')}%、上涨比例 {industry.get('positive_change_ratio')}、"
         f"量能变化 {industry.get('average_volume_change_pct')}%、正流入比例 {industry.get('positive_main_flow_ratio')}；"
         f"概念涨幅均值 {concept.get('average_change_pct')}%、上涨比例 {concept.get('positive_change_ratio')}、"
@@ -36,6 +36,9 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
         f"失败类型：{item.get('type')}｜板块：{item.get('board', '-')}"
         f"｜状态：{item.get('status')}｜覆盖：{item.get('covered_stocks', item.get('covered_sectors', '-'))}/{item.get('expected_stocks', item.get('expected_sectors', '-'))}"
         + (f"｜比例：{item.get('coverage_ratio'):.2%}" if isinstance(item.get("coverage_ratio"), (int, float)) else "")
+        + (f"｜行业覆盖：{item.get('industry_sector_daily_coverage'):.2%}" if isinstance(item.get("industry_sector_daily_coverage"), (int, float)) else "")
+        + (f"｜概念覆盖：{item.get('concept_sector_daily_coverage'):.2%}" if isinstance(item.get("concept_sector_daily_coverage"), (int, float)) else "")
+        + (f"｜成分覆盖：{item.get('membership_sector_coverage'):.2%}" if isinstance(item.get("membership_sector_coverage"), (int, float)) else "")
         for item in failures
     ]
     plain = [f"日期：{date}", f"数据质量状态：{data_status}", selection_text, coverage_text,
@@ -54,10 +57,22 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
                 if isinstance(item.get("coverage_ratio"), (int, float))
                 else "｜比例 NA"
             )
+            sector_coverage = (
+                f"｜行业 {item.get('industry_sector_daily_coverage'):.2%}"
+                if isinstance(item.get("industry_sector_daily_coverage"), (int, float)) else ""
+            )
+            concept_coverage = (
+                f"｜概念 {item.get('concept_sector_daily_coverage'):.2%}"
+                if isinstance(item.get("concept_sector_daily_coverage"), (int, float)) else ""
+            )
+            membership_coverage = (
+                f"｜成分 {item.get('membership_sector_coverage'):.2%}"
+                if isinstance(item.get("membership_sector_coverage"), (int, float)) else ""
+            )
             html.append("<li>" + escape(
                 f"{item.get('type')}｜{item.get('board', '-')}"
                 f"｜状态 {item.get('status')}｜覆盖 {item.get('covered_stocks', item.get('covered_sectors', '-'))}/{item.get('expected_stocks', item.get('expected_sectors', '-'))}"
-                + ratio_text + f"｜缺失 {item.get('missing_stocks', '-')}"
+                + ratio_text + sector_coverage + concept_coverage + membership_coverage + f"｜缺失 {item.get('missing_stocks', '-')}"
             ) + "</li>")
         html.append("</ul>")
     images = []
