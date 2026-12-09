@@ -241,7 +241,7 @@ def main():
     target_time = str(collection_manifest["target_time"])
     target_interval = str(collection_manifest["target_interval"])
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
-    market_context_version = snapshot_version
+    market_context_version = str(collection_manifest.get("market_context_version") or os.getenv("MARKET_CONTEXT_VERSION", "1440"))
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     if collect_market:
         try:
