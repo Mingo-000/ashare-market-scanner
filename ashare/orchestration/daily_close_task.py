@@ -21,6 +21,7 @@ from ashare.strategies.engine import execute_strategy
 from ashare.strategies.inputs import prepare_strategy_input
 from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
+from ashare.orchestration.board_selection import parse_board_selection
 
 OUT=results_root("four-board-daily-close")
 BJ=timezone(timedelta(hours=8))
@@ -69,30 +70,12 @@ def send_email(draft):
     return send_close_email(draft)
 
 
-def _selected_boards(raw):
-    aliases={"SH":"main_sh","SZ":"main_sz","CY":"chinext","STAR":"star",
-             "MAIN_SH":"main_sh","MAIN_SZ":"main_sz","CHINEXT":"chinext"}
-    value=(raw or "ALL").strip().upper()
-    if value in ("","ALL"):
-        return list(BOARDS)
-    selected=[]
-    for token in value.replace(";",",").split(","):
-        key=aliases.get(token.strip())
-        if key is None:
-            raise SystemExit("BOARD_SELECTION must be ALL or comma-separated SH,SZ,CY,STAR")
-        if key not in selected:
-            selected.append(key)
-    if not selected:
-        raise SystemExit("BOARD_SELECTION selected no boards")
-    return selected
-
-
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
     run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
     collect_market=os.getenv("COLLECT_MARKET","true").strip().lower() in {"1","true","yes","on"}
     collect_daily=os.getenv("COLLECT_DAILY","true").strip().lower() in {"1","true","yes","on"}
-    selected_boards=_selected_boards(os.getenv("BOARD_SELECTION","ALL"))
+    selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
 
     if collect_market:
         try:
