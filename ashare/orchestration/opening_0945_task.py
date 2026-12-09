@@ -27,6 +27,25 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
             market_error = f"{type(exc).__name__}: {exc}"
 
     collected = run_backfill(trade_date, run_id)
+    market_source_status = market.get("sector_daily", {}).get("status")
+    market_collection_status = (
+        "NOT_REQUESTED" if not collect_market
+        else ("PASS" if market_source_status in {"PASS", "AVAILABLE", "SKIPPED_ALREADY_COLLECTED"} else "FAIL")
+    )
+    collection_manifest_path = os.path.join(collected["output_dir"], "manifest.json")
+    try:
+        collection_manifest = json.loads(open(collection_manifest_path, encoding="utf-8").read())
+        collection_manifest["collection_selection"] = {
+            "collect_market": collect_market,
+            "collect_intraday": True,
+            "market_context_version": "0926" if collect_market else None,
+        }
+        collection_manifest["market_collection_status"] = market_collection_status
+        collection_manifest["market_context_error"] = market_error
+        with open(collection_manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(collection_manifest, handle, ensure_ascii=False, indent=2)
+    except (OSError, json.JSONDecodeError):
+        pass
     result = {
         "trade_date": trade_date,
         "run_id": run_id,
@@ -35,9 +54,10 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
         "market_context_version": "0926" if collect_market else None,
         "market_context_status": (
             "NOT_REQUESTED" if not collect_market
-            else market.get("sector_daily", {}).get("status", "FAILED" if market_error else "UNKNOWN")
+            else market_source_status or ("FAILED" if market_error else "UNKNOWN")
         ),
         "market_context_error": market_error,
+        "market_collection_status": market_collection_status,
         "signal_date": collected["signal_date"],
         "collection_status": (
             "PASS" if int(collected["failed_stock_count"]) == 0
