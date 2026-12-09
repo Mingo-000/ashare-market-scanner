@@ -90,8 +90,10 @@
   ],
   "archive": {
     "branch": "reports",
-    "commit_sha": null,
-    "path": null,
-    "status": "PENDING"
+    "commit_sha": "8ee7b7aeb3073707dbe2410c9b63663ad66aae29",
+    "path": "test/auction/2026/2026-12-07/test-48232642471-0926",
+    "status": "ARCHIVED",
+    "compressed_files": [],
+    "excluded_chart_files": []
   }
 }
