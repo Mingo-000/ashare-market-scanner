@@ -252,8 +252,13 @@ def main():
     else:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
+    market_collection_status = (
+        "NOT_REQUESTED" if not collect_market
+        else ("PASS" if market_context["status"] in {"PASS", "AVAILABLE"} else "FAIL")
+    )
     market_context_summary = {
         "status": market_context["status"],
+        "collection_status": market_collection_status,
         "snapshot_version": market_context["snapshot_version"],
         "summary": market_context["summary"],
         "missing_files": market_context.get("missing_files", []),
@@ -262,6 +267,7 @@ def main():
     report={"trade_date":trade_date,"decision_time":target_time,"target_interval":target_interval,"target_bar_end_time":target_time,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
+      "market_collection_status":market_collection_status,
       "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
           "board_selection":list(selected_boards),"target_interval":target_interval},
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
@@ -381,7 +387,7 @@ def main():
         market_summary = market_context_summary.get("summary", {})
         report["failure_types"].append({
             "type":"market_environment_and_sector_quotes",
-            "status":market_context["status"],
+            "status":"FAIL",
             "sector_daily_coverage":market_summary.get("sector_daily_coverage"),
             "industry_sector_daily_coverage":market_summary.get("industry_sector_daily_coverage"),
             "concept_sector_daily_coverage":market_summary.get("concept_sector_daily_coverage"),
