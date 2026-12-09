@@ -165,7 +165,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     )
 
     output = results_root("opening-0945") / trade_date / run_id
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=True)
     for source, name, header in (
         (bars_source, "opening_bars.csv",
          "trade_date,signal_date,board,code,name,opening_price,bar_start,bar_end,source_timestamp,open,high,low,close,volume,source,record_type\n"),
@@ -191,13 +191,17 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
         "market_context_version": market_version,
         "pool_scope": "prior_session_main_board_limit_up",
     }
+    market_report_context = {
+        "status": market_context.get("status", "MISSING"),
+        "collection_status": market_collection_status,
+        "snapshot_version": market_context.get("snapshot_version", market_version),
+        "summary": market_context.get("summary", {}),
+        "missing_files": market_context.get("missing_files", []),
+    }
     report, draft = build_opening_collection_report(
         report_manifest, output,
         analysis_rows=analysis_rows,
-        market_context={
-            **market_context,
-            "collection_status": market_collection_status,
-        },
+        market_context=market_report_context,
         data_quality_status=data_quality_status,
         failure_types=failure_types,
         strategy_status="PENDING_RULES",
