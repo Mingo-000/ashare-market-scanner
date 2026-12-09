@@ -49,7 +49,8 @@ def load_board(board, trade_date):
     )
     return universe,grouped,{"missing_codes":missing_codes,"stale_codes":stale_codes,
         "covered_stocks":len(expected_codes)-len(missing_codes)-len(stale_codes),
-        "expected_stocks":len(expected_codes)}
+        "expected_stocks":len(expected_codes),
+        "coverage_ratio":round((len(expected_codes)-len(missing_codes)-len(stale_codes))/max(len(expected_codes),1),6)}
 
 def make_chart(rec, history):
     return build_close_chart(rec, history, OUT)
@@ -168,8 +169,14 @@ def main():
                         if rec["pattern_A"] or rec["pattern_B"]: candidates.append(rec)
                     all_rows.append(row)
         except Exception as exc:
-            board_data[board]={"universe":0,"history":{},"history_count":0,
-                "status":"FAILED","error":repr(exc),"expected_stocks":0,"covered_stocks":0,"coverage":0.0}
+            try:
+                expected_count=len(load_board_universe(board))
+            except Exception:
+                expected_count=0
+            board_data[board]={"universe":expected_count,"history":{},"history_count":0,
+                "status":"FAILED","error":repr(exc),"expected_stocks":expected_count,
+                "covered_stocks":0,"coverage_ratio":0.0,
+                "missing_codes":[],"stale_codes":[]}
             print("BOARD_FAILED",board,repr(exc),flush=True)
 
     for row in all_rows:
