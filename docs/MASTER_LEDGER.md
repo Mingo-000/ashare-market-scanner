@@ -1028,3 +1028,15 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 变更文件仅：.github/workflows/four-board-daily-close-manual-test.yml；提交：0b856309758c0771d15935b88297e2a22f004efd。main正式15:30生产workflow、业务代码、正式schedule、SMTP配置均未修改。测试邮件输入默认false；桥接时原样传递输入。
 - 验证：GitHub API回读main文件Blob SHA a2a6a2b94c91782406ed896dd04ded72fbd2d74a；workflow ID 446704212仍为active；开发分支HEAD核实为c62dc727a5737970631ba981ff7fad477c85355f，分支实际workflow Blob SHA d72687f3fd0bb0411d1645beaf0a5c932271e827，分支Bootstrap Blob SHA e9b764cc75ce140bd55cf18331ecac7f69312962。
 - 当前状态：DISPATCH_BRIDGE_IMPLEMENTED / BRANCH_RUN_PENDING。尚未通过一次真实用户触发验证GITHUB_TOKEN是否成功创建分支Run；必须确认后续Run的head_branch为开发分支、head_sha为上述SHA，并检查分支Bootstrap日志中的代码SHA。此前Run #29不是业务测试，不得计入验收。未发送正式邮件、未执行采集或写入业务数据。
+
+## 2026-12-09 四项业务工作流统一重建（当前状态）
+
+- 当前main基线：`dba2382130e27839c6fe8ba5ceb626496d20751d`；台账同步后提交：以GitHub当前main HEAD为准。
+- 用户明确授权：四项任务统一从`main`触发、只读取本次事件SHA对应的main代码；清理旧工作流入口并重建；允许真实采集、正式邮件及reports归档。
+- 当前`.github/workflows/`只保留5个YAML：共享Bootstrap及09:26、09:45、14:40、15:30四个业务入口。旧25个诊断、迁移、隔离E2E、一次性补采和重复入口已从main工作树移除；GitHub历史Run、data/reports分支和云端数据未删除。
+- 四个业务入口当前均为手动`workflow_dispatch`，没有恢复GitHub Cron。外部cron/systemd timer未检查、未修改；不得据此声称外部调度已暂停。
+- 09:45采集模块由开发提交中单独提取，未合并其余分叉业务改动。新增模块读取前一交易日精确的主板涨停股票池，采集09:30–09:35、09:35–09:40、09:40–09:45三根Tencent m5；两次读取仍失败则记FAIL并导出CSV。新增报告、邮件和reports归档链路，归档路径为`daily/YYYY/YYYY-MM-DD/0945/RUN_ID`。
+- 15:30工作流保留四板块日线、市场环境、股票池刷新、收盘分析/邮件/归档；新浪行业/概念成分股周更新已并入该入口，在最后交易日北京时间16:00后执行。
+- **验收状态：仅代码与工作流结构已提交，尚未执行云Runner编译/单测，也未触发四项真实E2E。** 邮件投递、reports归档回读及SHA256均未验收。不得标记为生产可用或恢复定时。
+- 最新代码提交：`dba2382130e27839c6fe8ba5ceb626496d20751d`（四项工作流重建）；随后测试补丁提交：`d54aa2ae967f7113fbf365be28b1526f444e9e39`。当前main SHA须以GitHub实时HEAD复核。
+- 下一步：先在云Runner执行09:45编译/定向测试并完成一次真实采集、邮件、归档回读；然后分别验收09:26、14:40、15:30。09:26和09:45的当日正式时点已过时，须等下一交易日实时窗口，不能把盘后补采伪装成实时验收。
