@@ -231,7 +231,7 @@ def persist_final_result_records(path, records):
         key = (str(row.get("trade_date", "")), str(row.get("board", "")),
                str(row.get("code", "")).zfill(6))
         existing = by_key.get(key)
-        if existing and existing.get("row_status") in {"COMPLETE", "SUSPENDED"} and row.get("row_status") not in {"COMPLETE", "SUSPENDED"}:
+        if existing and existing.get("row_status") == "COMPLETE" and row.get("row_status") != "COMPLETE":
             continue
         by_key[key] = row
     if not by_key:
@@ -383,7 +383,7 @@ def main(trade_date: str | None = None):
                 saved_status[key] = str(row.get("row_status", "MISSING"))
     status_counts = Counter(saved_status.values())
     final_complete = status_counts.get("COMPLETE", 0)
-    final_suspended = status_counts.get("SUSPENDED", 0)
+    final_suspended = 0
     final_no_trade_record = status_counts.get("NO_TRADE_RECORD", 0)
     final_request_failed = status_counts.get("REQUEST_FAILED", 0)
     final_parse_failed = status_counts.get("PARSE_FAILED", 0)
@@ -439,12 +439,12 @@ def main(trade_date: str | None = None):
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
         "final_result_accounted_coverage_rate": round(final_accounted / len(pool), 6) if pool else 1.0,
         "final_result_tradable_coverage_rate": round(final_complete / final_tradable_universe, 6) if final_tradable_universe > 0 else None,
-        "final_result_status": "EMPTY_POOL" if not pool else ("COMPLETE" if final_complete + final_suspended == len(pool) else ("PARTIAL" if final_accounted > 0 else "FAILED")),
+        "final_result_status": "EMPTY_POOL" if not pool else ("COMPLETE" if final_complete == len(pool) else ("PARTIAL" if final_accounted > 0 else "FAILED")),
         "raw_snapshot_status": "EMPTY_POOL" if not pool else ("COMPLETE" if complete == len(pool) else ("PARTIAL" if complete + partial + errors + no_rows > 0 else "FAILED")),
         "final_result_basis": "AKShare 09:26 provider row; source timestamp retained; business signal time 09:25",
         "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
         "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
-        "status": "COMPLETE" if pool and final_complete + final_suspended == len(pool) and complete == len(pool) else ("EMPTY_POOL" if not pool else ("PARTIAL" if final_accounted > 0 else "FAILED")),
+        "status": "COMPLETE" if pool and final_complete == len(pool) and complete == len(pool) else ("EMPTY_POOL" if not pool else ("PARTIAL" if final_accounted > 0 else "FAILED")),
         "data_file": str(data_path.relative_to(DATA_ROOT)),
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
