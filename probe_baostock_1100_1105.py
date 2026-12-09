@@ -4,6 +4,7 @@ import json, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BJ = timezone(timedelta(hours=8))
 TODAY = datetime.now(BJ).date().isoformat()
@@ -29,7 +30,7 @@ def main():
         "samples": {},
         "note": "Diagnostic only; close is the completed 11:00-11:05 bar close, not a live quote."
     }
-    login = bs.login()
+    login, connection_slot = login_with_slot(bs)
     if login.error_code != "0":
         report["login_error"] = login.error_msg
     else:
@@ -60,7 +61,7 @@ def main():
                     item.update({"error": repr(e), "elapsed_seconds": round(time.monotonic() - t, 3)})
                 report["samples"][board] = item
         finally:
-            bs.logout()
+            logout_with_slot(bs, connection_slot)
     found = [v.get("target_bar_found", False) for v in report["samples"].values()]
     report["verdict"] = ("TARGET_BAR_FOUND_ALL_SAMPLES" if found and all(found)
                          else "TARGET_BAR_PARTIAL" if any(found)
