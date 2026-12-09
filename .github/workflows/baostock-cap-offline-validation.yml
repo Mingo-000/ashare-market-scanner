@@ -1,0 +1,60 @@
+name: Temporary BaoStock Global Cap Offline Validation
+
+on:
+  push:
+    branches:
+      - fix/baostock-global-connection-cap-20261209
+    paths:
+      - "ashare/providers/baostock_concurrency.py"
+      - "ashare/providers/baostock.py"
+      - "ashare/collectors/daily.py"
+      - "ashare/collectors/daily_backfill.py"
+      - "ashare/collectors/preparation/universe.py"
+      - "ashare/collectors/trading_status.py"
+      - "tests/unit/test_baostock_concurrency.py"
+      - "tests/unit/test_daily_collector_import.py"
+      - ".github/workflows/baostock-cap-offline-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-validation:
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      ASHARE_RUNTIME_MODE: local
+      BAOSTOCK_CONNECTION_WAIT_SECONDS: "5"
+    steps:
+      - name: Checkout exact isolated branch snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Compile all changed BaoStock modules and scripts
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            ashare/providers/baostock_concurrency.py \
+            ashare/providers/baostock.py \
+            ashare/collectors/daily.py \
+            ashare/collectors/daily_backfill.py \
+            ashare/collectors/preparation/universe.py \
+            ashare/collectors/trading_status.py \
+            probe_alternative_sources.py \
+            probe_baostock_1100_1105.py \
+            investigate_blank_volume.py \
+            benchmark_baostock_batch.py \
+            validate_alternative_sources.py
+      - name: Run offline connection-cap and integration tests (no BaoStock login)
+        run: |
+          set -euo pipefail
+          python -m unittest \
+            tests.unit.test_baostock_concurrency \
+            tests.unit.test_baostock_calendar \
+            tests.unit.test_daily_collector_import \
+            tests.unit.test_daily_backfill_persistence \
+            -v
