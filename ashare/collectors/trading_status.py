@@ -111,6 +111,8 @@ def fetch_trading_statuses(
     timeout_seconds: float | None = None,
 ) -> dict[str, dict]:
     """Bound the optional status lookup so it cannot stall the business task."""
+    if max_retries < 0 or max_retries > 3:
+        raise ValueError("max_retries must be between 0 and 3")
     code_list = list(codes)
     if not code_list:
         return {}
