@@ -1,13 +1,15 @@
 """Small BaoStock adapter for the authoritative trading calendar."""
 from __future__ import annotations
 
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+
 
 def get_trade_dates(start_date: str, end_date: str, api=None) -> list[str]:
     """Return BaoStock trading dates for the requested inclusive date range."""
     if api is None:
         import baostock as api
 
-    login = api.login()
+    login, connection_slot = login_with_slot(api)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
@@ -24,6 +26,6 @@ def get_trade_dates(start_date: str, end_date: str, api=None) -> list[str]:
         return [date for date in dates if date]
     finally:
         try:
-            api.logout()
+            logout_with_slot(api, connection_slot)
         except Exception:
             pass
