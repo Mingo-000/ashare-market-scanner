@@ -1016,6 +1016,6 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 新增 `ashare/providers/baostock_concurrency.py`：通过Linux `flock` 在云主机共享 `/tmp/ashare-baostock-connection-slots` 中维护5个跨进程锁槽；两套Runner位于同一云主机时共享名额。进程退出/被终止后由内核释放锁；名额满时等待，默认最多等待900秒，超时明确失败，不绕过上限。
 - 已接入共享交易日历provider、15:30日线主进程及其子进程、股票池刷新、历史日线回补、旧交易状态查询；14:40诊断脚本、一次性历史回补workflow及仓库内根目录BaoStock诊断/基准脚本中的直接登录也改为先申请同一锁槽。
 - 为避免多个进程池在等待名额时发生worker饥饿，日线采集器调整为每个板块job最多1个BaoStock worker；主进程完成交易日历读取后立即释放连接，再启动worker。四板块job可并行，各自worker及其他BaoStock任务统一竞争5个主机级槽位；15:30 workflow的`DAILY_FETCH_WORKERS`同步设为`1`。
-- 新增 `tests/unit/test_baostock_concurrency.py`，覆盖5槽上限、第6个连接被阻止、释放后复用、登录失败释放槽、正常登出释放槽。独立逻辑验证已确认5槽可占满、第6个无法取得、释放后可复用；尚未在云Runner上执行仓库单测/compileall。
-- 开发分支已同步main最新提交并继续补齐全仓直接登录入口。状态：`IMPLEMENTED_PENDING_OFFLINE_VALIDATION`。未合并main；正式业务工作流、schedule、邮件、数据和云端资产均未触碰。
+- 新增 `tests/unit/test_baostock_concurrency.py`，覆盖5槽上限、第6个连接被阻止、释放后复用、登录失败释放槽、正常登出释放槽。隔离云Runner Run [48278590011](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48278590011)，执行SHA `48d7067aa3adea00c747e0e9f101c241677e43e0`：所有改动模块/诊断脚本`py_compile`通过，11/11项相关离线单测通过；测试未登录BaoStock、未请求外部行情。首次测试暴露旧测试仍期望3/2个worker，已同步更新为严格1个worker并在最终Run通过。临时验证workflow已删除，不进入发布diff。
+- 开发分支已同步main最新提交并继续补齐全仓直接登录入口。状态：`OFFLINE_VALIDATION_PASS / REAL_BAOSTOCK_E2E_NOT_RUN`。未合并main；正式业务工作流、schedule、邮件、数据和云端资产均未触碰。
 - 验收前还需检查全部改动diff、在隔离环境执行新增锁测试及相关单测/compileall，并确认锁目录对两套Runner服务账号均可读写。不得用真实BaoStock登录作为并发验收测试，以免再次触发限制。
