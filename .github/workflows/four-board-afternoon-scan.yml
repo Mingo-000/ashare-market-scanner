@@ -17,7 +17,7 @@ on:
         type: boolean
         default: true
       collection_time:
-        description: "5-minute bar end time in Beijing time (HH:MM; range support follows in next step)"
+        description: "Beijing 5-minute bar end time HH:MM or inclusive bar-end range HH:MM-HH:MM (e.g. 14:20-14:40)"
         required: true
         type: string
         default: "14:40"
