@@ -100,14 +100,20 @@ def collect_board(
     trade_date: str,
     target_time: str = "14:40",
     max_workers: int = 12,
+    collection_start_time: str | None = None,
 ) -> dict:
-    """Collect, normalize, audit and persist one board's target five-minute bars."""
+    """Collect a point or range of 5-minute bars and persist only the selected bars."""
     import concurrent.futures
     import json
     import time
     from ashare.storage.paths import data_root
 
     started = time.monotonic()
+    collection_start_time = (collection_start_time or target_time).strip()
+    start_clock = datetime.strptime(collection_start_time, "%H:%M").time()
+    end_clock = datetime.strptime(target_time, "%H:%M").time()
+    if start_clock > end_clock:
+        raise ValueError("collection_start_time must be <= target_time")
     stocks = load_universe(board)
     def has_target(result):
         return sum(
@@ -156,8 +162,36 @@ def collect_board(
         code = stock["code"]
         result = results_by_code.get(code)
         if result is not None and has_target(result):
-            item_stock, bars, stats = result
-            results.append((item_stock, bars, {**stats, "request_count": 1 + retry_counts[code]}))
+            item_stock, raw_bars, stats = result
+            session_bars = [
+                bar for bar in raw_bars
+                if bar["dt"].strftime("%Y-%m-%d") == trade_date
+                and bar["dt"].strftime("%H:%M") <= target_time
+            ]
+            selected_bars = [
+                bar for bar in session_bars
+                if collection_start_time <= bar["dt"].strftime("%H:%M") <= target_time
+            ]
+            if not selected_bars or not any(
+                bar["dt"].strftime("%H:%M") == target_time for bar in selected_bars
+            ):
+                raw_failures.append({"code": code, "name": stock.get("name", ""), "board": board,
+                    "failure_stage": "collection", "request_count": 1 + retry_counts[code],
+                    "error": "selected_interval_missing_target_bar", "data_status": "FAIL"})
+                continue
+            session_summary = {
+                "session_start_time": session_bars[0]["dt"].strftime("%H:%M") if session_bars else None,
+                "session_end_time": target_time,
+                "session_open": float(session_bars[0]["open"]),
+                "session_high": max(float(bar["high"]) for bar in session_bars),
+                "session_low": min(float(bar["low"]) for bar in session_bars),
+                "session_volume_raw": sum(float(bar["volume"]) for bar in session_bars),
+                "session_bar_count": len(session_bars),
+            }
+            results.append((item_stock, selected_bars, {
+                **stats, "request_count": 1 + retry_counts[code],
+                "session_summary": session_summary,
+            }))
         else:
             error = errors_by_code.get(code, {}).get("error", f"target_bar_missing_after_{1 + retry_counts[code]}_requests")
             raw_failures.append({"code": code, "name": stock.get("name", ""), "board": board,
@@ -220,7 +254,12 @@ def collect_board(
         "request_errors": request_errors,
         "collected_at": datetime.now(BJ).isoformat(timespec="seconds"),
         "elapsed_seconds": round(time.monotonic() - started, 2),
-        "target_interval": f"{(datetime.strptime(target_time, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}",
+        "collection_start_time": collection_start_time,
+        "collection_end_time": target_time,
+        "target_interval": (
+            f"{(datetime.strptime(target_time, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}"
+            if collection_start_time == target_time else f"{collection_start_time}-{target_time}"
+        ),
         "target_bar_end_time": target_time,
         "stocks": [
             {
@@ -242,7 +281,8 @@ def collect_board(
                     ),
                     None,
                 ),
-                "parse_stats": stats,
+                "parse_stats": {k: v for k, v in stats.items() if k != "session_summary"},
+                "session_summary": stats.get("session_summary", {}),
             }
             for stock, bars, stats in results
         ],
