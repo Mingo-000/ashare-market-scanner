@@ -1040,3 +1040,10 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - **验收状态：仅代码与工作流结构已提交，尚未执行云Runner编译/单测，也未触发四项真实E2E。** 邮件投递、reports归档回读及SHA256均未验收。不得标记为生产可用或恢复定时。
 - 最新代码提交：`dba2382130e27839c6fe8ba5ceb626496d20751d`（四项工作流重建）；随后测试补丁提交：`d54aa2ae967f7113fbf365be28b1526f444e9e39`。当前main SHA须以GitHub实时HEAD复核。
 - 下一步：先在云Runner执行09:45编译/定向测试并完成一次真实采集、邮件、归档回读；然后分别验收09:26、14:40、15:30。09:26和09:45的当日正式时点已过时，须等下一交易日实时窗口，不能把盘后补采伪装成实时验收。
+
+
+### 2026-12-09 15:30 workflow_dispatch 参数修复
+
+- 用户在GitHub手机端启动15:30工作流时收到 `Unexpected inputs provided: ["collection_mode"]`。只读核对main确认 `.github/workflows/four-board-daily-close.yml` 的 `workflow_dispatch.inputs` 仅声明 `trade_date`，与启动表单提交的 `collection_mode=all` 不一致，导致请求在Job启动前被拒绝。
+- 已在main恢复 `collection_mode` 输入：必填choice，当前唯一允许值为 `all`；保留 `trade_date` 输入和原有完整15:30 Job链路，不改变采集/分析/邮件/归档步骤，不改变schedule或外部定时。
+- 修复提交：`42d11515b700bf0fb429d651c7c5a41fc4e5895e`。本次仅修复启动参数契约，尚未通过新的GitHub手机端表单真实触发验证；也未启动采集、发送邮件或写入业务数据。下一步需从main刷新15:30工作流页面，确认可选 `all`，日期填 `2026-12-07` 后再启动并核对Run。
