@@ -161,12 +161,12 @@ def collect_board(
             error = errors_by_code.get(code, {}).get("error", f"target_bar_missing_after_{1 + retry_counts[code]}_requests")
             raw_failures.append({"code": code, "name": stock.get("name", ""), "board": board,
                 "failure_stage": "collection", "request_count": 1 + retry_counts[code],
-                "error": error, "data_status": "REQUEST_FAILED" if code in errors_by_code else "MISSING_TARGET_BAR"})
+                "error": error, "data_status": "FAIL"})
     # No suspension classification or exemption: two reads without a target bar = FAIL.
     suspended, failures = [], raw_failures
     errors = failures
-    request_errors = [item for item in failures if item.get("data_status") == "REQUEST_FAILED"]
-    missing_target_codes = [item["code"] for item in failures if item.get("data_status") != "REQUEST_FAILED"]
+    request_errors = failures
+    missing_target_codes = [item["code"] for item in failures]
     suspended_codes = []
     valid = len(results)
     suspended_count = 0
@@ -175,7 +175,7 @@ def collect_board(
     accounted_coverage = coverage
     tradable_universe = len(stocks)
     tradable_coverage = coverage
-    missing_target_bar_count = sum(item.get("data_status") == "MISSING_TARGET_BAR" for item in failures)
+    missing_target_bar_count = len(failures)
     raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
