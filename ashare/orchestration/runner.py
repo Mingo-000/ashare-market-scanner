@@ -17,6 +17,7 @@ def main(argv: list[str] | None = None) -> int:
         "market-context-1530", "market-constituents-baseline",
         "market-constituents-weekly", "auction-pool", "auction",
         "market-kline-1440", "historical-backfill", "afternoon-1440", "daily-close-analysis", "auction-analysis",
+        "opening-0945", "opening-0945-analysis",
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
@@ -45,6 +46,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.task == "auction-analysis":
         from ashare.orchestration.auction_analysis_task import main as task_main
+        return task_main(["--trade-date", args.trade_date] if args.trade_date else [])
+
+    if args.task == "opening-0945":
+        from ashare.orchestration.opening_0945_task import main as task_main
+        return task_main(["--trade-date", args.trade_date] if args.trade_date else [])
+
+    if args.task == "opening-0945-analysis":
+        from ashare.orchestration.opening_0945_analysis_task import main as task_main
         return task_main(["--trade-date", args.trade_date] if args.trade_date else [])
 
     if args.task == "afternoon-1440":
