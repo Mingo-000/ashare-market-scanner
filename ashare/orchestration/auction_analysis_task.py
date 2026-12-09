@@ -119,10 +119,18 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
     identity = current_run_identity()
     auction_receipt = verify_collection_receipt("auction_0926", trade_date, "auction_data")
-    auction_receipt_valid = auction_receipt.get("verification_status") == "VERIFIED"
-    auction_collection_status = auction_receipt.get("status") if auction_receipt_valid else "FAIL"
     auction_dir = data_root() / "auction_daily"
     final_path = auction_dir / f"{trade_date}_final.csv"
+    collector_report_path = auction_dir / f"{trade_date}_report.json"
+    receipt_details = (auction_receipt.get("receipt") or {}).get("details") or {}
+    receipt_paths_match = (
+        str(receipt_details.get("snapshot_path") or "") == str(final_path)
+        and str(receipt_details.get("report_path") or "") == str(collector_report_path)
+    )
+    auction_receipt_valid = auction_receipt.get("verification_status") == "VERIFIED" and receipt_paths_match
+    if auction_receipt.get("verification_status") == "VERIFIED" and not receipt_paths_match:
+        auction_receipt = {**auction_receipt, "verification_status": "AUCTION_SNAPSHOT_PATH_MISMATCH", "status": "FAIL"}
+    auction_collection_status = auction_receipt.get("status") if auction_receipt_valid else "FAIL"
     final_records = _read_csv(final_path) if auction_receipt_valid else []
 
     signal_dates = {str(row.get("signal_date", ""))[:10] for row in final_records if row.get("signal_date")}
@@ -164,7 +172,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     missing_final_keys = pool_keys - final_keys
     incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
     missing_history_codes = sorted(codes - set(histories))
-    collector_report_path = auction_dir / f"{trade_date}_report.json"
     collector_report = _read_json(collector_report_path) if auction_receipt_valid and collector_report_path.exists() else {}
     raw_snapshot_status = collector_report.get("raw_snapshot_status", "UNKNOWN")
     raw_snapshot_status_counts = collector_report.get("raw_snapshot_status_counts", {})
