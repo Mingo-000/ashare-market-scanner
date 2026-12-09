@@ -49,6 +49,20 @@ def record_collection_receipt(
     identity = current_run_identity()
     path = _receipt_path(workflow, trade_date, component, identity)
     path.parent.mkdir(parents=True, exist_ok=True)
+    receipt_details = dict(details or {})
+    # Freeze hashes at receipt creation time; never infer them from a later file state.
+    for path_key in ("snapshot_path", "report_path", "bars_path", "failures_path"):
+        artifact_path = receipt_details.get(path_key)
+        if artifact_path:
+            receipt_details[path_key + "_sha256"] = file_sha256(artifact_path)
+    if "artifacts" in receipt_details:
+        frozen_artifacts = []
+        for artifact in receipt_details.get("artifacts", []):
+            item = dict(artifact)
+            if item.get("path"):
+                item["sha256"] = file_sha256(item["path"])
+            frozen_artifacts.append(item)
+        receipt_details["artifacts"] = frozen_artifacts
     payload = {
         **identity,
         "workflow": workflow,
@@ -56,7 +70,7 @@ def record_collection_receipt(
         "component": component,
         "status": str(status or "UNKNOWN").upper(),
         "recorded_at": datetime.now(timezone.utc).isoformat(),
-        "details": details or {},
+        "details": receipt_details,
     }
     fd, temp_name = tempfile.mkstemp(prefix=f".{component}.", suffix=".tmp", dir=path.parent)
     try:
@@ -135,14 +149,14 @@ def verify_collection_receipt(
     for path_key in artifact_keys:
         recorded_path = details.get(path_key)
         expected_hash = details.get(path_key + "_sha256")
-        if recorded_path and not expected_hash:
-            return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
-                    "receipt_path": str(path), "receipt": payload, "artifact_path": recorded_path}
-        if recorded_path and expected_hash:
+        if recorded_path:
             actual_hash = file_sha256(recorded_path)
             if actual_hash is None:
                 return {"verification_status": "SNAPSHOT_MISSING", "status": "FAIL",
                         "receipt_path": str(path), "receipt": payload, "missing_path": recorded_path}
+            if not expected_hash:
+                return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "artifact_path": recorded_path}
             if actual_hash != expected_hash:
                 return {"verification_status": "SNAPSHOT_SHA256_MISMATCH", "status": "FAIL",
                         "receipt_path": str(path), "receipt": payload, "snapshot_path": recorded_path,
@@ -150,12 +164,15 @@ def verify_collection_receipt(
     for artifact in details.get("artifacts", []):
         artifact_path = artifact.get("path")
         expected_hash = artifact.get("sha256")
-        if artifact_path and not expected_hash:
-            return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
-                    "receipt_path": str(path), "receipt": payload, "artifact_path": artifact_path}
-        if artifact_path and expected_hash:
+        if artifact_path:
             actual_hash = file_sha256(artifact_path)
-            if actual_hash is None or actual_hash != expected_hash:
+            if actual_hash is None:
+                return {"verification_status": "SNAPSHOT_MISSING", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "missing_path": artifact_path}
+            if not expected_hash:
+                return {"verification_status": "ARTIFACT_HASH_MISSING", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "artifact_path": artifact_path}
+            if actual_hash != expected_hash:
                 return {"verification_status": "ARTIFACT_SHA256_MISMATCH", "status": "FAIL",
                         "receipt_path": str(path), "receipt": payload, "artifact_path": artifact_path,
                         "expected_sha256": expected_hash, "actual_sha256": actual_hash}

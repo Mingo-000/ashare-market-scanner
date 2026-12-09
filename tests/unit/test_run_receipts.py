@@ -45,6 +45,32 @@ class RunReceiptTests(unittest.TestCase):
         )
         self.assertEqual(tampered["verification_status"], "SNAPSHOT_SHA256_MISMATCH")
 
+    def test_record_receipt_freezes_hashes_for_all_artifact_fields(self):
+        snapshot = self.root / "snapshot.csv"
+        report = self.root / "report.html"
+        extra = self.root / "chart.png"
+        snapshot.write_text("snapshot", encoding="utf-8")
+        report.write_text("report", encoding="utf-8")
+        extra.write_bytes(b"chart")
+        receipt = run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "daily_bars_main_sh", "PASS",
+            {
+                "snapshot_path": str(snapshot),
+                "report_path": str(report),
+                "artifacts": [{"path": str(extra), "name": "chart"}],
+            },
+        )
+        details = receipt["details"]
+        self.assertEqual(details["snapshot_path_sha256"], run_receipts.file_sha256(snapshot))
+        self.assertEqual(details["report_path_sha256"], run_receipts.file_sha256(report))
+        self.assertEqual(details["artifacts"][0]["sha256"], run_receipts.file_sha256(extra))
+        self.assertEqual(
+            run_receipts.verify_collection_receipt(
+                "daily_close", "2026-12-10", "daily_bars_main_sh"
+            )["verification_status"],
+            "VERIFIED",
+        )
+
     def test_receipt_rejects_wrong_attempt_and_commit(self):
         run_receipts.record_collection_receipt(
             "daily_close", "2026-12-10", "market_context_1530", "PASS", {}
