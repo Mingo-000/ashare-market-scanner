@@ -1,5 +1,7 @@
 """Read-only trading-status resolution for stocks with missing market bars."""
 from __future__ import annotations
+import os
+import threading
 import time
 from typing import Callable, Iterable
 
@@ -17,8 +19,8 @@ def _code_parts(value: str) -> tuple[str, str]:
     market = raw.split(".", 1)[0] if "." in raw else ("sh" if code.startswith(("5", "6", "9")) else "sz")
     return code, f"{market}.{code}"
 
-def fetch_trading_statuses(codes: Iterable[str], trade_date: str, *, max_retries: int = 3,
-                           client=None, sleep_fn: Callable[[float], None] | None = None) -> dict[str, dict]:
+def _fetch_trading_statuses_impl(codes: Iterable[str], trade_date: str, *, max_retries: int = 3,
+                                 client=None, sleep_fn: Callable[[float], None] | None = None) -> dict[str, dict]:
     """Query BaoStock only for unresolved codes; failures get at most 3 retries.
 
     A successful query with no row is UNKNOWN, never inferred to mean suspended.
@@ -97,3 +99,43 @@ def fetch_trading_statuses(codes: Iterable[str], trade_date: str, *, max_retries
         results[code] = {"status": "UNKNOWN", "tradestatus": None, "source": "baostock",
             "attempts": max_retries + 1, "error": last_errors.get(code, "status_lookup_failed")}
     return results
+
+
+def fetch_trading_statuses(
+    codes: Iterable[str],
+    trade_date: str,
+    *,
+    max_retries: int = 3,
+    client=None,
+    sleep_fn: Callable[[float], None] | None = None,
+    timeout_seconds: float | None = None,
+) -> dict[str, dict]:
+    """Bound the optional status lookup so it cannot stall the business task."""
+    code_list = list(codes)
+    if not code_list:
+        return {}
+    if timeout_seconds is None:
+        timeout_seconds = float(os.getenv("ASHARE_STATUS_LOOKUP_TIMEOUT_SECONDS", "30"))
+    if timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be positive")
+    output = {}
+    def _worker():
+        output.update(_fetch_trading_statuses_impl(
+            code_list, trade_date, max_retries=max_retries,
+            client=client, sleep_fn=sleep_fn,
+        ))
+    worker = threading.Thread(target=_worker, name="baostock-status-lookup", daemon=True)
+    worker.start()
+    worker.join(timeout_seconds)
+    if worker.is_alive():
+        return {
+            _code_parts(code)[0]: {
+                "status": "UNKNOWN",
+                "tradestatus": None,
+                "source": "baostock",
+                "attempts": None,
+                "error": f"status_lookup_timeout_after_{timeout_seconds:g}s",
+            }
+            for code in code_list
+        }
+    return output

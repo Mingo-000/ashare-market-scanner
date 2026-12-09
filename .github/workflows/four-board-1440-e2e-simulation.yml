@@ -52,6 +52,7 @@ jobs:
       BOARD_SELECTION: ${{ github.event.inputs.board_selection || 'ALL' }}
       REPLAY_RUN_ID: ${{ inputs.replay_run_id || '' }}
       E2E_REPLAY_MODE: "0"
+      ASHARE_STATUS_LOOKUP_TIMEOUT_SECONDS: "30"
       ASHARE_DISABLE_NOTIFICATIONS: "1"
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud

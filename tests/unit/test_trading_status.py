@@ -62,3 +62,18 @@ class TradingStatusTests(unittest.TestCase):
     def test_retry_limit_cannot_exceed_three(self):
         with self.assertRaises(ValueError):
             fetch_trading_statuses(["603778"], "2026-12-08", max_retries=4, client=_Client({}))
+
+    def test_status_lookup_timeout_returns_unknown_without_blocking(self):
+        import time
+        class SlowClient(_Client):
+            def query_history_k_data_plus(self, code, fields, **kwargs):
+                time.sleep(0.1)
+                return _Query([["2026-12-08", code, "0"]])
+        client = SlowClient({})
+        result = fetch_trading_statuses(
+            ["603778"], "2026-12-08", client=client,
+            sleep_fn=lambda _: None, timeout_seconds=0.01,
+        )
+        self.assertEqual(result["603778"]["status"], "UNKNOWN")
+        self.assertIn("status_lookup_timeout_after_", result["603778"]["error"])
+        time.sleep(0.15)
