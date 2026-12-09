@@ -1055,7 +1055,7 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 
 ### 本次基线与当前状态
 - 改造基线main SHA：`3542d78d9c70f4138387434db74ee00779c35c7a`。
-- 当前main HEAD（代码改造完成、尚未运行验证）：`f4a85fe39cc77914ae22d376a4d9756c8bd77b21`。
+- 本专项业务代码改造提交集末端SHA：`f4a85fe39cc77914ae22d376a4d9756c8bd77b21`；本节台账追加提交SHA：`cbf7a472fac1d74f66b92d9ce992701615926abd`。
 - 四个workflow均已在main修改；未创建/使用开发分支，未触发正式采集，未发送正式邮件，未修改schedule/外部cron/systemd，未删除或迁移云端数据。
 - 当前状态：`IMPLEMENTED_PENDING_VALIDATION`。静态代码和工作流修改已提交；所有新增/更新测试均尚未在云Runner执行，不能标记测试通过或E2E通过。
 
