@@ -98,6 +98,6 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
                 html.append(f"<p>日线图生成失败：{escape(str(c.get('chart_error', '未生成图表')))}</p>")
     html.append("<p>邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>")
     email_csv_paths = [Path(p) for p in csv_paths if Path(p).name == "候选股票明细.csv"]
-    return {"subject": f"A股尾盘筛选｜三个月日线图｜{date}", "plain_text": "\n".join(plain),
+    return {"subject": f"A股时点筛选｜三个月日线图｜{date}", "plain_text": "\n".join(plain),
         "html_text": "\n".join(html), "inline_images": inline_images,
         "attachments": [(p.name, p.read_bytes(), "csv") for p in email_csv_paths]}
