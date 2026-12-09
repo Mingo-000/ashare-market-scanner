@@ -31,8 +31,16 @@ def build_opening_collection_report(
         "complete_stock_count": int(manifest["complete_stock_count"]),
         "failed_stock_count": int(manifest["failed_stock_count"]),
         "expected_bars_per_stock": 3, "saved_bar_count": int(manifest["saved_bar_count"]),
-        "expected_intervals": manifest["expected_intervals"], "source": "Tencent m5",
-        "data_output_dir": manifest["output_dir"], "email_status": "PENDING", "archive_status": "PENDING",
+        "expected_intervals": manifest.get("expected_intervals", []), "source": "Tencent m5",
+        "data_output_dir": manifest.get("output_dir"),
+        "analysis_count": len(analysis_rows), "analysis_csv": str(analysis_csv),
+        "strategy_status": strategy_status,
+        "strategy_candidate_count": sum(bool(row.get("strategy_candidate")) for row in analysis_rows),
+        "market_context": market_context,
+        "market_collection_status": market_context.get("collection_status", market_context.get("status", "NOT_REQUESTED")),
+        "data_quality_status": data_quality_status, "failure_types": failure_types,
+        "collection_selection": dict(collection_selection or {}),
+        "email_status": "PENDING", "archive_status": "PENDING",
     }
     (root / "opening_collection_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     lines = [
