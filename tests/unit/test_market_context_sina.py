@@ -304,7 +304,7 @@ class MarketContextSinaTests(unittest.TestCase):
                 "2026-12-04", self.now, mode="baseline",
             )
             index = MarketIndexCollector(base, base / "reports", client)
-            for version in ("0926", "1420", "1440", "1530"):
+            for version in ("0926", "0945", "1420", "1440", "1530"):
                 result = index.collect_snapshot(
                     version, "2026-12-07",
                     datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc),
@@ -313,7 +313,7 @@ class MarketContextSinaTests(unittest.TestCase):
                 self.assertEqual(result["sector_daily"]["status"], "PASS")
                 self.assertEqual(result["source_spot_board_counts"], {"industry": 1, "concept": 1})
                 self.assertEqual(result["spot_endpoint_counts"], {"fixture": 2})
-            for version in ("0926", "1420", "1440", "1530"):
+            for version in ("0926", "0945", "1420", "1440", "1530"):
                 self.assertTrue((base / "daily" / f"2026-12-07_{version}.csv").is_file())
 
     def test_index_snapshot_skips_non_trading_day_without_writing(self):
