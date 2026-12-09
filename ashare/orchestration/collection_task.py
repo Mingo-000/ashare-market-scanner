@@ -10,6 +10,18 @@ BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 
 
+def _record_receipt(component: str, trade_date: str, status: str, details: dict) -> None:
+    from ashare.orchestration.run_receipts import record_collection_receipt, file_sha256
+    payload = dict(details or {})
+    for key in ("snapshot_path", "report_path"):
+        value = payload.get(key)
+        if value:
+            payload[key + "_sha256"] = file_sha256(value)
+    workflow = os.getenv("ASHARE_RECEIPT_WORKFLOW", "").strip()
+    if workflow:
+        record_collection_receipt(workflow, trade_date, component, status, payload)
+
+
 def normalize_trade_date(value: str | None) -> str:
     """Normalize workflow dates to ISO Beijing trading dates."""
     raw = (value or "").strip()
@@ -59,6 +71,18 @@ def main(task: str | None = None) -> int:
         result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         status = result.get("sector_daily", {}).get("status")
+        normalized = ("PASS" if status == "PASS" else
+                      "REUSED_EXISTING" if status == "ALREADY_COLLECTED" else
+                      "PARTIAL" if status == "PARTIAL" else
+                      "NOT_REQUESTED" if status == "SKIPPED_NOT_TRADING_DAY" else "FAIL")
+        sector = result.get("sector_daily", {})
+        _record_receipt(
+            "market_context_" + version, trade_date, normalized,
+            {"snapshot_path": sector.get("file"), "report_path": result.get("report_path"),
+             "source_status": status, "coverage": sector.get("coverage"),
+             "expected_sectors": sector.get("expected_sectors"),
+             "rows_total": sector.get("rows_total")},
+        )
         return 0 if status in (
             "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY",
         ) else 2
@@ -70,6 +94,16 @@ def main(task: str | None = None) -> int:
         result = collect_daily_board(
             args.board, as_of_date=trade_date,
             history_days=int(os.getenv("HISTORY_DAYS", "1")),
+        )
+        verdict = result.get("verdict")
+        _record_receipt(
+            "daily_bars_" + args.board, trade_date,
+            "PASS" if verdict == "PASS_100_PERCENT_COVERAGE" else "PARTIAL",
+            {"report_path": str(__import__("ashare.storage.paths", fromlist=["results_root"]).results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
+             "source_status": verdict, "expected_stocks": result.get("universe_count"),
+             "processed_stocks": result.get("processed_stocks"),
+             "successful_stocks": result.get("successful_stocks"),
+             "valid_rows": result.get("valid_rows")},
         )
         print(json.dumps({
             key: value for key, value in result.items()
