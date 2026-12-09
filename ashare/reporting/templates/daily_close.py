@@ -16,11 +16,35 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
         f"量能变化 {industry.get('average_volume_change_pct')}%、正流入比例 {industry.get('positive_main_flow_ratio')}；"
         f"概念涨幅均值 {concept.get('average_change_pct')}%、上涨比例 {concept.get('positive_change_ratio')}、"
         f"量能变化 {concept.get('average_volume_change_pct')}%、正流入比例 {concept.get('positive_main_flow_ratio')}。")
-    plain = [f"日期：{date}", f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
-        "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。", context]
+    data_status = market.get("data_quality_status", "UNASSESSED")
+    coverage = market.get("daily_bar_coverage", {})
+    coverage_text = (
+        f"日线覆盖：{coverage.get('covered_stocks', 0)}/{coverage.get('expected_stocks', 0)}"
+        + (f"（{coverage.get('coverage_ratio'):.2%}）" if isinstance(coverage.get("coverage_ratio"), (int, float)) else "")
+    )
+    failures = market.get("failure_types", [])
+    failure_lines = [
+        f"失败类型：{item.get('type')}｜板块：{item.get('board', '-')}"
+        f"｜状态：{item.get('status')}｜覆盖：{item.get('covered_stocks', '-')}/{item.get('expected_stocks', '-')}"
+        for item in failures
+    ]
+    plain = [f"日期：{date}", f"数据质量状态：{data_status}", coverage_text,
+        f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
+        "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。", context,
+        *failure_lines]
     html = [f"<html><body><h2>A股收盘筛选｜{escape(str(date))}</h2>",
+        f"<p><b>数据质量状态：{escape(str(data_status))}</b>｜{escape(coverage_text)}</p>",
         f"<p>沪深主板同时符合A/B形态（A或B）且收盘涨停：<b>{len(candidates)}只</b>。仅列交集，不列AB或涨停单独命中者。</p>",
         f"<p>{escape(context)}</p>"]
+    if failures:
+        html.append("<h3>采集失败明细</h3><ul>")
+        for item in failures:
+            html.append("<li>" + escape(
+                f"{item.get('type')}｜{item.get('board', '-')}"
+                f"｜状态 {item.get('status')}｜覆盖 {item.get('covered_stocks', '-')}/{item.get('expected_stocks', '-')}"
+                f"｜缺失 {item.get('missing_stocks', '-')}"
+            ) + "</li>")
+        html.append("</ul>")
     images = []
     for board in main_boards:
         group = [x for x in candidates if x["board"] == board]
@@ -47,10 +71,16 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
 
 def render_markdown(report: Mapping[str, Any]) -> str:
     lines = [f"# A股收盘筛选｜{report.get('trade_date', 'UNKNOWN')}", "",
+        f"- 数据质量状态：{report.get('data_quality_status', 'UNASSESSED')}",
         f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
         f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
-        f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}", "",
-        "## 候选股票（仅A/B形态与收盘涨停交集）", ""]
+        f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}",
+        f"- 日线覆盖：{report.get('daily_bar_coverage', {}).get('covered_stocks', 0)}/{report.get('daily_bar_coverage', {}).get('expected_stocks', 0)}"
+        + (f"（{report.get('daily_bar_coverage', {}).get('coverage_ratio'):.2%}）" if isinstance(report.get('daily_bar_coverage', {}).get('coverage_ratio'), (int, float)) else ""),
+        "", "## 采集失败明细", ""]
+    for failure in report.get("failure_types", []):
+        lines.append(f"- {failure.get('type')}｜{failure.get('board', '-')}｜{failure.get('status')}｜覆盖 {failure.get('covered_stocks', '-')}/{failure.get('expected_stocks', '-')}")
+    lines.extend(["", "## 候选股票（仅A/B形态与收盘涨停交集）", ""])
     for r in report.get("candidates", []):
         lines.append(f"- {r.get('board')} {r.get('code')} {r.get('name')}｜{' / '.join(r.get('types', []))}｜收盘 {r.get('close', 'NA')}｜涨停价 {r.get('limit_price', 'NA')}｜量比 {r.get('volume_ratio', 'NA')}｜MA5乖离 {r.get('ma5_deviation_pct', 'NA')}%")
     lines.extend(["", "## 口径说明",
