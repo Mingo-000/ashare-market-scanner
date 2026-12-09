@@ -237,48 +237,58 @@ def main():
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     identity = current_run_identity()
-    collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
     intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
-    manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
-    manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
-    intraday_collection_verification = (
-        "VERIFIED" if intraday_receipt.get("verification_status") == "VERIFIED"
-        and manifest_attempt_matches and manifest_commit_matches else
-        "RUN_ATTEMPT_OR_COMMIT_MISMATCH" if not (manifest_attempt_matches and manifest_commit_matches)
-        else intraday_receipt.get("verification_status", "MISSING_RECEIPT")
-    )
+    intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+    collection_manifest = {}
+    collection_manifest_path = None
+    if intraday_collection_verification == "VERIFIED":
+        try:
+            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+            manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
+            manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
+            if not manifest_attempt_matches or not manifest_commit_matches:
+                intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+                collection_manifest = {}
+                collection_manifest_path = None
+        except Exception as manifest_error:
+            intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
+            collection_manifest = {}
+            collection_manifest_path = None
     intraday_collection_status = (
-        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED"
-        else "REUSED_EXISTING"
+        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED" else "FAIL"
     )
-    selected_boards = tuple(collection_manifest.get("selected_boards") or (item.get("board") for item in collection_manifest.get("boards", [])))
+    selected_boards = tuple(collection_manifest.get("selected_boards") or parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
     if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
-        raise RuntimeError("Collection manifest has an empty or invalid selected_boards list")
-    target_time = str(collection_manifest["target_time"])
-    target_interval = str(collection_manifest["target_interval"])
+        selected_boards = tuple(parse_board_selection("ALL"))
+    target_time = str(collection_manifest.get("target_time") or os.getenv("COLLECTION_TIME", "14:40"))
+    target_interval = str(collection_manifest.get("target_interval") or f"{target_time}-{target_time}")
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
     market_context_version = str(collection_manifest.get("market_context_version") or os.getenv("MARKET_CONTEXT_VERSION", "1440"))
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
-    if collect_market:
+    market_receipt = (
+        verify_collection_receipt("afternoon_1440", trade_date, "market_context_" + market_context_version)
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, market_context_version)
         except Exception as context_error:
             market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
+    elif collect_market:
+        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAIL",
+            "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
+            "collection_verification":market_receipt.get("verification_status")},"stock_context":{}}
     else:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
-    market_receipt = (
-        verify_collection_receipt("afternoon_1440", trade_date, "market_context_" + market_context_version)
-        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
-    )
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
-              else "REUSED_EXISTING")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
     if collect_market and market_collection_status != "PASS":
-        market_context["status"] = market_collection_status
+        market_context["status"] = "FAIL"
         market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_context["status"],
@@ -303,9 +313,27 @@ def main():
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
-    with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
-        futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
-        for future in as_completed(futures):
+    if intraday_collection_verification == "VERIFIED":
+        with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
+            futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
+            future_items = as_completed(futures)
+    else:
+        futures = {}
+        future_items = ()
+        for board in selected_boards:
+            report["boards"].append({
+                "board":board,"board_name":BOARDS[board],"status":"FAILED",
+                "error":"current_run_collection_receipt_invalid: " + intraday_collection_verification,
+                "failure_stage":"collection_receipt_verification","failed_count":1,
+                "collection_fail_count":1,"analysis_fail_count":0,"universe_count":0,
+                "valid_target_bars":0,"coverage":0.0,"raw_5m_rows":0,"parsed_5m_rows":0,
+                "timestamp_parse_errors":0,"request_errors":1,"candidate_count":0,
+                "ab_candidate_count":0,"limit_up_count":0,"ab_and_limit_up_overlap_count":0,
+                "reason_counts":{"collection_receipt_fail":1},"filter_stages":[],
+                "elapsed_seconds":0,"candidates":[],"validation_rows":[],
+                "all_stock_rows":[],
+            })
+    for future in future_items:
             board = futures[future]
             try:
                 result = future.result()
