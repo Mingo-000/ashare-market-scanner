@@ -49,10 +49,6 @@ jobs:
     timeout-minutes: 90
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
-      COLLECT_DAILY: ${{ inputs.collect_daily }}
-      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.send_email == false && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -206,6 +202,10 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_DAILY: ${{ inputs.collect_daily }}
+      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.send_email == false && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
