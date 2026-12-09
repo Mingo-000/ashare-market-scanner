@@ -66,7 +66,6 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Compile and test market-context collector and date normalization before collection
         run: |
@@ -107,7 +106,6 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Verify BaoStock dependency
         run: python -c "import baostock"
@@ -146,6 +144,7 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
+        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Compile and test daily collector before any board data writes
         if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
