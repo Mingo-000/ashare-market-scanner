@@ -45,6 +45,10 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
                 "board": "main_sh", "code": "600001", "name": "测试股票",
                 "pattern_A": True, "pattern_B": False,
             }]).to_csv(close_run / "close_candidates.csv", index=False, encoding="utf-8-sig")
+            (auction_dir / f"{trade_date}_report.json").write_text(
+                json.dumps({"raw_snapshot_status": "COMPLETE", "raw_snapshot_status_counts": {"complete": 1}}),
+                encoding="utf-8",
+            )
             (close_run / "four_board_daily_close_report.json").write_text(
                 '{"trade_date":"2026-12-03"}', encoding="utf-8"
             )
@@ -72,8 +76,8 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             self.assertEqual(result["analyzed_count"], 1)
             self.assertEqual(result["status"], "PARTIAL")
             self.assertEqual(result["missing_sources"], ["market_context_0926"])
-            self.assertEqual(result["notification"], "BLOCKED_INPUT_OR_QUALITY_GATE")
-            self.assertEqual(result["archive_status"], "BLOCKED_INPUT_OR_QUALITY_GATE")
+            self.assertEqual(result["notification"], "BLOCKED_QUALITY_GATE")
+            self.assertEqual(result["archive_status"], "BLOCKED_QUALITY_GATE")
             self.assertTrue(Path(result["json_file"]).is_file())
             self.assertTrue(Path(result["csv_file"]).is_file())
             self.assertTrue(Path(result["manifest_file"]).is_file())
@@ -82,7 +86,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             )
             self.assertEqual(
                 report_manifest["archive"]["status"],
-                "BLOCKED_INPUT_OR_QUALITY_GATE",
+                "BLOCKED_QUALITY_GATE",
             )
             saved = pd.read_csv(result["csv_file"], encoding="utf-8-sig")
             self.assertEqual(saved.iloc[0]["strategy_input_status"], "READY_FOR_CONTEXTUAL_EVALUATION")
