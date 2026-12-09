@@ -1,0 +1,57 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "test",
+  "status": "TEST",
+  "trade_date": "2026-12-09",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "NOT_SENT",
+  "generated_at_bj": "2026-12-09T08:20:26+08:00",
+  "run_id": "reporting-test-48194959186",
+  "code_sha": "17a0cff021f3843ee7cb3c9301da8ebf9f52e3a7",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": null,
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": null,
+  "quality": {
+    "status": "PASS",
+    "report_type": "test",
+    "checked_at_bj": "2026-12-09T08:20:26+08:00",
+    "errors": [],
+    "artifact_count": 2,
+    "artifacts": [
+      {
+        "path": "large_report.json",
+        "size_bytes": 13000014,
+        "sha256": "48a08091dd851873fb351e4bcb85c8a27809148378234bdd378928274dd9a09b"
+      },
+      {
+        "path": "report.md",
+        "size_bytes": 168,
+        "sha256": "b6089747872549ea509eaedc2b359809026a6104530ebde76f4749683d43a892"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "large_report.json",
+      "size_bytes": 13000014,
+      "sha256": "48a08091dd851873fb351e4bcb85c8a27809148378234bdd378928274dd9a09b"
+    },
+    {
+      "path": "report.md",
+      "size_bytes": 168,
+      "sha256": "b6089747872549ea509eaedc2b359809026a6104530ebde76f4749683d43a892"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  }
+}
