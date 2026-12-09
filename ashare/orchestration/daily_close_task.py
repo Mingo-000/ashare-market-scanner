@@ -258,7 +258,7 @@ def main():
     for board,item in selected_board_status.items():
         if item.get("collection_status") != "PASS":
             failure_types.append({"type":"daily_bars_collection","board":board,
-                "status":item.get("collection_status","REUSED_EXISTING"),
+                "status":item.get("collection_status","FAIL"),
                 "verification":item.get("collection_verification")})
     for board,item in failed_boards.items():
         failure_types.append({"type":"daily_bars","board":board,"status":item.get("status"),
