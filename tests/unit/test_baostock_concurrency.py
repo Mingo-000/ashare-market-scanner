@@ -74,5 +74,7 @@ class BaoStockConcurrencyTests(unittest.TestCase):
             release_connection_slot(fd)
 
 
+    # Keep this test module discoverable by the branch-only offline validation.
+
 if __name__ == "__main__":
     unittest.main()
