@@ -252,7 +252,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         market_status = "FAIL"
         market_context["status"] = "FAIL"
         market_context["collection_verification"] = market_receipt.get("verification_status")
-        analysis["market_context_status"] = market_collection_status
+        analysis["market_context_status"] = "FAIL"
     final_missing_sources = list(version.missing_sources)
     if market_failed:
         final_missing_sources.append("market_context_0926_run_verification")
@@ -286,7 +286,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
         "collection_receipts":{"auction":auction_receipt,"market_context":market_receipt},
         "auction_collection_status":auction_collection_status,
-        "auction_collection_status":auction_collection_status,
         "signal_date": signal_date,
         "decision_time": "09:26",
         "business_signal_time": "09:25",
@@ -300,7 +299,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "market_context_summary": analysis.get("market_context_summary", {}),
         "source_files": {
             "auction_final": str(final_path),
-            "auction_collection_report": str(collector_report_path) if collector_report_path.exists() else None,
+            "auction_collection_report": str(collector_report_path) if auction_receipt_valid and collector_report_path.exists() else None,
             "prior_limit_up_pool": str(pool_path),
             "prior_ab_candidates": ab_path,
         },
