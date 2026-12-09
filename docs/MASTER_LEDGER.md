@@ -1047,3 +1047,60 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 用户在GitHub手机端启动15:30工作流时收到 `Unexpected inputs provided: ["collection_mode"]`。只读核对main确认 `.github/workflows/four-board-daily-close.yml` 的 `workflow_dispatch.inputs` 仅声明 `trade_date`，与启动表单提交的 `collection_mode=all` 不一致，导致请求在Job启动前被拒绝。
 - 已在main恢复 `collection_mode` 输入：必填choice，当前唯一允许值为 `all`；保留 `trade_date` 输入和原有完整15:30 Job链路，不改变采集/分析/邮件/归档步骤，不改变schedule或外部定时。
 - 修复提交：`42d11515b700bf0fb429d651c7c5a41fc4e5895e`。本次仅修复启动参数契约，尚未通过新的GitHub手机端表单真实触发验证；也未启动采集、发送邮件或写入业务数据。下一步需从main刷新15:30工作流页面，确认可选 `all`，日期填 `2026-12-07` 后再启动并核对Run。
+
+
+## 2026-12-09 四项业务工作流可选采集与分析解耦改造（用户明确授权直接修改main）
+
+> 本节是本次四工作流改造的现行记录。用户明确要求“当前版本直接在main上面改造”，因此本专项直接在main实施；该明确授权仅适用于本专项，不自动改变其他任务的分支/发布门禁。
+
+### 本次基线与当前状态
+- 改造基线main SHA：`3542d78d9c70f4138387434db74ee00779c35c7a`。
+- 当前main HEAD（代码改造完成、尚未运行验证）：`f4a85fe39cc77914ae22d376a4d9756c8bd77b21`。
+- 四个workflow均已在main修改；未创建/使用开发分支，未触发正式采集，未发送正式邮件，未修改schedule/外部cron/systemd，未删除或迁移云端数据。
+- 当前状态：`IMPLEMENTED_PENDING_VALIDATION`。静态代码和工作流修改已提交；所有新增/更新测试均尚未在云Runner执行，不能标记测试通过或E2E通过。
+
+### 1. 15:30收盘工作流
+- Workflow：`.github/workflows/four-board-daily-close.yml`，blob SHA `159737c8f3146f64ca2746ffdbfd0b74a4ed689b`。
+- 输入：`trade_date`、`collect_market`、`collect_daily`、`board_selection`（ALL或SH/SZ/CY/STAR逗号列表）、`send_email`、`validation_only`。默认保持原正式行为：市场+日线、ALL、发送邮件。
+- 采集与分析解耦：市场采集失败不阻断个股日线采集；选中板块独立执行，其他板块继续；分析按实际请求/成功数据范围运行，不再把四板块ALL作为分析硬门禁。
+- 市场环境与行业/概念行情缺失时保留覆盖率诊断；新增行业、概念分别覆盖率及成分覆盖率。个股日线报告按板块给出预期/覆盖/缺失比例。
+- 报告文件质量与数据质量分离：数据质量FAIL不阻断有效诊断报告邮件；数据失败报告Manifest标记`DIAGNOSTIC_NOT_FORMAL`，不会伪装正式完整报告。市场数据、板块日线、失败类型和比例进入邮件/Markdown。
+- 竞价池刷新只在选中SH+SZ且两板数据完整时执行，避免部分板块数据覆盖完整竞价池；分析任务仍在部分失败后继续。
+- 新增`validation_only=true`：只编译和执行相关单测，不采集、不分析、不发邮件、不归档。
+- 关键文件blob：`ashare/orchestration/daily_close_task.py` `c43af34b8c342a463a423e803fb43266fc4d4835`；`ashare/collectors/daily.py` `20cc9315a2a690f9d0785ea49bfefbc3ae1d67df`；`ashare/analysis/market_context.py` `c97267a15492b6af100c9238419207207531f6a2`；`ashare/reporting/templates/daily_close.py` `2a76f9143fad981a5f22cf147d5ef97edaad38fd`；`ashare/reporting/lifecycle.py` `26ca74514a6bef5ea67a2d703022dcdc5c83940a`。
+
+### 2. 14:40五分钟K线工作流
+- Workflow：`.github/workflows/four-board-afternoon-scan.yml`，blob SHA `e67c45d8e69e56f198d9d8d341b2801aec3f45bb`。
+- 输入：`trade_date`、`collect_market`、`collect_intraday`、`collection_time`、`market_context_version`、`board_selection`、`send_email`、`validation_only`。时间支持单点HH:MM或包含端点的HH:MM-HH:MM区间。
+- 采集器先获取Tencent原始5分钟序列，在内存中计算截止时点的会话摘要，只持久化用户选择的目标bar/时间区间bar；不再将全天5分钟K线写入快照。快照同时保存紧凑的会话开盘/最高/最低/累计成交量摘要，供分析使用。
+- 分析仍以区间结束时点作为决策时点；区间内bar被保留，目标时点的会话统计由采集阶段计算。该行为尚待单测和真实回放验证。
+- Sina市场版本独立选择，新增0945版本；禁止市场版本晚于所选5分钟截止时点，避免历史/时点分析发生未来数据泄漏。
+- 市场采集失败明确标记`market_collection_status=FAIL`及行业/概念/成分覆盖比例，但不阻断有效个股bar分析；只要报告工件质量通过且至少有可处理板块，继续生成Action Log、邮件及诊断归档。
+- `validation_only=true`不采集、不分析、不发邮件、不归档。
+- 关键文件blob：`ashare/collectors/afternoon_1440.py` `fe5a1d877a5d5e152416b45c1c1384b336538fad`；`ashare/orchestration/market_kline_task.py` `193f52e7b513a0ea5ceec165ed0c851c1053f72a`；`ashare/analysis/data_access/intraday_snapshots.py` `88593aef185b0b5f5515ad1cad8db2297b88038c`；`ashare/analysis/afternoon_1440.py` `b27d26a011766091e4dcd4a25b0b18b340464c6d`；`ashare/orchestration/afternoon_1440_task.py` `a8d51763021a00136f1a25e840f73b8c14c19aad`。
+
+### 3. 09:26竞价工作流
+- Workflow：`.github/workflows/auction-analysis.yml`，blob SHA `aceb16700c188adafc5cbfbb3e308b279166ac3d`。
+- 新增`collect_market`、`send_email`、`validation_only`输入；不提供SH/SZ/CY/STAR分板块市场选择，业务仍围绕竞价股票池。
+- 采集任务只做竞价数据与可选Sina市场数据采集；市场数据关闭时标记NOT_REQUESTED。
+- 分析显式接收市场上下文；市场缺失/部分失败不再阻断竞价分析、策略、报告和诊断邮件。市场失败与竞价输入缺失分别写入failure_types及数据质量状态。
+- 报告工件质量与数据质量分离；可交付的诊断报告仍可邮件发送，数据质量FAIL时归档Manifest标记`DIAGNOSTIC_NOT_FORMAL`。
+- `validation_only=true`只编译/单测，不采集、不分析、不发邮件、不归档。
+- 关键文件blob：`ashare/orchestration/auction_task.py` `14b051cd1563d3bdb2d4dbb5624102b0566b7dc3`；`ashare/orchestration/auction_analysis_task.py` `d472a49947e92e8a783dd30acf1731087b8cdf31`；`ashare/reporting/auction.py` `eb345bb1ff901c39ab1cb7b50aea3069b6231457`；`ashare/reporting/templates/auction.py` `abb2b63c75acc2be3376b4f6bdd0ea5110aeeefc`。
+
+### 4. 09:45开盘股票池工作流
+- Workflow：`.github/workflows/opening-pool-0945.yml`，blob SHA `5de86998b111e7fac7496146cc12fef921572690`。
+- 采集与分析拆为两个独立Job：采集Job只负责冻结的前一交易日主板涨停股票池前三根Tencent 5分钟K线及可选Sina 0945市场数据；采集程序不再生成报告、不发邮件、不归档。分析Job独立读取采集快照，完成开盘特征分析、策略状态、报告、邮件和reports归档。
+- 新增开盘特征：竞价/开盘缺口、首根bar收益、前三根累计收益/高低幅、成交量、量能递增、收盘方向、前一日收盘/成交量比较及数据状态。缺少前一日历史会明确标记PARTIAL。
+- 新增`opening_0945` FOUNDATION_ONLY策略入口，当前状态为`PENDING_RULES`；未擅自创造买入阈值或买入信号，逐股策略输出明确`NOT_EVALUATED_RULES_UNCONFIRMED`，候选数保持0，待用户确认正式策略规则。
+- 市场数据缺失、前三根bar不完整、前一日历史缺失分别进入failure_types；数据质量FAIL但报告工件有效时，仍可发送诊断邮件并以`DIAGNOSTIC_NOT_FORMAL`归档。
+- `validation_only=true`只编译/单测，不采集、不分析、不发邮件、不归档。
+- 关键文件blob：`ashare/orchestration/opening_0945_task.py` `7cd73d0cd9b47188d896df7fac28880242fe7114`；`ashare/orchestration/opening_0945_analysis_task.py` `d916abad34f1cb69cc5ef0c77ae48b35ace34b54`；`ashare/analysis/opening_0945.py` `18d819eba4deb83fd3c4a91fb80551a8b602e2b6`；`ashare/reporting/opening_collection.py` `610367d89d801e6c625d7511ecf795e08b3a97c9`；`ashare/strategies/opening_0945.py` `5095d2218304215d5ab8f9610e5280c7855ad688`；`ashare/strategies/registry.py` `7728f8839bcc81b1229f2734dfdcb25d39a01609`；`ashare/strategies/engine.py` `abb5e513ca8fbea3328be3f4c1b0f1c9b13ff08d`。
+
+### 5. 公共规则、测试与未完成验收
+- 15:30和14:40复用`ashare/orchestration/board_selection.py`规范化板块选择；Sina版本白名单新增0945，并通过runner暴露`market-context-0945`。
+- 15:30/14:40/09:26/09:45四个workflow均新增无写入`validation_only`入口，测试默认不发邮件、不归档；正式默认行为保留原业务发送设置。
+- 已新增/更新的重点回归测试：15:30板块解析、报告数据FAIL仍可交付、Sina缺失文件时部分覆盖比例；14:40单点/区间解析、未来市场快照拦截、只持久化选中bar、紧凑会话摘要分析；09:26市场缺失时诊断交付；09:45三根bar特征、collection-only边界、报告市场FAIL诊断、策略保持待确认。
+- **未执行任何上述测试。** 当前无新增Run ID；没有真实E2E、没有邮件投递验收、没有reports归档回读SHA验收。所有测试/业务E2E状态保持PENDING。
+- 下一步：先分别在四个Actions页面以`validation_only=true`运行单测/编译；修复所有失败后，再按用户确认顺序做隔离业务E2E（15:30、14:40、09:26、09:45），测试邮件关闭；验证报告/归档SHA后再讨论正式邮件和日常生产启用。
+- 15:30验证入口：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/four-board-daily-close.yml)；14:40：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/four-board-afternoon-scan.yml)；09:26：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/auction-analysis.yml)；09:45：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/opening-pool-0945.yml)。
