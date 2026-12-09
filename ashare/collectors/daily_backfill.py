@@ -12,6 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from ashare.storage.paths import data_root
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
 STOCK_FIELDS = "date,code,open,high,low,close,volume,amount,tradestatus,isST"
@@ -73,7 +74,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
 
     expected = {board: defaultdict(dict) for board in BOARDS}
     universe_errors = []
-    login = api.login()
+    login, connection_slot = login_with_slot(api)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
@@ -119,10 +120,11 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                     last_error = repr(exc)
                     if attempt < 2:
                         try:
-                            api.logout()
+                            logout_with_slot(api, connection_slot)
                         except Exception:
                             pass
-                        relogin = api.login()
+                        connection_slot = None
+                        relogin, connection_slot = login_with_slot(api)
                         if relogin.error_code != "0":
                             last_error += "; relogin: " + relogin.error_msg
                         time.sleep(2 * (attempt + 1))
@@ -187,6 +189,9 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
         return report
     finally:
         try:
-            api.logout()
+            if connection_slot is not None:
+                logout_with_slot(api, connection_slot)
+            else:
+                api.logout()
         except Exception:
             pass
