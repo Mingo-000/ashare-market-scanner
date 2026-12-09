@@ -79,15 +79,24 @@ def analyze_market_context(
     membership_manifest = resolved["membership_manifest"]
     files = {"sector_master": master_path, "sector_daily": daily_path, "members": members_path}
     missing = [str(path) for path in files.values() if path is None or not path.is_file()]
-    if missing:
-        return {
-            "trade_date": trade_date, "snapshot_version": snapshot_version,
-            "status": "MISSING", "missing_files": missing,
-            "summary": {"status": "MISSING", "snapshot_version": snapshot_version},
-            "stock_context": {},
-        }
-
-    master, daily, members = read_market_context_csv(master_path), read_market_context_csv(daily_path), read_market_context_csv(members_path)
+    master = (
+        read_market_context_csv(master_path)
+        if master_path is not None and master_path.is_file()
+        else pd.DataFrame(columns=SECTOR_KEY + ["sector_name", "index_available", "membership_status", "member_count_actual"])
+    )
+    daily = (
+        read_market_context_csv(daily_path)
+        if daily_path is not None and daily_path.is_file()
+        else pd.DataFrame(columns=SECTOR_KEY + [
+            "change_pct", "turnover_rate", "volume", "amount", "open", "close",
+            "high", "low", "average_price", "company_count",
+        ])
+    )
+    members = (
+        read_market_context_csv(members_path)
+        if members_path is not None and members_path.is_file()
+        else pd.DataFrame(columns=["stock_code", "sector_type", "sector_code"])
+    )
     master = master.drop_duplicates(SECTOR_KEY, keep="last")
     daily_columns = [column for column in (
         "sector_type", "sector_code", "change_pct", "turnover_rate",
@@ -155,9 +164,14 @@ def analyze_market_context(
             len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
             if all(column in members.columns for column in SECTOR_KEY) else 0.0
         )
+    if members_path is None or not members_path.is_file():
+        membership_coverage = 0.0
+    if daily_path is None or not daily_path.is_file():
+        daily_coverage = 0.0
     membership_snapshot_status = str(membership_manifest.get("status", "")).upper()
     context_status = (
-        "PASS" if not master.empty and daily_coverage >= 1.0
+        "MISSING" if master.empty else
+        "PASS" if not missing and daily_coverage >= 1.0
         and membership_coverage >= 1.0 and membership_snapshot_status == "PASS" else "PARTIAL"
     )
     summary = {
@@ -216,8 +230,8 @@ def analyze_market_context(
 
     return {
         "trade_date": trade_date, "snapshot_version": snapshot_version,
-        "status": summary["status"], "missing_files": [],
-        "files": {key: str(path) for key, path in files.items()},
+        "status": summary["status"], "missing_files": missing,
+        "files": {key: str(path) if path is not None else None for key, path in files.items()},
         "summary": summary, "stock_context": stock_context,
     }
 
