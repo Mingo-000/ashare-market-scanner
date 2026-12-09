@@ -17,8 +17,8 @@ class ReportingLifecycleTests(unittest.TestCase):
             root = Path(temp)
             (root / "opening_collection_report.json").write_text("{}", encoding="utf-8")
             (root / "report.md").write_text("# report", encoding="utf-8")
-            (root / "opening_bars.csv").write_text("code,bar\\n600001,1\\n600001,2\\n600001,3\\n", encoding="utf-8")
-            (root / "failed_codes.csv").write_text("code,status\\n", encoding="utf-8")
+            (root / "opening_bars.csv").write_text("code,bar\n600001,1\n600001,2\n600001,3\n", encoding="utf-8")
+            (root / "failed_codes.csv").write_text("code,status\n", encoding="utf-8")
             (root / "email_body.html").write_text("<html></html>", encoding="utf-8")
             (root / "email_body.txt").write_text("report", encoding="utf-8")
             report = {"trade_date":"2026-12-08","overall_status":"PASS","pool_count":1,
