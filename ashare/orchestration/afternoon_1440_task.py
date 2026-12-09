@@ -234,7 +234,7 @@ def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    collection_run_id=os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
+    collection_run_id=run_id
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     identity = current_run_identity()
