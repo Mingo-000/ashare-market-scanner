@@ -80,7 +80,11 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         + (f"（{report.get('daily_bar_coverage', {}).get('coverage_ratio'):.2%}）" if isinstance(report.get('daily_bar_coverage', {}).get('coverage_ratio'), (int, float)) else ""),
         "", "## 采集失败明细", ""]
     for failure in report.get("failure_types", []):
-        lines.append(f"- {failure.get('type')}｜{failure.get('board', '-')}｜{failure.get('status')}｜覆盖 {failure.get('covered_stocks', '-')}/{failure.get('expected_stocks', '-')}")
+        covered=failure.get("covered_stocks", failure.get("covered_sectors", "-"))
+        expected=failure.get("expected_stocks", failure.get("expected_sectors", "-"))
+        ratio=failure.get("coverage_ratio")
+        ratio_text=f"｜比例 {ratio:.2%}" if isinstance(ratio,(int,float)) else ""
+        lines.append(f"- {failure.get('type')}｜{failure.get('board', '-')}｜{failure.get('status')}｜覆盖 {covered}/{expected}{ratio_text}")
     lines.extend(["", "## 候选股票（仅A/B形态与收盘涨停交集）", ""])
     for r in report.get("candidates", []):
         lines.append(f"- {r.get('board')} {r.get('code')} {r.get('name')}｜{' / '.join(r.get('types', []))}｜收盘 {r.get('close', 'NA')}｜涨停价 {r.get('limit_price', 'NA')}｜量比 {r.get('volume_ratio', 'NA')}｜MA5乖离 {r.get('ma5_deviation_pct', 'NA')}%")
