@@ -13,8 +13,28 @@ from ashare.orchestration.board_selection import BOARD_CODES, parse_board_select
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = BOARD_CODES
-TARGET_TIME = os.getenv("COLLECTION_TIME", os.getenv("TARGET_TIME", "14:40")).strip()
+COLLECTION_TIME = os.getenv("COLLECTION_TIME", os.getenv("TARGET_TIME", "14:40")).strip()
 MARKET_CONTEXT_VERSION = os.getenv("MARKET_CONTEXT_VERSION", "1440").strip()
+
+
+def parse_collection_window(value: str) -> tuple[str, str, str]:
+    raw = str(value or "14:40").strip()
+    if "-" in raw:
+        start_time, target_time = [item.strip() for item in raw.split("-", 1)]
+    else:
+        start_time = target_time = raw
+    start = datetime.strptime(start_time, "%H:%M")
+    end = datetime.strptime(target_time, "%H:%M")
+    if start > end:
+        raise ValueError("collection_time range start must be <= end")
+    if start.minute % 5 or end.minute % 5:
+        raise ValueError("collection_time must use 5-minute boundaries")
+    if start_time == target_time:
+        interval = f"{(end - timedelta(minutes=5)).strftime('%H:%M')}-{target_time}"
+    else:
+        interval = f"{start_time}-{target_time}"
+    return start_time, target_time, interval
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -31,10 +51,12 @@ def main(trade_date: str | None = None) -> int:
     root = data_root()
     started = datetime.now(BJ)
     selected_boards = parse_board_selection(os.getenv("BOARD_SELECTION", "ALL"))
+    collection_start_time, target_time, target_interval = parse_collection_window(COLLECTION_TIME)
     results = []
     for board in selected_boards:
         try:
-            result = collect_board(board, trade_date, target_time=TARGET_TIME, max_workers=12)
+            result = collect_board(board, trade_date, target_time=target_time,
+                collection_start_time=collection_start_time, max_workers=12)
             artifact = Path(result["collection_file"]).resolve()
             relative = artifact.relative_to(root.resolve()).as_posix()
             universe = len(result["stocks"])
@@ -93,7 +115,7 @@ def main(trade_date: str | None = None) -> int:
     manifest_path = collection_manifest_path(trade_date, str(run_id), root)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_report(manifest_path, manifest)
-    print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": TARGET_TIME,
+    print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": target_time,
                       "board_selection": selection_label(selected_boards), "run_id": run_id,
                       "boards": [{"board": x["board"], "status": x["status"],
                           "universe_count": x["universe_count"], "valid_target_bars": x["valid_target_bars"],
