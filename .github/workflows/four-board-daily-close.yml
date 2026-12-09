@@ -238,6 +238,6 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/orchestration/daily_close_task.py ashare/strategies/daily_close.py ashare/analysis/daily_close.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_daily_close_board_strategy tests.unit.test_daily_close_orchestration tests.unit.test_daily_close_reporting -v
+          python -m unittest tests.unit.test_daily_close_board_strategy tests.unit.test_daily_close_board_selection tests.unit.test_daily_close_orchestration tests.unit.test_daily_close_reporting -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         run: python -m ashare.orchestration.runner --task daily-close-analysis --board-selection "$BOARD_SELECTION"

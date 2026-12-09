@@ -14,7 +14,7 @@ on:
         type: boolean
     outputs:
       code_root:
-        description: Verified cloud code directory for the main business-code SHA
+        description: Verified cloud code directory for the immutable business-code SHA
         value: ${{ jobs.bootstrap.outputs.code_root }}
 
 permissions:
