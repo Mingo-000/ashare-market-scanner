@@ -14,28 +14,43 @@ BJ = timezone(timedelta(hours=8))
 
 def run_auction_task(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
-    # Both are collection operations. No strategy evaluation, analysis or report.
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        market_future = pool.submit(
-            MarketIndexCollector().collect_snapshot, "0926", trade_date=trade_date
-        )
-        auction_future = pool.submit(collect_auction_data, trade_date=trade_date)
+    # Collection only. Market data is optional and must never block auction rows.
+    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    if collect_market:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            market_future = pool.submit(
+                MarketIndexCollector().collect_snapshot, "0926", trade_date=trade_date
+            )
+            auction_future = pool.submit(collect_auction_data, trade_date=trade_date)
+            try:
+                market = market_future.result()
+                market_error = None
+            except Exception as exc:
+                market = {}
+                market_error = f"{type(exc).__name__}: {exc}"
+            try:
+                auction = auction_future.result()
+                auction_error = None
+            except Exception as exc:
+                auction = {}
+                auction_error = f"{type(exc).__name__}: {exc}"
+    else:
+        market = {}
+        market_error = None
         try:
-            market = market_future.result()
-            market_error = None
-        except Exception as exc:
-            market = {}
-            market_error = f"{type(exc).__name__}: {exc}"
-        try:
-            auction = auction_future.result()
+            auction = collect_auction_data(trade_date=trade_date)
             auction_error = None
         except Exception as exc:
             auction = {}
             auction_error = f"{type(exc).__name__}: {exc}"
     result = {
         "trade_date": trade_date,
-        "task": "09:26 market-and-auction-collection-only",
-        "market_context_status": market.get("sector_daily", {}).get("status", "FAILED" if market_error else "UNKNOWN"),
+        "task": "09:26 optional-market-and-auction-collection-only",
+        "collect_market": collect_market,
+        "market_context_status": (
+            "NOT_REQUESTED" if not collect_market
+            else market.get("sector_daily", {}).get("status", "FAILED" if market_error else "UNKNOWN")
+        ),
         "market_context_error": market_error,
         "auction_collection_status": auction.get("final_result_status", "FAILED" if auction_error else "UNKNOWN"),
         "auction_collection_error": auction_error,
