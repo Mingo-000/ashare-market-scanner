@@ -12,6 +12,7 @@ on:
       - "ashare/collectors/preparation/universe.py"
       - "ashare/collectors/trading_status.py"
       - "tests/unit/test_baostock_concurrency.py"
+      - "tests/unit/test_daily_collector_import.py"
       - ".github/workflows/baostock-cap-offline-validation.yml"
 
 permissions:
