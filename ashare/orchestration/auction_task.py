@@ -8,12 +8,15 @@ from datetime import datetime, timedelta, timezone
 
 from ashare.collectors.auction import main as collect_auction_data
 from ashare.collectors.market_context_sina import MarketIndexCollector
+from ashare.storage.paths import data_root
+from ashare.orchestration.run_receipts import current_run_identity, record_collection_receipt
 
 BJ = timezone(timedelta(hours=8))
 
 
 def run_auction_task(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
+    identity = current_run_identity()
     # Collection only. Market data is optional and must never block auction rows.
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     if collect_market:
@@ -43,8 +46,38 @@ def run_auction_task(trade_date: str | None = None) -> dict:
         except Exception as exc:
             auction = {}
             auction_error = f"{type(exc).__name__}: {exc}"
+    market_status = (
+        "NOT_REQUESTED" if not collect_market else
+        "PASS" if market.get("sector_daily", {}).get("status") == "PASS" else
+        "REUSED_EXISTING" if market.get("sector_daily", {}).get("status") == "ALREADY_COLLECTED" else
+        "PARTIAL" if market.get("sector_daily", {}).get("status") == "PARTIAL" else "FAIL"
+    )
+    if collect_market:
+        sector = market.get("sector_daily", {})
+        record_collection_receipt(
+            "auction_0926", trade_date, "market_context_0926", market_status,
+            {"snapshot_path": sector.get("file"), "report_path": market.get("report_path"),
+             "source_status": sector.get("status"), "coverage": sector.get("coverage")},
+        )
+    else:
+        record_collection_receipt("auction_0926", trade_date, "market_context_0926", "NOT_REQUESTED", {})
+    auction_status = (
+        "PASS" if auction.get("final_result_status") in {"COMPLETE", "EMPTY_POOL"} else
+        "PARTIAL" if auction.get("final_result_status") == "PARTIAL" else "FAIL"
+    )
+    auction_root = data_root() / "auction_daily"
+    record_collection_receipt(
+        "auction_0926", trade_date, "auction_data", auction_status,
+        {"snapshot_path": str(auction_root / f"{trade_date}_final.csv"),
+         "report_path": str(auction_root / f"{trade_date}_report.json"),
+         "source_status": auction.get("final_result_status"),
+         "signal_date": auction.get("signal_date"),
+         "pool_count": auction.get("pool_count"),
+         "accounted_coverage": auction.get("final_result_accounted_coverage_rate")},
+    )
     result = {
-        "trade_date": trade_date,
+        "trade_date": trade_date,"run_id":identity["run_id"],
+        "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
         "task": "09:26 optional-market-and-auction-collection-only",
         "collect_market": collect_market,
         "market_context_status": (

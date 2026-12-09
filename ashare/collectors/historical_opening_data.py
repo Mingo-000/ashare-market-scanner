@@ -127,13 +127,16 @@ def load_frozen_pool(trade_date: str) -> tuple[list[dict], str, Path]:
         raise RuntimeError(f"Frozen main-board pool is empty: {path}")
     return stocks, signal_date, path
 
-def run_backfill(trade_date: str, run_id: str | None = None) -> dict:
+def run_backfill(trade_date: str, run_id: str | None = None, run_attempt: str | None = None) -> dict:
     datetime.strptime(trade_date, "%Y-%m-%d")
     run_id = str(run_id or os.getenv("GITHUB_RUN_ID") or "manual")
+    run_attempt = str(run_attempt or os.getenv("ASHARE_RUN_ATTEMPT") or "1")
     if not run_id.replace("-", "").replace("_", "").isalnum():
         raise ValueError("Unsafe run_id")
+    if not run_attempt.isdigit() or int(run_attempt) < 1:
+        raise ValueError("Unsafe run_attempt")
     stocks, signal_date, pool_path = load_frozen_pool(trade_date)
-    output_dir = data_root() / "opening_data" / trade_date / f"run-{run_id}"
+    output_dir = data_root() / "opening_data" / trade_date / f"run-{run_id}-attempt-{run_attempt}"
     output_dir.mkdir(parents=True, exist_ok=False)
     collected_at = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
     records, failures = [], []
@@ -204,6 +207,9 @@ def run_backfill(trade_date: str, run_id: str | None = None) -> dict:
     complete_count = len(stocks) - len(failures)
     manifest = {
         "trade_date": trade_date,
+        "run_id": run_id,
+        "run_attempt": run_attempt,
+        "commit_sha": os.getenv("ASHARE_GITHUB_SHA") or os.getenv("GITHUB_SHA") or "unknown",
         "signal_date": signal_date,
         "pool_file": str(pool_path),
         "output_dir": str(output_dir),

@@ -4,11 +4,12 @@ import json, os, time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from ashare.storage.paths import results_root
 from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot, load_intraday_collection_manifest
+from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path as build_collection_manifest_path, load_intraday_board_snapshot, load_intraday_collection_manifest
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -18,6 +19,7 @@ from ashare.analysis.market_context import analyze_market_context, attach_stock_
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
 from ashare.reporting.files import write_json_report
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
@@ -232,31 +234,67 @@ def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    collection_run_id=os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
+    collection_run_id=run_id
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
-    collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
-    selected_boards = tuple(collection_manifest.get("selected_boards") or (item.get("board") for item in collection_manifest.get("boards", [])))
+    identity = current_run_identity()
+    intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
+    intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+    collection_manifest = {}
+    collection_manifest_path = None
+    if intraday_collection_verification == "VERIFIED":
+        try:
+            recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
+            expected_manifest_path = build_collection_manifest_path(trade_date, str(collection_run_id))
+            if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
+                raise ValueError("Receipt manifest path does not match the current run/attempt path")
+            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+            manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
+            manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
+            if not manifest_attempt_matches or not manifest_commit_matches:
+                intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+                collection_manifest = {}
+                collection_manifest_path = None
+        except Exception as manifest_error:
+            intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
+            collection_manifest = {}
+            collection_manifest_path = None
+    intraday_collection_status = (
+        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED" else "FAIL"
+    )
+    selected_boards = tuple(collection_manifest.get("selected_boards") or parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
     if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
-        raise RuntimeError("Collection manifest has an empty or invalid selected_boards list")
-    target_time = str(collection_manifest["target_time"])
-    target_interval = str(collection_manifest["target_interval"])
+        selected_boards = tuple(parse_board_selection("ALL"))
+    target_time = str(collection_manifest.get("target_time") or os.getenv("COLLECTION_TIME", "14:40"))
+    target_interval = str(collection_manifest.get("target_interval") or f"{target_time}-{target_time}")
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
     market_context_version = str(collection_manifest.get("market_context_version") or os.getenv("MARKET_CONTEXT_VERSION", "1440"))
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
-    if collect_market:
+    market_receipt = (
+        verify_market_context_receipt("afternoon_1440", trade_date, market_context_version)
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, market_context_version)
         except Exception as context_error:
             market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
+    elif collect_market:
+        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAIL",
+            "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
+            "collection_verification":market_receipt.get("verification_status")},"stock_context":{}}
     else:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_context["status"] in {"PASS", "AVAILABLE"} else "FAIL")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
+    if collect_market and market_collection_status != "PASS":
+        market_context["status"] = "FAIL"
+        market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_context["status"],
         "collection_status": market_collection_status,
@@ -267,6 +305,11 @@ def main():
     }
     report={"trade_date":trade_date,"decision_time":target_time,"target_interval":target_interval,"target_bar_end_time":target_time,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
+      "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
+      "intraday_collection_status":intraday_collection_status,
+      "intraday_collection_verification":intraday_collection_verification,
+      "intraday_collection_receipt":intraday_receipt,
+      "market_collection_receipt":market_receipt,
       "market_context":market_context_summary,
       "market_collection_status":market_collection_status,
       "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
@@ -275,73 +318,91 @@ def main():
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
-    with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
-        futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
-        for future in as_completed(futures):
-            board = futures[future]
+    if intraday_collection_verification == "VERIFIED":
+        with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
+            futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
+            future_items = as_completed(futures)
+    else:
+        futures = {}
+        future_items = ()
+        for board in selected_boards:
+            report["boards"].append({
+                "board":board,"board_name":BOARDS[board],"status":"FAILED",
+                "error":"current_run_collection_receipt_invalid: " + intraday_collection_verification,
+                "failure_stage":"collection_receipt_verification","failed_count":1,
+                "collection_fail_count":1,"analysis_fail_count":0,"universe_count":0,
+                "valid_target_bars":0,"coverage":0.0,"raw_5m_rows":0,"parsed_5m_rows":0,
+                "timestamp_parse_errors":0,"request_errors":1,"candidate_count":0,
+                "ab_candidate_count":0,"limit_up_count":0,"ab_and_limit_up_overlap_count":0,
+                "reason_counts":{"collection_receipt_fail":1},"filter_stages":[],
+                "elapsed_seconds":0,"candidates":[],"validation_rows":[],
+                "all_stock_rows":[],
+            })
+    for future in future_items:
+        board = futures[future]
+        try:
+            result = future.result()
+        except Exception as e:
             try:
-                result = future.result()
-            except Exception as e:
+                failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
+                valid_results = failed_snapshot["results"]
+                collection_failures = failed_snapshot["failures"]
+                all_rows = []
+                for failure in collection_failures:
+                    all_rows.append({"board":board,"board_name":BOARDS[board],"code":failure.get("code",""),
+                        "name":failure.get("name",""),"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                        "failure_stage":"collection","failure_reason":failure.get("error",""),"final_candidate":False})
+                for stock, _, _ in valid_results:
+                    all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                        "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
+                        "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
+                universe_count = failed_snapshot["universe_count"]
+                valid_count = failed_snapshot["valid_target_bars"]
+                collection_fail_count = len(collection_failures)
+                analysis_fail_count = len(valid_results)
+                coverage = failed_snapshot["coverage"]
+                failure_stage = "analysis"
+            except Exception:
+                manifest_board = next((item for item in collection_manifest.get("boards", []) if item.get("board") == board), {})
+                universe_count = int(manifest_board.get("universe_count", 0))
+                valid_count = int(manifest_board.get("valid_target_bars", 0))
+                collection_fail_count = int(manifest_board.get("failed_count", manifest_board.get("request_errors", 0)))
+                if valid_count == 0:
+                    collection_fail_count = max(collection_fail_count, universe_count, 1)
+                analysis_fail_count = 0
+                coverage = float(manifest_board.get("coverage", 0.0))
+                failure_stage = "collection"
                 try:
-                    failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
-                    valid_results = failed_snapshot["results"]
-                    collection_failures = failed_snapshot["failures"]
-                    all_rows = []
-                    for failure in collection_failures:
-                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":failure.get("code",""),
-                            "name":failure.get("name",""),"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
-                            "failure_stage":"collection","failure_reason":failure.get("error",""),"final_candidate":False})
-                    for stock, _, _ in valid_results:
-                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
-                            "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
-                            "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
-                    universe_count = failed_snapshot["universe_count"]
-                    valid_count = failed_snapshot["valid_target_bars"]
-                    collection_fail_count = len(collection_failures)
-                    analysis_fail_count = len(valid_results)
-                    coverage = failed_snapshot["coverage"]
-                    failure_stage = "analysis"
-                except Exception:
-                    manifest_board = next((item for item in collection_manifest.get("boards", []) if item.get("board") == board), {})
-                    universe_count = int(manifest_board.get("universe_count", 0))
-                    valid_count = int(manifest_board.get("valid_target_bars", 0))
-                    collection_fail_count = int(manifest_board.get("failed_count", manifest_board.get("request_errors", 0)))
-                    if valid_count == 0:
-                        collection_fail_count = max(collection_fail_count, universe_count, 1)
-                    analysis_fail_count = 0
-                    coverage = float(manifest_board.get("coverage", 0.0))
-                    failure_stage = "collection"
-                    try:
-                        fallback_stocks = load_universe(board)
-                    except Exception as universe_error:
-                        fallback_stocks = []
-                        universe_error_text = repr(universe_error)[:240]
-                    else:
-                        universe_error_text = ""
-                    universe_count = len(fallback_stocks) or universe_count
-                    valid_count = 0
-                    coverage = 0.0
-                    collection_fail_count = max(universe_count, collection_fail_count, 1)
-                    analysis_fail_count = 0
-                    all_rows = [{
-                        "board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
-                        "name":stock.get("name",""),"bar_time":trade_date+" "+target_time,
-                        "data_status":"FAIL","strategy_status":"NOT_EVALUATED",
-                        "failure_stage":"collection",
-                        "failure_reason":"collection_snapshot_unavailable: "+repr(e)[:240]+
-                            (("; universe_reload_failed: "+universe_error_text) if universe_error_text else ""),
-                        "score_total":None,"final_candidate":False,
-                        "screening_result":"collection_snapshot_unavailable",
-                        "first_failed_filter":"collection_snapshot_unavailable",
-                    } for stock in fallback_stocks]
-                result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
-                    "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
-                    "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
-                    "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
-                    "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,
-                    "candidate_count":0,"reason_counts":{},"filter_stages":[],"elapsed_seconds":0,
-                    "candidates":[],"validation_rows":[],"all_stock_rows":all_rows}
-            report["boards"].append(result)
+                    fallback_stocks = load_universe(board)
+                except Exception as universe_error:
+                    fallback_stocks = []
+                    universe_error_text = repr(universe_error)[:240]
+                else:
+                    universe_error_text = ""
+                universe_count = len(fallback_stocks) or universe_count
+                valid_count = 0
+                coverage = 0.0
+                collection_fail_count = max(universe_count, collection_fail_count, 1)
+                analysis_fail_count = 0
+                all_rows = [{
+                    "board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                    "name":stock.get("name",""),"bar_time":trade_date+" "+target_time,
+                    "data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                    "failure_stage":"collection",
+                    "failure_reason":"collection_snapshot_unavailable: "+repr(e)[:240]+
+                        (("; universe_reload_failed: "+universe_error_text) if universe_error_text else ""),
+                    "score_total":None,"final_candidate":False,
+                    "screening_result":"collection_snapshot_unavailable",
+                    "first_failed_filter":"collection_snapshot_unavailable",
+                } for stock in fallback_stocks]
+            result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
+                "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
+                "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
+                "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
+                "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,
+                "candidate_count":0,"reason_counts":{},"filter_stages":[],"elapsed_seconds":0,
+                "candidates":[],"validation_rows":[],"all_stock_rows":all_rows}
+        report["boards"].append(result)
     report["boards"].sort(key=lambda item: BOARDS_ORDER.index(item["board"]) if item.get("board") in BOARDS_ORDER else 99)
     chart_selection = select_chart_candidates(report["boards"], selected_boards)
     report["chart_selection"] = chart_selection["summary"]
@@ -376,15 +437,22 @@ def main():
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
     any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
     all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
-    market_failed = collect_market and market_context["status"] not in {"PASS", "AVAILABLE"}
-    if all_pass and not market_failed:
+    market_failed = collect_market and (market_collection_status != "PASS" or market_context.get("status") not in {"PASS", "AVAILABLE"})
+    intraday_collection_failed = intraday_collection_status != "PASS"
+    if all_pass and not market_failed and not intraday_collection_failed:
         report["overall_status"] = "PASS"
     elif any_valid_board:
         report["overall_status"] = "PARTIAL"
     else:
         report["overall_status"] = "FAILED_INCOMPLETE_INPUTS"
-    report["data_quality_status"] = "FAIL" if market_failed or not all_pass else "PASS"
+    report["data_quality_status"] = "FAIL" if market_failed or intraday_collection_failed or not all_pass else "PASS"
     report["failure_types"] = []
+    if intraday_collection_failed:
+        report["failure_types"].append({
+            "type":"intraday_collection_run_verification",
+            "status":intraday_collection_status,
+            "verification":intraday_collection_verification,
+        })
     if market_failed:
         market_summary = market_context_summary.get("summary", {})
         report["failure_types"].append({

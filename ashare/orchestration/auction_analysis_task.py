@@ -22,6 +22,7 @@ from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.auction import build_auction_report
 from ashare.storage.paths import data_root, results_root
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.strategies.engine import execute_strategy
 from ashare.strategies.outputs import to_report_payloads
 
@@ -116,9 +117,21 @@ def _load_prior_history(signal_date: str, codes: set[str]) -> tuple[dict[str, li
 
 def run_auction_analysis(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
+    identity = current_run_identity()
+    auction_receipt = verify_collection_receipt("auction_0926", trade_date, "auction_data")
     auction_dir = data_root() / "auction_daily"
     final_path = auction_dir / f"{trade_date}_final.csv"
-    final_records = _read_csv(final_path)
+    collector_report_path = auction_dir / f"{trade_date}_report.json"
+    receipt_details = (auction_receipt.get("receipt") or {}).get("details") or {}
+    receipt_paths_match = (
+        str(receipt_details.get("snapshot_path") or "") == str(final_path)
+        and str(receipt_details.get("report_path") or "") == str(collector_report_path)
+    )
+    auction_receipt_valid = auction_receipt.get("verification_status") == "VERIFIED" and receipt_paths_match
+    if auction_receipt.get("verification_status") == "VERIFIED" and not receipt_paths_match:
+        auction_receipt = {**auction_receipt, "verification_status": "AUCTION_SNAPSHOT_PATH_MISMATCH", "status": "FAIL"}
+    auction_collection_status = auction_receipt.get("status") if auction_receipt_valid else "FAIL"
+    final_records = _read_csv(final_path) if auction_receipt_valid else []
 
     signal_dates = {str(row.get("signal_date", ""))[:10] for row in final_records if row.get("signal_date")}
     if len(signal_dates) > 1:
@@ -159,8 +172,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     missing_final_keys = pool_keys - final_keys
     incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
     missing_history_codes = sorted(codes - set(histories))
-    collector_report_path = auction_dir / f"{trade_date}_report.json"
-    collector_report = _read_json(collector_report_path) if collector_report_path.exists() else {}
+    collector_report = _read_json(collector_report_path) if auction_receipt_valid and collector_report_path.exists() else {}
     raw_snapshot_status = collector_report.get("raw_snapshot_status", "UNKNOWN")
     raw_snapshot_status_counts = collector_report.get("raw_snapshot_status_counts", {})
 
@@ -175,6 +187,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("auction_final_rows_incomplete")
     if raw_snapshot_status not in {"COMPLETE", "EMPTY_POOL"}:
         missing_sources.append("auction_raw_snapshots_incomplete")
+    if auction_collection_status != "PASS":
+        missing_sources.append("auction_collection_run_verification")
     if missing_history_codes:
         missing_sources.append("prior_daily_history_incomplete")
 
@@ -184,6 +198,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         and not missing_final_keys and not incomplete_final_rows
         and not missing_history_codes
         and raw_snapshot_status in {"COMPLETE", "EMPTY_POOL"}
+        and auction_collection_status == "PASS"
     )
     completeness_status = (
         "MISSING" if critical_file_missing
@@ -207,17 +222,33 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     )
 
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
-    if collect_market:
+    market_receipt = (
+        verify_market_context_receipt("auction_0926", trade_date, "0926")
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, "0926")
         except Exception as context_error:
             market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{}}
+    elif collect_market:
+        market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"FAIL",
+            "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
+            "collection_verification":market_receipt.get("verification_status")},"stock_context":{}}
     else:
         market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
-    analysis = analyze_auction_input(request, market_context=market_context)
-    strategy_results = execute_strategy("auction_next_day", request)
+    analysis = (
+        analyze_auction_input(request, market_context=market_context)
+        if auction_receipt_valid else {
+            "stock_analysis": [],
+            "market_context_status": market_context.get("status", "FAIL"),
+            "market_context_summary": market_context.get("summary", {}),
+        }
+    )
+    strategy_results = execute_strategy("auction_next_day", request) if auction_collection_status == "PASS" else []
     strategy_rows = to_report_payloads(strategy_results)
     strategy_by_key = {(str(row.get("board", "")), _code(row.get("code"))): row for row in strategy_rows}
     combined = []
@@ -228,12 +259,17 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     market_status = str(analysis.get("market_context_status", "MISSING"))
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_status in ("AVAILABLE", "PASS") else "FAIL")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
-    market_failed = collect_market and market_collection_status == "FAIL"
+    market_failed = collect_market and (market_collection_status != "PASS" or market_status not in {"PASS", "AVAILABLE"})
+    if collect_market and market_failed:
+        market_status = "FAIL"
+        market_context["status"] = "FAIL"
+        market_context["collection_verification"] = market_receipt.get("verification_status")
+        analysis["market_context_status"] = "FAIL"
     final_missing_sources = list(version.missing_sources)
     if market_failed:
-        final_missing_sources.append("market_context_0926")
+        final_missing_sources.append("market_context_0926_run_verification")
     complete = version.completeness_status == "AVAILABLE"
     overall_status = (
         "MISSING" if version.completeness_status == "MISSING"
@@ -260,7 +296,10 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     csv_path = out / "auction_analysis.csv"
     manifest_path = out / "manifest.json"
     report = {
-        "trade_date": trade_date,
+        "trade_date": trade_date,"run_id":identity["run_id"],
+        "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
+        "collection_receipts":{"auction":auction_receipt,"market_context":market_receipt},
+        "auction_collection_status":auction_collection_status,
         "signal_date": signal_date,
         "decision_time": "09:26",
         "business_signal_time": "09:25",
@@ -274,7 +313,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "market_context_summary": analysis.get("market_context_summary", {}),
         "source_files": {
             "auction_final": str(final_path),
-            "auction_collection_report": str(collector_report_path) if collector_report_path.exists() else None,
+            "auction_collection_report": str(collector_report_path) if auction_receipt_valid and collector_report_path.exists() else None,
             "prior_limit_up_pool": str(pool_path),
             "prior_ab_candidates": ab_path,
         },

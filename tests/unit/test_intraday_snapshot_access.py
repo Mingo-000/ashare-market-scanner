@@ -1,9 +1,11 @@
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path, load_intraday_board_snapshot
 
 class IntradaySnapshotAccessTests(unittest.TestCase):
@@ -36,6 +38,17 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(manifest), encoding="utf-8")
         return trade_date, run_id, artifact, path
+
+    def test_collection_manifest_path_isolated_by_run_attempt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.dict(os.environ, {"ASHARE_RUN_ATTEMPT": "1"}, clear=True):
+                first = collection_manifest_path("2026-12-07", "same-run", root)
+            with patch.dict(os.environ, {"ASHARE_RUN_ATTEMPT": "2"}, clear=True):
+                second = collection_manifest_path("2026-12-07", "same-run", root)
+            self.assertNotEqual(first, second)
+            self.assertIn("attempt-1", first.name)
+            self.assertIn("attempt-2", second.name)
 
     def test_loads_exact_frozen_board_snapshot_and_restores_datetime(self):
         with tempfile.TemporaryDirectory() as temp:

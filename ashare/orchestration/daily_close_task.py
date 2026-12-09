@@ -3,7 +3,7 @@
 import json, os
 from datetime import datetime, timedelta, timezone
 import pandas as pd
-from ashare.storage.paths import results_root
+from ashare.storage.paths import data_root, results_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
@@ -22,6 +22,7 @@ from ashare.strategies.inputs import prepare_strategy_input
 from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.orchestration.board_selection import parse_board_selection
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 
 OUT=results_root("four-board-daily-close")
 BJ=timezone(timedelta(hours=8))
@@ -72,12 +73,19 @@ def send_email(draft):
 
 def main():
     date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
-    run_id = os.getenv("ASHARE_RUN_ID") or ("local-" + date + "-" + datetime.now(BJ).strftime("%H%M%S"))
+    identity = current_run_identity()
+    run_id = identity["run_id"]
+    run_attempt = identity["run_attempt"]
     collect_market=os.getenv("COLLECT_MARKET","true").strip().lower() in {"1","true","yes","on"}
     collect_daily=os.getenv("COLLECT_DAILY","true").strip().lower() in {"1","true","yes","on"}
     selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
 
-    if collect_market:
+    market_receipt = (
+        verify_market_context_receipt("daily_close", date, "1530")
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(date, "1530")
             market_status = str(market_context.get("status", "MISSING"))
@@ -85,6 +93,11 @@ def main():
             market_context={"trade_date":date,"snapshot_version":"1530","status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(exc)},"stock_context":{}}
             market_status="FAILED"
+    elif collect_market:
+        market_context={"trade_date":date,"snapshot_version":"1530","status":"FAIL",
+            "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
+            "collection_verification":market_receipt.get("verification_status")},"stock_context":{}}
+        market_status="FAIL"
     else:
         market_context={"trade_date":date,"snapshot_version":"1530","status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
@@ -92,8 +105,12 @@ def main():
 
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_status in {"PASS", "AVAILABLE"} else "FAIL")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
+    if collect_market and market_collection_status != "PASS":
+        market_status = "FAIL"
+        market_context["status"] = "FAIL"
+        market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_status,
         "collection_status": market_collection_status,
@@ -108,12 +125,40 @@ def main():
             board_data[board]={"status":"NOT_REQUESTED","universe":0,"history_count":0,
                 "expected_stocks":0,"covered_stocks":0,"coverage":None}
             continue
-        print("LOAD",board,flush=True)
+        print("VERIFY_COLLECTION",board,flush=True)
+        board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
+        receipt_details = (board_receipt.get("receipt") or {}).get("details") or {}
+        expected_snapshot = data_root() / "boards" / board / "daily" / (date + ".csv")
+        expected_report = results_root("board-daily-collection") / (board + "_baostock_report.json")
+        receipt_paths_match = (
+            str(receipt_details.get("snapshot_path") or "") == str(expected_snapshot)
+            and str(receipt_details.get("report_path") or "") == str(expected_report)
+        )
+        receipt_valid = board_receipt.get("verification_status") == "VERIFIED" and receipt_paths_match
+        if board_receipt.get("verification_status") == "VERIFIED" and not receipt_paths_match:
+            board_receipt = {**board_receipt, "verification_status": "DAILY_SNAPSHOT_PATH_MISMATCH", "status": "FAIL"}
+        collection_status = board_receipt.get("status") if receipt_valid else "FAIL"
+        if not receipt_valid:
+            try:
+                expected_universe = load_board_universe(board)
+                expected_count = len(expected_universe)
+            except Exception:
+                expected_count = 0
+            board_data[board]={"universe":expected_count,"history":{},
+                "history_count":0,"status":"FAIL","collection_status":"FAIL",
+                "collection_verification":board_receipt.get("verification_status"),
+                "expected_stocks":expected_count,"covered_stocks":0,
+                "coverage":0.0,"missing_stock_count":expected_count,
+                "missing_codes":[],"stale_codes":[]}
+            print("BOARD_COLLECTION_FAIL",board,board_receipt.get("verification_status"),flush=True)
+            continue
         try:
             universe,histories,coverage=load_board(board,date)
             board_status="OK" if not coverage["missing_codes"] and not coverage["stale_codes"] else "PARTIAL"
             board_data[board]={"universe":len(universe),"history":histories,
-                "history_count":len(histories),"status":board_status,**coverage}
+                "history_count":len(histories),"status":board_status,
+                "collection_status":collection_status,
+                "collection_verification":board_receipt.get("verification_status"),**coverage}
             if board_status=="PARTIAL":
                 print("BOARD_PARTIAL",board,
                     "missing",len(coverage["missing_codes"]),
@@ -181,7 +226,7 @@ def main():
 
     selected_board_status={k:v for k,v in board_data.items() if v.get("status")!="NOT_REQUESTED"}
     failed_boards={k:v for k,v in selected_board_status.items() if v.get("status")!="OK"}
-    market_failed=collect_market and market_status not in ("AVAILABLE","PASS")
+    market_failed=collect_market and (market_collection_status != "PASS" or market_status not in {"AVAILABLE","PASS"})
     board_expected=sum(int(v.get("expected_stocks",0) or 0) for v in selected_board_status.values())
     board_covered=sum(int(v.get("covered_stocks",0) or 0) for v in selected_board_status.values())
     board_coverage=round(board_covered/board_expected,6) if board_expected else None
@@ -219,6 +264,11 @@ def main():
         if len(failure_types)==market_failure_start:
             failure_types.append({"type":"market_environment","status":market_status,
                 "coverage_ratio":None,"missing_files":market_context_summary.get("missing_files",[])})
+    for board,item in selected_board_status.items():
+        if item.get("collection_status") != "PASS":
+            failure_types.append({"type":"daily_bars_collection","board":board,
+                "status":item.get("collection_status","FAIL"),
+                "verification":item.get("collection_verification")})
     for board,item in failed_boards.items():
         failure_types.append({"type":"daily_bars","board":board,"status":item.get("status"),
             "expected_stocks":item.get("expected_stocks",0),"covered_stocks":item.get("covered_stocks",0),
@@ -226,7 +276,10 @@ def main():
             "missing_stocks":max(int(item.get("expected_stocks",0) or 0)-int(item.get("covered_stocks",0) or 0),0),"stale_stocks":len(item.get("stale_codes",[])),
             "error":item.get("error")})
     data_status="FAIL" if failure_types else ("NOT_REQUESTED" if not collect_market and not collect_daily else "PASS")
-    report={"trade_date":date,"run_id":run_id,
+    report={"trade_date":date,"run_id":run_id,"run_attempt":run_attempt,
+      "commit_sha":identity["commit_sha"],
+      "collection_receipts":{"market_context":market_receipt,
+          "daily_bars":{k:v.get("collection_verification") for k,v in board_data.items()}},
       "data_quality_status":data_status,"failure_types":failure_types,
       "collection_selection":{"collect_market":collect_market,"collect_daily":collect_daily,
           "board_selection":selected_boards if collect_daily else []},
@@ -239,7 +292,7 @@ def main():
           | {"missing_stock_count":max(int(v.get("expected_stocks",0) or 0)-int(v.get("covered_stocks",0) or 0),0),
              "stale_stock_count":len(v.get("stale_codes",[]))}
           for k,v in board_data.items()},
-      "market_context":market_context_summary,
+      "market_context":{**market_context_summary,"collection_verification":market_receipt},
       "collection_policy":"Analysis follows the explicitly selected collection scope; failed market or board data is reported and does not block analysis of available daily bars.",
       "email_status":"PENDING_QUALITY_GATE","archive_status":"PENDING_QUALITY_GATE",
       "strategy_parameters":P,

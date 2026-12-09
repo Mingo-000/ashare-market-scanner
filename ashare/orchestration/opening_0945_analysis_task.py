@@ -17,6 +17,7 @@ from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.opening_collection import build_opening_collection_report
 from ashare.reporting.lifecycle import archive_report, finalize_report, record_archive_status
 from ashare.storage.paths import data_root, results_root
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.strategies.engine import execute_strategy
 
 BJ = timezone(timedelta(hours=8))
@@ -66,54 +67,87 @@ def _load_prior_daily(signal_date: str, codes: set[str]) -> tuple[dict[str, dict
 
 def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
-    run_id = str(os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "manual")
-    collection_dir = data_root() / "opening_data" / trade_date / f"run-{run_id}"
-    collection_manifest_path = collection_dir / "manifest.json"
+    identity = current_run_identity()
+    run_id = identity["run_id"]
+    run_attempt = identity["run_attempt"]
+    collection_dir = data_root() / "opening_data" / trade_date / f"run-{run_id}-attempt-{run_attempt}"
+    opening_receipt = verify_collection_receipt("opening_0945", trade_date, "opening_bars")
+    receipt_valid = opening_receipt.get("verification_status") == "VERIFIED"
     collection_manifest = {}
-    if collection_manifest_path.is_file():
-        try:
-            collection_manifest = json.loads(collection_manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            collection_manifest = {}
-
+    collection_manifest_path = collection_dir / "manifest.json"
     bars_source = collection_dir / "opening_bars.csv"
     failures_source = collection_dir / "failed_codes.csv"
-    bars = _read_csv(bars_source)
-    failed_codes = _read_csv(failures_source)
+    if receipt_valid:
+        receipt_details = (opening_receipt.get("receipt") or {}).get("details", {})
+        recorded_manifest = receipt_details.get("snapshot_path")
+        receipt_paths_match = (
+            str(recorded_manifest or "") == str(collection_manifest_path)
+            and str(receipt_details.get("bars_path") or "") == str(collection_dir / "opening_bars.csv")
+            and str(receipt_details.get("failures_path") or "") == str(collection_dir / "failed_codes.csv")
+        )
+        if receipt_paths_match:
+            try:
+                collection_manifest = json.loads(collection_manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                receipt_valid = False
+        else:
+            receipt_valid = False
+    manifest_identity_matches = (
+        str(collection_manifest.get("run_id", "")) == run_id
+        and str(collection_manifest.get("run_attempt", "")) == run_attempt
+        and str(collection_manifest.get("commit_sha", "")) == identity["commit_sha"]
+    )
+    if not manifest_identity_matches:
+        receipt_valid = False
+    if receipt_valid:
+        bars = _read_csv(bars_source)
+        failed_codes = _read_csv(failures_source)
+    else:
+        bars = []
+        failed_codes = []
+        collection_manifest = {}
     signal_date = str(collection_manifest.get("signal_date") or "UNKNOWN")
-    pool_count = int(collection_manifest.get("pool_count", len({(r.get("board"), _code(r.get("code"))) for r in bars}) + len(failed_codes)))
-    complete_count = int(collection_manifest.get("complete_stock_count", len({(r.get("board"), _code(r.get("code"))) for r in bars})))
-    failed_count = int(collection_manifest.get("failed_stock_count", len(failed_codes)))
-    saved_bar_count = int(collection_manifest.get("saved_bar_count", len(bars)))
+    pool_count = int(collection_manifest.get("pool_count", 0))
+    complete_count = int(collection_manifest.get("complete_stock_count", 0))
+    failed_count = int(collection_manifest.get("failed_stock_count", 0))
+    saved_bar_count = int(collection_manifest.get("saved_bar_count", 0))
     expected_intervals = collection_manifest.get("expected_intervals", [
         "09:30-09:35", "09:35-09:40", "09:40-09:45",
     ])
-    collection_status = (
-        "FAILED" if not collection_manifest
-        else ("PASS" if failed_count == 0 else ("PARTIAL" if complete_count > 0 else "FAILED"))
-    )
+    collection_status = opening_receipt.get("status") if receipt_valid else "FAIL"
 
-    collect_market = bool(collection_manifest.get("collection_selection", {}).get(
-        "collect_market", os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
-    ))
-    market_version = str(collection_manifest.get("collection_selection", {}).get("market_context_version") or "0945")
-    if collect_market:
+    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    market_version = "0945"
+    market_receipt = (
+        verify_market_context_receipt("opening_0945", trade_date, "0945")
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, market_version)
         except Exception as exc:
             market_context = {"status": "FAILED", "snapshot_version": market_version,
                 "missing_files": [], "summary": {"error": repr(exc)}, "stock_context": {}}
+    elif collect_market:
+        market_context = {"status": "FAIL", "snapshot_version": market_version,
+            "missing_files": ["current_run_market_receipt_invalid"],
+            "summary": {"collection_verification": market_receipt.get("verification_status")},
+            "stock_context": {}}
     else:
         market_context = {"status": "NOT_REQUESTED", "snapshot_version": market_version,
             "missing_files": [], "summary": {"status": "NOT_REQUESTED"}, "stock_context": {}}
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_context.get("status") in {"PASS", "AVAILABLE"} else "FAIL")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
-    market_failed = collect_market and market_collection_status == "FAIL"
+    market_failed = collect_market and (market_collection_status != "PASS" or market_context.get("status") not in {"PASS", "AVAILABLE"})
+    if collect_market and market_failed:
+        market_context["status"] = "FAIL"
+        market_context["collection_verification"] = market_receipt.get("verification_status")
 
     codes = {_code(row.get("code")) for row in bars}
-    prior_daily_by_code, missing_history = _load_prior_daily(signal_date, codes)
+    prior_daily_by_code, missing_history = _load_prior_daily(signal_date, codes) if codes and receipt_valid else ({}, [])
     analysis_rows, rejected = analyze_opening_pool(bars, prior_daily_by_code)
     for row in analysis_rows:
         row["prior_history_status"] = "AVAILABLE" if row["code"] in prior_daily_by_code else "MISSING"
@@ -126,12 +160,14 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
         attach_stock_context(row, market_context)
 
     failure_types = []
-    if not collection_manifest or failed_count:
+    if not receipt_valid or not collection_manifest or failed_count or collection_status != "PASS":
         failure_types.append({
             "type": "opening_5m_bars", "status": "FAIL",
+            "collection_status": collection_status,
+            "collection_verification": opening_receipt.get("verification_status"),
             "expected_count": pool_count, "covered_count": complete_count,
             "coverage_ratio": complete_count / pool_count if pool_count else None,
-            "missing_sources": ["opening_collection_manifest"] if not collection_manifest else [],
+            "missing_sources": ["current_run_opening_collection_receipt_invalid"] if not receipt_valid else (["opening_collection_manifest"] if not collection_manifest else []),
             "failed_stock_count": failed_count,
         })
     if missing_history:
@@ -173,7 +209,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
          "trade_date,board,code,name,status,attempts,missing_bars,error\n"),
     ):
         target = output / name
-        if source.is_file():
+        if receipt_valid and source.is_file():
             shutil.copy2(source, target)
         else:
             target.write_text(header, encoding="utf-8")
@@ -181,6 +217,11 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
 
     report_manifest = {
         "trade_date": trade_date, "signal_date": signal_date,
+        "run_id": run_id, "run_attempt": run_attempt, "commit_sha": identity["commit_sha"],
+        "collection_status": collection_status,
+        "collection_verification": opening_receipt.get("verification_status"),
+        "collection_receipt": opening_receipt,
+        "market_collection_receipt": market_receipt,
         "output_dir": str(collection_dir),
         "pool_count": pool_count, "complete_stock_count": complete_count,
         "failed_stock_count": failed_count, "saved_bar_count": saved_bar_count,
@@ -211,6 +252,12 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     report["analysis_rejected_rows"] = rejected
     report["prior_history_missing_codes"] = missing_history
     report["collection_manifest"] = str(collection_manifest_path) if collection_manifest else None
+    report["run_id"] = run_id
+    report["run_attempt"] = run_attempt
+    report["commit_sha"] = identity["commit_sha"]
+    report["collection_status"] = collection_status
+    report["collection_verification"] = opening_receipt.get("verification_status")
+    report["market_collection_receipt"] = market_receipt
     report["market_context_status"] = market_context.get("status", "MISSING")
     quality = finalize_report("opening_collection", report, output, REQUIRED_FILES)
     report["report_quality_status"] = quality["status"]
@@ -244,6 +291,9 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
         "trade_date": trade_date, "signal_date": signal_date,
         "overall_status": overall_status, "data_quality_status": data_quality_status,
         "market_collection_status": market_collection_status,
+        "collection_status": collection_status,
+        "collection_verification": opening_receipt.get("verification_status"),
+        "run_id": run_id, "run_attempt": run_attempt, "commit_sha": identity["commit_sha"],
         "pool_count": pool_count, "complete_stock_count": complete_count,
         "failed_stock_count": failed_count, "analysis_count": len(analysis_rows),
         "strategy_status": "PENDING_RULES", "report_quality_status": quality["status"],
