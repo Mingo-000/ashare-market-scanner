@@ -141,7 +141,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
         market_context["collection_verification"] = market_receipt.get("verification_status")
 
     codes = {_code(row.get("code")) for row in bars}
-    prior_daily_by_code, missing_history = _load_prior_daily(signal_date, codes)
+    prior_daily_by_code, missing_history = _load_prior_daily(signal_date, codes) if codes and receipt_valid else ({}, [])
     analysis_rows, rejected = analyze_opening_pool(bars, prior_daily_by_code)
     for row in analysis_rows:
         row["prior_history_status"] = "AVAILABLE" if row["code"] in prior_daily_by_code else "MISSING"
