@@ -40,6 +40,20 @@ class AuctionTaskOrchestrationTests(unittest.TestCase):
         self.assertEqual(result["strategy_report"], "NOT_GENERATED")
         self.assertEqual(result["notification"], "NOT_SENT")
 
+    def test_one_collection_failure_does_not_abort_other_result_or_handoff(self):
+        class MarketIndexCollector:
+            def collect_snapshot(self, version, trade_date=None):
+                return {"sector_daily": {"status": "PASS"}}
+        def fail_collect(trade_date=None):
+            raise RuntimeError("one provider batch failed")
+        with patch("ashare.orchestration.auction_task.MarketIndexCollector", MarketIndexCollector), patch(
+            "ashare.orchestration.auction_task.collect_auction_data", side_effect=fail_collect
+        ):
+            result = run_auction_task("2026-12-05")
+        self.assertEqual(result["market_context_status"], "PASS")
+        self.assertEqual(result["auction_collection_status"], "FAILED")
+        self.assertIn("one provider batch failed", result["auction_collection_error"])
+
 
 if __name__ == "__main__":
     unittest.main()

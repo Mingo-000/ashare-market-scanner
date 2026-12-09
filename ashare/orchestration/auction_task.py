@@ -20,15 +20,29 @@ def run_auction_task(trade_date: str | None = None) -> dict:
             MarketIndexCollector().collect_snapshot, "0926", trade_date=trade_date
         )
         auction_future = pool.submit(collect_auction_data, trade_date=trade_date)
-        market = market_future.result()
-        auction = auction_future.result()
+        try:
+            market = market_future.result()
+            market_error = None
+        except Exception as exc:
+            market = {}
+            market_error = f"{type(exc).__name__}: {exc}"
+        try:
+            auction = auction_future.result()
+            auction_error = None
+        except Exception as exc:
+            auction = {}
+            auction_error = f"{type(exc).__name__}: {exc}"
     result = {
         "trade_date": trade_date,
         "task": "09:26 market-and-auction-collection-only",
-        "market_context_status": market.get("sector_daily", {}).get("status"),
-        "auction_collection_status": auction.get("final_result_status"),
+        "market_context_status": market.get("sector_daily", {}).get("status", "FAILED" if market_error else "UNKNOWN"),
+        "market_context_error": market_error,
+        "auction_collection_status": auction.get("final_result_status", "FAILED" if auction_error else "UNKNOWN"),
+        "auction_collection_error": auction_error,
         "auction_pool_count": auction.get("pool_count", 0),
         "auction_signal_date": auction.get("signal_date"),
+        "auction_suspended_count": auction.get("final_result_suspended_stock_count", 0),
+        "auction_accounted_coverage": auction.get("final_result_accounted_coverage_rate"),
         "analysis": "NOT_RUN",
         "strategy_report": "NOT_GENERATED",
         "notification": "NOT_SENT",
@@ -43,7 +57,8 @@ def main() -> int:
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args = parser.parse_args()
     result = run_auction_task(args.trade_date)
-    return 0 if result["auction_collection_status"] in ("COMPLETE", "EMPTY_POOL") else 2
+    # Always hand off to analysis: a partial/failed collection must become a durable diagnostic report.
+    return 0
 
 
 if __name__ == "__main__":
