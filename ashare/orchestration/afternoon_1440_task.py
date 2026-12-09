@@ -8,7 +8,7 @@ from ashare.storage.paths import results_root
 from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_snapshot, load_intraday_collection_manifest
+from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path, load_intraday_board_snapshot, load_intraday_collection_manifest
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -243,6 +243,10 @@ def main():
     collection_manifest_path = None
     if intraday_collection_verification == "VERIFIED":
         try:
+            recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
+            expected_manifest_path = collection_manifest_path(trade_date, str(collection_run_id))
+            if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
+                raise ValueError("Receipt manifest path does not match the current run/attempt path")
             collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
             manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
             manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
