@@ -246,6 +246,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
               else "REUSED_EXISTING")
     )
     market_failed = collect_market and market_collection_status != "PASS"
+    if collect_market and market_failed:
+        market_context["status"] = market_collection_status
+        market_context["collection_verification"] = market_receipt.get("verification_status")
     final_missing_sources = list(version.missing_sources)
     if market_failed:
         final_missing_sources.append("market_context_0926_run_verification")
