@@ -106,6 +106,34 @@ class RunReceiptTests(unittest.TestCase):
         self.assertIn("attempt-2", first_path.name)
         self.assertIn("attempt-3", second_path.name)
 
+    def test_market_receipt_must_match_exact_date_version_file(self):
+        market_file = self.root / "market_context" / "sina_sectors" / "daily" / "2026-12-10_1530.csv"
+        market_file.parent.mkdir(parents=True)
+        market_file.write_text("sector_type,sector_code\\nindustry,1\\n", encoding="utf-8")
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530", "PASS",
+            {"snapshot_path": str(market_file)},
+        )
+        with patch("ashare.analysis.data_access.market_snapshots.data_root", return_value=self.root):
+            verified = run_receipts.verify_market_context_receipt(
+                "daily_close", "2026-12-10", "1530"
+            )
+        self.assertEqual(verified["verification_status"], "VERIFIED")
+
+    def test_market_receipt_rejects_a_different_snapshot_path(self):
+        other = self.root / "old_snapshot.csv"
+        other.write_text("old", encoding="utf-8")
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530", "PASS",
+            {"snapshot_path": str(other)},
+        )
+        with patch("ashare.analysis.data_access.market_snapshots.data_root", return_value=self.root):
+            rejected = run_receipts.verify_market_context_receipt(
+                "daily_close", "2026-12-10", "1530"
+            )
+        self.assertEqual(rejected["verification_status"], "MARKET_SNAPSHOT_PATH_MISMATCH")
+        self.assertEqual(rejected["status"], "FAIL")
+
     def test_missing_attempt_or_commit_identity_fails_closed(self):
         os.environ.pop("ASHARE_RUN_ATTEMPT", None)
         missing_attempt = run_receipts.verify_collection_receipt(
