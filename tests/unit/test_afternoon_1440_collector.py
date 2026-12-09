@@ -63,6 +63,34 @@ class Afternoon1440CollectorTests(unittest.TestCase):
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
     @patch("ashare.collectors.afternoon_1440.data_root")
+    def test_range_persists_only_selected_bars_and_compact_session_summary(self, data_root, load_universe, fetch_mock):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_root.return_value = Path(temp_dir)
+            load_universe.return_value = [self.stock]
+            bars = [
+                {"dt": datetime(2026, 12, 4, 9, 35), "open": 9.5, "close": 9.6, "high": 9.7, "low": 9.4, "volume": 10.0},
+                {"dt": datetime(2026, 12, 4, 14, 30), "open": 9.6, "close": 9.7, "high": 9.8, "low": 9.5, "volume": 20.0},
+                {"dt": datetime(2026, 12, 4, 14, 35), "open": 9.7, "close": 9.8, "high": 9.9, "low": 9.6, "volume": 30.0},
+                {"dt": datetime(2026, 12, 4, 14, 40), "open": 9.8, "close": 9.9, "high": 10.0, "low": 9.7, "volume": 40.0},
+                {"dt": datetime(2026, 12, 4, 14, 45), "open": 9.9, "close": 10.0, "high": 10.1, "low": 9.8, "volume": 50.0},
+            ]
+            fetch_mock.return_value = (self.stock, bars, {"raw": 5, "parsed": 5, "bad": 0})
+            result = collect_board(
+                "main_sh", "2026-12-04", target_time="14:40",
+                collection_start_time="14:30", max_workers=1,
+            )
+            payload = json.loads(Path(result["collection_file"]).read_text(encoding="utf-8"))
+            saved_times = [item["dt"][11:16] for item in payload["stocks"][0]["bars"]]
+            self.assertEqual(saved_times, ["14:30", "14:35", "14:40"])
+            self.assertEqual(payload["target_interval"], "14:30-14:40")
+            self.assertEqual(payload["stocks"][0]["session_summary"]["session_open"], 9.5)
+            self.assertEqual(payload["stocks"][0]["session_summary"]["session_high"], 10.0)
+            self.assertEqual(payload["stocks"][0]["session_summary"]["session_low"], 9.4)
+            self.assertEqual(payload["stocks"][0]["session_summary"]["session_volume_raw"], 100.0)
+
+    @patch("ashare.collectors.afternoon_1440.fetch")
+    @patch("ashare.collectors.afternoon_1440.load_universe")
+    @patch("ashare.collectors.afternoon_1440.data_root")
     def test_missing_target_bar_is_retried_once_then_marked_fail(self, data_root, load_universe, fetch_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
