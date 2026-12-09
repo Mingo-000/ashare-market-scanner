@@ -1,0 +1,47 @@
+name: TEST - Four Board 15:30 Manual Branch Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      collect_daily:
+        description: "Collect daily bars"
+        required: true
+        default: true
+        type: boolean
+      collect_market:
+        description: "Collect Sina industry and concept market data"
+        required: true
+        default: true
+        type: boolean
+      analyze:
+        description: "Analyze available data and generate the report"
+        required: true
+        default: true
+        type: boolean
+      board_selection:
+        description: "ALL or comma-separated main_sh,main_sz,chinext,star"
+        required: true
+        default: ALL
+        type: string
+      send_email:
+        description: "Send the formal report email (keep false for tests)"
+        required: true
+        default: false
+        type: boolean
+      trade_date:
+        description: "Trading date (Beijing time)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  safety-guard:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require selecting the development branch
+        run: |
+          echo "::error::This is only a registration stub on main. Select release/0926-1530-business-clean-20261209 in the branch selector."
+          exit 1
