@@ -19,18 +19,20 @@ def build_opening_collection_report(
 ) -> tuple[dict, dict]:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
+    include_analysis = analysis_rows is not None
     analysis_rows = list(analysis_rows or [])
-    analysis_csv = root / "opening_0945_analysis.csv"
-    if analysis_rows:
-        write_csv_rows(analysis_csv, analysis_rows, exclude_nested=True)
-    else:
-        analysis_csv.write_text(
-            "trade_date,signal_date,board,code,name,opening_price,opening_gap_pct,"
-            "first_bar_return_pct,three_bar_return_pct,three_bar_high_pct,three_bar_low_pct,"
-            "three_bar_range_pct,three_bar_volume,volume_vs_previous_day_pct,close_direction,"
-            "prior_history_status,data_status,strategy_status,strategy_candidate\n",
-            encoding="utf-8",
-        )
+    analysis_csv = root / "opening_0945_analysis.csv" if include_analysis else None
+    if include_analysis:
+        if analysis_rows:
+            write_csv_rows(analysis_csv, analysis_rows, exclude_nested=True)
+        else:
+            analysis_csv.write_text(
+                "trade_date,signal_date,board,code,name,opening_price,opening_gap_pct,"
+                "first_bar_return_pct,three_bar_return_pct,three_bar_high_pct,three_bar_low_pct,"
+                "three_bar_range_pct,three_bar_volume,volume_vs_previous_day_pct,close_direction,"
+                "prior_history_status,data_status,strategy_status,strategy_candidate\n",
+                encoding="utf-8",
+            )
     market_context = dict(market_context or {"status": "NOT_REQUESTED", "collection_status": "NOT_REQUESTED"})
     failure_types = list(failure_types or [])
     report = {
@@ -43,7 +45,7 @@ def build_opening_collection_report(
         "expected_bars_per_stock": 3, "saved_bar_count": int(manifest["saved_bar_count"]),
         "expected_intervals": manifest.get("expected_intervals", []), "source": "Tencent m5",
         "data_output_dir": manifest.get("output_dir"),
-        "analysis_count": len(analysis_rows), "analysis_csv": str(analysis_csv),
+        "analysis_count": len(analysis_rows), "analysis_csv": str(analysis_csv) if analysis_csv else None,
         "strategy_status": strategy_status,
         "strategy_candidate_count": sum(bool(row.get("strategy_candidate")) for row in analysis_rows),
         "market_context": market_context,
@@ -84,9 +86,12 @@ def build_opening_collection_report(
         f"<li>市场采集：{html.escape(report['market_collection_status'])}</li></ul>"
         + ("<h3>数据质量失败明细</h3><ul>" + "".join("<li>" + html.escape(f"{item.get('type')}｜{item.get('status')}｜{item.get('missing_sources', item.get('missing_files', []))}") + "</li>" for item in failure_types) + "</ul>" if failure_types else "")
         + "<p>完整K线、分析特征和失败代码CSV见附件。</p></body></html>")
+    attachments = [
+        ("opening_bars.csv",(root/"opening_bars.csv").read_bytes(),"csv"),
+        ("failed_codes.csv",(root/"failed_codes.csv").read_bytes(),"csv"),
+    ]
+    if analysis_csv is not None:
+        attachments.append(("opening_0945_analysis.csv",analysis_csv.read_bytes(),"csv"))
     draft = {"subject": f"A股09:45股票池前三根5分钟K线｜{report['trade_date']}｜{report['overall_status']}",
-        "plain_text": plain, "html_text": body,
-        "attachments": [("opening_bars.csv",(root/"opening_bars.csv").read_bytes(),"csv"),
-                        ("failed_codes.csv",(root/"failed_codes.csv").read_bytes(),"csv"),
-                        ("opening_0945_analysis.csv",analysis_csv.read_bytes(),"csv")]}
+        "plain_text": plain, "html_text": body, "attachments": attachments}
     return report, save_email_draft(draft, root)
