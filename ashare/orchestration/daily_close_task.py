@@ -201,7 +201,7 @@ def main():
 
     selected_board_status={k:v for k,v in board_data.items() if v.get("status")!="NOT_REQUESTED"}
     failed_boards={k:v for k,v in selected_board_status.items() if v.get("status")!="OK"}
-    market_failed=collect_market and market_status not in ("AVAILABLE","PASS")
+    market_failed=collect_market and market_collection_status != "PASS"
     board_expected=sum(int(v.get("expected_stocks",0) or 0) for v in selected_board_status.values())
     board_covered=sum(int(v.get("covered_stocks",0) or 0) for v in selected_board_status.values())
     board_coverage=round(board_covered/board_expected,6) if board_expected else None
