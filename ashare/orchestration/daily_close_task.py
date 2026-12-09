@@ -80,7 +80,12 @@ def main():
     collect_daily=os.getenv("COLLECT_DAILY","true").strip().lower() in {"1","true","yes","on"}
     selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
 
-    if collect_market:
+    market_receipt = (
+        verify_collection_receipt("daily_close", date, "market_context_1530")
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
+    market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    if market_receipt_valid:
         try:
             market_context = analyze_market_context(date, "1530")
             market_status = str(market_context.get("status", "MISSING"))
@@ -88,23 +93,23 @@ def main():
             market_context={"trade_date":date,"snapshot_version":"1530","status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(exc)},"stock_context":{}}
             market_status="FAILED"
+    elif collect_market:
+        market_context={"trade_date":date,"snapshot_version":"1530","status":"FAIL",
+            "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
+            "collection_verification":market_receipt.get("verification_status")},"stock_context":{}}
+        market_status="FAIL"
     else:
         market_context={"trade_date":date,"snapshot_version":"1530","status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
         market_status="NOT_REQUESTED"
 
-    market_receipt = (
-        verify_collection_receipt("daily_close", date, "market_context_1530")
-        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
-    )
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
-              else "REUSED_EXISTING")
+        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
     )
     if collect_market and market_collection_status != "PASS":
-        market_status = market_collection_status
-        market_context["status"] = market_collection_status
+        market_status = "FAIL"
+        market_context["status"] = "FAIL"
         market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_status,
@@ -120,16 +125,27 @@ def main():
             board_data[board]={"status":"NOT_REQUESTED","universe":0,"history_count":0,
                 "expected_stocks":0,"covered_stocks":0,"coverage":None}
             continue
-        print("LOAD",board,flush=True)
+        print("VERIFY_COLLECTION",board,flush=True)
+        board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
+        receipt_valid = board_receipt.get("verification_status") == "VERIFIED"
+        collection_status = board_receipt.get("status") if receipt_valid else "FAIL"
+        if not receipt_valid:
+            try:
+                expected_universe = load_board_universe(board)
+                expected_count = len(expected_universe)
+            except Exception:
+                expected_count = 0
+            board_data[board]={"universe":expected_count,"history":{},
+                "history_count":0,"status":"FAIL","collection_status":"FAIL",
+                "collection_verification":board_receipt.get("verification_status"),
+                "expected_stocks":expected_count,"covered_stocks":0,
+                "coverage":0.0,"missing_stock_count":expected_count,
+                "missing_codes":[],"stale_codes":[]}
+            print("BOARD_COLLECTION_FAIL",board,board_receipt.get("verification_status"),flush=True)
+            continue
         try:
             universe,histories,coverage=load_board(board,date)
             board_status="OK" if not coverage["missing_codes"] and not coverage["stale_codes"] else "PARTIAL"
-            board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
-            collection_status = (
-                board_receipt.get("status")
-                if board_receipt.get("verification_status") == "VERIFIED"
-                else "REUSED_EXISTING"
-            )
             board_data[board]={"universe":len(universe),"history":histories,
                 "history_count":len(histories),"status":board_status,
                 "collection_status":collection_status,
