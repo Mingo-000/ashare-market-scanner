@@ -14,7 +14,7 @@ from ashare.strategies.registry import (
 class StrategyLayerArchitectureTests(unittest.TestCase):
     def test_registry_contains_independent_lifecycle_entries(self):
         ids = {item.strategy_id for item in list_strategies()}
-        self.assertTrue({"intraday_1440", "daily_close", "auction_next_day", "daily_replay"} <= ids)
+        self.assertTrue({"intraday_1440", "daily_close", "auction_next_day", "daily_replay", "opening_0945"} <= ids)
         self.assertTrue(get_strategy("intraday_1440", require_enabled=True).enabled)
         self.assertTrue(get_strategy("auction_next_day").enabled)
         self.assertEqual(get_strategy("auction_next_day").lifecycle, "FOUNDATION_ONLY")
@@ -86,6 +86,15 @@ class StrategyLayerArchitectureTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertFalse(results[0]["candidate"])
         self.assertEqual(to_report_payloads(results), [row])
+
+    def test_opening_0945_strategy_is_registered_but_does_not_invent_buy_rules(self):
+        result = execute_strategy("opening_0945", {
+            "trade_date": "2026-12-09", "data_status": "AVAILABLE",
+            "code": "600001", "name": "测试股票",
+        })
+        self.assertEqual(result["strategy_id"], "opening_0945")
+        self.assertFalse(result["candidate"])
+        self.assertEqual(result["reason"], "NOT_EVALUATED_RULES_UNCONFIRMED")
 
     def test_result_contract_preserves_legacy_report_payload(self):
         payload = {"code": "600001", "pattern_A": True, "score_total": 88.5}
