@@ -110,10 +110,11 @@ class ReportingLifecycleTests(unittest.TestCase):
         self.assertFalse(any("missing_candidate_chart" in item for item in result["errors"]))
         self.assertEqual(result["status"], "PASS")
 
-    def test_partial_report_is_deliverable_when_market_context_is_complete(self):
+    def test_partial_report_is_deliverable_when_market_context_is_missing(self):
         report = {
             "trade_date": "2026-12-07", "overall_status": "PARTIAL",
-            "selected_boards": ["main_sh", "star"], "market_context": {"status": "PASS"},
+            "data_quality_status": "FAIL",
+            "selected_boards": ["main_sh", "star"], "market_context": {"status": "MISSING"},
             "chart_selection": {"generated_image_count": 0},
             "boards": [
                 {"board": "main_sh", "status": "PARTIAL", "universe_count": 2, "valid_target_bars": 1,
