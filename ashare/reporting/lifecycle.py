@@ -120,10 +120,11 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
 
     elif report_type == "auction":
         context = report.get("market_context") or {}
-        if context.get("status") not in {"PASS", "AVAILABLE"}:
-            errors.append("market_context_not_complete")
-        if context.get("input_completeness_status") != "AVAILABLE":
-            errors.append("auction_input_completeness_not_available")
+        allowed_context_statuses = {"PASS", "AVAILABLE", "PARTIAL", "MISSING", "FAILED", "NOT_REQUESTED"}
+        if context.get("status") not in allowed_context_statuses:
+            errors.append(f"invalid_market_context_status:{context.get('status')}")
+        if context.get("input_completeness_status") not in {"AVAILABLE", "PARTIAL", "MISSING"}:
+            errors.append(f"invalid_auction_input_status:{context.get('input_completeness_status')}")
         path = root / "auction_full_pool_analysis.csv"
         if path.is_file():
             actual = _csv_data_rows(path)
@@ -163,7 +164,7 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
     quality_status = quality.get("status")
-    data_quality_failed = report_type == "daily_close" and report.get("data_quality_status") == "FAIL"
+    data_quality_failed = report_type in {"daily_close", "auction", "intraday"} and report.get("data_quality_status") == "FAIL"
     manifest_status = (
         "DIAGNOSTIC_NOT_FORMAL"
         if quality_status != "PASS" or data_quality_failed
