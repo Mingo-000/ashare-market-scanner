@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_market_context_sina tests.unit.test_daily_collector_import -v
+          python -m unittest tests.unit.test_market_context_sina tests.unit.test_daily_collector_import tests.unit.test_baostock_concurrency -v
       - name: Verify persistent cloud dependencies (Sina market-context and calendar dependencies only when unavailable)
         run: |
           python -c "import requests, baostock"
