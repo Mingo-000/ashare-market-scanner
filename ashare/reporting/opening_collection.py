@@ -15,6 +15,7 @@ def build_opening_collection_report(
     failure_types: list[dict] | None = None,
     strategy_status: str = "NOT_CONFIGURED",
     collection_selection: dict | None = None,
+    overall_status: str | None = None,
 ) -> tuple[dict, dict]:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -26,7 +27,7 @@ def build_opening_collection_report(
     report = {
         "trade_date": manifest["trade_date"], "signal_date": manifest["signal_date"],
         "decision_time": "09:45",
-        "overall_status": "PASS" if int(manifest["failed_stock_count"]) == 0 else "PARTIAL",
+        "overall_status": overall_status or ("PASS" if int(manifest["failed_stock_count"]) == 0 else "PARTIAL"),
         "pool_count": int(manifest["pool_count"]),
         "complete_stock_count": int(manifest["complete_stock_count"]),
         "failed_stock_count": int(manifest["failed_stock_count"]),
