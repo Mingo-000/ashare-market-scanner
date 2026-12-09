@@ -136,7 +136,7 @@ jobs:
       - name: Verify 09:26 report and remote archive readback
         run: |
           set -euo pipefail
-          report_dir="$ASHARE_RESULTS_ROOT/auction-report/$TRADE_DATE/$ASHARE_RUN_ID"
+          report_dir="$ASHARE_RESULTS_ROOT/auction-report/$ASHARE_RUN_ID/$TRADE_DATE/$ASHARE_RUN_ID"
           [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_0926_REPORT_MANIFEST=$report_dir"; exit 1; }
           python - <<'PY'
           import json, os
@@ -215,7 +215,7 @@ jobs:
           echo "E2E_1530_TRADE_DATE=$TRADE_DATE"
           python - <<'PY'
           import pandas as pd
-          from ashare.data_access.daily import load_board_daily_bars
+          from ashare.analysis.data_access.daily_bars import load_board_daily_bars
           for board in ("main_sh", "main_sz", "chinext", "star"):
               frame = load_board_daily_bars(board)
               if frame.empty:

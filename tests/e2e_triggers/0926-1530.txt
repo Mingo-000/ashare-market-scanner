@@ -1,2 +1,2 @@
 TRADE_DATE=2026-12-07
-# branch-validation-trigger=2026-12-09-0926-1530-common-available-trade-date-v4
+# branch-validation-trigger=2026-12-09-0926-1530-report-path-and-daily-import-v5
