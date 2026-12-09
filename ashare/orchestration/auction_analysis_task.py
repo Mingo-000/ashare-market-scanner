@@ -22,6 +22,7 @@ from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.auction import build_auction_report
 from ashare.storage.paths import data_root, results_root
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
 from ashare.strategies.engine import execute_strategy
 from ashare.strategies.outputs import to_report_payloads
 
@@ -116,6 +117,12 @@ def _load_prior_history(signal_date: str, codes: set[str]) -> tuple[dict[str, li
 
 def run_auction_analysis(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
+    identity = current_run_identity()
+    auction_receipt = verify_collection_receipt("auction_0926", trade_date, "auction_data")
+    auction_collection_status = (
+        auction_receipt.get("status") if auction_receipt.get("verification_status") == "VERIFIED"
+        else "REUSED_EXISTING"
+    )
     auction_dir = data_root() / "auction_daily"
     final_path = auction_dir / f"{trade_date}_final.csv"
     final_records = _read_csv(final_path)
@@ -175,6 +182,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("auction_final_rows_incomplete")
     if raw_snapshot_status not in {"COMPLETE", "EMPTY_POOL"}:
         missing_sources.append("auction_raw_snapshots_incomplete")
+    if auction_collection_status != "PASS":
+        missing_sources.append("auction_collection_run_verification")
     if missing_history_codes:
         missing_sources.append("prior_daily_history_incomplete")
 
@@ -184,6 +193,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         and not missing_final_keys and not incomplete_final_rows
         and not missing_history_codes
         and raw_snapshot_status in {"COMPLETE", "EMPTY_POOL"}
+        and auction_collection_status == "PASS"
     )
     completeness_status = (
         "MISSING" if critical_file_missing
@@ -207,6 +217,10 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     )
 
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    market_receipt = (
+        verify_collection_receipt("auction_0926", trade_date, "market_context_0926")
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
     if collect_market:
         try:
             market_context = analyze_market_context(trade_date, "0926")
@@ -228,12 +242,13 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     market_status = str(analysis.get("market_context_status", "MISSING"))
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_status in ("AVAILABLE", "PASS") else "FAIL")
+        else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
+              else "REUSED_EXISTING")
     )
-    market_failed = collect_market and market_collection_status == "FAIL"
+    market_failed = collect_market and market_collection_status != "PASS"
     final_missing_sources = list(version.missing_sources)
     if market_failed:
-        final_missing_sources.append("market_context_0926")
+        final_missing_sources.append("market_context_0926_run_verification")
     complete = version.completeness_status == "AVAILABLE"
     overall_status = (
         "MISSING" if version.completeness_status == "MISSING"
@@ -260,7 +275,10 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     csv_path = out / "auction_analysis.csv"
     manifest_path = out / "manifest.json"
     report = {
-        "trade_date": trade_date,
+        "trade_date": trade_date,"run_id":identity["run_id"],
+        "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
+        "collection_receipts":{"auction":auction_receipt,"market_context":market_receipt},
+        "auction_collection_status":auction_collection_status,
         "signal_date": signal_date,
         "decision_time": "09:26",
         "business_signal_time": "09:25",
