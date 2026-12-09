@@ -131,7 +131,7 @@ jobs:
       BOARD: ${{ matrix.board }}
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       HISTORY_DAYS: "1"
-      DAILY_FETCH_WORKERS: "3"
+      DAILY_FETCH_WORKERS: "1"
       ALLOW_INCOMPLETE_DAILY: "true"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -155,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_daily_collector_import -v
+          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_baostock_concurrency -v
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
         run: |
           python -c "import baostock, pandas"
