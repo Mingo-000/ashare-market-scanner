@@ -158,7 +158,7 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
     times = pd.to_datetime(rows["时间"].astype(str), errors="coerce")
     selected = rows.loc[times.dt.strftime("%H:%M") == "09:26"]
     if selected.empty:
-        record["row_status"] = source_status if source_status in special_statuses else "MISSING_TARGET_BAR"
+        record["row_status"] = source_status if source_status in special_statuses else "FAIL"
         record["error"] = "Provider response has no 09:26 row"
         return record
     if len(selected) > 1:
