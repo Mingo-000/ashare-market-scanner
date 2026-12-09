@@ -258,6 +258,14 @@ jobs:
           report = json.loads((root / "four_board_afternoon_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           summary = json.loads((root / "run_summary.json").read_text(encoding="utf-8"))
+          assert summary.get("overall_status") == report.get("overall_status")
+          assert int(summary.get("suspended_total", -1)) == int(report.get("suspended_total", -2))
+          summary_boards = {item["board"]: item for item in summary.get("boards", [])}
+          for board in report["boards"]:
+              sb = summary_boards[board["board"]]
+              for field in ("suspended_count", "suspended_codes", "accounted_coverage", "tradable_coverage",
+                            "request_error_count", "missing_target_bar_count"):
+                  assert sb.get(field) == board.get(field), (board["board"], field, sb.get(field), board.get(field))
           collection_manifest_path = report.get("collection_manifest_file")
           assert collection_manifest_path and Path(collection_manifest_path).is_file(), "missing collection manifest reference"
           collection_manifest = json.loads(Path(collection_manifest_path).read_text(encoding="utf-8"))

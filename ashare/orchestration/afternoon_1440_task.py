@@ -409,9 +409,10 @@ def main():
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
         "board_selection":report["board_selection"],"collection_fail_count":report["collection_fail_count"],
         "analysis_fail_count":report["analysis_fail_count"],"failed_total":report["failed_total"],
+        "suspended_total":report["suspended_total"],
         "email_status":report["email_status"],"archive_status":report["archive_status"],
         "report_quality_status":quality["status"],"quality_errors":quality.get("errors",[]),
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","accounted_coverage","tradable_coverage","suspended_count","suspended_codes","request_error_count","missing_target_bar_count","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
     quality=finalize_report("intraday",report,OUT,required_files)
