@@ -205,7 +205,7 @@ def main():
     for board,item in failed_boards.items():
         failure_types.append({"type":"daily_bars","board":board,"status":item.get("status"),
             "expected_stocks":item.get("expected_stocks",0),"covered_stocks":item.get("covered_stocks",0),
-            "missing_stocks":len(item.get("missing_codes",[])),"stale_stocks":len(item.get("stale_codes",[])),
+            "missing_stocks":max(int(item.get("expected_stocks",0) or 0)-int(item.get("covered_stocks",0) or 0),0),"stale_stocks":len(item.get("stale_codes",[])),
             "error":item.get("error")})
     data_status="FAIL" if failure_types else ("NOT_REQUESTED" if not collect_market and not collect_daily else "PASS")
     report={"trade_date":date,"run_id":run_id,
