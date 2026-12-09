@@ -11,13 +11,20 @@ from ashare.collectors.trading_status import fetch_trading_statuses
 
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 
-def collection_manifest_path(trade_date: str, run_id: str, root: Path | None = None) -> Path:
+def collection_manifest_path(
+    trade_date: str, run_id: str, root: Path | None = None,
+    run_attempt: str | None = None,
+) -> Path:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(trade_date)):
         raise ValueError(f"Invalid trade_date: {trade_date!r}")
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", str(run_id)):
         raise ValueError(f"Invalid collection run_id: {run_id!r}")
+    attempt = str(run_attempt or __import__("os").getenv("ASHARE_RUN_ATTEMPT")
+                  or __import__("os").getenv("GITHUB_RUN_ATTEMPT") or "1")
+    if not attempt.isdigit() or int(attempt) < 1:
+        raise ValueError(f"Invalid collection run_attempt: {attempt!r}")
     base = Path(root) if root is not None else data_root()
-    return base / "market_snapshots" / "intraday_1440" / trade_date / f"{run_id}.json"
+    return base / "market_snapshots" / "intraday_1440" / trade_date / f"{run_id}-attempt-{attempt}.json"
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
