@@ -47,6 +47,12 @@ def _read_csv(path: Path) -> list[dict]:
     return pd.read_csv(path, dtype={"code": str}, encoding="utf-8-sig").fillna("").to_dict("records")
 
 
+def _read_json(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _latest_prior_ab_candidates(signal_date: str) -> tuple[list[dict], str | None]:
     """Find the 15:30 close task output for the exact prior signal date."""
     close_root = results_root("four-board-daily-close").parent
