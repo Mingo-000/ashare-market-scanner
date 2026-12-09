@@ -106,6 +106,9 @@ def main():
         else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
               else "REUSED_EXISTING")
     )
+    if collect_market and market_collection_status != "PASS":
+        market_context["status"] = market_collection_status
+        market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_status,
         "collection_status": market_collection_status,
