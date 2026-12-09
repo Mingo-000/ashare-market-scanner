@@ -113,8 +113,8 @@ jobs:
         run: |
           set -euo pipefail
           python -c "import pandas"
-          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_task.py ashare/orchestration/auction_analysis_task.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/reporting/auction.py ashare/reporting/templates/auction.py ashare/reporting/lifecycle.py ashare/strategies/auction.py tests/unit/test_auction_analysis_orchestration.py
-          python -m unittest tests.unit.test_reporting_lifecycle tests.unit.test_auction_analysis_orchestration -v
+          python -m py_compile ashare/orchestration/runner.py ashare/orchestration/auction_task.py ashare/orchestration/auction_analysis_task.py ashare/orchestration/run_receipts.py ashare/analysis/auction.py ashare/analysis/contracts.py ashare/reporting/auction.py ashare/reporting/templates/auction.py ashare/reporting/lifecycle.py ashare/strategies/auction.py tests/unit/test_auction_analysis_orchestration.py
+          python -m unittest tests.unit.test_reporting_lifecycle tests.unit.test_auction_analysis_orchestration tests.unit.test_run_receipts -v
       - name: Analyze persisted auction inputs and save independent results
         if: ${{ !inputs.validation_only }}
         run: |
