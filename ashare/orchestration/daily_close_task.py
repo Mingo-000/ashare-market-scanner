@@ -200,8 +200,27 @@ def main():
     board_coverage=round(board_covered/board_expected,6) if board_expected else None
     failure_types=[]
     if market_failed:
-        failure_types.append({"type":"market_environment_or_sector_quotes","status":market_status,
-            "missing_files":market_context_summary.get("missing_files",[])})
+        market_summary=market_context_summary.get("summary",{})
+        quote_coverage=market_summary.get("sector_daily_coverage")
+        member_coverage=market_summary.get("membership_sector_coverage")
+        missing_names=[Path(str(item)).name.lower() for item in market_context_summary.get("missing_files",[])]
+        quote_missing=("sector_daily" in " ".join(missing_names))
+        members_missing=any(token in " ".join(missing_names) for token in ("sector_master","members"))
+        if quote_missing or (isinstance(quote_coverage,(int,float)) and quote_coverage < 1.0):
+            expected_sectors=int(market_summary.get("index_available_sector_count",0) or 0)
+            failure_types.append({"type":"industry_concept_sector_quotes","status":"FAIL",
+                "coverage_ratio":quote_coverage,"expected_sectors":expected_sectors,
+                "covered_sectors":round(expected_sectors*quote_coverage) if isinstance(quote_coverage,(int,float)) else 0,
+                "missing_files":market_context_summary.get("missing_files",[])})
+        if members_missing or (isinstance(member_coverage,(int,float)) and member_coverage < 1.0):
+            expected_membership=int(market_summary.get("sector_count",0) or 0)
+            failure_types.append({"type":"industry_concept_constituents","status":"FAIL",
+                "coverage_ratio":member_coverage,"expected_sectors":expected_membership,
+                "covered_sectors":round(expected_membership*member_coverage) if isinstance(member_coverage,(int,float)) else 0,
+                "missing_files":market_context_summary.get("missing_files",[])})
+        if not quote_missing and not members_missing and quote_coverage is None and member_coverage is None:
+            failure_types.append({"type":"market_environment","status":market_status,
+                "coverage_ratio":None,"missing_files":market_context_summary.get("missing_files",[])})
     for board,item in failed_boards.items():
         failure_types.append({"type":"daily_bars","board":board,"status":item.get("status"),
             "expected_stocks":item.get("expected_stocks",0),"covered_stocks":item.get("covered_stocks",0),
