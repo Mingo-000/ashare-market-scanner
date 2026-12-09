@@ -1,4 +1,7 @@
 """Offline tests for the host-wide BaoStock connection limit."""
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +52,34 @@ class BaoStockConcurrencyTests(unittest.TestCase):
             release_connection_slot(slots.pop())
             replacement = acquire_connection_slot(timeout_seconds=0)
             slots.append(replacement)
+        finally:
+            for fd in slots:
+                release_connection_slot(fd)
+
+    def test_slot_limit_is_shared_across_processes(self):
+        slots = [acquire_connection_slot(timeout_seconds=0) for _ in range(MAX_BAOSTOCK_CONNECTIONS)]
+        env = dict(os.environ)
+        env["BAOSTOCK_CONNECTION_LOCK_DIR"] = str(Path(self.temp.name) / "slots")
+        code = (
+            "from ashare.providers.baostock_concurrency import "
+            "acquire_connection_slot, release_connection_slot; "
+            "import sys; "
+            "try: fd=acquire_connection_slot(timeout_seconds=0)\\n"
+            "except TimeoutError: print('BLOCKED')\\n"
+            "else: release_connection_slot(fd); print('ACQUIRED')"
+        )
+        try:
+            blocked = subprocess.run(
+                [sys.executable, "-c", code], env=env, text=True,
+                capture_output=True, check=True,
+            )
+            self.assertIn("BLOCKED", blocked.stdout)
+            release_connection_slot(slots.pop())
+            available = subprocess.run(
+                [sys.executable, "-c", code], env=env, text=True,
+                capture_output=True, check=True,
+            )
+            self.assertIn("ACQUIRED", available.stdout)
         finally:
             for fd in slots:
                 release_connection_slot(fd)
