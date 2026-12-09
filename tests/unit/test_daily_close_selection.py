@@ -8,13 +8,13 @@ class DailyCloseBoardSelectionTests(unittest.TestCase):
     def test_all_is_default(self):
         self.assertEqual(
             parse_board_selection("ALL"),
-            ["main_sh", "main_sz", "chinext", "star"],
+            ("main_sh", "main_sz", "chinext", "star"),
         )
 
     def test_aliases_and_multiple_boards(self):
         self.assertEqual(
             parse_board_selection("SH,CY,STAR"),
-            ["main_sh", "chinext", "star"],
+            ("main_sh", "chinext", "star"),
         )
 
     def test_duplicate_boards_are_rejected(self):
