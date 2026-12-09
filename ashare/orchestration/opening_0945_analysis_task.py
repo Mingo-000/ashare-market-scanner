@@ -75,6 +75,8 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     receipt_valid = opening_receipt.get("verification_status") == "VERIFIED"
     collection_manifest = {}
     collection_manifest_path = collection_dir / "manifest.json"
+    bars_source = collection_dir / "opening_bars.csv"
+    failures_source = collection_dir / "failed_codes.csv"
     if receipt_valid:
         recorded_manifest = (opening_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path")
         if recorded_manifest and Path(recorded_manifest) == collection_manifest_path:
@@ -92,8 +94,6 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     if not manifest_identity_matches:
         receipt_valid = False
     if receipt_valid:
-        bars_source = collection_dir / "opening_bars.csv"
-        failures_source = collection_dir / "failed_codes.csv"
         bars = _read_csv(bars_source)
         failed_codes = _read_csv(failures_source)
     else:
@@ -203,7 +203,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
          "trade_date,board,code,name,status,attempts,missing_bars,error\n"),
     ):
         target = output / name
-        if source.is_file():
+        if receipt_valid and source.is_file():
             shutil.copy2(source, target)
         else:
             target.write_text(header, encoding="utf-8")
