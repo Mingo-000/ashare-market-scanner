@@ -193,6 +193,6 @@ def main():
     if not notifications_disabled and not report["email_status"].startswith("SMTP_ACCEPTED"):
         raise SystemExit("Email not accepted: "+report["email_status"])
     if report["archive_status"] != "ARCHIVED":
-        raise SystemExit("Report archive not verified: "+str(report["archive_status"]))
+        print("ARCHIVE_PENDING_OR_FAILED: local report retained; archive can be retried independently.", flush=True)
 
 if __name__=="__main__": main()
