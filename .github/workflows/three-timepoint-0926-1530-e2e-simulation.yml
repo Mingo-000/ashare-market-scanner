@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: timepoint-0926-1530-e2e-${{ github.ref }}
+  group: timepoint-0926-1530-e2e-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -155,8 +155,7 @@ jobs:
           python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
 
   e2e-1530:
-    needs: [bootstrap, validate, e2e-0926]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' }}
+    needs: [bootstrap, validate]
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:

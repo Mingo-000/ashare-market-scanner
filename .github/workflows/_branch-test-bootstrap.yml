@@ -13,22 +13,15 @@ permissions:
 jobs:
   bootstrap:
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 20
+    timeout-minutes: 8
     outputs:
       code_root: ${{ steps.install.outputs.code_root }}
     env:
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout exact isolated branch workflow commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: branch-source
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Verify branch identity and cache immutable source
+      - name: Verify branch identity and build exact SHA from cached parent snapshot
         id: install
         shell: bash
         run: |
@@ -46,11 +39,6 @@ jobs:
             echo "::error::Cloud asset root missing"
             exit 1
           }
-          actual_sha="$(git -C branch-source rev-parse HEAD)"
-          [[ "$actual_sha" == "$GITHUB_SHA" ]] || {
-            echo "::error::Checkout SHA mismatch expected=$GITHUB_SHA actual=$actual_sha"
-            exit 1
-          }
           code_base="$ASHARE_CLOUD_ASSET_ROOT/runtime/code"
           target="$code_base/$GITHUB_SHA"
           mkdir -p "$code_base"
@@ -60,10 +48,28 @@ jobs:
               exit 1
             }
           else
+            parent_sha="a27fb0666ae0a9538854d6bc7ca0314dd5abe570"
+            parent_root="$code_base/$parent_sha"
+            [[ -f "$parent_root/.source_sha" && "$(cat "$parent_root/.source_sha")" == "$parent_sha" ]] || {
+              echo "::error::Verified cached parent code snapshot is missing: $parent_root"
+              exit 1
+            }
+            [[ -d "$parent_root/.git" ]] || {
+              echo "::error::Cached parent has no Git metadata"
+              exit 1
+            }
             stage="$code_base/.stage-$GITHUB_RUN_ID"
             [[ ! -e "$stage" ]] || { echo "::error::Stage path already exists: $stage"; exit 1; }
-            mkdir "$stage"
-            cp -a branch-source/. "$stage/"
+            cp -a "$parent_root" "$stage"
+            rm -f "$stage/.source_sha"
+            auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+            git -C "$stage" -c "safe.directory=$stage" -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+            git -C "$stage" -c "safe.directory=$stage" checkout --detach "$GITHUB_SHA"
+            actual_sha="$(git -C "$stage" rev-parse HEAD)"
+            [[ "$actual_sha" == "$GITHUB_SHA" ]] || {
+              echo "::error::Fetched code SHA mismatch expected=$GITHUB_SHA actual=$actual_sha"
+              exit 1
+            }
             printf '%s\n' "$GITHUB_SHA" > "$stage/.source_sha"
             mv "$stage" "$target"
           fi
