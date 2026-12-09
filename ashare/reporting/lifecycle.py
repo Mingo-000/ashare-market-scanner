@@ -162,7 +162,12 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
     quality_status = quality.get("status")
-    manifest_status = ("TEST" if report_type == "test" else "FORMAL") if quality_status == "PASS" else "DIAGNOSTIC_NOT_FORMAL"
+    data_quality_failed = report_type == "daily_close" and report.get("data_quality_status") == "FAIL"
+    manifest_status = (
+        "DIAGNOSTIC_NOT_FORMAL"
+        if quality_status != "PASS" or data_quality_failed
+        else ("TEST" if report_type == "test" else "FORMAL")
+    )
     manifest = {"schema_version": "report_manifest_v1", "report_type": report_type,
         "status": manifest_status,
         "trade_date": report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]), "data_window": report.get("data_window"),
