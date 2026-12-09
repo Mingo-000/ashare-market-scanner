@@ -889,3 +889,15 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 当前实施提交：`6f09d82eaa2d688ad0c82a2245d0d2afa19ec366`（脚本初版）、`e693c856a64f895bf691dfc2a8310f18cb68165a`（workflow）、`3aed5eb57e4a4f8509ceacc8650a5d91f475b114`（文档）、`fc6738f85569742703de795fca4cfca21f77a9f6`（逐板块成分数量与历史日期覆盖校验）、`5b830b4de904a1e8ac9c705ee95fd79de0c949e5`（扩展历史THS/AkShare/行业概念路径清查）、`de64b646523d5896097ccbb99f7c7c106013f5f6`（专项文档同步）。最新main SHA需在最终提交后重新核对；真实Runner审计尚待手动启动。
 - 处理策略：行业/概念历史行情允许在审计后按用户本轮授权清理并从新交易日起重新采集，但须先精确确认目标目录和保留边界；新浪成分股快照只有在完整性核验失败且排除可恢复/可修复问题后，才讨论清理重跑。THS历史数据不因新浪重采而自动删除。
 - THS历史线索：2026-12-06曾运行旧版market-context任务；THS迁移代码曾在开发分支实现，目录约定为 `market_context/ths_sectors/`，后续周快照方案未合并main。既有记录明确曾保留原始历史数据，但当前data分支未发现THS成分股快照目录；云端文件与Git历史对象仍待审计确认。不得将旧任务成功等同于THS成分股完整采集成功。
+
+
+### 14:40完整归档包不可变性补强与12月8日真实输入回放（2026-12-09，北京时间）
+
+- 历史真实输入回放Run [48191422118](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48191422118)完成，ALL四板块输入共5,030只股票；报告质量PASS，归档状态ARCHIVED，远端gzip解压报告与本地报告SHA256逐字节一致。
+- 回放归档：`test/intraday/2026/2026-12-08/test-48191422118`；内容Commit `8c8fbfbeca5f952a3d5af14e79170113f231efd9`；Receipt Commit `c824728abb7116ee2160651eecf24561f1d2fca7`。
+- 该回放是历史冻结采集快照的分析/报告/归档回放，不是当天重新采集的完整14:40 E2E。业务报告为PARTIAL：沪市主板1,633只中1,632只有目标K线；缺失代码603778。单独BaoStock只读查询确认该股票2026-12-08的`tradestatus=0`，即停牌；当前报告尚未把它归类为SUSPENDED。
+- 远端归档Manifest记录主报告`four_board_afternoon_report.json`大小95,794,145字节，SHA256 `cfb56c6708695eddb8a81da1c802058c1725c1a77b02245bc2837de2ad79f7e8`；gzip原始SHA与本地报告SHA一致，压缩文件SHA256 `833dd5e627ffd40104da25c655e76ce6d523beb0827703bd57ad9b703d427fe4`。归档回读同时验证Markdown、两份CSV、邮件HTML/TXT，且图表不进入归档包。
+- 进一步发现`run_summary.json`也在归档文件清单内，但旧代码在归档后更新本地summary并再次执行`finalize_report`，可能造成运行摘要及本地Manifest文件哈希与远端归档不一致。已在本次修复中移除归档后summary回写及重复finalize；E2E新增`run_summary.json`远端回读SHA256校验。该补强的回放验收待本次提交后的新Run确认。
+- 14:40 E2E Workflow增加历史快照replay模式；测试工作流设置`cancel-in-progress: true`以防止重叠的隔离E2E互相占用Runner。正式14:40业务Workflow、正式定时器和正式邮件配置均未修改。
+- 外部调度只读审计：可见systemd timer为系统维护任务；cron服务active，可读的系统cron配置未见A股任务；root/Runner用户crontab查询无法确认是否为空。独立14:40时钟校验Workflow的Python命令已改为python3，原cron表达式保持不变。
+- 09:26/15:30仍未修改生产业务代码；两条业务Workflow均无GitHub schedule，异常状态、三次重试和部分结果交付仍待后续整改。

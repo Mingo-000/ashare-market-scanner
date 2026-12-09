@@ -83,11 +83,14 @@ class Afternoon1440OrchestrationTests(unittest.TestCase):
                 }),
                 encoding="utf-8",
             )
-            frozen_sha = hashlib.sha256(report_path.read_bytes()).hexdigest()
+            frozen_report_sha = hashlib.sha256(report_path.read_bytes()).hexdigest()
             summary = {
                 "email_status": "NOT_SENT_SIMULATION",
                 "archive_status": "DISPATCHED_IN_PARALLEL",
             }
+            summary_path = Path(temp) / "run_summary.json"
+            summary_path.write_text(json.dumps(summary), encoding="utf-8")
+            frozen_summary_sha = hashlib.sha256(summary_path.read_bytes()).hexdigest()
             task._update_delivery_summary(
                 summary,
                 "NOT_SENT_SIMULATION",
@@ -101,7 +104,11 @@ class Afternoon1440OrchestrationTests(unittest.TestCase):
             )
             self.assertEqual(
                 hashlib.sha256(report_path.read_bytes()).hexdigest(),
-                frozen_sha,
+                frozen_report_sha,
+            )
+            self.assertEqual(
+                hashlib.sha256(summary_path.read_bytes()).hexdigest(),
+                frozen_summary_sha,
             )
             self.assertEqual(summary["archive_status"], "ARCHIVED")
             self.assertEqual(summary["archive_commit_sha"], "content-sha")

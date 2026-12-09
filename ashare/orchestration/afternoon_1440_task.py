@@ -422,9 +422,11 @@ def main():
     # Do not rewrite it after archive_report(): the remote archived copy must
     # remain byte-for-byte identical to the local report artifact.
     delivery_completed_at_bj=datetime.now(BJ).isoformat(timespec="seconds")
+    # run_summary.json is part of the archive snapshot. Keep it immutable after
+    # archive_report(); final delivery outcomes remain in the in-memory summary,
+    # local Manifest/receipt and runner logs.
     _update_delivery_summary(summary, email_status, archive, delivery_completed_at_bj)
-    write_json_report(OUT/"run_summary.json",summary)
-    final_quality=finalize_report("intraday",report,OUT,required_files)
+    final_quality=quality
     if archive.get("status"):
         record_archive_status(OUT,archive.get("status","FAILED"),archive.get("error"),archive)
 

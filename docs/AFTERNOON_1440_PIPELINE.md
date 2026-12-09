@@ -41,7 +41,7 @@
 
 - 目标K线请求失败或目标bar缺失/重复时，只对对应股票重试，最多重试3次；包含首次请求在内，每只股票最多4次请求。逐股记录retry_attempts、request_count和最终错误；达到上限后该股票保留为采集FAIL，不中断其他股票。
 - Collection Manifest记录max_target_bar_retries=3、max_target_bar_requests=4及逐股重试次数。E2E必须核对每只股票请求次数不超过4，不能仅核对工作流成功。
-- 报告JSON/Markdown在并行邮件与GitHub归档启动前冻结。归档完成后不得再改写本地报告正文；最终邮件/归档结果写入run_summary、质量Manifest及归档receipt。归档报告中的delivery状态代表归档快照生成时的状态，最终交付状态以run_summary和Manifest/receipt为准。
+- 报告JSON/Markdown与`run_summary.json`均在并行邮件/归档启动前冻结，且都属于归档快照。归档完成后不得再改写任何已归档文件；最终邮件/归档状态以本地Manifest、远端归档receipt及Runner日志为准。内存中的运行摘要可以在归档后更新用于日志输出，但不得回写已归档的`run_summary.json`。
 - 本规则用于保证本地报告、远端gzip解压报告及归档Manifest中原始报告SHA256一致；不得跳过或放宽任何SHA256检查。
 
 
