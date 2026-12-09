@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Daily-bar collection business module: fetch, validate, and persist one board."""
-import atexit, csv, json, re, time, os, socket, multiprocessing
+import atexit, csv, json, re, time, os, socket, multiprocessing, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -334,8 +334,23 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             else: merged_by_key[key]=row
         for d in dates:
             rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
-            with (daily/(d+".csv")).open("w",newline="",encoding="utf-8-sig") as wf:
-                w=csv.DictWriter(wf,fieldnames=header); w.writeheader(); w.writerows(sorted(rows,key=lambda x:x["code"]))
+            target=daily/(d+".csv")
+            # Write a complete merged snapshot beside the target, fsync it, then
+            # atomically replace the file. A process interruption cannot leave a
+            # half-written daily CSV; existing valid rows remain in merged_by_key.
+            fd,temp_name=tempfile.mkstemp(prefix="."+d+".",suffix=".tmp",dir=daily)
+            try:
+                with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as wf:
+                    w=csv.DictWriter(wf,fieldnames=header)
+                    w.writeheader()
+                    w.writerows(sorted(rows,key=lambda x:x["code"]))
+                    wf.flush()
+                    os.fsync(wf.fileno())
+                os.replace(temp_name,target)
+            except Exception:
+                try: os.unlink(temp_name)
+                except FileNotFoundError: pass
+                raise
         persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
