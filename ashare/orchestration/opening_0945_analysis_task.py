@@ -96,7 +96,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     collect_market = bool(collection_manifest.get("collection_selection", {}).get(
         "collect_market", os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     ))
-    market_version = str(collection_manifest.get("collection_selection", {}).get("market_context_version") or "0926")
+    market_version = str(collection_manifest.get("collection_selection", {}).get("market_context_version") or "0945")
     if collect_market:
         try:
             market_context = analyze_market_context(trade_date, market_version)
