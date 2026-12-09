@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -19,8 +20,8 @@ def collection_manifest_path(
         raise ValueError(f"Invalid trade_date: {trade_date!r}")
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", str(run_id)):
         raise ValueError(f"Invalid collection run_id: {run_id!r}")
-    attempt = str(run_attempt or __import__("os").getenv("ASHARE_RUN_ATTEMPT")
-                  or __import__("os").getenv("GITHUB_RUN_ATTEMPT") or "1")
+    attempt = str(run_attempt or os.getenv("ASHARE_RUN_ATTEMPT")
+                  or os.getenv("GITHUB_RUN_ATTEMPT") or "1")
     if not attempt.isdigit() or int(attempt) < 1:
         raise ValueError(f"Invalid collection run_attempt: {attempt!r}")
     base = Path(root) if root is not None else data_root()
