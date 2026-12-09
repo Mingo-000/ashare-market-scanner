@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import requests
 import baostock as bs
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BJ=timezone(timedelta(hours=8))
 DATES=["2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-30"]
@@ -23,7 +24,7 @@ CASES=[
 SINA="https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
 s=requests.Session(); s.headers.update({"User-Agent":"Mozilla/5.0","Referer":"https://finance.sina.com.cn/"})
 def main():
-    login=bs.login()
+    login, connection_slot=login_with_slot(bs)
     if login.error_code!="0": raise RuntimeError(login.error_msg)
     out=[]
     try:
@@ -49,7 +50,7 @@ def main():
             "sina_error":sina_error,
             "classification":"pending"})
           time.sleep(0.15)
-    finally: bs.logout()
+    finally: logout_with_slot(bs, connection_slot)
     # classify conservatively: do not infer zero or fill values automatically.
     for x in out:
       b=x["baostock"]; si=x["sina"]
