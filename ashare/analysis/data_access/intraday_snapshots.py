@@ -69,7 +69,8 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
     if actual_hash != entry.get("sha256"):
         raise ValueError(f"Persisted {board} collection SHA256 mismatch")
     payload = json.loads(artifact.read_text(encoding="utf-8"))
-    for key, value in (("board", board), ("trade_date", trade_date), ("target_time", target_time)):
+    for key, value in (("board", board), ("trade_date", trade_date), ("target_time", target_time),
+                       ("target_interval", manifest.get("target_interval"))):
         if payload.get(key) != value:
             raise ValueError(f"Persisted {board} collection {key} mismatch")
     stocks = list(payload.get("universe") or [item.get("stock") or {} for item in payload.get("stocks", [])])
@@ -81,7 +82,9 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
             normalized = dict(bar)
             normalized["dt"] = datetime.fromisoformat(str(bar["dt"]))
             bars.append(normalized)
-        results.append((stock, bars, dict(item.get("parse_stats") or {})))
+        stats = dict(item.get("parse_stats") or {})
+        stats["session_summary"] = dict(item.get("session_summary") or {})
+        results.append((stock, bars, stats))
     if len(stocks) != int(payload.get("universe_count", -1)):
         raise ValueError(f"Persisted {board} collection universe count mismatch")
     raw_failures = list(payload.get("failures") or payload.get("request_errors") or [])
