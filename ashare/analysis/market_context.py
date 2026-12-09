@@ -182,8 +182,29 @@ def analyze_market_context(
         and membership_coverage is not None and membership_coverage >= 1.0
         and membership_snapshot_status == "PASS" else "PARTIAL"
     )
+    sector_daily_breakdown = {}
+    for sector_type in ("industry", "concept"):
+        expected_rows = master[master["sector_type"].astype(str).eq(sector_type)] if "sector_type" in master.columns else master
+        if "index_available" in expected_rows.columns:
+            available = expected_rows["index_available"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
+            expected_rows = expected_rows[available]
+        actual_rows = daily[daily["sector_type"].astype(str).eq(sector_type)] if "sector_type" in daily.columns else daily.iloc[0:0]
+        expected_count = int(len(expected_rows.drop_duplicates(SECTOR_KEY)))
+        actual_count = int(len(actual_rows.drop_duplicates(SECTOR_KEY)))
+        sector_daily_breakdown[sector_type] = {
+            "expected_sector_count": expected_count,
+            "collected_sector_count": actual_count,
+            "coverage_ratio": actual_count / expected_count if expected_count else None,
+        }
+
     summary = {
         "status": context_status, "snapshot_version": snapshot_version,
+        "industry_expected_sector_count": sector_daily_breakdown["industry"]["expected_sector_count"],
+        "industry_collected_sector_count": sector_daily_breakdown["industry"]["collected_sector_count"],
+        "industry_sector_daily_coverage": _number(sector_daily_breakdown["industry"]["coverage_ratio"]),
+        "concept_expected_sector_count": sector_daily_breakdown["concept"]["expected_sector_count"],
+        "concept_collected_sector_count": sector_daily_breakdown["concept"]["collected_sector_count"],
+        "concept_sector_daily_coverage": _number(sector_daily_breakdown["concept"]["coverage_ratio"]),
         "sector_count": int(len(sectors)),
         "index_available_sector_count": int(expected_index_sectors),
         "membership_only_sector_count": int(max(len(master) - expected_index_sectors, 0)),
