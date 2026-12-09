@@ -239,7 +239,7 @@ def main():
       "daily_bar_coverage":{"expected_stocks":board_expected,"covered_stocks":board_covered,
           "coverage_ratio":board_coverage},
       "board_status":{k:{x:y for x,y in v.items() if x not in ("history","missing_codes","stale_codes")}
-          | {"missing_stock_count":len(v.get("missing_codes",[])),
+          | {"missing_stock_count":max(int(v.get("expected_stocks",0) or 0)-int(v.get("covered_stocks",0) or 0),0),
              "stale_stock_count":len(v.get("stale_codes",[]))}
           for k,v in board_data.items()},
       "market_context":market_context_summary,
