@@ -86,6 +86,19 @@ def verify_collection_receipt(
             return {"verification_status": mismatch, "status": "FAIL",
                     "receipt_path": str(path), "receipt": payload,
                     "expected_identity": expected}
+    details = payload.get("details") or {}
+    for path_key in ("snapshot_path", "report_path"):
+        recorded_path = details.get(path_key)
+        expected_hash = details.get(path_key + "_sha256")
+        if recorded_path and expected_hash:
+            actual_hash = file_sha256(recorded_path)
+            if actual_hash is None:
+                return {"verification_status": "SNAPSHOT_MISSING", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "missing_path": recorded_path}
+            if actual_hash != expected_hash:
+                return {"verification_status": "SNAPSHOT_SHA256_MISMATCH", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "snapshot_path": recorded_path,
+                        "expected_sha256": expected_hash, "actual_sha256": actual_hash}
     return {
         "verification_status": "VERIFIED",
         "status": str(payload.get("status", "UNKNOWN")).upper(),
