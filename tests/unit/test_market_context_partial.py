@@ -45,6 +45,9 @@ class MarketContextPartialSnapshotTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "PARTIAL")
             self.assertAlmostEqual(result["summary"]["sector_daily_coverage"], 0.0)
+            self.assertAlmostEqual(result["summary"]["industry_sector_daily_coverage"], 0.0)
+            self.assertEqual(result["summary"]["industry_expected_sector_count"], 1)
+            self.assertEqual(result["summary"]["industry_collected_sector_count"], 0)
             self.assertAlmostEqual(result["summary"]["membership_sector_coverage"], 1.0)
             self.assertTrue(any("2026-12-02_1530.csv" in item for item in result["missing_files"]))
 
