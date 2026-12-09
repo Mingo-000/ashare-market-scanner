@@ -17,7 +17,7 @@ from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.opening_collection import build_opening_collection_report
 from ashare.reporting.lifecycle import archive_report, finalize_report, record_archive_status
 from ashare.storage.paths import data_root, results_root
-from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.strategies.engine import execute_strategy
 
 BJ = timezone(timedelta(hours=8))
@@ -113,7 +113,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     market_version = "0945"
     market_receipt = (
-        verify_collection_receipt("opening_0945", trade_date, "market_context_0945")
+        verify_market_context_receipt("opening_0945", trade_date, "0945")
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
