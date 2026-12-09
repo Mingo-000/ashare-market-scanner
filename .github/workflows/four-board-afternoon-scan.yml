@@ -6,11 +6,31 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
+      collect_market:
+        description: "Collect Sina market environment and industry/concept sector quotes"
+        required: true
+        type: boolean
+        default: true
+      collect_intraday:
+        description: "Collect and analyze Tencent 5-minute stock bars"
+        required: true
+        type: boolean
+        default: true
+      collection_time:
+        description: "5-minute bar end time in Beijing time (HH:MM; range support follows in next step)"
+        required: true
+        type: string
+        default: "14:40"
       board_selection:
         description: "ALL or comma-separated SH,SZ,CY,STAR"
         required: false
         default: "ALL"
         type: string
+      send_email:
+        description: "Send final report email (turn off for tests)"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -31,7 +51,11 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_INTRADAY: ${{ inputs.collect_intraday }}
+      COLLECTION_TIME: ${{ inputs.collection_time || '14:40' }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.send_email == false && 'true' || 'false' }}
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -101,15 +125,16 @@ jobs:
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
           python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_context_sina_analysis -v
       - name: Collect 14:40 market context snapshot
+        if: ${{ inputs.collect_market }}
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then
             echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
           else
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; analysis will record and gate it"
           fi
-      - name: Collect and freeze four-board 14:35-14:40 K-line snapshots
-        env:
-          TARGET_TIME: "14:40"
+      - name: Collect and freeze selected four-board 5-minute K-line snapshots
+        if: ${{ inputs.collect_intraday }}
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots, generate report and quality-gate delivery
+        if: ${{ inputs.collect_intraday }}
         run: python -m ashare.orchestration.runner --task afternoon-1440
