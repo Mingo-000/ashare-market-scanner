@@ -25,7 +25,8 @@ class Opening0945CollectionTaskTests(unittest.TestCase):
             }
             with patch.dict(os.environ, {"COLLECT_MARKET": "false", "ASHARE_RUN_ID": "test-run"}, clear=True), \
                  patch("ashare.orchestration.opening_0945_task.run_backfill", return_value=collected), \
-                 patch("ashare.orchestration.opening_0945_task.MarketIndexCollector") as market:
+                 patch("ashare.orchestration.opening_0945_task.MarketIndexCollector") as market, \
+                 patch("ashare.orchestration.run_receipts.results_root", return_value=output / "receipts"):
                 result = run_opening_0945("2026-12-09")
 
             market.assert_not_called()
