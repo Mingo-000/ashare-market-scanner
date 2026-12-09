@@ -33,7 +33,8 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
     market_source_status = market.get("sector_daily", {}).get("status")
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_source_status in {"PASS", "AVAILABLE", "SKIPPED_ALREADY_COLLECTED"} else "FAIL")
+        else ("PASS" if market_source_status in {"PASS", "AVAILABLE"} else
+              "REUSED_EXISTING" if market_source_status == "ALREADY_COLLECTED" else "FAIL")
     )
     collection_manifest_path = os.path.join(collected["output_dir"], "manifest.json")
     try:
