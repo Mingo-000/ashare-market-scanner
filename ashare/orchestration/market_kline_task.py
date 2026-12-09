@@ -36,6 +36,14 @@ def parse_collection_window(value: str) -> tuple[str, str, str]:
     return start_time, target_time, interval
 
 
+def validate_market_context_cutoff(target_time: str, market_version: str, collect_market: bool = True) -> None:
+    if collect_market and str(market_version) > str(target_time).replace(":", ""):
+        raise ValueError(
+            f"market context version {market_version} is later than selected intraday cutoff {target_time}; "
+            "future market data is not allowed in historical/timepoint analysis"
+        )
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -53,11 +61,7 @@ def main(trade_date: str | None = None) -> int:
     selected_boards = parse_board_selection(os.getenv("BOARD_SELECTION", "ALL"))
     collection_start_time, target_time, target_interval = parse_collection_window(COLLECTION_TIME)
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
-    if collect_market and MARKET_CONTEXT_VERSION > target_time.replace(":", ""):
-        raise ValueError(
-            f"market context version {MARKET_CONTEXT_VERSION} is later than selected intraday cutoff {target_time}; "
-            "future market data is not allowed in historical/timepoint analysis"
-        )
+    validate_market_context_cutoff(target_time, MARKET_CONTEXT_VERSION, collect_market)
     results = []
     for board in selected_boards:
         try:
