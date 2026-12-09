@@ -4,6 +4,7 @@ import csv, json, re, time, os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -27,14 +28,14 @@ def write_report(x):
     print(json.dumps(x,ensure_ascii=False,indent=2),flush=True)
 
 def main():
-    t0=time.monotonic(); logged=False
+    t0=time.monotonic(); logged=False; connection_slot=None
     report={"tested_at_beijing":datetime.now(BJ).isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"universe_count":0,"board_counts":{},"processed_stocks":0,
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
       "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0}
     try:
-        login=bs.login()
+        login, connection_slot=login_with_slot(bs)
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
         logged=True
         cal=bs.query_trade_dates(start_date=(TODAY-timedelta(days=45)).isoformat(),end_date=TODAY.isoformat())
@@ -178,7 +179,7 @@ def main():
         report["fatal_error"]=repr(e)
     finally:
         if logged:
-            try: bs.logout()
+            try: logout_with_slot(bs, connection_slot)
             except Exception as e: report["logout_error"]=repr(e)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
