@@ -54,6 +54,11 @@ on:
 permissions:
   contents: write
 
+env:
+  ASHARE_RUN_ID: ${{ github.run_id }}
+  ASHARE_RUN_ATTEMPT: ${{ github.run_attempt }}
+  ASHARE_GITHUB_SHA: ${{ github.sha }}
+
 concurrency:
   group: four-board-1440-pipeline
   cancel-in-progress: false
