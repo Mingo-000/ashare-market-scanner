@@ -56,7 +56,7 @@ def build_opening_collection_report(
     }
     (root / "opening_collection_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     lines = [
-        "# 09:45 股票池前三根5分钟K线采集报告", "",
+        "# 09:45 股票池开盘阶段分析报告", "",
         f"- 交易日：{report['trade_date']}", f"- 股票池信号日：{report['signal_date']}",
         f"- 状态：{report['overall_status']}", f"- 股票池：{report['pool_count']}",
         f"- 完整股票：{report['complete_stock_count']}", f"- FAIL股票：{report['failed_stock_count']}",
@@ -76,7 +76,7 @@ def build_opening_collection_report(
         f"市场采集：{report['market_collection_status']}。\n"
         + "\n".join(f"数据失败：{item.get('type')}｜{item.get('status')}｜{item.get('missing_sources', item.get('missing_files', []))}" for item in failure_types)
         + "\n完整K线、分析特征和失败代码CSV见附件。")
-    body = ("<html><body><h2>09:45股票池前三根5分钟K线采集</h2><ul>"
+    body = ("<html><body><h2>09:45股票池开盘阶段分析</h2><ul>"
         f"<li>交易日：{html.escape(report['trade_date'])}</li><li>信号日：{html.escape(report['signal_date'])}</li>"
         f"<li>状态：{html.escape(report['overall_status'])}</li><li>股票池：{report['pool_count']}只</li>"
         f"<li>完整：{report['complete_stock_count']}只</li><li>FAIL：{report['failed_stock_count']}只</li>"
@@ -92,6 +92,6 @@ def build_opening_collection_report(
     ]
     if analysis_csv is not None:
         attachments.append(("opening_0945_analysis.csv",analysis_csv.read_bytes(),"csv"))
-    draft = {"subject": f"A股09:45股票池前三根5分钟K线｜{report['trade_date']}｜{report['overall_status']}",
+    draft = {"subject": f"A股09:45股票池开盘阶段分析｜{report['trade_date']}｜{report['overall_status']}",
         "plain_text": plain, "html_text": body, "attachments": attachments}
     return report, save_email_draft(draft, root)
