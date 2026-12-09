@@ -18,9 +18,8 @@ from ashare.providers.tencent import (
     KLINE_URL,
     TIMEOUT,
 )
-from ashare.collectors.trading_status import fetch_trading_statuses
 
-MAX_TARGET_BAR_RETRIES = 3
+MAX_TARGET_BAR_RETRIES = 1
 
 
 def parse_time(value):
@@ -128,7 +127,7 @@ def collect_board(
                 errors_by_code[code] = {"code": code, "error": repr(exc)[:160]}
 
     # Retry only request failures or stocks without exactly one target bar.
-    # Each stock receives at most three retries (four requests including attempt 1).
+    # Each stock receives at most one retry (two requests total).
     for retry_number in range(1, MAX_TARGET_BAR_RETRIES + 1):
         missing = [
             stock for stock in stocks
@@ -163,31 +162,20 @@ def collect_board(
             raw_failures.append({"code": code, "name": stock.get("name", ""), "board": board,
                 "failure_stage": "collection", "request_count": 1 + retry_counts[code],
                 "error": error, "data_status": "REQUEST_FAILED" if code in errors_by_code else "MISSING_TARGET_BAR"})
-    status_candidates = [item["code"] for item in raw_failures if item["data_status"] == "MISSING_TARGET_BAR"]
-    status_map = fetch_trading_statuses(status_candidates, trade_date) if status_candidates else {}
-    suspended, failures = [], []
-    for failure in raw_failures:
-        lookup = status_map.get(failure["code"], {})
-        failure["status_lookup"] = lookup
-        failure["tradestatus"] = lookup.get("tradestatus")
-        if lookup.get("status") == "SUSPENDED":
-            suspended.append({**failure, "data_status": "SUSPENDED", "status_source": lookup.get("source", "baostock")})
-        else:
-            if failure["data_status"] == "MISSING_TARGET_BAR":
-                failure["data_status"] = "MISSING_TARGET_BAR" if lookup.get("status") == "TRADING" else "UNKNOWN_STATUS_MISSING_BAR"
-            failures.append(failure)
+    # No suspension classification or exemption: two reads without a target bar = FAIL.
+    suspended, failures = [], raw_failures
     errors = failures
     request_errors = [item for item in failures if item.get("data_status") == "REQUEST_FAILED"]
     missing_target_codes = [item["code"] for item in failures if item.get("data_status") != "REQUEST_FAILED"]
-    suspended_codes = [item["code"] for item in suspended]
+    suspended_codes = []
     valid = len(results)
-    suspended_count = len(suspended)
+    suspended_count = 0
     failed_count = len(failures)
     coverage = valid / max(len(stocks), 1)
-    accounted_coverage = (valid + suspended_count) / max(len(stocks), 1)
-    tradable_universe = len(stocks) - suspended_count
-    tradable_coverage = valid / tradable_universe if tradable_universe > 0 else None
-    missing_target_bar_count = sum(item.get("data_status") in {"MISSING_TARGET_BAR", "UNKNOWN_STATUS_MISSING_BAR"} for item in failures)
+    accounted_coverage = coverage
+    tradable_universe = len(stocks)
+    tradable_coverage = coverage
+    missing_target_bar_count = sum(item.get("data_status") == "MISSING_TARGET_BAR" for item in failures)
     raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
@@ -197,6 +185,10 @@ def collect_board(
     artifact_dir.mkdir(parents=True, exist_ok=True)
     run_stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
     artifact = artifact_dir / f"{board}_{run_stamp}.json"
+    failure_csv = artifact_dir / f"{board}_{run_stamp}_failed_codes.csv"
+    pd.DataFrame([{"trade_date":trade_date,"board":board,"code":x.get("code",""),"name":x.get("name",""),
+        "status":x.get("data_status","FAIL"),"request_count":x.get("request_count",0),"error":x.get("error","")} for x in failures],
+        columns=["trade_date","board","code","name","status","request_count","error"]).to_csv(failure_csv,index=False,encoding="utf-8-sig")
     payload = {
         "trade_date": trade_date,
         "target_time": target_time,
@@ -216,6 +208,7 @@ def collect_board(
         "tradable_coverage": round(tradable_coverage, 6) if tradable_coverage is not None else None,
         "status": status,
         "failures": failures,
+        "failed_codes_csv": str(failure_csv),
         "universe": stocks,
         "target_bar_retry_attempts": retry_counts,
         "max_target_bar_retries": MAX_TARGET_BAR_RETRIES,
@@ -265,7 +258,7 @@ def collect_board(
         "valid_target_bars": valid, "missing_target_codes": missing_target_codes,
         "coverage": round(coverage, 6), "accounted_coverage": round(accounted_coverage, 6),
         "tradable_coverage": round(tradable_coverage, 6) if tradable_coverage is not None else None,
-        "status": status, "target_bar_retry_attempts": retry_counts, "raw_rows": raw,
+        "status": status, "target_bar_retry_attempts": retry_counts, "failed_codes_csv": str(failure_csv), "raw_rows": raw,
         "parsed_rows": parsed, "bad_rows": bad,
         "collection_file": str(artifact),
         "elapsed_seconds": round(time.monotonic() - started, 2),
