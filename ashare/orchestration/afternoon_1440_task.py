@@ -18,7 +18,7 @@ from ashare.analysis.market_context import analyze_market_context, attach_stock_
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
 from ashare.reporting.files import write_json_report
-from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
@@ -266,7 +266,7 @@ def main():
     market_context_version = str(collection_manifest.get("market_context_version") or os.getenv("MARKET_CONTEXT_VERSION", "1440"))
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     market_receipt = (
-        verify_collection_receipt("afternoon_1440", trade_date, "market_context_" + market_context_version)
+        verify_market_context_receipt("afternoon_1440", trade_date, market_context_version)
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
