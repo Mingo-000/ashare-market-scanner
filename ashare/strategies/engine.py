@@ -60,7 +60,7 @@ def execute_strategy(
             for row in rows
         ]
 
-    if strategy_id in {"intraday_1440", "daily_close"}:
+    if strategy_id in {"intraday_1440", "daily_close", "opening_0945"}:
         record, reason = definition.evaluator(features, effective_params)
     elif strategy_id == "daily_replay":
         record = definition.evaluator(features, effective_params)
