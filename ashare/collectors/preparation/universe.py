@@ -11,6 +11,7 @@ from pathlib import Path
 import baostock as bs
 
 from ashare.storage.paths import data_root, universe_path
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 from ashare.universe.rules import BOARDS, FIELDS, MINIMUMS, board_for
 
 BJ = timezone(timedelta(hours=8))
@@ -88,7 +89,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
     if require_today is None:
         require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
-    login = bs.login()
+    login, connection_slot = login_with_slot(bs)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     staged: dict[str, Path] = {}
@@ -142,7 +143,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
             "files": {board: str(targets[board]) for board in BOARDS},
         }
     finally:
-        bs.logout()
+        logout_with_slot(bs, connection_slot)
 
 
 def main() -> int:
