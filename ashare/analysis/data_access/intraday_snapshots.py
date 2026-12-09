@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from ashare.storage.paths import data_root
+from ashare.collectors.trading_status import fetch_trading_statuses
 
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 
@@ -83,7 +84,26 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
         results.append((stock, bars, dict(item.get("parse_stats") or {})))
     if len(stocks) != int(payload.get("universe_count", -1)):
         raise ValueError(f"Persisted {board} collection universe count mismatch")
-    errors = list(payload.get("failures") or payload.get("request_errors") or [])
+    raw_failures = list(payload.get("failures") or payload.get("request_errors") or [])
+    suspended = list(payload.get("suspended") or [])
+    if "suspended" not in payload:
+        legacy_missing = [
+            item for item in raw_failures
+            if "target_bar_missing" in str(item.get("error", "")).lower()
+            and item.get("data_status") != "REQUEST_FAILED"
+        ]
+        legacy_status = fetch_trading_statuses([item.get("code", "") for item in legacy_missing], trade_date) if legacy_missing else {}
+        for item in legacy_missing:
+            lookup = legacy_status.get(str(item.get("code", "")).zfill(6), {})
+            item["status_lookup"] = lookup
+            item["tradestatus"] = lookup.get("tradestatus")
+            if lookup.get("status") == "SUSPENDED":
+                suspended.append({**item, "data_status": "SUSPENDED", "status_source": lookup.get("source", "baostock")})
+    suspended_codes = {str(item.get("code", "")) for item in suspended}
+    for item in raw_failures:
+        if item.get("data_status") == "SUSPENDED":
+            suspended_codes.add(str(item.get("code", "")))
+    errors = [item for item in raw_failures if str(item.get("code", "")) not in suspended_codes]
     failed_codes = {str(item.get("code", "")) for item in errors}
     verified_results = []
     for stock, bars, stats in results:
@@ -96,7 +116,7 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
                 "failure_stage":"collection","error":"target_bar_missing_or_duplicated_in_snapshot"})
             failed_codes.add(code)
     results = verified_results
-    seen_codes = {str(stock.get("code", "")) for stock, _, _ in results} | failed_codes
+    seen_codes = {str(stock.get("code", "")) for stock, _, _ in results} | failed_codes | suspended_codes
     for stock in stocks:
         code = str(stock.get("code", ""))
         if code and code not in seen_codes:
@@ -105,19 +125,29 @@ def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, targe
             seen_codes.add(code)
     valid = len(results)
     universe = len(stocks)
+    suspended_count = len(suspended_codes)
     coverage = valid / max(universe, 1)
+    accounted_coverage = (valid + suspended_count) / max(universe, 1)
+    tradable_universe = universe - suspended_count
+    tradable_coverage = valid / tradable_universe if tradable_universe > 0 else None
     failed_count = len(errors)
-    status = "PASS" if universe > 0 and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED")
+    request_error_count = sum(item.get("data_status") == "REQUEST_FAILED" for item in errors)
+    missing_target_bar_count = sum(item.get("data_status") in {"MISSING_TARGET_BAR", "UNKNOWN_STATUS_MISSING_BAR"} for item in errors)
+    status = "PASS" if universe > 0 and valid + suspended_count == universe and failed_count == 0 else ("PARTIAL" if valid + suspended_count > 0 else "FAILED")
     return {
         "stocks": stocks, "results": results, "errors": errors, "failures": errors,
-        "failed_count": failed_count,
+        "suspended": suspended, "suspended_count": suspended_count, "suspended_codes": sorted(suspended_codes),
+        "failed_count": failed_count, "request_error_count": request_error_count,
+        "missing_target_bar_count": missing_target_bar_count,
         "valid_target_bars": valid, "raw_rows": int(payload.get("raw_rows", 0)),
         "parsed_rows": int(payload.get("parsed_rows", 0)), "bad_rows": int(payload.get("bad_rows", 0)),
         "collection_file": str(artifact), "collection_sha256": actual_hash,
         "collection_manifest_file": str(manifest_path),
         "collection_manifest_status": manifest.get("status"),
         "collected_at_bj": entry.get("collected_at_bj") or payload.get("collected_at"),
-        "universe_count": universe, "coverage": round(coverage, 4), "status": status,
-        "collection_run_id": run_id, "target_time": target_time,
+        "universe_count": universe, "coverage": round(coverage, 6),
+        "accounted_coverage": round(accounted_coverage, 6),
+        "tradable_coverage": round(tradable_coverage, 6) if tradable_coverage is not None else None,
+        "status": status, "collection_run_id": run_id, "target_time": target_time,
         "target_interval": manifest.get("target_interval"), "snapshot_version": snapshot_version,
     }

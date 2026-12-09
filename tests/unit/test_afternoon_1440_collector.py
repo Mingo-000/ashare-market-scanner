@@ -60,10 +60,11 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             self.assertEqual(payload["stocks"][0]["bars"][0]["dt"], "2026-12-04T14:40:00")
             self.assertEqual(payload["request_errors"], [])
 
+    @patch("ashare.collectors.afternoon_1440.fetch_trading_statuses", return_value={})
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
     @patch("ashare.storage.paths.data_root")
-    def test_missing_target_bar_is_retried_three_times_then_marked_fail(self, data_root, load_universe, fetch_mock):
+    def test_missing_target_bar_is_retried_three_times_then_marked_fail(self, data_root, load_universe, fetch_mock, status_mock):
         with tempfile.TemporaryDirectory() as temp_dir:
             data_root.return_value = Path(temp_dir)
             load_universe.return_value = [self.stock]
@@ -76,6 +77,24 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             self.assertEqual(result["target_bar_retry_attempts"]["600001"], 3)
             self.assertEqual(result["stocks"], [self.stock])
             self.assertEqual(fetch_mock.call_count, 4)
+
+    @patch("ashare.collectors.afternoon_1440.fetch_trading_statuses")
+    @patch("ashare.collectors.afternoon_1440.fetch")
+    @patch("ashare.collectors.afternoon_1440.load_universe")
+    @patch("ashare.storage.paths.data_root")
+    def test_missing_target_bar_confirmed_suspended_is_not_a_failure(self, data_root, load_universe, fetch_mock, status_mock):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_root.return_value = Path(temp_dir)
+            load_universe.return_value = [self.stock]
+            fetch_mock.return_value = (self.stock, [], {"raw": 0, "parsed": 0, "bad": 0})
+            status_mock.return_value = {"600001": {"status": "SUSPENDED", "tradestatus": "0", "source": "baostock", "attempts": 1}}
+            result = collect_board("main_sh", "2026-12-04", target_time="11:10", max_workers=1)
+        self.assertEqual(result["valid_target_bars"], 0)
+        self.assertEqual(result["suspended_count"], 1)
+        self.assertEqual(result["failed_count"], 0)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["suspended_codes"], ["600001"])
+        self.assertEqual(result["failures"], [])
 
     @patch("ashare.collectors.afternoon_1440.fetch")
     @patch("ashare.collectors.afternoon_1440.load_universe")
