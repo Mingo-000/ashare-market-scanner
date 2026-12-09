@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ashare.reporting.lifecycle import validate_report
+from ashare.reporting.lifecycle import validate_report, write_manifest
 
 
 class DailyCloseReportDeliveryTests(unittest.TestCase):
@@ -42,6 +42,13 @@ class DailyCloseReportDeliveryTests(unittest.TestCase):
 
             self.assertEqual(quality["status"], "PASS")
             self.assertEqual(quality["errors"], [])
+
+            manifest_path = write_manifest(
+                "daily_close", report, root, quality, run_id="unit-test",
+            )
+            import json
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "DIAGNOSTIC_NOT_FORMAL")
 
 
 if __name__ == "__main__":
