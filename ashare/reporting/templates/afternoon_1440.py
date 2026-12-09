@@ -38,7 +38,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     selection_text = (
         f"市场数据={'是' if collection_selection.get('collect_market') else '否'}；"
         f"日内数据={'是' if collection_selection.get('collect_intraday') else '否'}；"
-        f"板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}"
+        f"板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}；市场版本={collection_selection.get('market_context_version', '1440')}"
     )
     failures = int(report.get("failed_total", 0))
     collection_failures = int(report.get("collection_fail_count", 0))
