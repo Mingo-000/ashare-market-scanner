@@ -13,7 +13,7 @@ from ashare.orchestration.board_selection import BOARD_CODES, parse_board_select
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = BOARD_CODES
-TARGET_TIME = os.getenv("TARGET_TIME", "14:40").strip()
+TARGET_TIME = os.getenv("COLLECTION_TIME", os.getenv("TARGET_TIME", "14:40")).strip()
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
