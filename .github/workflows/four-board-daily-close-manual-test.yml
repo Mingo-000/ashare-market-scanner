@@ -33,15 +33,60 @@ on:
         required: false
         type: string
 
+# This main-branch workflow is only a dispatch bridge. It never runs business
+# code or collects data. It forwards the request to the approved development
+# branch, where the actual workflow pins and executes that branch's event SHA.
 permissions:
+  actions: write
   contents: read
 
 jobs:
-  safety-guard:
-    if: ${{ github.ref == 'refs/heads/main' }}
+  dispatch-development-branch:
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_REF: release/0926-1530-business-clean-20261209
+      COLLECT_DAILY: ${{ inputs.collect_daily }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      ANALYZE: ${{ inputs.analyze }}
+      BOARD_SELECTION: ${{ inputs.board_selection }}
+      SEND_EMAIL: ${{ inputs.send_email }}
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Require selecting the development branch
+      - name: Dispatch exact development branch workflow
+        shell: bash
         run: |
-          echo "::error::This is only a registration stub on main. Select release/0926-1530-business-clean-20261209 in the branch selector."
-          exit 1
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main" || {
+            echo "::error::Dispatch bridge must run from main"; exit 1;
+          }
+          payload="$(jq -n \
+            --arg ref "$TARGET_REF" \
+            --arg collect_daily "$COLLECT_DAILY" \
+            --arg collect_market "$COLLECT_MARKET" \
+            --arg analyze "$ANALYZE" \
+            --arg board_selection "$BOARD_SELECTION" \
+            --arg send_email "$SEND_EMAIL" \
+            --arg trade_date "$TRADE_DATE" \
+            '{ref:$ref,inputs:{collect_daily:$collect_daily,collect_market:$collect_market,analyze:$analyze,board_selection:$board_selection,send_email:$send_email,trade_date:$trade_date}}')"
+          response_file="$(mktemp)"
+          http_code="$(curl -sS -o "$response_file" -w '%{http_code}' \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/four-board-daily-close-manual-test.yml/dispatches" \
+            -d "$payload")"
+          if [[ "$http_code" != "204" ]]; then
+            echo "::error::Branch workflow dispatch failed with HTTP $http_code"
+            cat "$response_file"
+            rm -f "$response_file"
+            exit 1
+          fi
+          rm -f "$response_file"
+          echo "Branch dispatch accepted."
+          echo "Target ref: $TARGET_REF"
+          echo "The branch workflow will execute its own immutable github.sha."
+          echo "send_email=$SEND_EMAIL (formal email remains disabled unless explicitly enabled)"
