@@ -93,21 +93,6 @@
       "sha256": "3ec2384088634845f3e6ef1be6d904eddcd69bfde4e6530f8d65a2a09b5f5054"
     },
     {
-      "path": "close_main_sh_603708.png",
-      "size_bytes": 58930,
-      "sha256": "6c5fe40df57284210771ebebfdb631cfe21dd216be630b90ae3ce6923902e6d1"
-    },
-    {
-      "path": "close_main_sh_603983.png",
-      "size_bytes": 62821,
-      "sha256": "546e7fe39bc9f249388a6c123a3214d6085933fb796149cd0d5f0fe49a50e35f"
-    },
-    {
-      "path": "close_main_sh_605338.png",
-      "size_bytes": 59227,
-      "sha256": "9c12507c597e1fb3ca8fe942b5341d1a7d36e9706997b92d7ecbba81a83baa9d"
-    },
-    {
       "path": "email_body.html",
       "size_bytes": 1261,
       "sha256": "5b67ffcd72c3affd6fe8d624f116712fde8df03dec53cf36d2d8f3c667e506f5"
@@ -150,8 +135,14 @@
   ],
   "archive": {
     "branch": "reports",
-    "commit_sha": null,
-    "path": null,
-    "status": "PENDING"
+    "commit_sha": "547fdd94ab01f9bbf8fd2bb4c36e203d54f03d7a",
+    "path": "test/daily_close/2026/2026-12-07/test-48232948462-1530",
+    "status": "ARCHIVED",
+    "compressed_files": [],
+    "excluded_chart_files": [
+      "close_main_sh_603708.png",
+      "close_main_sh_603983.png",
+      "close_main_sh_605338.png"
+    ]
   }
 }
