@@ -1104,3 +1104,17 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - **未执行任何上述测试。** 当前无新增Run ID；没有真实E2E、没有邮件投递验收、没有reports归档回读SHA验收。所有测试/业务E2E状态保持PENDING。
 - 下一步：先分别在四个Actions页面以`validation_only=true`运行单测/编译；修复所有失败后，再按用户确认顺序做隔离业务E2E（15:30、14:40、09:26、09:45），测试邮件关闭；验证报告/归档SHA后再讨论正式邮件和日常生产启用。
 - 15:30验证入口：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/four-board-daily-close.yml)；14:40：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/four-board-afternoon-scan.yml)；09:26：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/auction-analysis.yml)；09:45：[Actions workflow](https://github.com/Mingo-000/ashare-market-scanner/actions/workflows/opening-pool-0945.yml)。
+
+## 2026-12-10 四项工作流 Run ID / Attempt / Commit SHA 核验机制
+
+- 状态：`IMPLEMENTED_PENDING_VALIDATION`（仅开发分支；未合并main、未启用生产）。
+- 基线：main SHA `2d5345624d5b205090d48c0f79e4d63894d50560`。
+- 开发分支：`feat/run-id-collection-verification`。
+- 新增公共能力：`ashare/orchestration/run_receipts.py`。每项采集结果生成独立receipt，绑定GitHub Actions `run_id`、`run_attempt`、`commit_sha`、交易日期、工作流、数据组件及状态；对快照、报告和清单文件保存SHA256，分析阶段逐项核验身份、范围和文件SHA。
+- 四项工作流统一注入 `ASHARE_RUN_ID`、`ASHARE_RUN_ATTEMPT`、`ASHARE_GITHUB_SHA`；15:30/14:40使用工作流key写入market/daily/intraday receipts；09:26/09:45在各自采集编排中写入market及股票池数据receipts。
+- 分析阶段不再仅凭交易日期判定本次采集成功。receipt缺失、Run ID/Attempt/Commit SHA不匹配或文件SHA变化时，标记为`REUSED_EXISTING`/核验失败并计入数据质量诊断；市场采集状态与当前数据可用性分开，已有快照仍可用于诊断分析，但不得冒充本次PASS。
+- 14:40清单路径和09:45采集目录增加Attempt维度，避免同一Run重跑时混淆不同Attempt产物。
+- 新增`tests/unit/test_run_receipts.py`；扩展14:40 Attempt隔离路径测试；四项工作流验证步骤已加入receipt测试及编译检查。
+- 尚未在Runner执行compileall/单测/故障注入E2E；尚未验证四项真实采集、邮件投递或归档回读SHA。不得标记验收通过。
+- 本次未触发Actions，不采集、不发邮件、不修改正式schedule/外部cron、不删除或覆盖权威数据；所有改动仍在上述开发分支。
+- 下一步：先完成静态diff审查与隔离测试，再按第2节发布门禁审查；未经用户明确确认不得合并main。
