@@ -78,7 +78,11 @@ def analyze_market_context(
     daily_path = resolved["sector_daily"]
     membership_manifest = resolved["membership_manifest"]
     files = {"sector_master": master_path, "sector_daily": daily_path, "members": members_path}
-    missing = [str(path) for path in files.values() if path is None or not path.is_file()]
+    missing = [
+        f"{key}:{path if path is not None else 'NOT_FOUND'}"
+        for key, path in files.items()
+        if path is None or not path.is_file()
+    ]
     master = (
         read_market_context_csv(master_path)
         if master_path is not None and master_path.is_file()
