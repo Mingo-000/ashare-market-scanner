@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/historical_opening_data.py ashare/orchestration/opening_0945_task.py ashare/orchestration/opening_0945_analysis_task.py ashare/analysis/opening_0945.py ashare/strategies/opening_0945.py ashare/strategies/registry.py ashare/strategies/engine.py ashare/reporting/opening_collection.py ashare/reporting/templates/auction.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_historical_opening_data tests.unit.test_opening_0945_analysis tests.unit.test_opening_0945_reporting tests.unit.test_reporting_lifecycle -v
+          python -m unittest tests.unit.test_historical_opening_data tests.unit.test_opening_0945_analysis tests.unit.test_opening_0945_reporting tests.unit.test_reporting_lifecycle tests.unit.test_strategy_layer_architecture -v
           python -c "import pandas, requests, baostock"
       - name: Analyze opening pool, evaluate registered strategy, send report and archive
         if: ${{ !inputs.validation_only }}
