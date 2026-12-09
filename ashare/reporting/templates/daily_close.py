@@ -80,9 +80,18 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
                         (Path(candidate_csv).name, Path(candidate_csv).read_bytes(), "csv")]}
 
 def render_markdown(report: Mapping[str, Any]) -> str:
+    selection = report.get("collection_selection", {})
+    board_aliases = {"main_sh": "SH", "main_sz": "SZ", "chinext": "CY", "star": "STAR"}
+    selected_board_text = ",".join(
+        board_aliases.get(item, item) for item in selection.get("board_selection", [])
+    ) or "未选择"
+    selection_line = (
+        f"- 采集范围：市场数据={'是' if selection.get('collect_market') else '否'}；"
+        f"个股日线={'是' if selection.get('collect_daily') else '否'}；板块={selected_board_text}"
+    )
     lines = [f"# A股收盘筛选｜{report.get('trade_date', 'UNKNOWN')}", "",
         f"- 数据质量状态：{report.get('data_quality_status', 'UNASSESSED')}",
-        f"- 采集范围：市场数据={'是' if report.get('collection_selection', {}).get('collect_market') else '否'}；个股日线={'是' if report.get('collection_selection', {}).get('collect_daily') else '否'}；板块={','.join({'main_sh': 'SH', 'main_sz': 'SZ', 'chinext': 'CY', 'star': 'STAR'}.get(item, item) for item in report.get('collection_selection', {}).get('board_selection', [])) or '未选择'}",
+        selection_line,
         f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
         f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
         f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}",
