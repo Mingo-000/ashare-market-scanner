@@ -73,6 +73,27 @@ class ReportingLifecycleTests(unittest.TestCase):
             self.assertEqual(metadata["compressed_size_bytes"], len(payload))
             self.assertEqual(path.read_bytes(), original)
 
+    def test_auction_diagnostic_report_passes_artifact_gate_with_missing_market_data(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "auction_full_pool_analysis.csv").write_text("code,name\n", encoding="utf-8")
+            report = {
+                "trade_date": "2026-12-09",
+                "pool_count": 0,
+                "data_quality_status": "FAIL",
+                "market_context": {
+                    "status": "MISSING",
+                    "input_completeness_status": "PARTIAL",
+                },
+            }
+            result = validate_report("auction", report, root, [])
+            manifest_path = write_manifest(
+                "auction", report, root, result, run_id="auction-test",
+            )
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "PASS", result["errors"])
+        self.assertEqual(manifest["status"], "DIAGNOSTIC_NOT_FORMAL")
+
     def test_intraday_candidate_below_80_does_not_require_a_chart(self):
         with tempfile.TemporaryDirectory() as temp:
             report = {
