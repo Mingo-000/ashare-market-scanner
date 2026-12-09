@@ -17,6 +17,13 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
         f"概念涨幅均值 {concept.get('average_change_pct')}%、上涨比例 {concept.get('positive_change_ratio')}、"
         f"量能变化 {concept.get('average_volume_change_pct')}%、正流入比例 {concept.get('positive_main_flow_ratio')}。")
     data_status = market.get("data_quality_status", "UNASSESSED")
+    selection = market.get("collection_selection", {})
+    selected_boards = selection.get("board_selection", [])
+    selection_text = (
+        f"采集范围：市场数据={'是' if selection.get('collect_market') else '否'}；"
+        f"个股日线={'是' if selection.get('collect_daily') else '否'}；"
+        f"板块={','.join(selected_boards) if selected_boards else '未选择'}。"
+    )
     coverage = market.get("daily_bar_coverage", {})
     coverage_text = (
         f"日线覆盖：{coverage.get('covered_stocks', 0)}/{coverage.get('expected_stocks', 0)}"
@@ -29,12 +36,12 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
         + (f"｜比例：{item.get('coverage_ratio'):.2%}" if isinstance(item.get("coverage_ratio"), (int, float)) else "")
         for item in failures
     ]
-    plain = [f"日期：{date}", f"数据质量状态：{data_status}", coverage_text,
+    plain = [f"日期：{date}", f"数据质量状态：{data_status}", selection_text, coverage_text,
         f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
         "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。", context,
         *failure_lines]
     html = [f"<html><body><h2>A股收盘筛选｜{escape(str(date))}</h2>",
-        f"<p><b>数据质量状态：{escape(str(data_status))}</b>｜{escape(coverage_text)}</p>",
+        f"<p><b>数据质量状态：{escape(str(data_status))}</b>｜{escape(selection_text)}｜{escape(coverage_text)}</p>",
         f"<p>沪深主板同时符合A/B形态（A或B）且收盘涨停：<b>{len(candidates)}只</b>。仅列交集，不列AB或涨停单独命中者。</p>",
         f"<p>{escape(context)}</p>"]
     if failures:
@@ -73,6 +80,7 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
 def render_markdown(report: Mapping[str, Any]) -> str:
     lines = [f"# A股收盘筛选｜{report.get('trade_date', 'UNKNOWN')}", "",
         f"- 数据质量状态：{report.get('data_quality_status', 'UNASSESSED')}",
+        f"- 采集范围：市场数据={'是' if report.get('collection_selection', {}).get('collect_market') else '否'}；个股日线={'是' if report.get('collection_selection', {}).get('collect_daily') else '否'}；板块={','.join(report.get('collection_selection', {}).get('board_selection', [])) or '未选择'}",
         f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
         f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
         f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}",
