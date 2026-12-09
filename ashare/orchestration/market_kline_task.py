@@ -52,6 +52,12 @@ def main(trade_date: str | None = None) -> int:
     started = datetime.now(BJ)
     selected_boards = parse_board_selection(os.getenv("BOARD_SELECTION", "ALL"))
     collection_start_time, target_time, target_interval = parse_collection_window(COLLECTION_TIME)
+    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    if collect_market and MARKET_CONTEXT_VERSION > target_time.replace(":", ""):
+        raise ValueError(
+            f"market context version {MARKET_CONTEXT_VERSION} is later than selected intraday cutoff {target_time}; "
+            "future market data is not allowed in historical/timepoint analysis"
+        )
     results = []
     for board in selected_boards:
         try:
