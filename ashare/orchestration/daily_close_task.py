@@ -204,9 +204,9 @@ def main():
         market_summary=market_context_summary.get("summary",{})
         quote_coverage=market_summary.get("sector_daily_coverage")
         member_coverage=market_summary.get("membership_sector_coverage")
-        missing_names=[Path(str(item)).name.lower() for item in market_context_summary.get("missing_files",[])]
-        quote_missing=("sector_daily" in " ".join(missing_names))
-        members_missing=any(token in " ".join(missing_names) for token in ("sector_master","members"))
+        missing_text=" ".join(str(item).lower() for item in market_context_summary.get("missing_files",[]))
+        quote_missing="sector_daily:" in missing_text
+        members_missing=any(token in missing_text for token in ("sector_master:","members:"))
         if quote_missing or (isinstance(quote_coverage,(int,float)) and quote_coverage < 1.0):
             expected_sectors=int(market_summary.get("index_available_sector_count",0) or 0)
             failure_types.append({"type":"industry_concept_sector_quotes","status":"FAIL",
