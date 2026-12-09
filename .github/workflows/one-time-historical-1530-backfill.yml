@@ -150,7 +150,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/dev_code
           ALLOW_INCOMPLETE_DAILY: "true"
-          DAILY_FETCH_WORKERS: "3"
+          DAILY_FETCH_WORKERS: "1"
           HISTORY_DAYS: "1"
         run: |
           set -euo pipefail
