@@ -10,7 +10,7 @@ from ashare.storage.paths import data_root, universe_path, results_root
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
-MAX_REQUEST_ATTEMPTS = 3
+MAX_REQUEST_ATTEMPTS = 2
 DEFAULT_FETCH_WORKERS = 3
 MAX_FETCH_WORKERS = 4
 
@@ -225,17 +225,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         volume=r.get("volume","").strip()
                         amount=r.get("amount","").strip()
                         repair_note=None
-                        # BaoStock documents suspended daily bars as unchanged OHLC,
-                        # zero volume/amount, and blank turnover. Only repair blank
-                        # volume/amount when the explicit status is suspended and
-                        # all four valid OHLC values are identical.
-                        if status=="0" and not missing_prices and not malformed:
-                            if len(set(nums.values()))==1:
-                                if not volume: volume="0"
-                                if not amount: amount="0"
-                                repair_note="suspended_status_confirmed_zero_volume_amount"
-                            else:
-                                malformed.append("suspended_ohlc_not_identical")
+                        # No suspension-specific zero-fill: missing values remain invalid.
                         missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
                         for k,v in (("volume",volume),("amount",amount)):
                             if v:
@@ -333,6 +323,23 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
                 duplicate_rows==0 and not errors and not storage_conflicts)
+        failure_rows=[]
+        error_by_code={str(x.get("code","")):x for x in errors}
+        for item in results:
+            missing_dates_for_stock=item.get("missing_dates",[])
+            if item.get("rows",0)==0 or item.get("invalid_rows",0)>0 or missing_dates_for_stock or item.get("code") in error_by_code:
+                err=error_by_code.get(str(item.get("code","")), {})
+                failure_rows.append({"trade_date":TODAY.isoformat(),"board":BOARD,"code":item.get("code",""),
+                    "name":item.get("name",""),"failed_dates":";".join(missing_dates_for_stock),
+                    "status":"FAIL","error":err.get("error","missing/invalid daily rows after two total requests"),
+                    "attempts":err.get("attempts",MAX_REQUEST_ATTEMPTS)})
+        failure_csv=results_root("board-daily-collection")/(BOARD+"_failed_codes.csv")
+        failure_csv.parent.mkdir(parents=True,exist_ok=True)
+        with failure_csv.open("w",newline="",encoding="utf-8-sig") as wf:
+            writer=csv.DictWriter(wf,fieldnames=["trade_date","board","code","name","failed_dates","status","error","attempts"])
+            writer.writeheader(); writer.writerows(failure_rows)
+        report["failed_codes_csv"]=str(failure_csv)
+        report["failed_code_count"]=len(failure_rows)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
           "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
