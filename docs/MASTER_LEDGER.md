@@ -1119,3 +1119,11 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 尚未在Runner执行compileall/单测/故障注入E2E；尚未验证四项真实采集、邮件投递或归档回读SHA。不得标记验收通过。
 - 本次未触发Actions，不采集、不发邮件、不修改正式schedule/外部cron、不删除或覆盖权威数据；所有改动仍在上述开发分支。
 - 下一步：先完成静态diff审查与隔离测试，再按第2节发布门禁审查；未经用户明确确认不得合并main。
+
+
+## 2026-12-10 Run Receipt身份缺失测试环境修正
+
+- 针对14:40 Run [48370318700](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48370318700)中77项测试仅1项失败的情况，确认失败测试仅删除了ASHARE_RUN_ATTEMPT/ASHARE_GITHUB_SHA，但GitHub Actions运行环境仍提供GITHUB_RUN_ATTEMPT/GITHUB_SHA备用变量。
+- current_run_identity()从GitHub原生变量回退读取身份是预期行为，不修改生产校验逻辑，不放宽缺失身份FAIL-CLOSED规则。
+- 已修正tests/unit/test_run_receipts.py::test_missing_attempt_or_commit_identity_fails_closed：模拟Attempt缺失时同时清空GITHUB_RUN_ATTEMPT；模拟Commit SHA缺失时同时清空GITHUB_SHA。其他测试和业务逻辑不变。
+- 测试修正提交：65ef4a3c22fcec710ff22c37321cb75a2472b772（直接提交main）。本次提交后仍须执行14:40 validation_only专项回归；在新Run全部通过前，状态为FIX_COMMITTED_PENDING_VALIDATION，不得启动真实采集、分析、邮件或归档链路。
