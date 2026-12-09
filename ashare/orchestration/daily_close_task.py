@@ -3,7 +3,7 @@
 import json, os
 from datetime import datetime, timedelta, timezone
 import pandas as pd
-from ashare.storage.paths import results_root
+from ashare.storage.paths import data_root, results_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
@@ -127,7 +127,16 @@ def main():
             continue
         print("VERIFY_COLLECTION",board,flush=True)
         board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
-        receipt_valid = board_receipt.get("verification_status") == "VERIFIED"
+        receipt_details = (board_receipt.get("receipt") or {}).get("details") or {}
+        expected_snapshot = data_root() / "boards" / board / "daily" / (date + ".csv")
+        expected_report = results_root("board-daily-collection") / (board + "_baostock_report.json")
+        receipt_paths_match = (
+            str(receipt_details.get("snapshot_path") or "") == str(expected_snapshot)
+            and str(receipt_details.get("report_path") or "") == str(expected_report)
+        )
+        receipt_valid = board_receipt.get("verification_status") == "VERIFIED" and receipt_paths_match
+        if board_receipt.get("verification_status") == "VERIFIED" and not receipt_paths_match:
+            board_receipt = {**board_receipt, "verification_status": "DAILY_SNAPSHOT_PATH_MISMATCH", "status": "FAIL"}
         collection_status = board_receipt.get("status") if receipt_valid else "FAIL"
         if not receipt_valid:
             try:
