@@ -138,7 +138,7 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
             "error": "FAIL",
             "fail": "FAIL",
             "empty": "FAIL",
-            "no_auction_rows_for_trade_date": "NO_TRADE_RECORD",
+            "no_auction_rows_for_trade_date": "FAIL",
             "suspended": "FAIL",
             "no_trade_record": "FAIL",
             "request_failed": "FAIL",
