@@ -76,6 +76,10 @@ def verify_collection_receipt(
     except (OSError, json.JSONDecodeError) as exc:
         return {"verification_status": "INVALID_RECEIPT", "status": "FAIL",
                 "receipt_path": str(path), "error": repr(exc)}
+    for field, expected_value in (("workflow", workflow), ("trade_date", trade_date), ("component", component)):
+        if str(payload.get(field, "")) != expected_value:
+            return {"verification_status": "RECEIPT_SCOPE_MISMATCH", "status": "FAIL",
+                    "receipt_path": str(path), "receipt": payload, "mismatched_field": field}
     expected = current_run_identity()
     for field, mismatch in (
         ("run_id", "RUN_ID_MISMATCH"),
