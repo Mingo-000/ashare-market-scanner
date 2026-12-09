@@ -10,7 +10,8 @@ def record(name,fn):
 
 def baostock_test():
     import baostock as bs
-    lg=bs.login()
+    from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+    lg, connection_slot=login_with_slot(bs)
     if lg.error_code!="0": raise RuntimeError(lg.error_msg)
     try:
         rs=bs.query_all_stock(day="2026-11-30")
@@ -23,7 +24,7 @@ def baostock_test():
         while q.next(): bars.append(q.get_row_data())
         if q.error_code!="0": raise RuntimeError(q.error_msg)
         return {"stock_count":len(rows),"sample_stock_rows":rows[:3],"sample_bar_count":len(bars),"sample_bars":bars[-3:]}
-    finally: bs.logout()
+    finally: logout_with_slot(bs, connection_slot)
 
 def sina_test():
     url="https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
