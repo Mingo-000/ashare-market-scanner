@@ -324,6 +324,7 @@ def main(trade_date: str | None = None):
         and audits_by_code[str(stock["code"]).zfill(6)].get("status") in {"empty", "no_auction_rows_for_trade_date", "partial"}
     ]
     status_map = fetch_trading_statuses(status_candidates, trade_date, timeout_seconds=30) if status_candidates else {}
+    stock_audit_by_code = {str(item.get("code", "")).zfill(6): item for item in stock_audits}
     final_result_records = []
     for stock in pool:
         code = str(stock["code"]).zfill(6)
@@ -352,6 +353,15 @@ def main(trade_date: str | None = None):
         audit["data_status"] = final_record["row_status"]
         audit["status_source"] = lookup.get("source", "")
         audit["tradestatus"] = lookup.get("tradestatus", "")
+        audit_row = stock_audit_by_code.get(code)
+        if audit_row is not None:
+            audit_row.update({
+                "data_status": final_record["row_status"],
+                "status_source": lookup.get("source", ""),
+                "tradestatus": lookup.get("tradestatus", ""),
+                "status_lookup": lookup or None,
+                "source_status": source_status,
+            })
         if audit.get("error") and final_record["row_status"] != "COMPLETE":
             final_record["error"] = str(audit.get("error"))[:300]
         final_result_records.append(final_record)
@@ -434,6 +444,9 @@ def main(trade_date: str | None = None):
         "final_result_not_attempted_stock_count": final_not_attempted,
         "final_result_unrecorded_stock_count": final_unrecorded,
         "final_result_accounted_stock_count": final_accounted,
+        "final_result_source_error_stock_count": status_counts.get("SOURCE_ERROR", 0),
+        "final_result_status_counts": dict(status_counts),
+        "raw_snapshot_status_counts": dict(Counter(x.get("status", "UNKNOWN") for x in stock_audits)),
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
         "final_result_accounted_coverage_rate": round(final_accounted / len(pool), 6) if pool else 1.0,
         "final_result_tradable_coverage_rate": round(final_complete / final_tradable_universe, 6) if final_tradable_universe > 0 else None,

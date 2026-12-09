@@ -68,14 +68,14 @@ class AuctionFinalResultTests(unittest.TestCase):
     def test_missing_0926_row_is_data_missing_not_strategy_failure(self):
         rows = pd.DataFrame([{"时间": "2026-12-03 09:25:00", "收盘": 4.26, "最新价": 4.26}])
         result = standardize_final_result(rows, STOCK, "2026-12-03", "collected")
-        self.assertEqual(result["row_status"], "MISSING")
+        self.assertEqual(result["row_status"], "MISSING_TARGET_BAR")
         self.assertEqual(result["auction_price"], "")
 
     def test_source_failure_is_not_reported_as_strategy_failure(self):
         result = standardize_final_result(
             pd.DataFrame(), STOCK, "2026-12-03", "collected", "error"
         )
-        self.assertEqual(result["row_status"], "SOURCE_ERROR")
+        self.assertEqual(result["row_status"], "REQUEST_FAILED")
         self.assertEqual(result["auction_price"], "")
 
     def test_duplicate_0926_rows_are_anomalous(self):
@@ -101,12 +101,54 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["row_status"], "ANOMALOUS_PREVIOUS_VOLUME")
         self.assertEqual(result["auction_volume_to_prevday_pct"], "")
 
+
+    def test_suspended_status_is_explicit_and_not_a_missing_bar(self):
+        result = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "suspended"
+        )
+        self.assertEqual(result["row_status"], "SUSPENDED")
+        self.assertEqual(result["auction_price"], "")
+
+    def test_no_trade_record_and_unknown_status_are_distinct(self):
+        no_record = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "no_trade_record"
+        )
+        unknown = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "unknown_status_no_auction_record"
+        )
+        self.assertEqual(no_record["row_status"], "NO_TRADE_RECORD")
+        self.assertEqual(unknown["row_status"], "UNKNOWN_STATUS_NO_AUCTION_RECORD")
+
+    def test_request_and_parse_failures_are_distinct(self):
+        request_failed = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "request_failed"
+        )
+        parse_failed = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "collected", "parse_failed"
+        )
+        self.assertEqual(request_failed["row_status"], "REQUEST_FAILED")
+        self.assertEqual(parse_failed["row_status"], "PARSE_FAILED")
+
+    def test_persistence_does_not_downgrade_existing_suspended_record(self):
+        suspended = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "first", "suspended"
+        )
+        unknown = standardize_final_result(
+            pd.DataFrame(), STOCK, "2026-12-03", "retry", "unknown_status_no_auction_record"
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "auction_final.csv"
+            self.assertEqual(persist_final_result_records(path, [suspended]), 1)
+            self.assertEqual(persist_final_result_records(path, [unknown]), 1)
+            saved = pd.read_csv(path, dtype={"code": str})
+            self.assertEqual(saved.iloc[0]["row_status"], "SUSPENDED")
+
     def test_persistence_does_not_downgrade_existing_complete_record(self):
         complete = standardize_final_result(
             provider_rows(), STOCK, "2026-12-03", "first"
         )
         missing = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "retry", "MISSING"
+            pd.DataFrame(), STOCK, "2026-12-03", "retry", "missing_target_bar"
         )
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "auction_final.csv"
