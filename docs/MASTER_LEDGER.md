@@ -1114,8 +1114,8 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 四项工作流统一注入 `ASHARE_RUN_ID`、`ASHARE_RUN_ATTEMPT`、`ASHARE_GITHUB_SHA`；15:30/14:40使用工作流key写入market/daily/intraday receipts；09:26/09:45在各自采集编排中写入market及股票池数据receipts。
 - 分析阶段采用严格FAIL-CLOSED：本次Run/Attempt/Commit SHA凭证缺失、身份不匹配、快照路径不匹配、文件不存在或SHA256不匹配时，该数据组件直接标记`FAIL`，分析程序不得读取或使用旧快照；旧文件只保留在存储中，不得作为本次运行的替代输入。只有本次凭证通过且状态为PASS/PARTIAL、对应文件SHA一致时，才允许读取本次数据。市场凭证还必须绑定`resolve_market_context_files()`实际解析的精确日期/版本行业概念行情文件。
 - 14:40清单路径和09:45采集目录增加Attempt维度；receipt本身也按Run ID+Attempt分文件保存，避免并发运行或同一Run重跑互相覆盖。Run ID是一次workflow run的主标识；Re-run会保持Run ID不变并递增Run Attempt，因此二者必须一起核验。缺少显式Attempt或有效Commit SHA时，凭证生成/验证直接失败。
-- 新增`tests/unit/test_run_receipts.py`，覆盖身份/Attempt/Commit SHA、文件SHA、缺失凭证、旧数据状态、空凭证和Attempt隔离；扩展14:40 Attempt隔离路径测试；四项工作流验证步骤已加入receipt测试及编译检查。
-- 四项分析入口均先验证receipt再读取本次采集快照；09:26竞价文件、09:45 manifest/bars/failures、14:40 manifest及板块快照、15:30各板块当日日线文件均执行精确路径与SHA核验。未通过时不读取相应旧文件、不进入该组件策略计算，报告写入明确FAIL原因；其他独立组件仍按各自凭证判断。
+- 新增`tests/unit/test_run_receipts.py`，覆盖身份/Attempt/Commit SHA、文件SHA、缺失凭证、旧数据状态、空凭证、Attempt隔离和Sina行情快照精确路径；更新09:26与09:45编排单测以提供真实格式的当前Run身份；扩展14:40 Attempt隔离路径测试；四项工作流验证步骤已加入receipt测试及编译检查。14:40 validation_only也已修正为不会继续执行分析、邮件或归档。
+- 四项分析入口均先验证receipt再读取本次采集快照；09:26竞价文件、09:45 manifest/bars/failures、14:40 manifest及板块快照、15:30各板块当日日线文件均执行精确路径与SHA核验。未通过时不读取相应旧文件、不进入该组件策略计算，报告写入明确FAIL原因；其他独立组件仍按各自凭证判断。09:26没有本次竞价凭证时不分析前一日股票池、不执行竞价策略；09:45市场凭证在开盘K线采集前单独落盘，避免K线采集异常吞掉已成功的市场凭证。14:40禁止通过环境变量指定其他Run的采集结果。
 - 尚未在Runner执行compileall/单测/故障注入E2E；尚未验证四项真实采集、邮件投递或归档回读SHA。不得标记验收通过。
 - 本次未触发Actions，不采集、不发邮件、不修改正式schedule/外部cron、不删除或覆盖权威数据；所有改动仍在上述开发分支。
 - 下一步：先完成静态diff审查与隔离测试，再按第2节发布门禁审查；未经用户明确确认不得合并main。
