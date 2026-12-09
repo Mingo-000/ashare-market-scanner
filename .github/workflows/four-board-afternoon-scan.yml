@@ -44,6 +44,11 @@ on:
         required: true
         type: boolean
         default: true
+      validation_only:
+        description: "Compile and run unit tests only; no collection, analysis, email or archive"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -69,7 +74,7 @@ jobs:
       COLLECTION_TIME: ${{ inputs.collection_time || '14:40' }}
       MARKET_CONTEXT_VERSION: ${{ inputs.market_context_version || '1440' }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.send_email == false && 'true' || 'false' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -139,7 +144,7 @@ jobs:
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/analysis/contracts.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/collection_task.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
           python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_kline_task tests.unit.test_market_context_sina_analysis -v
       - name: Collect 14:40 market context snapshot
-        if: ${{ inputs.collect_market }}
+        if: ${{ inputs.collect_market && !inputs.validation_only }}
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then
             echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
@@ -147,7 +152,7 @@ jobs:
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; analysis will record and gate it"
           fi
       - name: Collect and freeze selected four-board 5-minute K-line snapshots
-        if: ${{ inputs.collect_intraday }}
+        if: ${{ inputs.collect_intraday && !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots, generate report and quality-gate delivery
         if: ${{ inputs.collect_intraday }}
