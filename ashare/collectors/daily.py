@@ -6,13 +6,23 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
 MAX_REQUEST_ATTEMPTS = 2
-DEFAULT_FETCH_WORKERS = 3
-MAX_FETCH_WORKERS = 4
+DEFAULT_FETCH_WORKERS = 1
+MAX_FETCH_WORKERS = 1
+_WORKER_CONNECTION_SLOT = None
+
+
+def _logout_baostock_worker():
+    global _WORKER_CONNECTION_SLOT
+    try:
+        logout_with_slot(bs, _WORKER_CONNECTION_SLOT)
+    finally:
+        _WORKER_CONNECTION_SLOT = None
 
 
 def daily_fetch_workers():
@@ -28,10 +38,11 @@ def daily_fetch_workers():
 
 def _init_baostock_worker():
     """Give each spawned worker its own BaoStock session; never share sockets."""
-    login = bs.login()
+    global _WORKER_CONNECTION_SLOT
+    login, _WORKER_CONNECTION_SLOT = login_with_slot(bs)
     if login.error_code != "0":
         raise RuntimeError("BaoStock worker login failed: " + login.error_msg)
-    atexit.register(bs.logout)
+    atexit.register(_logout_baostock_worker)
 
 BJ=timezone(timedelta(hours=8))
 NOW=datetime.now(BJ)
@@ -105,7 +116,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         HISTORY_DAYS=int(history_days)
     if BOARD not in VALID_BOARDS:
         raise RuntimeError("BOARD must be one of: "+", ".join(VALID_BOARDS))
-    t0=time.monotonic(); logged=False
+    t0=time.monotonic(); logged=False; connection_slot=None
     report={"tested_at_beijing":datetime.now(BJ).isoformat(),"as_of_date":TODAY.isoformat(),"verdict":"FAILED_BEFORE_COMPLETION",
       "fatal_error":None,"board":BOARD,"universe_count":0,"board_counts":{},"processed_stocks":0,
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
@@ -113,7 +124,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
       "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0,
       "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0}
     try:
-        login=bs.login()
+        login, connection_slot=login_with_slot(bs)
         if login.error_code!="0": raise RuntimeError("BaoStock login failed: "+login.error_msg)
         logged=True
         cal=bs.query_trade_dates(start_date=(TODAY-timedelta(days=180)).isoformat(),end_date=TODAY.isoformat())
@@ -124,6 +135,13 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
+        # The parent only needs BaoStock for the calendar. Release its slot
+        # before spawning the worker so four board jobs can each use one worker
+        # without starving their own process pools.
+        parent_connection_slot=connection_slot
+        logged=False
+        connection_slot=None
+        logout_with_slot(bs, parent_connection_slot)
         if HISTORY_DAYS not in (1,10,11,60):
             raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
@@ -359,8 +377,10 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         report["fatal_error"]=repr(e)
     finally:
         if logged:
-            try: bs.logout()
+            try: logout_with_slot(bs, connection_slot)
             except Exception as e: report["logout_error"]=repr(e)
+        elif connection_slot is not None:
+            release_connection_slot(connection_slot)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
     # Daily incremental updates persist every valid row and must not block
