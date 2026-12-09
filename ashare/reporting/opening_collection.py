@@ -3,10 +3,26 @@ from __future__ import annotations
 import html, json
 from pathlib import Path
 from ashare.reporting.lifecycle import save_email_draft
+from ashare.reporting.files import write_csv_rows
 
-def build_opening_collection_report(manifest: dict, output_dir: Path) -> tuple[dict, dict]:
+def build_opening_collection_report(
+    manifest: dict,
+    output_dir: Path,
+    *,
+    analysis_rows: list[dict] | None = None,
+    market_context: dict | None = None,
+    data_quality_status: str = "UNASSESSED",
+    failure_types: list[dict] | None = None,
+    strategy_status: str = "NOT_CONFIGURED",
+    collection_selection: dict | None = None,
+) -> tuple[dict, dict]:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
+    analysis_rows = list(analysis_rows or [])
+    analysis_csv = root / "opening_0945_analysis.csv"
+    write_csv_rows(analysis_csv, analysis_rows, exclude_nested=True)
+    market_context = dict(market_context or {"status": "NOT_REQUESTED", "collection_status": "NOT_REQUESTED"})
+    failure_types = list(failure_types or [])
     report = {
         "trade_date": manifest["trade_date"], "signal_date": manifest["signal_date"],
         "decision_time": "09:45",
@@ -25,20 +41,34 @@ def build_opening_collection_report(manifest: dict, output_dir: Path) -> tuple[d
         f"- 状态：{report['overall_status']}", f"- 股票池：{report['pool_count']}",
         f"- 完整股票：{report['complete_stock_count']}", f"- FAIL股票：{report['failed_stock_count']}",
         f"- 保存K线：{report['saved_bar_count']}（每只完整股票3根）",
+        f"- 分析股票：{report['analysis_count']}", f"- 策略状态：{report['strategy_status']}（候选 {report['strategy_candidate_count']}）",
+        f"- 数据质量：{report['data_quality_status']}",
+        f"- 市场采集：{report['market_collection_status']}",
         f"- 时间区间：{', '.join(report['expected_intervals'])}", "- 数据源：Tencent m5", "",
-        "完整K线与失败代码见随报告归档的CSV。",
+        *[f"- 失败：{item.get('type')}｜状态 {item.get('status')}｜覆盖 {item.get('covered_count', '-')}/{item.get('expected_count', '-')}" for item in failure_types],
+        "完整K线、分析特征和失败代码见CSV附件。",
     ]
     (root / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
-    plain = (f"09:45股票池前三根5分钟K线采集｜{report['trade_date']}\n状态：{report['overall_status']}\n"
+    plain = (f"09:45股票池开盘分析｜{report['trade_date']}\n状态：{report['overall_status']}；数据质量：{report['data_quality_status']}\n"
         f"信号日：{report['signal_date']}\n股票池：{report['pool_count']}只；完整：{report['complete_stock_count']}只；"
-        f"FAIL：{report['failed_stock_count']}只；保存K线：{report['saved_bar_count']}根。\n完整K线及失败代码CSV见附件。")
+        f"FAIL：{report['failed_stock_count']}只；保存K线：{report['saved_bar_count']}根；分析：{report['analysis_count']}只。\n"
+        f"策略状态：{report['strategy_status']}；买入候选：{report['strategy_candidate_count']}只。\n"
+        f"市场采集：{report['market_collection_status']}。\n"
+        + "\n".join(f"数据失败：{item.get('type')}｜{item.get('status')}｜{item.get('missing_sources', item.get('missing_files', []))}" for item in failure_types)
+        + "\n完整K线、分析特征和失败代码CSV见附件。")
     body = ("<html><body><h2>09:45股票池前三根5分钟K线采集</h2><ul>"
         f"<li>交易日：{html.escape(report['trade_date'])}</li><li>信号日：{html.escape(report['signal_date'])}</li>"
         f"<li>状态：{html.escape(report['overall_status'])}</li><li>股票池：{report['pool_count']}只</li>"
         f"<li>完整：{report['complete_stock_count']}只</li><li>FAIL：{report['failed_stock_count']}只</li>"
-        f"<li>保存K线：{report['saved_bar_count']}根</li></ul><p>完整K线及失败代码CSV见附件。</p></body></html>")
+        f"<li>保存K线：{report['saved_bar_count']}根</li><li>分析股票：{report['analysis_count']}只</li>"
+        f"<li>策略状态：{html.escape(report['strategy_status'])}；候选：{report['strategy_candidate_count']}只</li>"
+        f"<li>数据质量：{html.escape(report['data_quality_status'])}</li>"
+        f"<li>市场采集：{html.escape(report['market_collection_status'])}</li></ul>"
+        + ("<h3>数据质量失败明细</h3><ul>" + "".join("<li>" + html.escape(f"{item.get('type')}｜{item.get('status')}｜{item.get('missing_sources', item.get('missing_files', []))}") + "</li>" for item in failure_types) + "</ul>" if failure_types else "")
+        + "<p>完整K线、分析特征和失败代码CSV见附件。</p></body></html>")
     draft = {"subject": f"A股09:45股票池前三根5分钟K线｜{report['trade_date']}｜{report['overall_status']}",
         "plain_text": plain, "html_text": body,
         "attachments": [("opening_bars.csv",(root/"opening_bars.csv").read_bytes(),"csv"),
-                        ("failed_codes.csv",(root/"failed_codes.csv").read_bytes(),"csv")]}
+                        ("failed_codes.csv",(root/"failed_codes.csv").read_bytes(),"csv"),
+                        ("opening_0945_analysis.csv",analysis_csv.read_bytes(),"csv")]}
     return report, save_email_draft(draft, root)
