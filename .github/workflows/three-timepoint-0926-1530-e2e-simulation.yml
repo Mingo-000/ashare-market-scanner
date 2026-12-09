@@ -12,6 +12,12 @@ on:
         required: false
         type: string
         default: "2026-12-07"
+      mode:
+        description: "FULL runs analysis and archive; VERIFY_EXISTING checks an existing test archive only"
+        required: false
+        type: choice
+        options: [FULL, VERIFY_EXISTING]
+        default: FULL
 
 permissions:
   contents: write
@@ -71,6 +77,8 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      E2E_MODE: ${{ inputs.mode || 'FULL' }}
+      SOURCE_RUN_ID: ""
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_SOURCE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
@@ -91,18 +99,37 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Resolve historical trade date
+      - name: Resolve historical trade date and E2E mode
+        id: resolve
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            trade_date="$(sed -n 's/^TRADE_DATE=//p' tests/e2e_triggers/0926-1530.txt | tail -n 1)"
+            marker="tests/e2e_triggers/0926-1530.txt"
+            trade_date="$(sed -n 's/^TRADE_DATE=//p' "$marker" | tail -n 1)"
+            mode="$(sed -n 's/^MODE=//p' "$marker" | tail -n 1)"
+            source_run_id="$(sed -n 's/^SOURCE_RUN_ID=//p' "$marker" | tail -n 1)"
           else
             trade_date="${TRADE_DATE:-2026-12-07}"
+            mode="${E2E_MODE:-FULL}"
+            source_run_id="${SOURCE_RUN_ID:-}"
           fi
+          mode="${mode:-FULL}"
           [[ "$trade_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "INVALID_TRADE_DATE=$trade_date"; exit 1; }
+          [[ "$mode" == "FULL" || "$mode" == "VERIFY_EXISTING" ]] || { echo "INVALID_E2E_MODE=$mode"; exit 1; }
+          if [[ "$mode" == "VERIFY_EXISTING" ]]; then
+            [[ "$source_run_id" =~ ^[0-9]+$ ]] || { echo "INVALID_SOURCE_RUN_ID=$source_run_id"; exit 1; }
+          fi
           echo "TRADE_DATE=$trade_date" >> "$GITHUB_ENV"
+          echo "E2E_MODE=$mode" >> "$GITHUB_ENV"
+          echo "SOURCE_RUN_ID=$source_run_id" >> "$GITHUB_ENV"
           echo "E2E_TRADE_DATE=$trade_date"
+          echo "E2E_MODE=$mode"
+          echo "SOURCE_RUN_ID=$source_run_id"
+          echo "trade_date=$trade_date" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "source_run_id=$source_run_id" >> "$GITHUB_OUTPUT"
       - name: Stage read-only 09:26 source inputs into isolated test root
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           source="$ASHARE_SOURCE_DATA_ROOT"
@@ -130,10 +157,12 @@ jobs:
           find "$target/auction_daily" -maxdepth 1 -type f -name '*_pool.csv' -printf '%f\\n' | sort
           echo "E2E_0926_AVAILABLE_POOL_FILES_END"
       - name: Analyze persisted 09:26 inputs without recollection
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           python -m ashare.orchestration.runner --task auction-analysis --trade-date "$TRADE_DATE"
       - name: Verify 09:26 report and remote archive readback
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           report_dir="$ASHARE_RESULTS_ROOT/auction-report/$ASHARE_RUN_ID/$TRADE_DATE/$ASHARE_RUN_ID"
@@ -157,6 +186,29 @@ jobs:
           PY
           python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
 
+      - name: Verify existing 09:26 report and remote archive
+        if: steps.resolve.outputs.mode == 'VERIFY_EXISTING'
+        run: |
+          set -euo pipefail
+          report_dir="$ASHARE_CLOUD_ASSET_ROOT/runtime/test-results/timepoint-0926/$SOURCE_RUN_ID/auction-report/test-$SOURCE_RUN_ID-0926/$TRADE_DATE/test-$SOURCE_RUN_ID-0926"
+          [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_EXISTING_0926_MANIFEST=$report_dir"; exit 1; }
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"]) / "runtime/test-results/timepoint-0926" / os.environ["SOURCE_RUN_ID"] / "auction-report" / f"test-{os.environ['SOURCE_RUN_ID']}-0926" / os.environ["TRADE_DATE"] / f"test-{os.environ['SOURCE_RUN_ID']}-0926"
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          report = json.loads((root / "auction_analysis_report.json").read_text(encoding="utf-8"))
+          assert manifest.get("status") == "TEST", manifest.get("status")
+          assert manifest.get("quality", {}).get("status") == "PASS", manifest.get("quality")
+          assert manifest.get("archive", {}).get("status") == "ARCHIVED", manifest.get("archive")
+          assert report.get("notification_status") == "NOT_SENT_SIMULATION", report.get("notification_status")
+          print("E2E_0926_EXISTING_REPORT_STATUS=" + str(report.get("status")))
+          print("E2E_0926_EXISTING_FAILED_COUNT=" + str(report.get("failed_count")))
+          print("E2E_0926_EXISTING_ARCHIVE_PATH=" + str(manifest["archive"]["path"]))
+          PY
+          archive_path="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
+          python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$archive_path"
+
   e2e-1530:
     needs: [bootstrap, validate, e2e-0926]
     if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' }}
@@ -164,6 +216,8 @@ jobs:
     timeout-minutes: 90
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      E2E_MODE: ${{ inputs.mode || 'FULL' }}
+      SOURCE_RUN_ID: ""
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_SOURCE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
@@ -183,18 +237,37 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Resolve historical trade date
+      - name: Resolve historical trade date and E2E mode
+        id: resolve
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            trade_date="$(sed -n 's/^TRADE_DATE=//p' tests/e2e_triggers/0926-1530.txt | tail -n 1)"
+            marker="tests/e2e_triggers/0926-1530.txt"
+            trade_date="$(sed -n 's/^TRADE_DATE=//p' "$marker" | tail -n 1)"
+            mode="$(sed -n 's/^MODE=//p' "$marker" | tail -n 1)"
+            source_run_id="$(sed -n 's/^SOURCE_RUN_ID=//p' "$marker" | tail -n 1)"
           else
             trade_date="${TRADE_DATE:-2026-12-08}"
+            mode="${E2E_MODE:-FULL}"
+            source_run_id="${SOURCE_RUN_ID:-}"
           fi
+          mode="${mode:-FULL}"
           [[ "$trade_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "INVALID_TRADE_DATE=$trade_date"; exit 1; }
+          [[ "$mode" == "FULL" || "$mode" == "VERIFY_EXISTING" ]] || { echo "INVALID_E2E_MODE=$mode"; exit 1; }
+          if [[ "$mode" == "VERIFY_EXISTING" ]]; then
+            [[ "$source_run_id" =~ ^[0-9]+$ ]] || { echo "INVALID_SOURCE_RUN_ID=$source_run_id"; exit 1; }
+          fi
           echo "TRADE_DATE=$trade_date" >> "$GITHUB_ENV"
+          echo "E2E_MODE=$mode" >> "$GITHUB_ENV"
+          echo "SOURCE_RUN_ID=$source_run_id" >> "$GITHUB_ENV"
           echo "E2E_TRADE_DATE=$trade_date"
+          echo "E2E_MODE=$mode"
+          echo "SOURCE_RUN_ID=$source_run_id"
+          echo "trade_date=$trade_date" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "source_run_id=$source_run_id" >> "$GITHUB_OUTPUT"
       - name: Stage read-only four-board daily inputs into isolated test root
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           source="$ASHARE_SOURCE_DATA_ROOT"
@@ -225,10 +298,12 @@ jobs:
                   print(f"AVAILABLE_DAILY_DATE {board}={dates.max().strftime('%Y-%m-%d')} rows={len(frame)}")
           PY
       - name: Analyze persisted 15:30 inputs without recollection
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           python -m ashare.orchestration.runner --task daily-close-analysis --trade-date "$TRADE_DATE"
       - name: Verify 15:30 report and remote archive readback
+        if: steps.resolve.outputs.mode != 'VERIFY_EXISTING'
         run: |
           set -euo pipefail
           report_dir="$ASHARE_RESULTS_ROOT/four-board-daily-close/$ASHARE_RUN_ID"
@@ -250,3 +325,26 @@ jobs:
           print("E2E_1530_ARCHIVE_PATH=" + str(manifest["archive"]["path"]))
           PY
           python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
+
+      - name: Verify existing 15:30 report and remote archive
+        if: steps.resolve.outputs.mode == 'VERIFY_EXISTING'
+        run: |
+          set -euo pipefail
+          report_dir="$ASHARE_CLOUD_ASSET_ROOT/runtime/test-results/timepoint-1530/$SOURCE_RUN_ID/four-board-daily-close/test-$SOURCE_RUN_ID-1530"
+          [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_EXISTING_1530_MANIFEST=$report_dir"; exit 1; }
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"]) / "runtime/test-results/timepoint-1530" / os.environ["SOURCE_RUN_ID"] / "four-board-daily-close" / f"test-{os.environ['SOURCE_RUN_ID']}-1530"
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          report = json.loads((root / "four_board_daily_close_report.json").read_text(encoding="utf-8"))
+          assert manifest.get("status") == "TEST", manifest.get("status")
+          assert manifest.get("quality", {}).get("status") == "PASS", manifest.get("quality")
+          assert manifest.get("archive", {}).get("status") == "ARCHIVED", manifest.get("archive")
+          assert report.get("email_status") == "NOT_SENT_SIMULATION", report.get("email_status")
+          print("E2E_1530_EXISTING_REPORT_STATUS=" + str(report.get("overall_status")))
+          print("E2E_1530_EXISTING_FAILED_COUNT=" + str(report.get("failed_count")))
+          print("E2E_1530_EXISTING_ARCHIVE_PATH=" + str(manifest["archive"]["path"]))
+          PY
+          archive_path="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
+          python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$archive_path"

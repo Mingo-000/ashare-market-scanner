@@ -1,2 +1,4 @@
 TRADE_DATE=2026-12-07
-# branch-validation-trigger=2026-12-09-0926-1530-report-path-and-daily-import-v5
+MODE=VERIFY_EXISTING
+SOURCE_RUN_ID=48232948462
+# branch-validation-trigger=2026-12-09-verify-existing-0926-1530-archives-v6
