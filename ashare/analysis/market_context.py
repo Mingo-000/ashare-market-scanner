@@ -146,8 +146,11 @@ def analyze_market_context(
             expected_index_sectors = len(master)
     else:
         expected_index_sectors = len(master)
-    expected_sectors = max(len(master), 1)
-    daily_coverage = len(daily.drop_duplicates(SECTOR_KEY)) / max(expected_index_sectors, 1)
+    expected_sectors = len(master)
+    daily_coverage = (
+        len(daily.drop_duplicates(SECTOR_KEY)) / expected_index_sectors
+        if expected_index_sectors else None
+    )
     membership_count_discrepancy_count = 0
     if "membership_status" in master.columns:
         membership_status = master["membership_status"].fillna("").astype(str)
@@ -158,21 +161,22 @@ def analyze_market_context(
         membership_count_discrepancy_count = int(
             membership_status.eq("COMPLETE_COUNT_DISCREPANCY").sum()
         )
-        membership_coverage = covered / expected_sectors
+        membership_coverage = covered / expected_sectors if expected_sectors else None
     else:
         membership_coverage = (
             len(members.drop_duplicates(SECTOR_KEY)) / expected_sectors
-            if all(column in members.columns for column in SECTOR_KEY) else 0.0
+            if expected_sectors and all(column in members.columns for column in SECTOR_KEY) else None
         )
     if members_path is None or not members_path.is_file():
-        membership_coverage = 0.0
+        membership_coverage = 0.0 if expected_sectors else None
     if daily_path is None or not daily_path.is_file():
-        daily_coverage = 0.0
+        daily_coverage = 0.0 if expected_index_sectors else None
     membership_snapshot_status = str(membership_manifest.get("status", "")).upper()
     context_status = (
         "MISSING" if master.empty else
-        "PASS" if not missing and daily_coverage >= 1.0
-        and membership_coverage >= 1.0 and membership_snapshot_status == "PASS" else "PARTIAL"
+        "PASS" if not missing and daily_coverage is not None and daily_coverage >= 1.0
+        and membership_coverage is not None and membership_coverage >= 1.0
+        and membership_snapshot_status == "PASS" else "PARTIAL"
     )
     summary = {
         "status": context_status, "snapshot_version": snapshot_version,
