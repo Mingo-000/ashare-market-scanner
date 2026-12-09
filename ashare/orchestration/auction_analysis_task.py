@@ -150,11 +150,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     pool_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in prior_pool}
     final_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in final_records}
     missing_final_keys = pool_keys - final_keys
-    suspended_final_rows = [row for row in final_records if str(row.get("row_status", "")) == "SUSPENDED"]
-    incomplete_final_rows = [
-        row for row in final_records
-        if str(row.get("row_status", "")) not in {"COMPLETE", "SUSPENDED"}
-    ]
+    incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
     missing_history_codes = sorted(codes - set(histories))
     collector_report_path = auction_dir / f"{trade_date}_report.json"
     collector_report = _read_json(collector_report_path) if collector_report_path.exists() else {}
@@ -170,8 +166,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("prior_ab_candidates")
     if missing_final_keys or incomplete_final_rows:
         missing_sources.append("auction_final_rows_incomplete")
-    if suspended_final_rows:
-        missing_sources.append("auction_suspended_stocks")
     if raw_snapshot_status not in {"COMPLETE", "EMPTY_POOL"}:
         missing_sources.append("auction_raw_snapshots_incomplete")
     if missing_history_codes:
@@ -181,7 +175,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     source_complete = (
         not critical_file_missing and ab_path is not None
         and not missing_final_keys and not incomplete_final_rows
-        and not suspended_final_rows
         and not missing_history_codes
         and raw_snapshot_status in {"COMPLETE", "EMPTY_POOL"}
     )
@@ -249,8 +242,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "final_record_keys": len(final_keys),
             "missing_final_pool_rows": len(missing_final_keys),
             "incomplete_final_rows": len(incomplete_final_rows),
-            "suspended_final_rows": len(suspended_final_rows),
-            "suspended_codes": [row.get("code") for row in suspended_final_rows],
             "raw_snapshot_status": raw_snapshot_status,
             "raw_snapshot_status_counts": raw_snapshot_status_counts,
             "missing_prior_history_codes": missing_history_codes,
@@ -258,7 +249,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         },
         "counts": {
             "auction_records": len(final_records),
-            "suspended_auction_records": len(suspended_final_rows),
             "incomplete_auction_records": len(incomplete_final_rows),
             "prior_limit_up_pool": len(prior_pool),
             "prior_ab_candidates": len(ab_candidates),
@@ -344,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args = parser.parse_args(argv)
     result = run_auction_analysis(args.trade_date)
-    return 0 if result.get("report_quality") == "PASS" and result.get("archive_status") == "ARCHIVED" else 2
+    return 0 if result.get("report_quality") == "PASS" else 2
 
 
 if __name__ == "__main__":
