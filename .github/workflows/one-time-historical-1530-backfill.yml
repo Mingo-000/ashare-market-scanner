@@ -75,12 +75,14 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import csv, hashlib, json, os
+          import csv, hashlib, json, os, sys
           from pathlib import Path
+          sys.path.insert(0, str(Path(os.environ["GITHUB_WORKSPACE"]) / "main_code"))
           import baostock as bs
+          from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
           day = os.environ["TRADE_DATE"]
           data = Path(os.environ["ASHARE_DATA_ROOT"])
-          login = bs.login()
+          login, connection_slot = login_with_slot(bs)
           if login.error_code != "0":
               raise RuntimeError("BaoStock login failed: " + login.error_msg)
           try:
@@ -112,7 +114,7 @@ jobs:
                       if len(samples[board]) < 3: samples[board].append({"code": code, "name": name, "tradeStatus": row.get("tradeStatus")})
               if rs.error_code != "0": raise RuntimeError("Historical universe read failed: " + rs.error_msg)
           finally:
-              bs.logout()
+              logout_with_slot(bs, connection_slot)
           files = {}
           for board in ("main_sh", "main_sz", "chinext", "star"):
               path = data / "boards" / board / "daily" / (day + ".csv")
