@@ -711,7 +711,8 @@ jobs:
         run: |
           python3 - <<'PY'
           import baostock as bs
-          login = bs.login()
+          from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+          login, connection_slot = login_with_slot(bs)
           print(f"BAOSTOCK_LOGIN code={login.error_code} message={login.error_msg}")
           if login.error_code == "0":
               query = bs.query_history_k_data_plus(
@@ -727,7 +728,7 @@ jobs:
                   print("BAOSTOCK_603778_2026_12_08=" + repr(query.get_row_data()))
               if query.error_code == "0" and not query.data:
                   print("BAOSTOCK_603778_2026_12_08=NO_ROW")
-              bs.logout()
+              logout_with_slot(bs, connection_slot)
           PY
       - name: Inspect failed 14:40 reports and MIME size without sending
         run: |
