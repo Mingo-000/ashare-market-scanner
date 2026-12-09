@@ -144,6 +144,9 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             errors.append("opening_pool_accounting_mismatch")
         if int(report.get("saved_bar_count", 0)) != int(report.get("complete_stock_count", 0)) * 3:
             errors.append("opening_saved_bar_count_mismatch")
+        analysis_path = root / "opening_0945_analysis.csv"
+        if analysis_path.is_file() and _csv_data_rows(analysis_path) != int(report.get("analysis_count", -1)):
+            errors.append("opening_analysis_csv_count_mismatch")
 
     artifacts = []
     for path in sorted(root.rglob("*")):
@@ -164,7 +167,7 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
     params = report.get("strategy_parameters")
     quality_status = quality.get("status")
-    data_quality_failed = report_type in {"daily_close", "auction", "intraday"} and report.get("data_quality_status") == "FAIL"
+    data_quality_failed = report_type in {"daily_close", "auction", "intraday", "opening_collection"} and report.get("data_quality_status") == "FAIL"
     manifest_status = (
         "DIAGNOSTIC_NOT_FORMAL"
         if quality_status != "PASS" or data_quality_failed
