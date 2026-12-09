@@ -933,3 +933,10 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 最终离线验证Run：[48205057642](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48205057642)，执行SHA：`7b4a7a7787770d7c35349739196b06ad2215d304`。Bootstrap PASS；main-only workflow引用检查PASS；全仓`compileall` PASS；**351/351单元测试PASS**；隔离临时目录清理PASS。
 - 报告层专项Run：[48204552344](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48204552344)，执行SHA `bbc14a2fed7482d7a7d274e8b83c5c7160f1d387`，报告层32项测试PASS。最终351项全仓测试已在更新后的SHA覆盖所有相关代码。
 - 当前状态：`OFFLINE_VALIDATION_PASS / BUSINESS_E2E_PENDING`。本轮未启动09:26、14:40或15:30正式业务任务；未发送邮件；未恢复任何正式schedule。后续必须按09:26→14:40→15:30顺序进行隔离真实E2E，测试邮件继续禁发。
+
+## 2026-12-09 15:30测试分支同步BaoStock并发保护
+
+- 以当前main上的BaoStock全局并发保护为准，将 `ashare/providers/baostock_concurrency.py` 及其日线采集、历史回补、股票池刷新、交易日历、交易状态查询、诊断脚本和相关测试接入同步到本分支；上限为同一云主机共享 `/tmp` 下最多5个BaoStock会话。
+- 15:30手动测试工作流 `.github/workflows/four-board-daily-close-manual-test.yml` 的 `DAILY_FETCH_WORKERS` 改为 `1`，并在采集前执行 `test_daily_collector_import` 与 `test_baostock_concurrency` 离线测试；默认 `send_email=false`，测试不发送正式邮件。
+- 本次同步仅以main版本覆盖并发保护涉及的公共采集器/Provider/诊断文件；保留本分支15:30编排、报告、策略和手动测试工作流的业务实现。未触发Actions、BaoStock登录、真实采集、邮件或归档。
+- 当前状态：并发保护代码已同步到15:30测试分支，待分支离线验证及15:30隔离E2E；尚未release到main。
