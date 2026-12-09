@@ -168,6 +168,34 @@ def verify_collection_receipt(
     }
 
 
+def verify_market_context_receipt(
+    workflow: str,
+    trade_date: str,
+    snapshot_version: str,
+) -> dict[str, Any]:
+    """Verify the current-run receipt and the exact sector-daily file analysis will read."""
+    component = "market_context_" + str(snapshot_version)
+    result = verify_collection_receipt(workflow, trade_date, component)
+    if result.get("verification_status") != "VERIFIED":
+        return result
+    details = (result.get("receipt") or {}).get("details") or {}
+    recorded_path = details.get("snapshot_path")
+    if not recorded_path:
+        return {"verification_status": "MARKET_SNAPSHOT_PATH_MISSING", "status": "FAIL",
+                "receipt_path": result.get("receipt_path"), "receipt": result.get("receipt")}
+    try:
+        from ashare.analysis.data_access.market_snapshots import resolve_market_context_files
+        expected_path = resolve_market_context_files(trade_date, snapshot_version)["sector_daily"]
+    except Exception as exc:
+        return {"verification_status": "MARKET_SNAPSHOT_PATH_RESOLUTION_FAILED", "status": "FAIL",
+                "receipt_path": result.get("receipt_path"), "error": repr(exc)}
+    if expected_path is None or Path(recorded_path).resolve() != Path(expected_path).resolve():
+        return {"verification_status": "MARKET_SNAPSHOT_PATH_MISMATCH", "status": "FAIL",
+                "receipt_path": result.get("receipt_path"), "recorded_path": recorded_path,
+                "expected_path": str(expected_path) if expected_path is not None else None}
+    return result
+
+
 def file_sha256(path: str | Path) -> str | None:
     candidate = Path(path)
     if not candidate.is_file():
