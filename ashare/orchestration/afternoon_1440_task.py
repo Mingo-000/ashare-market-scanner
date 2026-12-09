@@ -4,6 +4,7 @@ import json, os, time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from ashare.storage.paths import results_root
 from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
