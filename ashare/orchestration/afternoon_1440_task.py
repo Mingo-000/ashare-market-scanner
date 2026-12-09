@@ -18,6 +18,7 @@ from ashare.analysis.market_context import analyze_market_context, attach_stock_
 from ashare.notifications.afternoon_1440 import send_email as send_afternoon_email
 from ashare.reporting.lifecycle import finalize_report, archive_report, record_archive_status
 from ashare.reporting.files import write_json_report
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
 from ashare.reporting.afternoon_1440 import (
     save_screening_csvs as build_screening_csvs,
     write_reports as write_afternoon_reports,
@@ -235,7 +236,21 @@ def main():
     collection_run_id=os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
+    identity = current_run_identity()
     collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+    intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
+    manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
+    manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
+    intraday_collection_verification = (
+        "VERIFIED" if intraday_receipt.get("verification_status") == "VERIFIED"
+        and manifest_attempt_matches and manifest_commit_matches else
+        "RUN_ATTEMPT_OR_COMMIT_MISMATCH" if not (manifest_attempt_matches and manifest_commit_matches)
+        else intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+    )
+    intraday_collection_status = (
+        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED"
+        else "REUSED_EXISTING"
+    )
     selected_boards = tuple(collection_manifest.get("selected_boards") or (item.get("board") for item in collection_manifest.get("boards", [])))
     if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
         raise RuntimeError("Collection manifest has an empty or invalid selected_boards list")
@@ -253,10 +268,17 @@ def main():
     else:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
+    market_receipt = (
+        verify_collection_receipt("afternoon_1440", trade_date, "market_context_" + market_context_version)
+        if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
+    )
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else ("PASS" if market_context["status"] in {"PASS", "AVAILABLE"} else "FAIL")
+        else (market_receipt.get("status") if market_receipt.get("verification_status") == "VERIFIED"
+              else "REUSED_EXISTING")
     )
+    if collect_market and market_receipt.get("verification_status") != "VERIFIED":
+        market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
         "status": market_context["status"],
         "collection_status": market_collection_status,
@@ -267,6 +289,11 @@ def main():
     }
     report={"trade_date":trade_date,"decision_time":target_time,"target_interval":target_interval,"target_bar_end_time":target_time,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
+      "run_attempt":identity["run_attempt"],"commit_sha":identity["commit_sha"],
+      "intraday_collection_status":intraday_collection_status,
+      "intraday_collection_verification":intraday_collection_verification,
+      "intraday_collection_receipt":intraday_receipt,
+      "market_collection_receipt":market_receipt,
       "market_context":market_context_summary,
       "market_collection_status":market_collection_status,
       "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
@@ -376,15 +403,22 @@ def main():
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
     any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
     all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
-    market_failed = collect_market and market_context["status"] not in {"PASS", "AVAILABLE"}
-    if all_pass and not market_failed:
+    market_failed = collect_market and market_collection_status != "PASS"
+    intraday_collection_failed = intraday_collection_status != "PASS"
+    if all_pass and not market_failed and not intraday_collection_failed:
         report["overall_status"] = "PASS"
     elif any_valid_board:
         report["overall_status"] = "PARTIAL"
     else:
         report["overall_status"] = "FAILED_INCOMPLETE_INPUTS"
-    report["data_quality_status"] = "FAIL" if market_failed or not all_pass else "PASS"
+    report["data_quality_status"] = "FAIL" if market_failed or intraday_collection_failed or not all_pass else "PASS"
     report["failure_types"] = []
+    if intraday_collection_failed:
+        report["failure_types"].append({
+            "type":"intraday_collection_run_verification",
+            "status":intraday_collection_status,
+            "verification":intraday_collection_verification,
+        })
     if market_failed:
         market_summary = market_context_summary.get("summary", {})
         report["failure_types"].append({
