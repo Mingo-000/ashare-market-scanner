@@ -134,7 +134,7 @@ def write_manifest(report_type: str, report: Mapping[str, Any], output_dir: Path
                    quality: Mapping[str, Any], *, run_id: str | None = None,
                    code_sha: str | None = None, input_versions: Mapping[str, Any] | None = None) -> Path:
     root = Path(output_dir)
-    run_id = str(run_id or os.getenv("ASHARE_RUN_ID") or f"local-{datetime.now(BJ).strftime('%Y%m%dT%H%M%S%z')}")
+    run_id = str(run_id or os.getenv("ASHARE_RUN_ID") or f"local-{datetime.now(BJ).strftime('%Y%m%dT%H%M%S')}")
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", run_id): raise ValueError("unsafe run_id")
     trade_date = str(report.get("trade_date") or ((report.get("data_window") or [None, None])[-1]) or "")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date): raise ValueError("unsafe trade_date")
