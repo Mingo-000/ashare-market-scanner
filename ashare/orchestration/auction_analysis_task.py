@@ -17,6 +17,7 @@ import pandas as pd
 
 from ashare.analysis.contracts import AuctionInput, DataVersion
 from ashare.analysis.auction import analyze_auction_input
+from ashare.analysis.market_context import analyze_market_context
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.auction import build_auction_report
@@ -205,7 +206,17 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         prior_daily_history_by_code=histories,
     )
 
-    analysis = analyze_auction_input(request)
+    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    if collect_market:
+        try:
+            market_context = analyze_market_context(trade_date, "0926")
+        except Exception as context_error:
+            market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"FAILED",
+                "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{}}
+    else:
+        market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"NOT_REQUESTED",
+            "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
+    analysis = analyze_auction_input(request, market_context=market_context)
     strategy_results = execute_strategy("auction_next_day", request)
     strategy_rows = to_report_payloads(strategy_results)
     strategy_by_key = {(str(row.get("board", "")), _code(row.get("code"))): row for row in strategy_rows}
@@ -215,11 +226,34 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         combined.append({**row, **strategy_by_key.get(key, {})})
 
     market_status = str(analysis.get("market_context_status", "MISSING"))
+    market_collection_status = (
+        "NOT_REQUESTED" if not collect_market
+        else ("PASS" if market_status in ("AVAILABLE", "PASS") else "FAIL")
+    )
+    market_failed = collect_market and market_collection_status == "FAIL"
     final_missing_sources = list(version.missing_sources)
-    if market_status not in ("AVAILABLE", "PASS"):
+    if market_failed:
         final_missing_sources.append("market_context_0926")
-    complete = version.completeness_status == "AVAILABLE" and market_status in ("AVAILABLE", "PASS")
-    overall_status = "AVAILABLE" if complete else ("MISSING" if version.completeness_status == "MISSING" else "PARTIAL")
+    complete = version.completeness_status == "AVAILABLE"
+    overall_status = (
+        "AVAILABLE" if complete and not market_failed
+        else ("PARTIAL" if version.completeness_status != "MISSING" or market_failed else "MISSING")
+    )
+    data_quality_status = "FAIL" if version.completeness_status != "AVAILABLE" or market_failed else "PASS"
+    failure_types = []
+    if version.completeness_status != "AVAILABLE":
+        failure_types.append({"type":"auction_inputs","status":"FAIL",
+            "input_completeness_status":version.completeness_status,
+            "missing_sources":list(version.missing_sources)})
+    if market_failed:
+        market_summary = analysis.get("market_context_summary", {})
+        failure_types.append({"type":"market_environment_and_sector_quotes","status":"FAIL",
+            "market_context_status":market_status,
+            "sector_daily_coverage":market_summary.get("sector_daily_coverage"),
+            "industry_sector_daily_coverage":market_summary.get("industry_sector_daily_coverage"),
+            "concept_sector_daily_coverage":market_summary.get("concept_sector_daily_coverage"),
+            "membership_sector_coverage":market_summary.get("membership_sector_coverage"),
+            "missing_files":market_context.get("missing_files", [])})
     out = results_root("auction-analysis")
     out.mkdir(parents=True, exist_ok=True)
     json_path = out / "auction_analysis.json"
@@ -234,6 +268,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "input_completeness_status": version.completeness_status,
         "missing_sources": final_missing_sources,
         "market_context_status": market_status,
+        "market_collection_status": market_collection_status,
+        "data_quality_status": data_quality_status,
+        "failure_types": failure_types,
         "market_context_summary": analysis.get("market_context_summary", {}),
         "source_files": {
             "auction_final": str(final_path),
@@ -282,6 +319,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         trade_date, combined, report_out,
         market_context={
             "status": market_status,
+            "collection_status": market_collection_status,
+            "data_quality_status": data_quality_status,
+            "failure_types": failure_types,
             "snapshot_version": "0926",
             "source": version.source,
             "summary": analysis.get("market_context_summary", {}),
@@ -290,7 +330,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         },
     )
     quality_status = (report_artifacts.get("report_quality") or {}).get("status")
-    delivery_eligible = quality_status == "PASS" and overall_status == "AVAILABLE"
+    delivery_eligible = quality_status == "PASS"
     notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
     if notifications_disabled:
         notification_status = "NOT_SENT_SIMULATION"
