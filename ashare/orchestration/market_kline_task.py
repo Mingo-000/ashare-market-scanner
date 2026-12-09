@@ -10,6 +10,7 @@ from ashare.reporting.files import write_json_report
 from ashare.storage.paths import data_root
 from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path
 from ashare.orchestration.board_selection import BOARD_CODES, parse_board_selection, selection_label
+from ashare.orchestration.run_receipts import current_run_identity, record_collection_receipt
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = BOARD_CODES
@@ -53,8 +54,9 @@ def _sha256(path: Path) -> str:
 
 def main(trade_date: str | None = None) -> int:
     trade_date = trade_date or os.getenv("TRADE_DATE") or datetime.now(BJ).date().isoformat()
-    run_id = os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    if not run_id:
+    identity = current_run_identity()
+    run_id = identity["run_id"]
+    if not run_id or run_id == "local":
         raise RuntimeError("ASHARE_RUN_ID or GITHUB_RUN_ID is required to freeze 14:40 collection inputs")
     root = data_root()
     started = datetime.now(BJ)
@@ -110,14 +112,16 @@ def main(trade_date: str | None = None) -> int:
     overall = "PASS" if results and all(item["status"] == "PASS" for item in results) else ("PARTIAL" if valid_boards else "FAILED")
     manifest = {
         "schema_version": "ashare_intraday_collection_manifest_v1",
-        "trade_date": trade_date, "run_id": str(run_id), "target_time": target_time,
+        "trade_date": trade_date, "run_id": str(run_id),
+        "run_attempt": identity["run_attempt"], "commit_sha": identity["commit_sha"],
+        "target_time": target_time,
         "snapshot_version": target_time.replace(":", ""),
         "market_context_version": MARKET_CONTEXT_VERSION,
         "collection_start_time": collection_start_time,
         "collection_end_time": target_time,
         "target_interval": target_interval,
         "source": "tencent_native_5m_kline",
-        "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
+        "code_sha": identity["commit_sha"], "status": overall,
         "board_selection": selection_label(selected_boards),
         "selected_boards": list(selected_boards),
         "unselected_boards": [board for board in BOARDS if board not in selected_boards],
@@ -128,6 +132,14 @@ def main(trade_date: str | None = None) -> int:
     manifest_path = collection_manifest_path(trade_date, str(run_id), root)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_report(manifest_path, manifest)
+    record_collection_receipt(
+        "afternoon_1440", trade_date, "intraday_bars", overall,
+        {"snapshot_path": str(manifest_path), "target_time": target_time,
+         "target_interval": target_interval, "selected_boards": list(selected_boards),
+         "boards": [{"board": item.get("board"), "status": item.get("status"),
+                     "valid_target_bars": item.get("valid_target_bars"),
+                     "failed_count": item.get("failed_count")} for item in results]},
+    )
     print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": target_time,
                       "board_selection": selection_label(selected_boards), "run_id": run_id,
                       "boards": [{"board": x["board"], "status": x["status"],
