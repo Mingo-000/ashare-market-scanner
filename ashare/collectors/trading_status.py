@@ -4,6 +4,7 @@ import os
 import threading
 import time
 from typing import Callable, Iterable
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 def normalize_tradestatus(value) -> str:
     raw = "" if value is None else str(value).strip()
@@ -47,8 +48,9 @@ def _fetch_trading_statuses_impl(codes: Iterable[str], trade_date: str, *, max_r
     results, last_errors = {}, {}
     delays = (0.5, 1.0, 2.0)
     for attempt in range(1, max_retries + 2):
+        connection_slot = None
         try:
-            login = client.login()
+            login, connection_slot = login_with_slot(client)
             login_ok = str(getattr(login, "error_code", "1")) == "0"
             login_error = str(getattr(login, "error_msg", "login_failed"))[:200]
         except Exception as exc:
@@ -88,7 +90,7 @@ def _fetch_trading_statuses_impl(codes: Iterable[str], trade_date: str, *, max_r
                         last_errors[code] = f"{type(exc).__name__}:{exc}"[:200]
             finally:
                 try:
-                    client.logout()
+                    logout_with_slot(client, connection_slot)
                 except Exception:
                     pass
         if not pending:
