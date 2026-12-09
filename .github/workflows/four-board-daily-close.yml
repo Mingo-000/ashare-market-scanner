@@ -164,7 +164,23 @@ jobs:
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
-
+      - name: Require complete board snapshot before refreshing the auction pool
+        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          board = os.environ["BOARD"]
+          report_path = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "board-daily-collection" / f"{board}_baostock_report.json"
+          if not report_path.is_file():
+              raise SystemExit(f"Missing board collection report: {report_path}")
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          verdict = report.get("verdict")
+          print(json.dumps({"board": board, "verdict": verdict,
+                            "coverage": report.get("stock_session_coverage"),
+                            "failed_codes": report.get("failed_code_count")}, ensure_ascii=False))
+          if verdict != "PASS_100_PERCENT_COVERAGE":
+              raise SystemExit(f"{board} is incomplete; downstream analysis will still run, but auction pool refresh is blocked.")
 
   auction-pool:
     needs: [bootstrap, daily-boards]
