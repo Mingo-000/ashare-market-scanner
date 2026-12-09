@@ -68,16 +68,23 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             with patch("ashare.orchestration.auction_analysis_task.data_root", return_value=root), \
                  patch("ashare.orchestration.auction_analysis_task.results_root", side_effect=results_path), \
                  patch("ashare.orchestration.auction_analysis_task.load_board_daily_bars", return_value=history), \
-                 patch("ashare.analysis.auction.analyze_market_context", return_value={"status": "MISSING", "summary": {}}), \
-                 patch("ashare.analysis.auction.attach_stock_context", side_effect=lambda row, context: row):
+                 patch("ashare.orchestration.auction_analysis_task.analyze_market_context", return_value={
+                     "status": "MISSING", "summary": {}, "missing_files": ["sector_daily:NOT_FOUND"],
+                     "stock_context": {},
+                 }), \
+                 patch("ashare.analysis.auction.attach_stock_context", side_effect=lambda row, context: row), \
+                 patch.dict(os.environ, {"COLLECT_MARKET": "true", "ASHARE_DISABLE_NOTIFICATIONS": "1",
+                                         "ASHARE_RUN_ID": "test-run"}, clear=True):
                 result = run_auction_analysis(trade_date)
 
             self.assertEqual(result["record_count"], 1)
             self.assertEqual(result["analyzed_count"], 1)
             self.assertEqual(result["status"], "PARTIAL")
             self.assertEqual(result["missing_sources"], ["market_context_0926"])
-            self.assertEqual(result["notification"], "BLOCKED_QUALITY_GATE")
-            self.assertEqual(result["archive_status"], "BLOCKED_QUALITY_GATE")
+            self.assertEqual(result["data_quality_status"], "FAIL")
+            self.assertEqual(result["notification"], "NOT_SENT_SIMULATION")
+            self.assertEqual(result["report_quality"], "PASS")
+            self.assertEqual(result["archive_status"], "BLOCKED_MISSING_WRITE_TOKEN")
             self.assertTrue(Path(result["json_file"]).is_file())
             self.assertTrue(Path(result["csv_file"]).is_file())
             self.assertTrue(Path(result["manifest_file"]).is_file())
@@ -86,7 +93,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             )
             self.assertEqual(
                 report_manifest["archive"]["status"],
-                "BLOCKED_QUALITY_GATE",
+                "BLOCKED_MISSING_WRITE_TOKEN",
             )
             saved = pd.read_csv(result["csv_file"], encoding="utf-8-sig")
             self.assertEqual(saved.iloc[0]["strategy_input_status"], "READY_FOR_CONTEXTUAL_EVALUATION")
