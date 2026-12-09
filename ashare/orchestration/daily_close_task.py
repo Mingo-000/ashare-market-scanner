@@ -203,7 +203,9 @@ def main():
             failure_types.append({"type":"industry_concept_sector_quotes","status":"FAIL",
                 "coverage_ratio":None,"expected_sectors":0,"covered_sectors":0,
                 "missing_files":market_context_summary.get("missing_files",[])})
-        if members_missing or (isinstance(member_coverage,(int,float)) and member_coverage < 1.0):
+        if (members_missing
+            or market_summary.get("membership_snapshot_status") not in ("PASS",)
+            or (isinstance(member_coverage,(int,float)) and member_coverage < 1.0)):
             expected_membership=int(market_summary.get("sector_count",0) or 0)
             failure_types.append({"type":"industry_concept_constituents","status":"FAIL",
                 "coverage_ratio":member_coverage,"expected_sectors":expected_membership,
