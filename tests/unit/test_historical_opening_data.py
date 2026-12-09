@@ -35,8 +35,9 @@ class HistoricalOpeningDataTests(unittest.TestCase):
         self.assertEqual(missing, ["09:35(duplicate:2)", "09:40"])
 
     @patch.object(target, "fetch_bars")
+    @patch.object(target, "latest_prior_main_board_daily_dates", return_value={"main_sh": "2026-12-07", "main_sz": "2026-12-07"})
     @patch.object(target, "data_root")
-    def test_backfill_retries_once_and_keeps_failed_stock_isolated(self, data_root_mock, fetch_mock):
+    def test_backfill_retries_once_and_keeps_failed_stock_isolated(self, data_root_mock, prior_dates_mock, fetch_mock):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             pool_dir = root / "auction_daily"
