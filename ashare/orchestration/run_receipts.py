@@ -99,6 +99,15 @@ def verify_collection_receipt(
                 return {"verification_status": "SNAPSHOT_SHA256_MISMATCH", "status": "FAIL",
                         "receipt_path": str(path), "receipt": payload, "snapshot_path": recorded_path,
                         "expected_sha256": expected_hash, "actual_sha256": actual_hash}
+    for artifact in details.get("artifacts", []):
+        artifact_path = artifact.get("path")
+        expected_hash = artifact.get("sha256")
+        if artifact_path and expected_hash:
+            actual_hash = file_sha256(artifact_path)
+            if actual_hash is None or actual_hash != expected_hash:
+                return {"verification_status": "ARTIFACT_SHA256_MISMATCH", "status": "FAIL",
+                        "receipt_path": str(path), "receipt": payload, "artifact_path": artifact_path,
+                        "expected_sha256": expected_hash, "actual_sha256": actual_hash}
     return {
         "verification_status": "VERIFIED",
         "status": str(payload.get("status", "UNKNOWN")).upper(),
