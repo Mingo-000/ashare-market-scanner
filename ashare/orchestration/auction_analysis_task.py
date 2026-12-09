@@ -234,7 +234,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         market_context = {"trade_date":trade_date,"snapshot_version":"0926","status":"NOT_REQUESTED",
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
     analysis = analyze_auction_input(request, market_context=market_context)
-    strategy_results = execute_strategy("auction_next_day", request)
+    strategy_results = execute_strategy("auction_next_day", request) if auction_collection_status == "PASS" else []
     strategy_rows = to_report_payloads(strategy_results)
     strategy_by_key = {(str(row.get("board", "")), _code(row.get("code"))): row for row in strategy_rows}
     combined = []
