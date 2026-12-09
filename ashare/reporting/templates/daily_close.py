@@ -114,7 +114,7 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         selection_line,
         f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
         f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
-        f"- 市场环境状态：{report.get('market_context', {}).get('status', 'MISSING')}",
+        f"- 市场环境状态：{report.get('market_context', {}).get('collection_status', report.get('market_context', {}).get('status', 'MISSING'))}",
         f"- 日线覆盖：{report.get('daily_bar_coverage', {}).get('covered_stocks', 0)}/{report.get('daily_bar_coverage', {}).get('expected_stocks', 0)}"
         + (f"（{report.get('daily_bar_coverage', {}).get('coverage_ratio'):.2%}）" if isinstance(report.get('daily_bar_coverage', {}).get('coverage_ratio'), (int, float)) else ""),
         "", "## 采集失败明细", ""]
