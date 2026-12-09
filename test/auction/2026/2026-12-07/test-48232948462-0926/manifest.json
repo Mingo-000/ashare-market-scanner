@@ -1,0 +1,97 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "auction",
+  "status": "TEST",
+  "trade_date": "2026-12-07",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "NOT_SENT_SIMULATION",
+  "generated_at_bj": "2026-12-09T13:03:12+08:00",
+  "run_id": "test-48232948462-0926",
+  "code_sha": "821112127cdf61dd34910ccb6e957e69bac0b8de",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": "0926",
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": null,
+  "quality": {
+    "status": "PASS",
+    "report_type": "auction",
+    "checked_at_bj": "2026-12-09T13:03:12+08:00",
+    "errors": [],
+    "artifact_count": 6,
+    "artifacts": [
+      {
+        "path": "auction_analysis_report.json",
+        "size_bytes": 4148,
+        "sha256": "2d8aed1f8ec5aefc737b396a9d71c668f7abff399de9e41ea09519166e946826"
+      },
+      {
+        "path": "auction_full_pool_analysis.csv",
+        "size_bytes": 4978,
+        "sha256": "13e12bc660cfd759dd928c3b545e42d89f0eca2858e8cce48fb31de7f04e29b6"
+      },
+      {
+        "path": "auction_report_body.html",
+        "size_bytes": 474,
+        "sha256": "dda4fa15d6ddf37f056251c6618442481a81ddea79b1ef0a5151dbcf0347c876"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 474,
+        "sha256": "dda4fa15d6ddf37f056251c6618442481a81ddea79b1ef0a5151dbcf0347c876"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 174,
+        "sha256": "7e0d927bf4340bc5636e96be42d7ea0058143895cabb4e2ed1759153bce167b0"
+      },
+      {
+        "path": "failed_codes.csv",
+        "size_bytes": 3986,
+        "sha256": "35fed5c7e029e933925b5bcfd60c1b728155d0465123838828d4dd1dea4be810"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "auction_analysis_report.json",
+      "size_bytes": 4148,
+      "sha256": "2d8aed1f8ec5aefc737b396a9d71c668f7abff399de9e41ea09519166e946826"
+    },
+    {
+      "path": "auction_full_pool_analysis.csv",
+      "size_bytes": 4978,
+      "sha256": "13e12bc660cfd759dd928c3b545e42d89f0eca2858e8cce48fb31de7f04e29b6"
+    },
+    {
+      "path": "auction_report_body.html",
+      "size_bytes": 474,
+      "sha256": "dda4fa15d6ddf37f056251c6618442481a81ddea79b1ef0a5151dbcf0347c876"
+    },
+    {
+      "path": "email_body.html",
+      "size_bytes": 474,
+      "sha256": "dda4fa15d6ddf37f056251c6618442481a81ddea79b1ef0a5151dbcf0347c876"
+    },
+    {
+      "path": "email_body.txt",
+      "size_bytes": 174,
+      "sha256": "7e0d927bf4340bc5636e96be42d7ea0058143895cabb4e2ed1759153bce167b0"
+    },
+    {
+      "path": "failed_codes.csv",
+      "size_bytes": 3986,
+      "sha256": "35fed5c7e029e933925b5bcfd60c1b728155d0465123838828d4dd1dea4be810"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  }
+}
