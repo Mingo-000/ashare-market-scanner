@@ -18,7 +18,6 @@ import pandas as pd
 
 from ashare.storage.paths import data_root
 from ashare.collectors.preparation.auction_pool import latest_prior_main_board_daily_dates
-from ashare.collectors.trading_status import fetch_trading_statuses
 
 BJ = timezone(timedelta(hours=8))
 DATA_ROOT = data_root()
@@ -27,7 +26,7 @@ BOARDS = ("main_sh", "main_sz")
 EXPECTED_TIMES = {f"09:{m:02d}" for m in range(15, 26)}
 SUPPLEMENTAL_TIMES = {"09:26"}
 SOURCE = "AKShare.stock_zh_a_hist_pre_min_em"
-MAX_REQUEST_ATTEMPTS = 4
+MAX_REQUEST_ATTEMPTS = 2
 
 
 def now_bj():
@@ -245,7 +244,7 @@ def persist_final_result_records(path, records):
 def fetch_one(ak, stock, trade_date, collected_at):
     last_error = None
     last_rows, last_audit = pd.DataFrame(), {}
-    delays = (1, 2, 3)
+    delays = (1,)
     for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
         try:
             df = ak.stock_zh_a_hist_pre_min_em(symbol=stock["code"])
@@ -317,13 +316,8 @@ def main(trade_date: str | None = None):
         print(f"[{i}/{len(pool)}] {code} {stock['name']}: {audit['status']} rows={audit['rows']} attempts={audit.get('attempts', 0)}", flush=True)
         time.sleep(0.25)
 
-    # Resolve only missing 09:26 records. A status lookup timeout/no-row remains UNKNOWN.
-    status_candidates = [
-        str(stock["code"]).zfill(6) for stock in pool
-        if not audits_by_code[str(stock["code"]).zfill(6)].get("supplemental_0926_present")
-        and audits_by_code[str(stock["code"]).zfill(6)].get("status") in {"empty", "no_auction_rows_for_trade_date", "partial"}
-    ]
-    status_map = fetch_trading_statuses(status_candidates, trade_date, timeout_seconds=30) if status_candidates else {}
+    # No suspended-stock exception: two unsuccessful reads mean FAIL.
+    status_map = {}
     stock_audit_by_code = {str(item.get("code", "")).zfill(6): item for item in stock_audits}
     final_result_records = []
     for stock in pool:
@@ -335,12 +329,7 @@ def main(trade_date: str | None = None):
             error_text = str(audit.get("error", ""))
             source_status = "parse_failed" if "No recognizable time column" in error_text or "Missing provider time column" in error_text else "request_failed"
         elif not audit.get("supplemental_0926_present"):
-            if lookup.get("status") == "SUSPENDED":
-                source_status = "suspended"
-            elif lookup.get("status") == "TRADING":
-                source_status = "no_trade_record" if rows.empty else "missing_target_bar"
-            else:
-                source_status = "unknown_status_no_auction_record" if rows.empty else "unknown_status_missing_0926"
+            source_status = "request_failed" if audit.get("status") == "error" else "missing_target_bar"
         final_record = standardize_final_result(rows, stock, trade_date, collected_at, source_status)
         final_record.update({
             "request_count": int(audit.get("attempts", 0) or 0),
@@ -460,6 +449,14 @@ def main(trade_date: str | None = None):
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
     }
+    failure_rows = [{"trade_date": trade_date, "board": x.get("board",""), "code": str(x.get("code","")).zfill(6),
+        "name": x.get("name",""), "status": x.get("data_status",x.get("status","FAIL")),
+        "attempts": x.get("attempts",0), "error": x.get("error",x.get("last_request_error",""))}
+        for x in stock_audits if x.get("data_status") != "COMPLETE"]
+    failure_csv_path = OUT_DIR / f"{trade_date}_failed_codes.csv"
+    pd.DataFrame(failure_rows, columns=["trade_date","board","code","name","status","attempts","error"]).to_csv(failure_csv_path,index=False,encoding="utf-8-sig")
+    report["failed_codes_csv"] = str(failure_csv_path.relative_to(DATA_ROOT))
+    report["failed_code_count"] = len(failure_rows)
     report_path = OUT_DIR / f"{trade_date}_report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "stock_audits"}, ensure_ascii=False, indent=2), flush=True)
