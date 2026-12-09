@@ -29,6 +29,7 @@ class Intraday1440Input:
     stock: Mapping[str, Any]
     intraday_bars: Sequence[Mapping[str, Any]]
     prior_daily_bars: Sequence[Mapping[str, Any]]
+    session_summary: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         # Collection metadata is descriptive; do not impose a fixed clock gate.
