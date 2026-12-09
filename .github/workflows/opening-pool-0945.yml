@@ -1,4 +1,4 @@
-name: 09:45 Opening Pool - First Three 5-Minute Bars, Email and Archive
+name: 09:45 Opening Pool - Collect, Analyze, Strategy and Deliver
 
 on:
   workflow_dispatch:
@@ -7,6 +7,21 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
+      collect_market:
+        description: "Collect/reuse the same-day Sina 09:26 market context"
+        required: true
+        type: boolean
+        default: true
+      send_email:
+        description: "Send final 09:45 analysis email (turn off for tests)"
+        required: true
+        type: boolean
+        default: true
+      validation_only:
+        description: "Compile and run unit tests only; no collection, analysis, email or archive"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,12 +36,48 @@ jobs:
     with:
       code_ref: main
 
-  opening-collection:
+  collect:
     needs: bootstrap
+    if: ${{ !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Collect the frozen prior-session pool's first three bars only
+        run: |
+          set -euo pipefail
+          if [[ -n "$TRADE_DATE" ]]; then
+            python -m ashare.orchestration.runner --task opening-0945 --trade-date "$TRADE_DATE"
+          else
+            python -m ashare.orchestration.runner --task opening-0945
+          fi
+
+  analyze:
+    needs: [bootstrap, collect]
+    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || needs.collect.result == 'success' || needs.collect.result == 'failure' || needs.collect.result == 'skipped') }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      COLLECT_MARKET: ${{ inputs.collect_market }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -49,17 +100,18 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Compile and test 09:45 collector, reporting, notification and orchestration
+      - name: Compile 09:45 collection, analysis, strategy and report interfaces; run focused tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/historical_opening_data.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/opening_0945_task.py ashare/reporting/opening_collection.py ashare/notifications/opening_collection.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_historical_opening_data tests.unit.test_opening_0945_reporting tests.unit.test_reporting_lifecycle -v
+          python -m py_compile ashare/collectors/historical_opening_data.py ashare/orchestration/opening_0945_task.py ashare/orchestration/opening_0945_analysis_task.py ashare/analysis/opening_0945.py ashare/strategies/opening_0945.py ashare/strategies/registry.py ashare/strategies/engine.py ashare/reporting/opening_collection.py ashare/reporting/templates/auction.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_historical_opening_data tests.unit.test_opening_0945_analysis tests.unit.test_opening_0945_reporting tests.unit.test_reporting_lifecycle -v
           python -c "import pandas, requests, baostock"
-      - name: Collect the first three 5-minute bars, email report and archive to reports
+      - name: Analyze opening pool, evaluate registered strategy, send report and archive
+        if: ${{ !inputs.validation_only }}
         run: |
           set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.opening_0945_task --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.runner --task opening-0945-analysis --trade-date "$TRADE_DATE"
           else
-            python -m ashare.orchestration.opening_0945_task
+            python -m ashare.orchestration.runner --task opening-0945-analysis
           fi
