@@ -12,8 +12,8 @@ from ashare.providers.baostock_concurrency import login_with_slot, logout_with_s
 # hold an entire board scan indefinitely.
 socket.setdefaulttimeout(30)
 MAX_REQUEST_ATTEMPTS = 2
-DEFAULT_FETCH_WORKERS = 3
-MAX_FETCH_WORKERS = 4
+DEFAULT_FETCH_WORKERS = 1
+MAX_FETCH_WORKERS = 1
 _WORKER_CONNECTION_SLOT = None
 
 
@@ -135,6 +135,12 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             if x.get("is_trading_day")=="1" and x.get("calendar_date","") <= SESSION_CUTOFF.isoformat():
                 days.append(x["calendar_date"])
         if cal.error_code!="0": raise RuntimeError("Trade calendar read failed: "+cal.error_msg)
+        # The parent only needs BaoStock for the calendar. Release its slot
+        # before spawning the worker so four board jobs can each use one worker
+        # without starving their own process pools.
+        logout_with_slot(bs, connection_slot)
+        logged=False
+        connection_slot=None
         if HISTORY_DAYS not in (1,10,11,60):
             raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
