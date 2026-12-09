@@ -87,7 +87,7 @@ def verify_collection_receipt(
                     "receipt_path": str(path), "receipt": payload,
                     "expected_identity": expected}
     details = payload.get("details") or {}
-    for path_key in ("snapshot_path", "report_path"):
+    for path_key in ("snapshot_path", "report_path", "bars_path", "failures_path"):
         recorded_path = details.get(path_key)
         expected_hash = details.get(path_key + "_sha256")
         if recorded_path and expected_hash:
