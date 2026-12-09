@@ -3,6 +3,12 @@ name: 15:30 Four-Board Market, Daily Bars, Strategy, Email and Archive
 on:
   workflow_dispatch:
     inputs:
+      collection_mode:
+        description: "Select collection group"
+        required: true
+        type: choice
+        options:
+          - all
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
