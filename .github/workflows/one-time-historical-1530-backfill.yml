@@ -46,7 +46,7 @@ jobs:
       - name: Checkout pinned development revision
         uses: actions/checkout@v4
         with:
-          ref: 785370c4822b262b3ac35bb1d5a9afc6bcd44067
+          ref: c2c8bed5a904af8b7bea93a01d6aa8b1368f5965
           path: dev_code
           persist-credentials: false
 
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           test "${GITHUB_REF}" = "refs/heads/main"
-          test "$(git -C "$GITHUB_WORKSPACE/dev_code" rev-parse HEAD)" = "785370c4822b262b3ac35bb1d5a9afc6bcd44067"
+          test "$(git -C "$GITHUB_WORKSPACE/dev_code" rev-parse HEAD)" = "c2c8bed5a904af8b7bea93a01d6aa8b1368f5965"
           bash scripts/activate_cloud_python.sh
 
       - name: Compile and run focused historical-universe tests
