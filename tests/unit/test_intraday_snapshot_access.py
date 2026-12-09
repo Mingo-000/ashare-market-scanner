@@ -14,18 +14,21 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
         artifact.parent.mkdir(parents=True)
         payload = {
             "board": "main_sh", "trade_date": trade_date, "target_time": "14:40",
+            "target_interval": "14:35-14:40",
             "universe_count": 1, "valid_target_bars": 1, "raw_rows": 2,
             "parsed_rows": 2, "bad_rows": 0, "request_errors": [],
             "collected_at": "2026-12-07T14:41:00+08:00",
             "stocks": [{"stock": {"code": "600001", "name": "测试股份", "sec_code": "sh.600001", "board": "main_sh"},
                         "bars": [{"dt": "2026-12-07T14:40:00", "open": 10.0, "close": 10.2, "high": 10.3, "low": 9.9, "volume": 12.0}],
-                        "parse_stats": {"raw": 2, "parsed": 2, "bad": 0}}],
+                        "parse_stats": {"raw": 2, "parsed": 2, "bad": 0},
+                        "session_summary": {"session_open": 10.0, "session_high": 10.3,
+                            "session_low": 9.9, "session_volume_raw": 12.0, "session_bar_count": 2}}],
         }
         artifact.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
         manifest = {"schema_version": "ashare_intraday_collection_manifest_v1",
                     "trade_date": trade_date, "run_id": run_id, "target_time": "14:40",
-                    "status": "PASS", "boards": [{"board": "main_sh", "status": "PASS",
+                    "target_interval": "14:35-14:40", "status": "PASS", "boards": [{"board": "main_sh", "status": "PASS",
                     "universe_count": 1, "valid_target_bars": 1, "coverage": 1.0,
                     "collection_file": relative.as_posix(), "sha256": digest,
                     "collected_at_bj": "2026-12-07T14:41:00+08:00"}]}
@@ -43,6 +46,7 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
             self.assertEqual(result["collection_file"], str(artifact))
             self.assertEqual(result["collection_manifest_file"], str(manifest))
             self.assertEqual(result["results"][0][1][0]["dt"], datetime(2026, 12, 7, 14, 40))
+            self.assertEqual(result["results"][0][2]["session_summary"]["session_volume_raw"], 12.0)
             self.assertEqual(result["stocks"][0]["code"], "600001")
 
     def test_snapshot_reader_excludes_stocks_without_exact_target_bar(self):
