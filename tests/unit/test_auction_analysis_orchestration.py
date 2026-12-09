@@ -100,7 +100,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             self.assertEqual(result["record_count"], 1)
             self.assertEqual(result["analyzed_count"], 1)
             self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(result["missing_sources"], ["market_context_0926"])
+            self.assertEqual(result["missing_sources"], ["market_context_0926_run_verification"])
             self.assertEqual(result["data_quality_status"], "FAIL")
             self.assertEqual(result["notification"], "NOT_SENT_SIMULATION")
             self.assertEqual(result["report_quality"], "PASS")
