@@ -27,7 +27,6 @@ OUT=results_root("four-board-daily-close")
 BJ=timezone(timedelta(hours=8))
 P=load_strategy_params()
 BOARDS={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
-MAIN=("main_sh","main_sz")
 BOARD_ALIASES={"SH":"main_sh","SZ":"main_sz","CY":"chinext","STAR":"star"}
 
 def selected_boards():
@@ -143,65 +142,34 @@ def main():
             collection_failed_codes = []
             analysis_failed_codes = []
             for _, stock_row in universe.iterrows():
-                    stock = stock_row.to_dict()
-                    code = str(stock["code"])
-                    history = histories.get(code)
-                    if not _has_exact_trade_date(history, date):
-                        reason = "Missing exact-date daily bar after bounded collection attempts"
-                        collection_failed_codes.append(code)
-                        failed_rows.append({
-                            "trade_date": date, "board": board, "board_name": BOARDS[board],
-                            "code": code.split(".")[-1], "name": stock.get("name", ""),
-                            "status": "FAIL", "failure_stage": "collection", "error": reason,
-                            "attempts": 2,
-                        })
-                        _append_failure(all_rows, board, {**stock, "trade_date": date}, reason)
-                        continue
-                    valid_target_bars += 1
-                    try:
-                        request = DailyCloseInput(
-                            version=DataVersion(
-                                trade_date=date, decision_time="15:30",
-                                snapshot_version="1530", source="persisted four-board daily bars",
-                                completeness_status="AVAILABLE", missing_sources=(),
-                            ),
-                            board=board, stock=stock,
-                            daily_bars_through_decision=history.to_dict("records"),
-                        )
-                        features, data_status = analyze_daily_close(request, board_names=BOARDS)
-                        if features is None:
-                            reason = str(data_status or "Daily-close analysis returned no features")
-                            analysis_failed_codes.append(code)
-                            failed_rows.append({
-                                "trade_date": date, "board": board, "board_name": BOARDS[board],
-                                "code": code.split(".")[-1], "name": stock.get("name", ""),
-                                "status": "FAIL", "failure_stage": "analysis", "error": reason,
-                                "attempts": 0,
-                            })
-                            _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
-                            continue
-                        strategy_input = prepare_strategy_input(
-                            "daily_close", features, trade_date=date,
-                            snapshot_version=request.version.snapshot_version,
-                            data_status=request.version.completeness_status,
-                        )
-                        strategy_result = execute_strategy("daily_close", strategy_input, params=P)
-                        rec = to_report_payload(strategy_result)
-                        reason = strategy_result["reason"]
-                        row = {
-                            "trade_date": date, "board": board, "board_name": BOARDS[board],
-                            "code": code.split(".")[-1], "name": stock["name"],
-                            "data_status": "AVAILABLE", "screening_result": reason,
-                        }
-                        if rec:
-                            row.update(rec)
-                            rec["full_code"] = code
-                            limit_up_rows.append(rec)
-                            if rec["pattern_A"] or rec["pattern_B"]:
-                                candidates.append(rec)
-                        all_rows.append(row)
-                    except Exception as exc:
-                        reason = f"{type(exc).__name__}: {exc}"
+                stock = stock_row.to_dict()
+                code = str(stock["code"])
+                history = histories.get(code)
+                if not _has_exact_trade_date(history, date):
+                    reason = "Missing exact-date daily bar after bounded collection attempts"
+                    collection_failed_codes.append(code)
+                    failed_rows.append({
+                        "trade_date": date, "board": board, "board_name": BOARDS[board],
+                        "code": code.split(".")[-1], "name": stock.get("name", ""),
+                        "status": "FAIL", "failure_stage": "collection", "error": reason,
+                        "attempts": 2,
+                    })
+                    _append_failure(all_rows, board, {**stock, "trade_date": date}, reason)
+                    continue
+                valid_target_bars += 1
+                try:
+                    request = DailyCloseInput(
+                        version=DataVersion(
+                            trade_date=date, decision_time="15:30",
+                            snapshot_version="1530", source="persisted four-board daily bars",
+                            completeness_status="AVAILABLE", missing_sources=(),
+                        ),
+                        board=board, stock=stock,
+                        daily_bars_through_decision=history.to_dict("records"),
+                    )
+                    features, data_status = analyze_daily_close(request, board_names=BOARDS)
+                    if features is None:
+                        reason = str(data_status or "Daily-close analysis returned no features")
                         analysis_failed_codes.append(code)
                         failed_rows.append({
                             "trade_date": date, "board": board, "board_name": BOARDS[board],
@@ -210,6 +178,37 @@ def main():
                             "attempts": 0,
                         })
                         _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
+                        continue
+                    strategy_input = prepare_strategy_input(
+                        "daily_close", features, trade_date=date,
+                        snapshot_version=request.version.snapshot_version,
+                        data_status=request.version.completeness_status,
+                    )
+                    strategy_result = execute_strategy("daily_close", strategy_input, params=P)
+                    rec = to_report_payload(strategy_result)
+                    reason = strategy_result["reason"]
+                    row = {
+                        "trade_date": date, "board": board, "board_name": BOARDS[board],
+                        "code": code.split(".")[-1], "name": stock["name"],
+                        "data_status": "AVAILABLE", "screening_result": reason,
+                    }
+                    if rec:
+                        row.update(rec)
+                        rec["full_code"] = code
+                        limit_up_rows.append(rec)
+                        if rec["pattern_A"] or rec["pattern_B"]:
+                            candidates.append(rec)
+                    all_rows.append(row)
+                except Exception as exc:
+                    reason = f"{type(exc).__name__}: {exc}"
+                    analysis_failed_codes.append(code)
+                    failed_rows.append({
+                        "trade_date": date, "board": board, "board_name": BOARDS[board],
+                        "code": code.split(".")[-1], "name": stock.get("name", ""),
+                        "status": "FAIL", "failure_stage": "analysis", "error": reason,
+                        "attempts": 0,
+                    })
+                    _append_failure(all_rows, board, {**stock, "trade_date": date}, reason, "analysis")
             failed_count = len(set(collection_failed_codes + analysis_failed_codes))
             status = "PASS" if failed_count == 0 else ("PARTIAL" if valid_target_bars > 0 else "FAILED")
             board_data[board] = {
@@ -281,10 +280,10 @@ def main():
     save_csv(OUT / "limit_up_candidates.csv", limit_up_rows)
     save_csv(OUT / "failed_codes.csv", failed_rows)
 
-    valid_main_rows = sum(1 for row in all_rows if row.get("data_status") == "AVAILABLE")
+    valid_rows = sum(1 for row in all_rows if row.get("data_status") == "AVAILABLE")
     failed_count = len(failed_rows)
     overall_status = "PASS" if failed_count == 0 and market_status in {"PASS", "AVAILABLE"} else (
-        "PARTIAL" if valid_main_rows > 0 or any(v.get("valid_target_bars", 0) for v in board_data.values())
+        "PARTIAL" if valid_rows > 0 or any(v.get("valid_target_bars", 0) for v in board_data.values())
         else "FAILED"
     )
     report = {
@@ -292,7 +291,7 @@ def main():
         "selection_policy": "仅处理BOARD_SELECTION指定且存在目标日期日线数据的板块；各板块按自身涨停幅度执行(A OR B) AND 收盘涨停；仅交集为策略候选，另存收盘涨停股；不设置日常覆盖率门槛",
         "candidate_count": len(candidates), "limit_up_pool_count": len(limit_up_rows),
         "analyzed_universe_rows": len(all_rows), "failed_count": failed_count,
-        "valid_analyzed_rows": valid_main_rows,
+        "valid_analyzed_rows": valid_rows,
         "board_status": {
             k: {x: y for x, y in v.items() if x != "history"}
             for k, v in board_data.items()
@@ -330,7 +329,7 @@ def main():
     quality = finalize_report("daily_close", report, OUT, required_files)
     report["report_quality_status"] = quality["status"]
     notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
-    delivery_eligible = quality["status"] == "PASS" and valid_main_rows > 0
+    delivery_eligible = quality["status"] == "PASS" and valid_rows > 0
     if notifications_disabled:
         report["email_status"] = "NOT_SENT_SIMULATION"
     elif delivery_eligible:
