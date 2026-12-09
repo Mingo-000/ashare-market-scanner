@@ -141,7 +141,7 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
-          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "auction-report" / os.environ["TRADE_DATE"] / os.environ["ASHARE_RUN_ID"]
+          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "auction-report" / os.environ["ASHARE_RUN_ID"] / os.environ["TRADE_DATE"] / os.environ["ASHARE_RUN_ID"]
           report = json.loads((root / "auction_analysis_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert report.get("notification_status") == "NOT_SENT_SIMULATION", report.get("notification_status")
@@ -231,12 +231,12 @@ jobs:
       - name: Verify 15:30 report and remote archive readback
         run: |
           set -euo pipefail
-          report_dir="$ASHARE_RESULTS_ROOT/four-board-daily-close"
+          report_dir="$ASHARE_RESULTS_ROOT/four-board-daily-close/$ASHARE_RUN_ID"
           [[ -f "$report_dir/manifest.json" ]] || { echo "MISSING_1530_REPORT_MANIFEST=$report_dir"; exit 1; }
           python - <<'PY'
           import json, os
           from pathlib import Path
-          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "four-board-daily-close"
+          root = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "four-board-daily-close" / os.environ["ASHARE_RUN_ID"]
           report = json.loads((root / "four_board_daily_close_report.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert report.get("email_status") == "NOT_SENT_SIMULATION", report.get("email_status")
