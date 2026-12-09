@@ -236,8 +236,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         final_missing_sources.append("market_context_0926")
     complete = version.completeness_status == "AVAILABLE"
     overall_status = (
-        "AVAILABLE" if complete and not market_failed
-        else ("PARTIAL" if version.completeness_status != "MISSING" or market_failed else "MISSING")
+        "MISSING" if version.completeness_status == "MISSING"
+        else ("PARTIAL" if version.completeness_status != "AVAILABLE" or market_failed else "AVAILABLE")
     )
     data_quality_status = "FAIL" if version.completeness_status != "AVAILABLE" or market_failed else "PASS"
     failure_types = []
