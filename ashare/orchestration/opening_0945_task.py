@@ -29,13 +29,28 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
         except Exception as exc:
             market_error = f"{type(exc).__name__}: {exc}"
 
-    collected = run_backfill(trade_date, run_id, run_attempt)
     market_source_status = market.get("sector_daily", {}).get("status")
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
         else ("PASS" if market_source_status in {"PASS", "AVAILABLE"} else
               "REUSED_EXISTING" if market_source_status == "ALREADY_COLLECTED" else "FAIL")
     )
+    market_status = (
+        "NOT_REQUESTED" if not collect_market else
+        "PASS" if market_source_status in {"PASS", "AVAILABLE"} else
+        "REUSED_EXISTING" if market_source_status == "ALREADY_COLLECTED" else
+        "PARTIAL" if market_source_status == "PARTIAL" else "FAIL"
+    )
+    if collect_market:
+        sector = market.get("sector_daily", {})
+        record_collection_receipt(
+            "opening_0945", trade_date, "market_context_0945", market_status,
+            {"snapshot_path": sector.get("file"), "report_path": market.get("report_path"),
+             "source_status": market_source_status, "coverage": sector.get("coverage")},
+        )
+    else:
+        record_collection_receipt("opening_0945", trade_date, "market_context_0945", "NOT_REQUESTED", {})
+    collected = run_backfill(trade_date, run_id, run_attempt)
     collection_manifest_path = os.path.join(collected["output_dir"], "manifest.json")
     try:
         collection_manifest = json.loads(open(collection_manifest_path, encoding="utf-8").read())
@@ -53,21 +68,6 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
             json.dump(collection_manifest, handle, ensure_ascii=False, indent=2)
     except (OSError, json.JSONDecodeError) as manifest_error:
         market_error = (market_error + "; " if market_error else "") + "manifest_update_failed: " + repr(manifest_error)
-    market_status = (
-        "NOT_REQUESTED" if not collect_market else
-        "PASS" if market_source_status in {"PASS", "AVAILABLE"} else
-        "REUSED_EXISTING" if market_source_status == "ALREADY_COLLECTED" else
-        "PARTIAL" if market_source_status == "PARTIAL" else "FAIL"
-    )
-    if collect_market:
-        sector = market.get("sector_daily", {})
-        record_collection_receipt(
-            "opening_0945", trade_date, "market_context_0945", market_status,
-            {"snapshot_path": sector.get("file"), "report_path": market.get("report_path"),
-             "source_status": market_source_status, "coverage": sector.get("coverage")},
-        )
-    else:
-        record_collection_receipt("opening_0945", trade_date, "market_context_0945", "NOT_REQUESTED", {})
     manifest_status = (
         "PASS" if int(collected["failed_stock_count"]) == 0 else
         "PARTIAL" if int(collected["complete_stock_count"]) > 0 else "FAIL"
