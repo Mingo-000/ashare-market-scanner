@@ -1,11 +1,16 @@
-name: Four Board - 14:40 Five-Minute K-Line Collection Only
+name: Four Board - Five-Minute K-Line Collection Only
 
 on:
   workflow_dispatch:
     inputs:
       trade_date:
-        description: "Trading date (Beijing time)"
+        description: "Trading date (Beijing time; blank means today)"
         required: false
+        type: string
+      target_time:
+        description: "Five-minute bar end time in Beijing time (e.g. 14:10 means 14:05-14:10)"
+        required: true
+        default: "14:40"
         type: string
 
 permissions:
@@ -27,6 +32,7 @@ jobs:
     timeout-minutes: 45
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      TARGET_TIME: ${{ inputs.target_time || '14:40' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -49,7 +55,15 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/afternoon_1440.py ashare/orchestration/market_kline_task.py ashare/orchestration/runner.py
-      - name: Collect 14:35-14:40 five-minute bars and closing prices for four boards
+      - name: Validate requested five-minute bar end time
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || {
+            echo "Invalid TARGET_TIME: $TARGET_TIME (expected HH:MM)"
+            exit 2
+          }
+          echo "Requested target bar end time (Beijing): $TARGET_TIME"
+      - name: Collect four-board Tencent five-minute bars
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task market-kline-1440 --trade-date "$TRADE_DATE"
