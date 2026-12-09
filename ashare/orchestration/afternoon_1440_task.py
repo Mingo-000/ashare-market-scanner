@@ -242,11 +242,16 @@ def main():
     target_interval = str(collection_manifest["target_interval"])
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
     market_context_version = snapshot_version
-    try:
-        market_context = analyze_market_context(trade_date, snapshot_version)
-    except Exception as context_error:
-        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
-            "missing_files":[],"summary":{"status":"FAILED"},"stock_context":{},"error":repr(context_error)}
+    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    if collect_market:
+        try:
+            market_context = analyze_market_context(trade_date, snapshot_version)
+        except Exception as context_error:
+            market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
+                "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
+    else:
+        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"NOT_REQUESTED",
+            "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
     market_context_summary = {
         "status": market_context["status"],
         "snapshot_version": market_context["snapshot_version"],
@@ -257,6 +262,8 @@ def main():
     report={"trade_date":trade_date,"decision_time":target_time,"target_interval":target_interval,"target_bar_end_time":target_time,
       "execution_started_at_bj":execution_started_at_bj,"collection_run_id":collection_run_id,"report_run_id":run_id,
       "market_context":market_context_summary,
+      "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
+          "board_selection":list(selected_boards),"target_interval":target_interval},
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
@@ -361,12 +368,27 @@ def main():
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
     any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
     all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
-    if market_context["status"] in {"PASS", "AVAILABLE"} and all_pass:
+    market_failed = collect_market and market_context["status"] not in {"PASS", "AVAILABLE"}
+    if all_pass and not market_failed:
         report["overall_status"] = "PASS"
-    elif market_context["status"] in {"PASS", "AVAILABLE"} and any_valid_board:
+    elif any_valid_board:
         report["overall_status"] = "PARTIAL"
     else:
         report["overall_status"] = "FAILED_INCOMPLETE_INPUTS"
+    report["data_quality_status"] = "FAIL" if market_failed or not all_pass else "PASS"
+    report["failure_types"] = []
+    if market_failed:
+        market_summary = market_context_summary.get("summary", {})
+        report["failure_types"].append({
+            "type":"market_environment_and_sector_quotes",
+            "status":market_context["status"],
+            "sector_daily_coverage":market_summary.get("sector_daily_coverage"),
+            "industry_sector_daily_coverage":market_summary.get("industry_sector_daily_coverage"),
+            "concept_sector_daily_coverage":market_summary.get("concept_sector_daily_coverage"),
+            "membership_sector_coverage":market_summary.get("membership_sector_coverage"),
+            "missing_files":market_context_summary.get("missing_files", []),
+            "error":market_context_summary.get("error"),
+        })
     report["collection_fail_count"] = sum(int(x.get("collection_fail_count", x.get("request_errors", 0))) for x in report["boards"])
     report["analysis_fail_count"] = sum(int(x.get("analysis_fail_count", 0)) for x in report["boards"])
     report["suspended_total"] = sum(int(x.get("suspended_count", 0)) for x in report["boards"])
