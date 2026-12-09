@@ -51,8 +51,9 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
     if report_type in {"intraday", "daily_1440"}:
         if report.get("overall_status") not in {"PASS", "PARTIAL"}:
             errors.append(f"upstream_report_status_not_deliverable:{report.get('overall_status')}")
-        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
-            errors.append("market_context_not_complete")
+        market_status = (report.get("market_context") or {}).get("status")
+        if market_status not in {"PASS", "AVAILABLE", "PARTIAL", "MISSING", "FAILED", "NOT_REQUESTED"}:
+            errors.append(f"invalid_market_context_status:{market_status}")
         selected = report.get("selected_boards") or [b.get("board") for b in report.get("boards", [])]
         actual_boards = [b.get("board") for b in report.get("boards", [])]
         if set(actual_boards) != set(selected):
