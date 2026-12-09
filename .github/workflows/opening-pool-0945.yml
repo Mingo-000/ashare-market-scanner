@@ -30,6 +30,7 @@ env:
   ASHARE_RUN_ID: ${{ github.run_id }}
   ASHARE_RUN_ATTEMPT: ${{ github.run_attempt }}
   ASHARE_GITHUB_SHA: ${{ github.sha }}
+  ASHARE_RECEIPT_WORKFLOW: opening_0945
 
 concurrency:
   group: opening-pool-0945
