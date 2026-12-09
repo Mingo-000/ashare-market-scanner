@@ -1,0 +1,8 @@
+﻿trade_date,board,board_name,code,name,status,failure_stage,error,attempts
+2026-12-07,main_sh,沪市主板,603038,华立股份,FAIL,analysis,invalid_daily_bar,0
+2026-12-07,main_sh,沪市主板,603232,格尔软件,FAIL,analysis,invalid_daily_bar,0
+2026-12-07,main_sh,沪市主板,603838,四通股份,FAIL,analysis,invalid_daily_bar,0
+2026-12-07,main_sz,深市主板,000698,沈阳化工,FAIL,analysis,missing_target_daily_bar,0
+2026-12-07,main_sz,深市主板,002037,保利联合,FAIL,analysis,invalid_daily_bar,0
+2026-12-07,main_sz,深市主板,002531,天顺风能,FAIL,analysis,invalid_daily_bar,0
+2026-12-07,main_sz,深市主板,002767,先锋电子,FAIL,analysis,invalid_daily_bar,0
