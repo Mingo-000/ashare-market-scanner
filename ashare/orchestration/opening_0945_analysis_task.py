@@ -78,8 +78,14 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     bars_source = collection_dir / "opening_bars.csv"
     failures_source = collection_dir / "failed_codes.csv"
     if receipt_valid:
-        recorded_manifest = (opening_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path")
-        if recorded_manifest and Path(recorded_manifest) == collection_manifest_path:
+        receipt_details = (opening_receipt.get("receipt") or {}).get("details", {})
+        recorded_manifest = receipt_details.get("snapshot_path")
+        receipt_paths_match = (
+            str(recorded_manifest or "") == str(collection_manifest_path)
+            and str(receipt_details.get("bars_path") or "") == str(collection_dir / "opening_bars.csv")
+            and str(receipt_details.get("failures_path") or "") == str(collection_dir / "failed_codes.csv")
+        )
+        if receipt_paths_match:
             try:
                 collection_manifest = json.loads(collection_manifest_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
