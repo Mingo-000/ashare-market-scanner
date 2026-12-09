@@ -404,7 +404,7 @@ def main():
     report["collection_completed_at_bj"]=next((b.get("collected_at_bj") for b in report["boards"] if b.get("collected_at_bj")),None)
     any_valid_board = any(int(item.get("valid_target_bars", 0)) > 0 for item in report["boards"])
     all_pass = bool(report["boards"]) and all(x["status"]=="PASS" for x in report["boards"])
-    market_failed = collect_market and market_collection_status != "PASS"
+    market_failed = collect_market and (market_collection_status != "PASS" or market_context.get("status") not in {"PASS", "AVAILABLE"})
     intraday_collection_failed = intraday_collection_status != "PASS"
     if all_pass and not market_failed and not intraday_collection_failed:
         report["overall_status"] = "PASS"
