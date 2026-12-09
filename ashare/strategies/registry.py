@@ -50,6 +50,7 @@ def _register_builtins() -> None:
     from ashare.strategies.auction import evaluate_auction_input
     from ashare.strategies.daily_close import evaluate_daily_close
     from ashare.strategies.daily_replay import evaluate_daily_replay
+    from ashare.strategies.opening_0945 import evaluate_opening_0945
 
     definitions = (
         StrategyDefinition("intraday_1440", "1.0.0", "intraday_features_v1",
@@ -60,6 +61,8 @@ def _register_builtins() -> None:
             "strategy_result_v1", None, "FOUNDATION_ONLY", False, evaluate_auction_input),
         StrategyDefinition("daily_replay", "1.0.0", "historical_replay_features_v1",
             "strategy_result_v1", "daily_replay", "RESEARCH_ONLY", False, evaluate_daily_replay),
+        StrategyDefinition("opening_0945", "0.1.0", "opening_0945_features_v1",
+            "strategy_result_v1", None, "FOUNDATION_ONLY", True, evaluate_opening_0945),
     )
     configured = _load_lifecycle_config()
     for definition in definitions:
