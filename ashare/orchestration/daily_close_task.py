@@ -200,6 +200,7 @@ def main():
     board_coverage=round(board_covered/board_expected,6) if board_expected else None
     failure_types=[]
     if market_failed:
+        market_failure_start=len(failure_types)
         market_summary=market_context_summary.get("summary",{})
         quote_coverage=market_summary.get("sector_daily_coverage")
         member_coverage=market_summary.get("membership_sector_coverage")
@@ -218,7 +219,7 @@ def main():
                 "coverage_ratio":member_coverage,"expected_sectors":expected_membership,
                 "covered_sectors":round(expected_membership*member_coverage) if isinstance(member_coverage,(int,float)) else 0,
                 "missing_files":market_context_summary.get("missing_files",[])})
-        if not quote_missing and not members_missing and quote_coverage is None and member_coverage is None:
+        if len(failure_types)==market_failure_start:
             failure_types.append({"type":"market_environment","status":market_status,
                 "coverage_ratio":None,"missing_files":market_context_summary.get("missing_files",[])})
     for board,item in failed_boards.items():
