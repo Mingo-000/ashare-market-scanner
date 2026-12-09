@@ -150,8 +150,16 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     pool_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in prior_pool}
     final_keys = {(str(row.get("board", "")), _code(row.get("code"))) for row in final_records}
     missing_final_keys = pool_keys - final_keys
-    incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
+    suspended_final_rows = [row for row in final_records if str(row.get("row_status", "")) == "SUSPENDED"]
+    incomplete_final_rows = [
+        row for row in final_records
+        if str(row.get("row_status", "")) not in {"COMPLETE", "SUSPENDED"}
+    ]
     missing_history_codes = sorted(codes - set(histories))
+    collector_report_path = auction_dir / f"{trade_date}_report.json"
+    collector_report = _read_json(collector_report_path) if collector_report_path.exists() else {}
+    raw_snapshot_status = collector_report.get("raw_snapshot_status", "UNKNOWN")
+    raw_snapshot_status_counts = collector_report.get("raw_snapshot_status_counts", {})
 
     missing_sources = []
     if not final_path.is_file() and prior_pool:
@@ -162,6 +170,10 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("prior_ab_candidates")
     if missing_final_keys or incomplete_final_rows:
         missing_sources.append("auction_final_rows_incomplete")
+    if suspended_final_rows:
+        missing_sources.append("auction_suspended_stocks")
+    if raw_snapshot_status not in {"COMPLETE", "EMPTY_POOL"}:
+        missing_sources.append("auction_raw_snapshots_incomplete")
     if missing_history_codes:
         missing_sources.append("prior_daily_history_incomplete")
 
@@ -169,7 +181,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     source_complete = (
         not critical_file_missing and ab_path is not None
         and not missing_final_keys and not incomplete_final_rows
+        and not suspended_final_rows
         and not missing_history_codes
+        and raw_snapshot_status in {"COMPLETE", "EMPTY_POOL"}
     )
     completeness_status = (
         "MISSING" if critical_file_missing
@@ -224,6 +238,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         "market_context_summary": analysis.get("market_context_summary", {}),
         "source_files": {
             "auction_final": str(final_path),
+            "auction_collection_report": str(collector_report_path) if collector_report_path.exists() else None,
             "prior_limit_up_pool": str(pool_path),
             "prior_ab_candidates": ab_path,
         },
@@ -234,11 +249,17 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "final_record_keys": len(final_keys),
             "missing_final_pool_rows": len(missing_final_keys),
             "incomplete_final_rows": len(incomplete_final_rows),
+            "suspended_final_rows": len(suspended_final_rows),
+            "suspended_codes": [row.get("code") for row in suspended_final_rows],
+            "raw_snapshot_status": raw_snapshot_status,
+            "raw_snapshot_status_counts": raw_snapshot_status_counts,
             "missing_prior_history_codes": missing_history_codes,
             "prior_history_load_error": history_load_error,
         },
         "counts": {
             "auction_records": len(final_records),
+            "suspended_auction_records": len(suspended_final_rows),
+            "incomplete_auction_records": len(incomplete_final_rows),
             "prior_limit_up_pool": len(prior_pool),
             "prior_ab_candidates": len(ab_candidates),
             "prior_history_codes": len(histories),
@@ -275,19 +296,19 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     quality_status = (report_artifacts.get("report_quality") or {}).get("status")
     delivery_eligible = quality_status == "PASS" and overall_status == "AVAILABLE"
     notifications_disabled = os.getenv("ASHARE_DISABLE_NOTIFICATIONS", "").lower() in {"1", "true", "yes"}
-    if delivery_eligible:
-        if notifications_disabled:
-            notification_status = "NOT_SENT_SIMULATION"
-        else:
-            from ashare.notifications.auction import notify_auction_report
-            try:
-                notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
-            except Exception as notification_error:
-                notification_status = "ERROR:" + repr(notification_error)
+    if notifications_disabled:
+        notification_status = "NOT_SENT_SIMULATION"
+    elif delivery_eligible:
+        from ashare.notifications.auction import notify_auction_report
+        try:
+            notification_status = notify_auction_report(report_artifacts["email_draft"], enabled=True)
+        except Exception as notification_error:
+            notification_status = "ERROR:" + repr(notification_error)
     else:
-        notification_status = "BLOCKED_INPUT_OR_QUALITY_GATE"
+        notification_status = "BLOCKED_INCOMPLETE_DATA" if quality_status == "PASS" else "BLOCKED_QUALITY_GATE"
     report_artifacts.pop("email_draft", None)
     report_artifacts["notification_status"] = notification_status
+    report_artifacts["archive_status"] = "DISPATCHED_IN_PARALLEL" if quality_status == "PASS" else "BLOCKED_QUALITY_GATE"
     write_json_report(Path(report_artifacts["json_report"]), report_artifacts)
     report_manifest_path = report_out / "manifest.json"
     if report_manifest_path.is_file():
@@ -297,9 +318,9 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
     from ashare.reporting.lifecycle import archive_report, record_archive_status
     try:
-        archive_result = archive_report("auction", trade_date, run_id, report_out) if delivery_eligible else {"status": "BLOCKED_INPUT_OR_QUALITY_GATE"}
-        if not delivery_eligible:
-            record_archive_status(report_out, "BLOCKED_INPUT_OR_QUALITY_GATE")
+        archive_result = archive_report("auction", trade_date, run_id, report_out) if quality_status == "PASS" else {"status": "BLOCKED_QUALITY_GATE"}
+        if quality_status != "PASS":
+            record_archive_status(report_out, "BLOCKED_QUALITY_GATE")
         report_artifacts["archive_status"] = archive_result["status"]
     except Exception as archive_error:
         record_archive_status(report_out, "FAILED", repr(archive_error))
@@ -323,9 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args = parser.parse_args(argv)
     result = run_auction_analysis(args.trade_date)
-    notification = str(result.get("notification", ""))
-    delivered = notification.startswith("SMTP_ACCEPTED") or notification == "NOT_SENT_SIMULATION"
-    return 0 if result["status"] == "AVAILABLE" and delivered else 2
+    return 0 if result.get("report_quality") == "PASS" and result.get("archive_status") == "ARCHIVED" else 2
 
 
 if __name__ == "__main__":
