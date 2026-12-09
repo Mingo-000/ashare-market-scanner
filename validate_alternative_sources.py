@@ -8,6 +8,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import baostock as bs
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BJ = timezone(timedelta(hours=8))
 TODAY = datetime.now(BJ).date()
@@ -71,7 +72,7 @@ def fetch_sina_bars(code):
 
 def main():
     started = time.monotonic()
-    login = bs.login()
+    login, connection_slot = login_with_slot(bs)
     if login.error_code != "0":
         raise RuntimeError(f"BaoStock login failed: {login.error_msg}")
     report = {
@@ -225,7 +226,7 @@ def main():
             else "NEEDS_REVIEW"
         )
     finally:
-        bs.logout()
+        logout_with_slot(bs, connection_slot)
 
     (OUT / "alternative_validation.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
