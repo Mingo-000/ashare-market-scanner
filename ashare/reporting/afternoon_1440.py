@@ -32,7 +32,7 @@ def write_reports(report, out_dir):
         f"- 总体状态：{report['overall_status']}",
         f"- 数据质量：{report.get('data_quality_status', 'UNASSESSED')}",
         f"- 市场数据：{report.get('market_context', {}).get('collection_status', report.get('market_context', {}).get('status', 'MISSING'))}",
-        f"- 采集范围：市场数据={'是' if report.get('collection_selection', {}).get('collect_market') else '否'}；日内数据={'是' if report.get('collection_selection', {}).get('collect_intraday') else '否'}；板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}",
+        f"- 采集范围：市场数据={'是' if report.get('collection_selection', {}).get('collect_market') else '否'}；日内数据={'是' if report.get('collection_selection', {}).get('collect_intraday') else '否'}；板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}；市场版本={report.get('collection_selection', {}).get('market_context_version', '1440')}",
         f"- 邮件状态：{report.get('email_status','PENDING')}",""]
     for b in report["boards"]:
         md += [f"## {b['board_name']}","|过滤步骤|通过|本步淘汰|","|---|---:|---:|"]
