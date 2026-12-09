@@ -22,7 +22,7 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
     if collect_market:
         try:
             # Reuse the same-day 09:26 Sina snapshot; do not create board-specific market jobs.
-            market = MarketIndexCollector().collect_snapshot("0926", trade_date=trade_date)
+            market = MarketIndexCollector().collect_snapshot("0945", trade_date=trade_date)
         except Exception as exc:
             market_error = f"{type(exc).__name__}: {exc}"
 
@@ -38,7 +38,7 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
         collection_manifest["collection_selection"] = {
             "collect_market": collect_market,
             "collect_intraday": True,
-            "market_context_version": "0926" if collect_market else None,
+            "market_context_version": "0945" if collect_market else None,
         }
         collection_manifest["market_collection_status"] = market_collection_status
         collection_manifest["market_context_error"] = market_error
@@ -51,7 +51,7 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
         "run_id": run_id,
         "task": "09:45 collection-only",
         "collect_market": collect_market,
-        "market_context_version": "0926" if collect_market else None,
+        "market_context_version": "0945" if collect_market else None,
         "market_context_status": (
             "NOT_REQUESTED" if not collect_market
             else market_source_status or ("FAILED" if market_error else "UNKNOWN")
