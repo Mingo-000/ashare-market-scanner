@@ -1,17 +1,8 @@
-name: Four Board - 15:30 Independent Collection (1+4)
+name: 15:30 Four-Board Market, Daily Bars, Strategy, Email and Archive
 
 on:
   workflow_dispatch:
     inputs:
-      collection_mode:
-        description: "Select collection group"
-        required: true
-        default: all
-        type: choice
-        options:
-          - all
-          - daily
-          - market
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
@@ -33,7 +24,7 @@ jobs:
 
   market-context:
     needs: [bootstrap]
-    if: ${{ github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'market' }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:
@@ -76,7 +67,7 @@ jobs:
     needs: [bootstrap]
     # Refresh the current canonical pool only for a current-day run.
     # Historical runs keep the existing pool and must not replace it with today's membership.
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode != 'market' && inputs.trade_date == '') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.trade_date == '' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -103,7 +94,7 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, universe-refresh]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.universe-refresh.result == 'success' || needs.universe-refresh.result == 'skipped') && (github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.universe-refresh.result == 'success' || needs.universe-refresh.result == 'skipped') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
@@ -153,7 +144,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.daily-boards.result == 'success' && (github.event_name == 'schedule' || inputs.collection_mode == 'all' || inputs.collection_mode == 'daily') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.daily-boards.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -186,7 +177,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, market-context, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.market-context.result == 'success' && needs.auction-pool.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.collection_mode == 'all')) }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.market-context.result == 'success' && needs.auction-pool.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
@@ -221,3 +212,46 @@ jobs:
           python -m py_compile ashare/orchestration/daily_close_task.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/lifecycle.py
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         run: python -m ashare.orchestration.runner --task daily-close-analysis
+
+  weekly-constituents:
+    needs: [bootstrap, close-analysis]
+    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.trade_date == '' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Refresh Sina industry and concept constituents only after 16:00 on the final trading day of the week
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from datetime import datetime
+          from time import sleep
+          from zoneinfo import ZoneInfo
+          from ashare.collectors.market_context_sina import is_last_trading_day_of_week
+          from ashare.providers.baostock import get_trade_dates
+          now = datetime.now(ZoneInfo("Asia/Shanghai"))
+          trade_date = now.date().isoformat()
+          if not is_last_trading_day_of_week(trade_date, calendar_provider=get_trade_dates):
+              print("WEEKLY_CONSTITUENTS_SKIPPED_NOT_LAST_TRADING_DAY")
+              raise SystemExit(0)
+          target = now.replace(hour=16, minute=0, second=0, microsecond=0)
+          if now < target:
+              wait_seconds = (target - now).total_seconds()
+              print(f"WAITING_FOR_1600_BJ seconds={int(wait_seconds)}")
+              sleep(wait_seconds)
+          PY
+          python -m ashare.orchestration.runner --task market-constituents-weekly

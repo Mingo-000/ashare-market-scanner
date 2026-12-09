@@ -9,6 +9,25 @@ from ashare.reporting.lifecycle import _archive_payload, _select_archive_files, 
 
 
 class ReportingLifecycleTests(unittest.TestCase):
+    def test_opening_collection_report_validates_csv_accounting(self):
+        import tempfile
+        from pathlib import Path
+        from ashare.reporting.lifecycle import finalize_report
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "opening_collection_report.json").write_text("{}", encoding="utf-8")
+            (root / "report.md").write_text("# report", encoding="utf-8")
+            (root / "opening_bars.csv").write_text("code,bar\\n600001,1\\n600001,2\\n600001,3\\n", encoding="utf-8")
+            (root / "failed_codes.csv").write_text("code,status\\n", encoding="utf-8")
+            (root / "email_body.html").write_text("<html></html>", encoding="utf-8")
+            (root / "email_body.txt").write_text("report", encoding="utf-8")
+            report = {"trade_date":"2026-12-08","overall_status":"PASS","pool_count":1,
+                      "complete_stock_count":1,"failed_stock_count":0,"saved_bar_count":3}
+            quality = finalize_report("opening_collection", report, root, [
+                "opening_collection_report.json","report.md","opening_bars.csv",
+                "failed_codes.csv","email_body.html","email_body.txt"])
+            self.assertEqual(quality["status"], "PASS", quality["errors"])
+
     def test_missing_artifact_fails_quality_gate(self):
         with tempfile.TemporaryDirectory() as temp:
             result = validate_report("intraday", {"trade_date": "2026-12-07", "boards": []},

@@ -1,10 +1,6 @@
-name: Market Constituents - Sina Weekly Full Snapshot
+name: 09:45 Opening Pool - First Three 5-Minute Bars, Email and Archive
 
 on:
-  schedule:
-    # Check each weekday at 16:00 Beijing time; the collector runs only on
-    # the final exchange trading session of the week.
-    - cron: "0 8 * * 1-5"
   workflow_dispatch:
     inputs:
       trade_date:
@@ -13,10 +9,10 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: market-constituents-sina-weekly
+  group: opening-pool-0945
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +21,7 @@ jobs:
     with:
       code_ref: main
 
-  collect:
+  opening-collection:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
@@ -35,13 +31,17 @@ jobs:
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
       ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
-      PYTHONDONTWRITEBYTECODE: "1"
-      PIP_NO_CACHE_DIR: "1"
       ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
     defaults:
       run:
         shell: bash
@@ -49,17 +49,17 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Verify persistent cloud dependencies (Sina and trading-calendar dependencies)
+      - name: Compile and test 09:45 collector, reporting, notification and orchestration
         run: |
-          python -c "import requests, baostock"
-      - name: Validate the weekly constituent collector
+          set -euo pipefail
+          python -m py_compile ashare/collectors/historical_opening_data.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/opening_0945_task.py ashare/reporting/opening_collection.py ashare/notifications/opening_collection.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_historical_opening_data tests.unit.test_opening_0945_reporting tests.unit.test_reporting_lifecycle -v
+          python -c "import pandas, requests, baostock"
+      - name: Collect the first three 5-minute bars, email report and archive to reports
         run: |
-          python -m py_compile ashare/collectors/market_context_sina.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_market_context_sina -v
-      - name: Collect a full weekly constituent snapshot
-        run: |
+          set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task market-constituents-weekly --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.opening_0945_task --trade-date "$TRADE_DATE"
           else
-            python -m ashare.orchestration.runner --task market-constituents-weekly
+            python -m ashare.orchestration.opening_0945_task
           fi

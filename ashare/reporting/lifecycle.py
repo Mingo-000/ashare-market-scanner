@@ -41,7 +41,7 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         except Exception as exc:
             errors.append(f"unreadable_or_invalid_file:{name}:{exc}")
     date = str(report.get("trade_date", ""))
-    if report_type in {"intraday", "daily_1440", "daily_close", "auction"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+    if report_type in {"intraday", "daily_1440", "daily_close", "auction", "opening_collection"} and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         errors.append("invalid_or_missing_trade_date")
     if report_type in {"replay", "optimization"} and not (
         isinstance(report.get("data_window"), list) and len(report["data_window"]) == 2
@@ -120,6 +120,20 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             actual = _csv_data_rows(path)
             expected = int(report.get("pool_count", -1))
             if actual != expected: errors.append(f"auction_pool_csv_count_mismatch:{actual}!={expected}")
+
+    elif report_type == "opening_collection":
+        if report.get("overall_status") not in {"PASS", "PARTIAL", "FAILED"}:
+            errors.append("invalid_opening_collection_status")
+        bars_path = root / "opening_bars.csv"
+        failures_path = root / "failed_codes.csv"
+        if bars_path.is_file() and _csv_data_rows(bars_path) != int(report.get("saved_bar_count", -1)):
+            errors.append("opening_bars_csv_count_mismatch")
+        if failures_path.is_file() and _csv_data_rows(failures_path) != int(report.get("failed_stock_count", -1)):
+            errors.append("opening_failures_csv_count_mismatch")
+        if int(report.get("complete_stock_count", 0)) + int(report.get("failed_stock_count", 0)) != int(report.get("pool_count", -1)):
+            errors.append("opening_pool_accounting_mismatch")
+        if int(report.get("saved_bar_count", 0)) != int(report.get("complete_stock_count", 0)) * 3:
+            errors.append("opening_saved_bar_count_mismatch")
 
     artifacts = []
     for path in sorted(root.rglob("*")):
@@ -252,6 +266,7 @@ def archive_report(report_type: str, trade_date: str, run_id: str, report_dir: P
     elif report_type == "daily_1440": relative = f"daily/{year}/{trade_date}/1440/{run_id}"
     elif report_type == "daily_close": relative = f"daily/{year}/{trade_date}/1530/{run_id}"
     elif report_type == "auction": relative = f"auction/{year}/{trade_date}/0926/{run_id}"
+    elif report_type == "opening_collection": relative = f"daily/{year}/{trade_date}/0945/{run_id}"
     elif report_type in {"replay", "optimization"}:
         if not experiment_id or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", experiment_id): raise ValueError("safe experiment_id is required")
         relative = f"research/{report_type}/{experiment_id}/{run_id}"

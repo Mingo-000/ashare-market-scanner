@@ -1,4 +1,4 @@
-name: Four Board - 14:40 Sequential Collection, Strategy and Report
+name: 14:40 Four-Board Collection, Strategy, Email and Archive
 on:
   workflow_dispatch:
     inputs:

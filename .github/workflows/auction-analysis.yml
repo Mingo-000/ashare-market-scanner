@@ -1,4 +1,4 @@
-name: 09:26 Auction Collection, Analysis and Delivery (Manual Until Schedule Resume)
+name: 09:26 Auction Collection, Analysis, Email and Archive
 
 on:
   workflow_dispatch:
@@ -7,11 +7,6 @@ on:
         description: "Trading date (Beijing time; collector only accepts today)"
         required: false
         type: string
-      simulation:
-        description: "Suppress email and archive the report under the test path"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -74,8 +69,6 @@ jobs:
       ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.simulation && '1' || '0' }}
-      ASHARE_REPORT_ARCHIVE_MODE: ${{ inputs.simulation && 'test' || 'formal' }}
       ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
