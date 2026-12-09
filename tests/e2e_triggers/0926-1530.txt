@@ -1,2 +1,2 @@
 TRADE_DATE=2026-12-08
-# branch-validation-trigger=2026-12-09-0926-1530-fail-isolation-archive
+# branch-validation-trigger=2026-12-09-0926-1530-archive-finalization-v2

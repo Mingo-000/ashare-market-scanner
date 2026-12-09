@@ -372,15 +372,24 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         notification_status = "BLOCKED_INCOMPLETE_DATA" if quality_status == "PASS" else "BLOCKED_QUALITY_GATE"
     report_artifacts.pop("email_draft", None)
     report_artifacts["notification_status"] = notification_status
-    report_artifacts["archive_status"] = "DISPATCHED_IN_PARALLEL" if quality_status == "PASS" else "BLOCKED_QUALITY_GATE"
-    write_json_report(Path(report_artifacts["json_report"]), report_artifacts)
-    report_manifest_path = report_out / "manifest.json"
-    if report_manifest_path.is_file():
-        report_manifest = json.loads(report_manifest_path.read_text(encoding="utf-8"))
-        report_manifest["notification_status"] = notification_status
-        write_json_report(report_manifest_path, report_manifest)
+    report_artifacts["report_quality_status"] = quality_status
+    report_artifacts["archive_status"] = "PENDING"
+    persisted_report = dict(report_artifacts)
+    persisted_report.pop("report_quality", None)
+    write_json_report(Path(report_artifacts["json_report"]), persisted_report)
+
+    # Recompute the immutable artifact manifest after final notification metadata
+    # is written, and do not rewrite report files after the archive is committed.
+    from ashare.reporting.lifecycle import archive_report, finalize_report, record_archive_status
+    required_files = [
+        "auction_full_pool_analysis.csv", "auction_analysis_report.json",
+        "auction_report_body.html", "email_body.html", "email_body.txt",
+        "failed_codes.csv",
+    ]
+    final_quality = finalize_report("auction", report_artifacts, report_out, required_files)
+    quality_status = final_quality["status"]
+    report_artifacts["report_quality_status"] = quality_status
     run_id = os.getenv("ASHARE_RUN_ID") or f"local-{trade_date}-{datetime.now(BJ).strftime('%H%M%S')}"
-    from ashare.reporting.lifecycle import archive_report, record_archive_status
     try:
         archive_result = archive_report("auction", trade_date, run_id, report_out) if quality_status == "PASS" else {"status": "BLOCKED_QUALITY_GATE"}
         if quality_status != "PASS":

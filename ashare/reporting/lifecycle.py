@@ -95,8 +95,16 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             errors.append("daily_close_board_status_missing")
         if any(v.get("status") not in {"PASS", "PARTIAL", "FAILED", "OK"} for v in board_status.values()):
             errors.append("invalid_daily_close_board_status")
-        if not any(int(v.get("valid_target_bars", v.get("valid_stocks", 0)) or 0) > 0 for v in board_status.values()):
-            errors.append("no_daily_close_board_has_valid_data")
+        coverage_fields_present = any(
+            "valid_target_bars" in v or "valid_stocks" in v
+            for v in board_status.values()
+        )
+        if coverage_fields_present:
+            if not any(int(v.get("valid_target_bars", v.get("valid_stocks", 0)) or 0) > 0
+                       for v in board_status.values()):
+                errors.append("no_daily_close_board_has_valid_data")
+        elif not any(v.get("status") in {"OK", "PASS", "PARTIAL"} for v in board_status.values()):
+            errors.append("no_legacy_daily_close_board_has_usable_data")
         if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
             errors.append("market_context_not_complete")
         checks = [
