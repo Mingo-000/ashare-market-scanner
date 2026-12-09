@@ -201,16 +201,24 @@ def main():
     if market_failed:
         market_failure_start=len(failure_types)
         market_summary=market_context_summary.get("summary",{})
-        quote_coverage=market_summary.get("sector_daily_coverage")
         member_coverage=market_summary.get("membership_sector_coverage")
         missing_text=" ".join(str(item).lower() for item in market_context_summary.get("missing_files",[]))
         quote_missing="sector_daily:" in missing_text
         members_missing=any(token in missing_text for token in ("sector_master:","members:"))
-        if quote_missing or (isinstance(quote_coverage,(int,float)) and quote_coverage < 1.0):
-            expected_sectors=int(market_summary.get("index_available_sector_count",0) or 0)
+        sector_failures_added=0
+        for sector_type in ("industry","concept"):
+            expected_sectors=int(market_summary.get(f"{sector_type}_expected_sector_count",0) or 0)
+            covered_sectors=int(market_summary.get(f"{sector_type}_collected_sector_count",0) or 0)
+            coverage=market_summary.get(f"{sector_type}_sector_daily_coverage")
+            if expected_sectors and (quote_missing or not isinstance(coverage,(int,float)) or coverage < 1.0):
+                failure_types.append({"type":f"{sector_type}_sector_quotes","status":"FAIL",
+                    "coverage_ratio":coverage,"expected_sectors":expected_sectors,
+                    "covered_sectors":covered_sectors,
+                    "missing_files":market_context_summary.get("missing_files",[])})
+                sector_failures_added+=1
+        if quote_missing and sector_failures_added==0:
             failure_types.append({"type":"industry_concept_sector_quotes","status":"FAIL",
-                "coverage_ratio":quote_coverage,"expected_sectors":expected_sectors,
-                "covered_sectors":round(expected_sectors*quote_coverage) if isinstance(quote_coverage,(int,float)) else 0,
+                "coverage_ratio":None,"expected_sectors":0,"covered_sectors":0,
                 "missing_files":market_context_summary.get("missing_files",[])})
         if members_missing or (isinstance(member_coverage,(int,float)) and member_coverage < 1.0):
             expected_membership=int(market_summary.get("sector_count",0) or 0)
