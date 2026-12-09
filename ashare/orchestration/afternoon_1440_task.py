@@ -464,7 +464,7 @@ def main():
     if final_quality["status"]!="PASS" or report["overall_status"] not in {"PASS", "PARTIAL"}:
         raise SystemExit("Intraday delivery blocked: market context or report quality gate failed")
     if archive.get("status")!="ARCHIVED":
-        raise SystemExit("Report archive failed after independent email dispatch; preserve report and retry archive only")
+        print("ARCHIVE_PENDING_OR_FAILED: local report retained; archive can be retried independently.", flush=True)
     if not notifications_disabled and not email_status.startswith("SMTP_ACCEPTED"):
         raise SystemExit("GitHub archive completed, but email was not accepted by SMTP")
 
