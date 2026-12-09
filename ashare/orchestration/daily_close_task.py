@@ -90,8 +90,13 @@ def main():
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
         market_status="NOT_REQUESTED"
 
+    market_collection_status = (
+        "NOT_REQUESTED" if not collect_market
+        else ("PASS" if market_status in {"PASS", "AVAILABLE"} else "FAIL")
+    )
     market_context_summary = {
         "status": market_status,
+        "collection_status": market_collection_status,
         "snapshot_version": market_context.get("snapshot_version"),
         "summary": market_context.get("summary", {}),
         "missing_files": market_context.get("missing_files", []),
