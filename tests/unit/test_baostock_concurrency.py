@@ -61,12 +61,14 @@ class BaoStockConcurrencyTests(unittest.TestCase):
         env = dict(os.environ)
         env["BAOSTOCK_CONNECTION_LOCK_DIR"] = str(Path(self.temp.name) / "slots")
         code = (
-            "from ashare.providers.baostock_concurrency import "
-            "acquire_connection_slot, release_connection_slot; "
-            "import sys; "
-            "try: fd=acquire_connection_slot(timeout_seconds=0)\\n"
-            "except TimeoutError: print('BLOCKED')\\n"
-            "else: release_connection_slot(fd); print('ACQUIRED')"
+            "from ashare.providers.baostock_concurrency import acquire_connection_slot, release_connection_slot\\n"
+            "try:\\n"
+            "    fd = acquire_connection_slot(timeout_seconds=0)\\n"
+            "except TimeoutError:\\n"
+            "    print('BLOCKED')\\n"
+            "else:\\n"
+            "    release_connection_slot(fd)\\n"
+            "    print('ACQUIRED')"
         )
         try:
             blocked = subprocess.run(
