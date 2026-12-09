@@ -15,12 +15,14 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
     Production callers pass Intraday1440Input; positional arguments remain
     available for isolated legacy unit fixtures during this staged migration.
     """
+    session_summary = {}
     if isinstance(request, Intraday1440Input):
         stock = request.stock
         bars = request.intraday_bars
         hist = pd.DataFrame(request.prior_daily_bars)
         trade_date = request.version.trade_date
         target_time = request.version.decision_time or target_time
+        session_summary = dict(request.session_summary or {})
     else:
         stock = request
     if target_time is None:
@@ -41,11 +43,17 @@ def extract_intraday_features(request, bars=None, hist=None, trade_date=None, ta
         return None, "insufficient_prior_daily_history"
     previous = history.iloc[-1]
     signal_bar = target[-1]
-    session_open = float(day[0]["open"])
-    session_high = max(float(item["high"]) for item in day)
-    session_low = min(float(item["low"]) for item in day)
+    if session_summary:
+        session_open = float(session_summary["session_open"])
+        session_high = float(session_summary["session_high"])
+        session_low = float(session_summary["session_low"])
+        today_volume_raw = float(session_summary["session_volume_raw"])
+    else:
+        session_open = float(day[0]["open"])
+        session_high = max(float(item["high"]) for item in day)
+        session_low = min(float(item["low"]) for item in day)
+        today_volume_raw = sum(float(item["volume"]) for item in day)
     session_close = float(signal_bar["close"])
-    today_volume_raw = sum(float(item["volume"]) for item in day)
     volume_factor = 1 if stock["board"] == "star" else 100
     today_volume = today_volume_raw * volume_factor
     if session_high <= session_low:
