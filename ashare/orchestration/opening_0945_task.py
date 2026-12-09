@@ -84,6 +84,8 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
     result = {
         "trade_date": trade_date,
         "run_id": run_id,
+        "run_attempt": run_attempt,
+        "commit_sha": identity["commit_sha"],
         "task": "09:45 collection-only",
         "collect_market": collect_market,
         "market_context_version": "0945" if collect_market else None,
