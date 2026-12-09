@@ -111,3 +111,9 @@
 
 
 - 11:10隔离E2E工作流已加入main：`.github/workflows/four-board-1110-e2e-simulation.yml`，目标区间11:05–11:10；仅手动workflow_dispatch，独立测试数据根目录，分析层读取采集Manifest。尚未Runner验收或手动触发，生产Cron继续暂停。
+
+
+## 2026-12-09
+
+- `four-board-1440-clock-validation.yml`已删除。它仅在工作日14:40唤起Runner并检查时钟/NTP，不触发业务扫描。
+- `four-board-afternoon-scan.yml`仍保留为14:40业务手动入口；09:26与15:30也继续保持手动入口，本轮未启用schedule。
