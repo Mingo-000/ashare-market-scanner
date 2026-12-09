@@ -1019,3 +1019,12 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 新增 `tests/unit/test_baostock_concurrency.py`，覆盖5槽上限、第6个连接被阻止、释放后复用、登录失败释放槽、正常登出释放槽。隔离云Runner Run [48278590011](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48278590011)，执行SHA `48d7067aa3adea00c747e0e9f101c241677e43e0`：所有改动模块/诊断脚本`py_compile`通过，11/11项相关离线单测通过；测试未登录BaoStock、未请求外部行情。首次测试暴露旧测试仍期望3/2个worker，已同步更新为严格1个worker并在最终Run通过。临时验证workflow已删除，不进入发布diff。
 - 开发分支已同步当时main最新提交并补齐全仓直接登录入口；PR #23现已合并。状态：`MERGED_TO_MAIN / OFFLINE_VALIDATION_PASS / REAL_BAOSTOCK_E2E_NOT_RUN`。合并仅更新代码、工作流配置和台账；没有触发正式业务采集、schedule变更、正式邮件、数据写入或云端资产操作。
 - 发布审查已完成：PR [#23](https://github.com/Mingo-000/ashare-market-scanner/pull/23) 已于2026-12-09 squash合并；main发布提交SHA `a9892f9efc1a17a4926b499b1e52eb2d57ccb5ea`。合并后核对main仅前进1个提交，新增并发保护模块、两套日线workflow的worker值均为1；临时离线验证workflow在main不存在。历史补采workflow此前仍配置3个worker，已在本PR中同步改为1。离线Run [48278590011](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48278590011) 对应开发代码SHA `48d7067aa3adea00c747e0e9f101c241677e43e0`，编译及11/11项相关离线单测通过；该Run发生在最后一项仅调整历史补采workflow worker值的提交之前，未执行真实BaoStock登录/行情查询，也未执行发布后main全量回归。
+
+
+## 2026-12-09 15:30手动分支测试触发修复（北京时间）
+
+- 只读核验发现：main上的手动测试注册文件原为safety-guard占位Job；若手动触发实际落在main，会立即失败并提示选择开发分支。实际Run [48285471387](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48285471387)（Run #29）事件为workflow_dispatch，但head_branch=main、head_sha=80312e6725cda432e3503fc23199daf6d00e73a0，仅执行safety-guard并失败；没有启动云Runner、没有采集、没有分析、没有邮件或业务数据写入。
+- 修复方式：将main上的同名文件改为仅负责转发的dispatch bridge。用户从main触发后，GitHub Actions使用本次运行的GITHUB_TOKEN和actions:write权限，通过workflow_dispatch REST API把原有输入转发至固定开发分支 release/0926-1530-business-clean-20261209；实际业务Job仍由该开发分支自己的workflow执行，并由分支Bootstrap按事件SHA下载/校验不可变代码快照。main桥接Job不运行业务代码、不执行采集。
+- 变更文件仅：.github/workflows/four-board-daily-close-manual-test.yml；提交：0b856309758c0771d15935b88297e2a22f004efd。main正式15:30生产workflow、业务代码、正式schedule、SMTP配置均未修改。测试邮件输入默认false；桥接时原样传递输入。
+- 验证：GitHub API回读main文件Blob SHA a2a6a2b94c91782406ed896dd04ded72fbd2d74a；workflow ID 446704212仍为active；开发分支HEAD核实为c62dc727a5737970631ba981ff7fad477c85355f，分支实际workflow Blob SHA d72687f3fd0bb0411d1645beaf0a5c932271e827，分支Bootstrap Blob SHA e9b764cc75ce140bd55cf18331ecac7f69312962。
+- 当前状态：DISPATCH_BRIDGE_IMPLEMENTED / BRANCH_RUN_PENDING。尚未通过一次真实用户触发验证GITHUB_TOKEN是否成功创建分支Run；必须确认后续Run的head_branch为开发分支、head_sha为上述SHA，并检查分支Bootstrap日志中的代码SHA。此前Run #29不是业务测试，不得计入验收。未发送正式邮件、未执行采集或写入业务数据。
