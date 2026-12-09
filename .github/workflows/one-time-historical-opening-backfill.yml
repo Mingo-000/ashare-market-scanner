@@ -1,0 +1,112 @@
+name: ONE-TIME 09:26 Historical Opening Backfill (2026-12-08)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-0926-historical-opening-backfill
+  cancel-in-progress: false
+
+jobs:
+  historical-opening-backfill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    steps:
+      - name: Checkout main workflow support files at immutable event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: main_code
+          persist-credentials: false
+
+      - name: Checkout isolated development code at pinned SHA
+        uses: actions/checkout@v4
+        with:
+          ref: 6ef730fe94d039f983580230905a408ce339b549
+          path: dev_code
+          persist-credentials: false
+
+      - name: Verify refs and activate cloud Python 3.11
+        working-directory: main_code
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF}" = "refs/heads/main"
+          test "$(git -C "$GITHUB_WORKSPACE/dev_code" rev-parse HEAD)" = "6ef730fe94d039f983580230905a408ce339b549"
+          test -f "$GITHUB_WORKSPACE/dev_code/ashare/collectors/historical_opening_data.py"
+          bash scripts/activate_cloud_python.sh
+
+      - name: Run focused tests against pinned development SHA
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests/unit -p 'test_historical_opening_data.py' -v
+
+      - name: Collect 2026-12-08 opening price and first three 5-minute bars
+        working-directory: dev_code
+        env:
+          PYTHONPATH: ${{ github.workspace }}/dev_code
+          ASHARE_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python -m ashare.collectors.historical_opening_data --trade-date 2026-12-08 --run-id "$GITHUB_RUN_ID"
+
+      - name: Verify cloud output rows and file checksums
+        working-directory: dev_code
+        env:
+          ASHARE_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_DATA_ROOT"]) / "historical_opening_data" / "2026-12-08" / f"run-{os.environ['ASHARE_RUN_ID']}"
+          manifest_path = root / "manifest.json"
+          bars_path = root / "opening_bars.csv"
+          failures_path = root / "failed_codes.csv"
+          for path in (manifest_path, bars_path, failures_path):
+              if not path.is_file():
+                  raise RuntimeError(f"Expected cloud output missing: {path}")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          with bars_path.open(encoding="utf-8-sig", newline="") as f:
+              rows = list(csv.DictReader(f))
+          by_stock = {}
+          for row in rows:
+              by_stock.setdefault((row["board"], row["code"]), []).append(row)
+          for key, stock_rows in by_stock.items():
+              intervals = [(r["bar_start"], r["bar_end"]) for r in stock_rows]
+              expected = [("09:30","09:35"),("09:35","09:40"),("09:40","09:45")]
+              if sorted(intervals) != sorted(expected):
+                  raise RuntimeError(f"Bad interval coverage for {key}: {intervals}")
+              first = next(r for r in stock_rows if r["bar_start"] == "09:30")
+              if any(float(r["opening_price"]) != float(first["open"]) for r in stock_rows):
+                  raise RuntimeError(f"Opening price mismatch for {key}")
+          if len(rows) != manifest["saved_bar_count"]:
+              raise RuntimeError("Manifest saved_bar_count does not match CSV rows")
+          for path in (manifest_path, bars_path, failures_path):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              print(f"VERIFIED_FILE path={path} bytes={path.stat().st_size} sha256={digest}")
+          print(json.dumps({
+              "trade_date": manifest["trade_date"],
+              "signal_date": manifest["signal_date"],
+              "pool_count": manifest["pool_count"],
+              "complete_stock_count": manifest["complete_stock_count"],
+              "failed_stock_count": manifest["failed_stock_count"],
+              "saved_bar_count": len(rows),
+              "verified_stock_count": len(by_stock),
+              "output_dir": str(root),
+          }, ensure_ascii=False, indent=2))
+          PY
