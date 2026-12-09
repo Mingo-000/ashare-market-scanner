@@ -162,5 +162,5 @@ jobs:
         if: ${{ inputs.collect_intraday && !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots, generate report and quality-gate delivery
-        if: ${{ inputs.collect_intraday }}
+        if: ${{ inputs.collect_intraday && !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task afternoon-1440
