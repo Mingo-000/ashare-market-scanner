@@ -126,6 +126,9 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
               else "REUSED_EXISTING")
     )
     market_failed = collect_market and market_collection_status != "PASS"
+    if collect_market and market_failed:
+        market_context["status"] = market_collection_status
+        market_context["collection_verification"] = market_receipt.get("verification_status")
 
     codes = {_code(row.get("code")) for row in bars}
     prior_daily_by_code, missing_history = _load_prior_daily(signal_date, codes)
