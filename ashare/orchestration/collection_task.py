@@ -55,7 +55,7 @@ def main(task: str | None = None) -> int:
 
     if task in ("market-context-0926", "market-context-1030", "market-context-1045", "market-context-1110", "market-context-1420", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
-        version = task.rsplit("-", 1)[1]
+        version = os.getenv("MARKET_CONTEXT_VERSION", task.rsplit("-", 1)[1]).strip()
         result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         status = result.get("sector_daily", {}).get("status")
