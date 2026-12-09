@@ -138,9 +138,10 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         # The parent only needs BaoStock for the calendar. Release its slot
         # before spawning the worker so four board jobs can each use one worker
         # without starving their own process pools.
-        logout_with_slot(bs, connection_slot)
+        parent_connection_slot=connection_slot
         logged=False
         connection_slot=None
+        logout_with_slot(bs, parent_connection_slot)
         if HISTORY_DAYS not in (1,10,11,60):
             raise RuntimeError("HISTORY_DAYS must be 1, 10, 11, or 60, got "+str(HISTORY_DAYS))
         dates=days[-HISTORY_DAYS:]
