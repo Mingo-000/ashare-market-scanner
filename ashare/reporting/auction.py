@@ -78,6 +78,9 @@ def build_auction_report(
         "report_body": str(body_path),
         "notification_status": "NOT_SENT_TASK1_PAUSED",
         "market_context": dict(market_context or {"status": "MISSING"}),
+        "market_collection_status": (market_context or {}).get("collection_status", "FAIL"),
+        "data_quality_status": (market_context or {}).get("data_quality_status", "UNASSESSED"),
+        "failure_types": list((market_context or {}).get("failure_types", [])),
     }
     write_json_report(json_path, report)
     body = render_auction_html(
@@ -107,11 +110,17 @@ def build_auction_email_draft(report):
     body_path = Path(report["report_body"])
     csv_path = Path(report["full_pool_csv"])
     date = str(report.get("trade_date", ""))
-    market_status = report.get("market_context", {}).get("status", "MISSING")
+    market_context = report.get("market_context", {})
+    market_status = market_context.get("collection_status", market_context.get("status", "MISSING"))
+    failure_lines = [
+        f"数据失败：{item.get('type')}｜状态 {item.get('status')}｜缺失 {item.get('missing_sources', item.get('missing_files', []))}"
+        for item in report.get("failure_types", [])
+    ]
     plain = (
         f"09:25竞价分析｜{date}\n"
         f"股票池：{report.get('pool_count', 0)}只；买入推荐：{report.get('recommendation_count', 0)}只。\n"
-        f"市场环境数据状态：{market_status}。\n全量逐股分析见CSV附件。"
+        f"数据质量：{report.get('data_quality_status', 'UNASSESSED')}；市场采集状态：{market_status}。\n"
+        + "\n".join(failure_lines) + "\n全量逐股分析见CSV附件。"
     )
     draft = {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
         "html_text": body_path.read_text(encoding="utf-8"),
