@@ -28,7 +28,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
     market = report.get("market_context", {})
     summary = market.get("summary", {})
     industry, concept = summary.get("industry", {}), summary.get("concept", {})
-    market_text = (f"市场环境数据：{market.get('status', 'MISSING')}；"
+    market_text = (f"市场环境数据：{market.get('collection_status', market.get('status', 'MISSING'))}；"
         f"行业涨幅均值 {industry.get('average_change_pct')}%；上涨比例 {industry.get('positive_change_ratio')}；"
         f"量能变化 {industry.get('average_volume_change_pct')}%；正流入比例 {industry.get('positive_main_flow_ratio')}；"
         f"概念涨幅均值 {concept.get('average_change_pct')}%；上涨比例 {concept.get('positive_change_ratio')}；"
