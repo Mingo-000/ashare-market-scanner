@@ -106,6 +106,19 @@ class RunReceiptTests(unittest.TestCase):
         self.assertIn("attempt-2", first_path.name)
         self.assertIn("attempt-3", second_path.name)
 
+    def test_missing_attempt_or_commit_identity_fails_closed(self):
+        os.environ.pop("ASHARE_RUN_ATTEMPT", None)
+        missing_attempt = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530"
+        )
+        self.assertEqual(missing_attempt["verification_status"], "INVALID_RUN_IDENTITY")
+        os.environ["ASHARE_RUN_ATTEMPT"] = "2"
+        os.environ.pop("ASHARE_GITHUB_SHA", None)
+        missing_commit = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530"
+        )
+        self.assertEqual(missing_commit["verification_status"], "INVALID_RUN_IDENTITY")
+
     def test_missing_receipt_fails_closed(self):
         result = run_receipts.verify_collection_receipt(
             "daily_close", "2026-12-10", "market_context_1530"
