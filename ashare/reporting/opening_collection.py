@@ -21,7 +21,16 @@ def build_opening_collection_report(
     root.mkdir(parents=True, exist_ok=True)
     analysis_rows = list(analysis_rows or [])
     analysis_csv = root / "opening_0945_analysis.csv"
-    write_csv_rows(analysis_csv, analysis_rows, exclude_nested=True)
+    if analysis_rows:
+        write_csv_rows(analysis_csv, analysis_rows, exclude_nested=True)
+    else:
+        analysis_csv.write_text(
+            "trade_date,signal_date,board,code,name,opening_price,opening_gap_pct,"
+            "first_bar_return_pct,three_bar_return_pct,three_bar_high_pct,three_bar_low_pct,"
+            "three_bar_range_pct,three_bar_volume,volume_vs_previous_day_pct,close_direction,"
+            "prior_history_status,data_status,strategy_status,strategy_candidate\n",
+            encoding="utf-8",
+        )
     market_context = dict(market_context or {"status": "NOT_REQUESTED", "collection_status": "NOT_REQUESTED"})
     failure_types = list(failure_types or [])
     report = {
