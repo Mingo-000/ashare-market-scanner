@@ -100,10 +100,13 @@ def main(trade_date: str | None = None) -> int:
     overall = "PASS" if results and all(item["status"] == "PASS" for item in results) else ("PARTIAL" if valid_boards else "FAILED")
     manifest = {
         "schema_version": "ashare_intraday_collection_manifest_v1",
-        "trade_date": trade_date, "run_id": str(run_id), "target_time": TARGET_TIME,
-        "snapshot_version": TARGET_TIME.replace(":", ""),
+        "trade_date": trade_date, "run_id": str(run_id), "target_time": target_time,
+        "snapshot_version": target_time.replace(":", ""),
         "market_context_version": MARKET_CONTEXT_VERSION,
-        "target_interval": f"{(datetime.strptime(TARGET_TIME, '%H:%M') - timedelta(minutes=5)).strftime('%H:%M')}-{TARGET_TIME}", "source": "tencent_native_5m_kline",
+        "collection_start_time": collection_start_time,
+        "collection_end_time": target_time,
+        "target_interval": target_interval,
+        "source": "tencent_native_5m_kline",
         "code_sha": os.getenv("GITHUB_SHA", ""), "status": overall,
         "board_selection": selection_label(selected_boards),
         "selected_boards": list(selected_boards),
