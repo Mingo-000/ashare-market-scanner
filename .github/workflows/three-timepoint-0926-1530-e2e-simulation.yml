@@ -11,7 +11,7 @@ on:
         description: "Historical trading date (Beijing time)"
         required: false
         type: string
-        default: "2026-12-08"
+        default: "2026-12-07"
 
 permissions:
   contents: write
@@ -97,7 +97,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             trade_date="$(sed -n 's/^TRADE_DATE=//p' tests/e2e_triggers/0926-1530.txt | tail -n 1)"
           else
-            trade_date="${TRADE_DATE:-2026-12-08}"
+            trade_date="${TRADE_DATE:-2026-12-07}"
           fi
           [[ "$trade_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "INVALID_TRADE_DATE=$trade_date"; exit 1; }
           echo "TRADE_DATE=$trade_date" >> "$GITHUB_ENV"
@@ -126,6 +126,9 @@ jobs:
           echo "E2E_0926_SOURCE_ROOT=$source"
           echo "E2E_0926_TEST_ROOT=$target"
           echo "E2E_0926_TRADE_DATE=$TRADE_DATE"
+          echo "E2E_0926_AVAILABLE_POOL_FILES_BEGIN"
+          find "$target/auction_daily" -maxdepth 1 -type f -name '*_pool.csv' -printf '%f\\n' | sort
+          echo "E2E_0926_AVAILABLE_POOL_FILES_END"
       - name: Analyze persisted 09:26 inputs without recollection
         run: |
           set -euo pipefail
@@ -155,7 +158,8 @@ jobs:
           python tests/e2e_helpers/verify_remote_archive.py --report-dir "$report_dir" --archive-path "$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["archive"]["path"])' "$report_dir/manifest.json")"
 
   e2e-1530:
-    needs: [bootstrap, validate]
+    needs: [bootstrap, validate, e2e-0926]
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.validate.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:
@@ -209,6 +213,17 @@ jobs:
           echo "E2E_1530_SOURCE_ROOT=$source"
           echo "E2E_1530_TEST_ROOT=$target"
           echo "E2E_1530_TRADE_DATE=$TRADE_DATE"
+          python - <<'PY'
+          import pandas as pd
+          from ashare.data_access.daily import load_board_daily_bars
+          for board in ("main_sh", "main_sz", "chinext", "star"):
+              frame = load_board_daily_bars(board)
+              if frame.empty:
+                  print(f"AVAILABLE_DAILY_DATE {board}=NONE")
+              else:
+                  dates = pd.to_datetime(frame["date"], errors="coerce").dropna()
+                  print(f"AVAILABLE_DAILY_DATE {board}={dates.max().strftime('%Y-%m-%d')} rows={len(frame)}")
+          PY
       - name: Analyze persisted 15:30 inputs without recollection
         run: |
           set -euo pipefail
