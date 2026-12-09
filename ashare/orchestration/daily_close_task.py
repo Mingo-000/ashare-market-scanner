@@ -22,7 +22,7 @@ from ashare.strategies.inputs import prepare_strategy_input
 from ashare.strategies.outputs import to_report_payload
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
 from ashare.orchestration.board_selection import parse_board_selection
-from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 
 OUT=results_root("four-board-daily-close")
 BJ=timezone(timedelta(hours=8))
@@ -81,7 +81,7 @@ def main():
     selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
 
     market_receipt = (
-        verify_collection_receipt("daily_close", date, "market_context_1530")
+        verify_market_context_receipt("daily_close", date, "1530")
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
