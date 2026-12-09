@@ -49,11 +49,15 @@ def render_email(date: str, candidates: Sequence[Mapping[str, Any]], boards: Map
     if failures:
         html.append("<h3>采集失败明细</h3><ul>")
         for item in failures:
+            ratio_text = (
+                f"｜比例 {item.get('coverage_ratio'):.2%}"
+                if isinstance(item.get("coverage_ratio"), (int, float))
+                else "｜比例 NA"
+            )
             html.append("<li>" + escape(
                 f"{item.get('type')}｜{item.get('board', '-')}"
                 f"｜状态 {item.get('status')}｜覆盖 {item.get('covered_stocks', item.get('covered_sectors', '-'))}/{item.get('expected_stocks', item.get('expected_sectors', '-'))}"
-                f"｜比例 {item.get('coverage_ratio'):.2%}" if isinstance(item.get("coverage_ratio"), (int, float)) else "｜比例 NA"
-                + f"｜缺失 {item.get('missing_stocks', '-')}"
+                + ratio_text + f"｜缺失 {item.get('missing_stocks', '-')}"
             ) + "</li>")
         html.append("</ul>")
     images = []
