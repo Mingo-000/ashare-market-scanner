@@ -22,7 +22,7 @@ from ashare.analysis.data_access.daily_bars import load_board_daily_bars
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.auction import build_auction_report
 from ashare.storage.paths import data_root, results_root
-from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt
+from ashare.orchestration.run_receipts import current_run_identity, verify_collection_receipt, verify_market_context_receipt
 from ashare.strategies.engine import execute_strategy
 from ashare.strategies.outputs import to_report_payloads
 
@@ -216,7 +216,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
 
     collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
     market_receipt = (
-        verify_collection_receipt("auction_0926", trade_date, "market_context_0926")
+        verify_market_context_receipt("auction_0926", trade_date, "0926")
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
