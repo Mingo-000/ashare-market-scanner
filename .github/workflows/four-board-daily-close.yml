@@ -114,7 +114,7 @@ jobs:
       BOARD: ${{ matrix.board }}
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       HISTORY_DAYS: "1"
-      DAILY_FETCH_WORKERS: "3"
+      DAILY_FETCH_WORKERS: "1"
       ALLOW_INCOMPLETE_DAILY: "true"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}

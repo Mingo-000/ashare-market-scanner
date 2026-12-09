@@ -1009,3 +1009,13 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 已删除该开发分支旧的 `.github/workflows/four-board-daily-close.yml` 测试入口，删除提交：`088251e149982a21435158bd814f6eceaddbd0d3`。main上的正式同名工作流未删除、未修改。
 - 只读回查确认：main新入口为安全占位文件；开发分支新入口为实际工作流；开发分支旧入口已不存在。当前开发分支HEAD：`088251e149982a21435158bd814f6eceaddbd0d3`；main HEAD：`5283624b41c575ca3a1f47e33de51c6e71965e4a`。
 - 状态：入口文件重建完成；尚未实际触发新入口，YAML/Actions运行验收PENDING。不得将此项视为15:30业务E2E通过。
+## 2026-12-09 BaoStock 全局并发保护（开发分支待验收）
+
+- 用户报告BaoStock曾返回“黑名单用户，请与管理员联系”，目前已解封。用户要求避免再次因并发连接过多触发限制；将全局连接上限固定为 **5**，不把它误解为每个进程/每个工作流各自最多5个。
+- 开发开始时以main基线 `5283624b41c575ca3a1f47e33de51c6e71965e4a` 创建隔离分支 `fix/baostock-global-connection-cap-20261209`；开发期间main前进至 `4b4ac7886915c1aa85b7e19ac67158af3bd154db`，已同步该提交中的15:30手动测试入口台账记录。本次没有直接修改main，也没有运行任何BaoStock登录/采集请求。
+- 新增 `ashare/providers/baostock_concurrency.py`：通过Linux `flock` 在云主机共享 `/tmp/ashare-baostock-connection-slots` 中维护5个跨进程锁槽；两套Runner位于同一云主机时共享名额。进程退出/被终止后由内核释放锁；名额满时等待，默认最多等待900秒，超时明确失败，不绕过上限。
+- 已接入共享交易日历provider、15:30日线主进程及其子进程、股票池刷新、历史日线回补、旧交易状态查询；14:40诊断脚本、一次性历史回补workflow及仓库内根目录BaoStock诊断/基准脚本中的直接登录也改为先申请同一锁槽。
+- 为避免多个进程池在等待名额时发生worker饥饿，日线采集器调整为每个板块job最多1个BaoStock worker；主进程完成交易日历读取后立即释放连接，再启动worker。四板块job可并行，各自worker及其他BaoStock任务统一竞争5个主机级槽位；15:30 workflow的`DAILY_FETCH_WORKERS`同步设为`1`。
+- 新增 `tests/unit/test_baostock_concurrency.py`，覆盖5槽上限、第6个连接被阻止、释放后复用、登录失败释放槽、正常登出释放槽。隔离云Runner Run [48278590011](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48278590011)，执行SHA `48d7067aa3adea00c747e0e9f101c241677e43e0`：所有改动模块/诊断脚本`py_compile`通过，11/11项相关离线单测通过；测试未登录BaoStock、未请求外部行情。首次测试暴露旧测试仍期望3/2个worker，已同步更新为严格1个worker并在最终Run通过。临时验证workflow已删除，不进入发布diff。
+- 开发分支已同步main最新提交并继续补齐全仓直接登录入口。状态：`OFFLINE_VALIDATION_PASS / REAL_BAOSTOCK_E2E_NOT_RUN`。未合并main；正式业务工作流、schedule、邮件、数据和云端资产均未触碰。
+- 验收前还需检查全部改动diff、在隔离环境执行新增锁测试及相关单测/compileall，并确认锁目录对两套Runner服务账号均可读写。不得用真实BaoStock登录作为并发验收测试，以免再次触发限制。
