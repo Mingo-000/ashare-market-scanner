@@ -82,6 +82,23 @@ def verify_collection_receipt(
     except ValueError as exc:
         return {"verification_status": "INVALID_RUN_IDENTITY", "status": "FAIL", "error": str(exc)}
     if not path.is_file():
+        sibling_receipts = sorted(path.parent.glob(f"{component}-run-*.json")) if path.parent.is_dir() else []
+        for sibling in sibling_receipts:
+            try:
+                candidate = json.loads(sibling.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if candidate.get("workflow") != workflow or candidate.get("trade_date") != trade_date:
+                continue
+            if str(candidate.get("run_id", "")) == identity["run_id"] and str(candidate.get("run_attempt", "")) != identity["run_attempt"]:
+                return {"verification_status": "RUN_ATTEMPT_MISMATCH", "status": "FAIL",
+                        "receipt_path": str(sibling), "receipt": candidate}
+            if str(candidate.get("run_id", "")) != identity["run_id"]:
+                return {"verification_status": "RUN_ID_MISMATCH", "status": "FAIL",
+                        "receipt_path": str(sibling), "receipt": candidate}
+            if str(candidate.get("commit_sha", "")) != identity["commit_sha"]:
+                return {"verification_status": "COMMIT_SHA_MISMATCH", "status": "FAIL",
+                        "receipt_path": str(sibling), "receipt": candidate}
         return {"verification_status": "MISSING_RECEIPT", "status": "FAIL", "receipt_path": str(path)}
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
