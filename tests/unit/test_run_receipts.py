@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ashare.orchestration import run_receipts
+
+
+class RunReceiptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.env = patch.dict(os.environ, {
+            "ASHARE_RUN_ID": "123456789",
+            "ASHARE_RUN_ATTEMPT": "2",
+            "ASHARE_GITHUB_SHA": "a" * 40,
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.root_patch = patch.object(run_receipts, "results_root", side_effect=lambda namespace: self.root / namespace / "123456789")
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+
+    def test_receipt_verifies_exact_run_attempt_commit_and_snapshot_hash(self):
+        snapshot = self.root / "snapshot.csv"
+        snapshot.write_text("code,value\n000001,1\n", encoding="utf-8")
+        receipt = run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "daily_bars_main_sh", "PASS",
+            {"snapshot_path": str(snapshot)},
+        )
+        verified = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "daily_bars_main_sh"
+        )
+        self.assertEqual(receipt["run_attempt"], "2")
+        self.assertEqual(verified["verification_status"], "VERIFIED")
+        self.assertEqual(verified["status"], "PASS")
+
+        snapshot.write_text("tampered", encoding="utf-8")
+        tampered = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "daily_bars_main_sh"
+        )
+        self.assertEqual(tampered["verification_status"], "SNAPSHOT_SHA256_MISMATCH")
+
+    def test_receipt_rejects_wrong_attempt_and_commit(self):
+        run_receipts.record_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530", "PASS", {}
+        )
+        os.environ["ASHARE_RUN_ATTEMPT"] = "3"
+        self.assertEqual(
+            run_receipts.verify_collection_receipt(
+                "daily_close", "2026-12-10", "market_context_1530"
+            )["verification_status"],
+            "RUN_ATTEMPT_MISMATCH",
+        )
+        os.environ["ASHARE_RUN_ATTEMPT"] = "2"
+        os.environ["ASHARE_GITHUB_SHA"] = "b" * 40
+        self.assertEqual(
+            run_receipts.verify_collection_receipt(
+                "daily_close", "2026-12-10", "market_context_1530"
+            )["verification_status"],
+            "COMMIT_SHA_MISMATCH",
+        )
+
+    def test_missing_receipt_fails_closed(self):
+        result = run_receipts.verify_collection_receipt(
+            "daily_close", "2026-12-10", "market_context_1530"
+        )
+        self.assertEqual(result["verification_status"], "MISSING_RECEIPT")
+        self.assertEqual(result["status"], "FAIL")
+
+
+if __name__ == "__main__":
+    unittest.main()
