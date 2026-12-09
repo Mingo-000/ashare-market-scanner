@@ -334,70 +334,70 @@ def main():
                 "all_stock_rows":[],
             })
     for future in future_items:
-            board = futures[future]
+        board = futures[future]
+        try:
+            result = future.result()
+        except Exception as e:
             try:
-                result = future.result()
-            except Exception as e:
+                failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
+                valid_results = failed_snapshot["results"]
+                collection_failures = failed_snapshot["failures"]
+                all_rows = []
+                for failure in collection_failures:
+                    all_rows.append({"board":board,"board_name":BOARDS[board],"code":failure.get("code",""),
+                        "name":failure.get("name",""),"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                        "failure_stage":"collection","failure_reason":failure.get("error",""),"final_candidate":False})
+                for stock, _, _ in valid_results:
+                    all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                        "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
+                        "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
+                universe_count = failed_snapshot["universe_count"]
+                valid_count = failed_snapshot["valid_target_bars"]
+                collection_fail_count = len(collection_failures)
+                analysis_fail_count = len(valid_results)
+                coverage = failed_snapshot["coverage"]
+                failure_stage = "analysis"
+            except Exception:
+                manifest_board = next((item for item in collection_manifest.get("boards", []) if item.get("board") == board), {})
+                universe_count = int(manifest_board.get("universe_count", 0))
+                valid_count = int(manifest_board.get("valid_target_bars", 0))
+                collection_fail_count = int(manifest_board.get("failed_count", manifest_board.get("request_errors", 0)))
+                if valid_count == 0:
+                    collection_fail_count = max(collection_fail_count, universe_count, 1)
+                analysis_fail_count = 0
+                coverage = float(manifest_board.get("coverage", 0.0))
+                failure_stage = "collection"
                 try:
-                    failed_snapshot = load_intraday_board_snapshot(board, trade_date, str(collection_run_id))
-                    valid_results = failed_snapshot["results"]
-                    collection_failures = failed_snapshot["failures"]
-                    all_rows = []
-                    for failure in collection_failures:
-                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":failure.get("code",""),
-                            "name":failure.get("name",""),"data_status":"FAIL","strategy_status":"NOT_EVALUATED",
-                            "failure_stage":"collection","failure_reason":failure.get("error",""),"final_candidate":False})
-                    for stock, _, _ in valid_results:
-                        all_rows.append({"board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
-                            "name":stock.get("name",""),"data_status":"AVAILABLE","strategy_status":"FAIL",
-                            "failure_stage":"analysis","failure_reason":repr(e)[:240],"final_candidate":False})
-                    universe_count = failed_snapshot["universe_count"]
-                    valid_count = failed_snapshot["valid_target_bars"]
-                    collection_fail_count = len(collection_failures)
-                    analysis_fail_count = len(valid_results)
-                    coverage = failed_snapshot["coverage"]
-                    failure_stage = "analysis"
-                except Exception:
-                    manifest_board = next((item for item in collection_manifest.get("boards", []) if item.get("board") == board), {})
-                    universe_count = int(manifest_board.get("universe_count", 0))
-                    valid_count = int(manifest_board.get("valid_target_bars", 0))
-                    collection_fail_count = int(manifest_board.get("failed_count", manifest_board.get("request_errors", 0)))
-                    if valid_count == 0:
-                        collection_fail_count = max(collection_fail_count, universe_count, 1)
-                    analysis_fail_count = 0
-                    coverage = float(manifest_board.get("coverage", 0.0))
-                    failure_stage = "collection"
-                    try:
-                        fallback_stocks = load_universe(board)
-                    except Exception as universe_error:
-                        fallback_stocks = []
-                        universe_error_text = repr(universe_error)[:240]
-                    else:
-                        universe_error_text = ""
-                    universe_count = len(fallback_stocks) or universe_count
-                    valid_count = 0
-                    coverage = 0.0
-                    collection_fail_count = max(universe_count, collection_fail_count, 1)
-                    analysis_fail_count = 0
-                    all_rows = [{
-                        "board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
-                        "name":stock.get("name",""),"bar_time":trade_date+" "+target_time,
-                        "data_status":"FAIL","strategy_status":"NOT_EVALUATED",
-                        "failure_stage":"collection",
-                        "failure_reason":"collection_snapshot_unavailable: "+repr(e)[:240]+
-                            (("; universe_reload_failed: "+universe_error_text) if universe_error_text else ""),
-                        "score_total":None,"final_candidate":False,
-                        "screening_result":"collection_snapshot_unavailable",
-                        "first_failed_filter":"collection_snapshot_unavailable",
-                    } for stock in fallback_stocks]
-                result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
-                    "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
-                    "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
-                    "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
-                    "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,
-                    "candidate_count":0,"reason_counts":{},"filter_stages":[],"elapsed_seconds":0,
-                    "candidates":[],"validation_rows":[],"all_stock_rows":all_rows}
-            report["boards"].append(result)
+                    fallback_stocks = load_universe(board)
+                except Exception as universe_error:
+                    fallback_stocks = []
+                    universe_error_text = repr(universe_error)[:240]
+                else:
+                    universe_error_text = ""
+                universe_count = len(fallback_stocks) or universe_count
+                valid_count = 0
+                coverage = 0.0
+                collection_fail_count = max(universe_count, collection_fail_count, 1)
+                analysis_fail_count = 0
+                all_rows = [{
+                    "board":board,"board_name":BOARDS[board],"code":stock.get("code",""),
+                    "name":stock.get("name",""),"bar_time":trade_date+" "+target_time,
+                    "data_status":"FAIL","strategy_status":"NOT_EVALUATED",
+                    "failure_stage":"collection",
+                    "failure_reason":"collection_snapshot_unavailable: "+repr(e)[:240]+
+                        (("; universe_reload_failed: "+universe_error_text) if universe_error_text else ""),
+                    "score_total":None,"final_candidate":False,
+                    "screening_result":"collection_snapshot_unavailable",
+                    "first_failed_filter":"collection_snapshot_unavailable",
+                } for stock in fallback_stocks]
+            result = {"board": board, "board_name": BOARDS[board], "status": "FAILED", "error": repr(e),
+                "failure_stage":failure_stage,"failed_count":collection_fail_count+analysis_fail_count,
+                "collection_fail_count":collection_fail_count,"analysis_fail_count":analysis_fail_count,
+                "universe_count":universe_count,"valid_target_bars":valid_count,"coverage":coverage,
+                "raw_5m_rows":0,"parsed_5m_rows":0,"timestamp_parse_errors":0,"request_errors":collection_fail_count,
+                "candidate_count":0,"reason_counts":{},"filter_stages":[],"elapsed_seconds":0,
+                "candidates":[],"validation_rows":[],"all_stock_rows":all_rows}
+        report["boards"].append(result)
     report["boards"].sort(key=lambda item: BOARDS_ORDER.index(item["board"]) if item.get("board") in BOARDS_ORDER else 99)
     chart_selection = select_chart_candidates(report["boards"], selected_boards)
     report["chart_selection"] = chart_selection["summary"]
