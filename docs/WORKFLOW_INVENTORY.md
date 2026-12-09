@@ -18,7 +18,7 @@
 | `four-board-1440-collection.yml` | 仅手动；与14:40主流程共享互斥组 | 单独诊断/补采，不是正式定时入口 |
 | `four-board-afternoon-scan.yml` | 仅手动（生产调度暂停） | 市场环境采集与四板块K线采集；TARGET_TIME只在K线采集步骤配置。分析/策略/报告/归档读取采集Manifest，不绑定固定时间，报告类型为通用intraday；输入完整且报告质量通过才允许邮件/归档 |
 | `four-board-daily-close-analysis.yml` | 仅手动 | 15:30收盘分析的人工恢复入口；不再配置17:10 Cron |
-| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，四板块日线默认使用3个独立BaoStock进程并发采集（每个进程独立会话，严格100%门禁不变）；历史刷新Job跳过时，下游涨停池/收盘分析显式校验直接依赖成功后继续，随后报告、邮件及归档 |
+| `four-board-daily-close.yml` | 仅手动（生产调度暂停） | 统一入口先规范化北京时间交易日期；市场环境与四板块日线采集前分别执行编译/定向测试门禁；历史日期跳过股票池刷新并复用现有canonical股票池，四板块日线默认使用3个独立BaoStock进程并发采集（每个进程独立会话）；单只股票最多读取2次，两次仍读不到即记FAIL并输出失败代码CSV，允许其他有效股票继续处理；历史刷新Job跳过时，下游涨停池/收盘分析显式校验直接依赖成功后继续，随后报告、邮件及归档 |
 | `four-board-1440-e2e-simulation.yml` | 专用触发文件push；手动 | 可选ALL/SH/SZ/CY/STAR真实数据E2E；强制禁发邮件（NOT_SENT_SIMULATION），保留reports/test/隔离归档 |
 | `four-board-1045-e2e-simulation.yml` | 仅手动workflow_dispatch；独立隔离 | 完整复制盘中端到端链路；10:45只在采集步骤定义目标K线，分析/策略/报告读取采集Manifest，不绑定固定时间或版本；独立run-scoped数据/结果目录，测试归档到reports/test/；运行时沿用原SMTP收件配置。 |
 | `historical-three-timepoint-preflight.yml` | 仅手动workflow_dispatch | 只读核查指定历史日期09:26、14:40、15:30输入数据可用性；不写文件、不采集、不分析、不发送邮件、不归档 |
