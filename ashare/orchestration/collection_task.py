@@ -100,7 +100,8 @@ def main(task: str | None = None) -> int:
             "daily_bars_" + args.board, trade_date,
             "PASS" if verdict == "PASS_100_PERCENT_COVERAGE" else
             "PARTIAL" if int(result.get("valid_rows", 0) or 0) > 0 else "FAIL",
-            {"report_path": str(__import__("ashare.storage.paths", fromlist=["results_root"]).results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
+            {"snapshot_path": str(__import__("ashare.storage.paths", fromlist=["data_root"]).data_root() / "boards" / args.board / "daily" / (trade_date + ".csv")),
+             "report_path": str(__import__("ashare.storage.paths", fromlist=["results_root"]).results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
              "source_status": verdict, "expected_stocks": result.get("universe_count"),
              "processed_stocks": result.get("processed_stocks"),
              "successful_stocks": result.get("successful_stocks"),
