@@ -258,8 +258,8 @@ jobs:
       - name: Compile and run focused 15:30 regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/orchestration/daily_close_task.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py
-          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_daily_collector_import -v
+          python -m py_compile ashare/orchestration/daily_close_task.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
+          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         if: ${{ !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task daily-close-analysis
