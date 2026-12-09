@@ -90,10 +90,18 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
             errors.append(f"chart_selection_count_mismatch:{chart_count}!={declared}")
 
     elif report_type == "daily_close":
-        if any(v.get("status") != "OK" for v in report.get("board_status", {}).values()):
-            errors.append("one_or_more_board_inputs_not_ok")
-        if (report.get("market_context") or {}).get("status") not in {"PASS", "AVAILABLE"}:
-            errors.append("market_context_not_complete")
+        # Data collection quality is reported in the business report and must
+        # not suppress a deliverable diagnostic email. This gate validates only
+        # that status values are recognized; missing/partial inputs remain FAIL
+        # in data_quality_status and failure_types.
+        allowed_board_statuses = {"OK", "PARTIAL", "FAILED", "NOT_REQUESTED"}
+        for board, item in report.get("board_status", {}).items():
+            if item.get("status") not in allowed_board_statuses:
+                errors.append(f"invalid_board_status:{board}:{item.get('status')}")
+        allowed_market_statuses = {"PASS", "AVAILABLE", "PARTIAL", "MISSING", "FAILED", "NOT_REQUESTED"}
+        market_status = (report.get("market_context") or {}).get("status")
+        if market_status not in allowed_market_statuses:
+            errors.append(f"invalid_market_context_status:{market_status}")
         checks = [
             ("沪深主板AB与收盘涨停交集.csv", int(report.get("candidate_count", -1)), "candidate"),
             ("close_candidates.csv", int(report.get("candidate_count", -1)), "close_pool"),
