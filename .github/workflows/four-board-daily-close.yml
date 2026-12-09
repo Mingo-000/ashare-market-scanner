@@ -168,7 +168,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_daily && inputs.board_selection == 'ALL' && needs.daily-boards.result == 'success' }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_daily && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && needs.daily-boards.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
