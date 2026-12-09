@@ -269,7 +269,8 @@ def main():
       "market_context":market_context_summary,
       "market_collection_status":market_collection_status,
       "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
-          "board_selection":list(selected_boards),"target_interval":target_interval},
+          "board_selection":list(selected_boards),"target_interval":target_interval,
+          "market_context_version":market_context_version},
       "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
