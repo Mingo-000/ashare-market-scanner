@@ -792,7 +792,7 @@ class MarketIndexCollector:
         if not rows:
             raise ValueError("Existing Sina snapshot is empty")
 
-        is_live = bool(re.fullmatch(r"live_\\d{12}", str(snapshot_version)))
+        is_live = bool(re.fullmatch(r"live_\d{12}", str(snapshot_version)))
         cutoff = None if is_live else datetime.combine(
             date.fromisoformat(trade_date),
             datetime.strptime(snapshot_version, "%H%M").time(),
@@ -846,7 +846,7 @@ class MarketIndexCollector:
         self, snapshot_version, trade_date=None, now=None,
         trading_day=None, calendar_provider=None,
     ):
-        is_live = bool(re.fullmatch(r"live_\\d{12}", str(snapshot_version)))
+        is_live = bool(re.fullmatch(r"live_\d{12}", str(snapshot_version)))
         if snapshot_version not in VERSIONS and not is_live:
             raise ValueError(f"snapshot_version must be one of {VERSIONS} or live_HHMMSSffffff")
         now = now or datetime.now(BJ)
