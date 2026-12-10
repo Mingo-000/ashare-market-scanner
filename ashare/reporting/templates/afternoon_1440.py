@@ -212,6 +212,22 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             "status": board.get("status", "UNKNOWN"),
         })
 
+    chart_candidates = []
+    seen_chart_codes = set()
+    for board in report.get("boards", []):
+        for candidate in board.get("candidates", []):
+            chart = candidate.get("chart_file")
+            chart_path = Path(out_dir) / chart if chart else None
+            if not chart_path or not chart_path.is_file():
+                continue
+            code = str(candidate.get("code", "")).strip()
+            name = str(candidate.get("name", "")).strip()
+            identity = code or name
+            if not identity or identity in seen_chart_codes:
+                continue
+            seen_chart_codes.add(identity)
+            chart_candidates.append({"code": code, "name": name})
+
     selection_text = (
         f"市场数据={'是' if collection_selection.get('collect_market') else '否'}；"
         f"日内数据={'是' if collection_selection.get('collect_intraday') else '否'}；"
@@ -234,6 +250,10 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "评分仅用于候选排序，不代表成功概率；全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。",
     ]
+    plain.append(
+        f"图表股票名单（{len(chart_candidates)}只）：" +
+        "；".join(f"{item['code']} {item['name']}".strip() for item in chart_candidates)
+    )
     if market_status not in ("PASS", "SUCCESS"):
         plain.append(f"注意：市场环境数据状态为 {market_status}，本邮件不以旧快照补齐。")
     for label, section in (("行业涨幅靠前", industry), ("概念涨幅靠前", concept)):
@@ -323,6 +343,33 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         ), "png"),
         ("anomalies-1440", "1440-data-anomalies.png", _anomaly_image(report), "png"),
     ]
+    html.append(
+        f"<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>"
+        f"四、图表股票名单（{len(chart_candidates)}只）</h3>"
+    )
+    if chart_candidates:
+        html.append(
+            f"<table style='{_table_style(compact=True)}'><thead><tr>"
+            f"<th style='{_cell_style(header=True, compact=True)}'>序号</th>"
+            f"<th style='{_cell_style(header=True, compact=True)}'>股票代码</th>"
+            f"<th style='{_cell_style(header=True, compact=True)}'>股票名称</th>"
+            f"</tr></thead><tbody>"
+        )
+        for index, item in enumerate(chart_candidates, start=1):
+            shade = index % 2 == 0
+            html.append(
+                f"<tr><td style='{_cell_style(compact=True, shade=shade)}'>{index}</td>"
+                f"<td style='{_cell_style(compact=True, shade=shade)}'>{escape(item['code'])}</td>"
+                f"<td style='{_cell_style(compact=True, shade=shade)}'><b>{escape(item['name'])}</b></td></tr>"
+            )
+        html.append("</tbody></table>")
+    else:
+        html.append("<p style='color:#718096'>本次没有实际生成并附带的个股图表。</p>")
+    html.append(
+        "<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>"
+        "五、个股图表</h3>"
+    )
+
     for board in report.get("boards", []):
         html.append(
             f"<h3 style='font-size:16px;margin:18px 0 6px'>{escape(str(board.get('board_name', board.get('board', '板块'))))}"
