@@ -35,7 +35,7 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
             if chart.is_file(): rows.append(f'<img src="cid:{cid}" style="display:block;max-width:100%;height:auto;margin:6px 0 16px">'); images.append((cid,chart.name,chart.read_bytes(),"png"))
             else: rows.append("<p style='color:#9a3412;font-size:12px'>日线图未生成。</p>")
     if not candidates: rows.append("<p>今日无股票同时满足交集条件。</p>")
-    body=render_email_document(title="A股收盘筛选",trade_date=str(date),status=str(ms),data_quality=str(ds),overview_rows=[("采集范围",selection),("日线覆盖",coverage),("沪深主板AB形态与收盘涨停交集",f"{len(candidates)}只"),("邮件候选口径","A/B形态（A或B）与收盘涨停的交集；非并集")],sections=[("市场行情",market_html),("交集候选与日K图","".join(rows))],failures=failures,footer="附件：沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。全市场结果与候选交集分别保留。")
+    body=render_email_document(title="A股收盘筛选",trade_date=str(date),status=str(ms),data_quality=str(ds),overview_rows=[("采集范围",selection),("日线覆盖",coverage),("沪深主板AB形态与收盘涨停交集",f"{len(candidates)}只"),("邮件候选口径","仅列交集：A/B形态（A或B）与收盘涨停的交集；非并集")],sections=[("市场行情",market_html),("交集候选与日K图","".join(rows))],failures=failures,footer="附件：沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。全市场结果与候选交集分别保留。")
     plain="\n".join([f"A股收盘筛选｜{date}",f"数据质量状态：{ds}",selection,f"日线覆盖：{coverage}",f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只","筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",f"市场环境数据：{ms}",f"行业涨跌均值：{industry.get('average_change_pct','—')}%；概念涨跌均值：{concept.get('average_change_pct','—')}%。",f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。"])
     return {"subject":f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}","plain_text":plain,"html_text":body,"inline_images":images,"attachments":[(Path(all_csv).name,Path(all_csv).read_bytes(),"csv"),(Path(candidate_csv).name,Path(candidate_csv).read_bytes(),"csv")]}
 
