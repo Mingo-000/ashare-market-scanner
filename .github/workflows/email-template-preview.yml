@@ -8,6 +8,10 @@ on:
         required: true
         type: string
         default: "4d874335eeb92847fe8dbe6e2ef801744f99037a"
+      test_recipient:
+        description: "仅接收本次模板测试邮件的邮箱地址"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,7 +29,7 @@ jobs:
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+      EMAIL_TO: ${{ inputs.test_recipient }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     steps:
