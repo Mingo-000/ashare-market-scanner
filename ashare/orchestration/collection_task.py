@@ -77,6 +77,7 @@ def main(task: str | None = None) -> int:
         normalized = ("PASS" if status == "PASS" or
                       (status == "ALREADY_COLLECTED" and sector.get("reuse_verified")) else
                       "PARTIAL" if status == "PARTIAL" else
+                      "MISSING" if status == "MISSING" and result.get("report_path") else
                       "SKIPPED_NOT_TRADING_DAY" if status == "SKIPPED_NOT_TRADING_DAY" else "FAIL")
         _record_receipt(
             "market_context_" + version, trade_date, normalized,
@@ -91,6 +92,7 @@ def main(task: str | None = None) -> int:
             status == "PASS"
             or (status == "ALREADY_COLLECTED" and sector.get("reuse_verified"))
             or status == "SKIPPED_NOT_TRADING_DAY"
+            or (status == "MISSING" and bool(result.get("report_path")))
         ) else 2
 
     if task == "daily-board":
