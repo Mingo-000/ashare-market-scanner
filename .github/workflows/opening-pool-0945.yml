@@ -1,4 +1,4 @@
-name: 09:45 Opening Pool - Collect, Analyze, Strategy and Deliver
+name: "09:45 开盘前三根K线采集"
 
 on:
   workflow_dispatch:
