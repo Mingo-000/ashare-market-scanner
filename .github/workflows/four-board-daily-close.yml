@@ -7,7 +7,7 @@ on:
         description: "Collect Sina market environment and industry/concept sector quotes"
         required: true
         type: boolean
-        default: true
+        default: false
       collect_daily:
         description: "Collect daily bars for selected stock boards"
         required: true
@@ -60,7 +60,7 @@ jobs:
 
   market-context:
     needs: [bootstrap]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collect_market && !inputs.validation_only }}
+    if: ${{ false }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:
@@ -261,12 +261,12 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, market-context, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_market || inputs.collect_daily) }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_daily) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_MARKET: "false"
       COLLECT_DAILY: ${{ inputs.collect_daily }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
@@ -305,7 +305,7 @@ jobs:
 
   weekly-constituents:
     needs: [bootstrap, close-analysis]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_market && !inputs.validation_only && inputs.trade_date == '' }}
+    if: ${{ false }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     env:
