@@ -792,7 +792,8 @@ class MarketIndexCollector:
         if not rows:
             raise ValueError("Existing Sina snapshot is empty")
 
-        cutoff = datetime.combine(
+        is_live = bool(re.fullmatch(r"live_\\d{12}", str(snapshot_version)))
+        cutoff = None if is_live else datetime.combine(
             date.fromisoformat(trade_date),
             datetime.strptime(snapshot_version, "%H%M").time(),
         ).replace(tzinfo=BJ)
@@ -825,11 +826,13 @@ class MarketIndexCollector:
             collected_at = collected_at.astimezone(BJ)
             if collected_at.date().isoformat() != trade_date:
                 raise ValueError("Existing Sina snapshot was not collected on its trade date")
+            if is_live and collected_at.strftime("%H%M%S%f") != snapshot_version[5:]:
+                raise ValueError("Existing live Sina snapshot timestamp does not match its version")
             if snapshot_version == "1440" and not cutoff <= collected_at <= cutoff + timedelta(minutes=5):
                 raise ValueError("Existing 14:40 Sina snapshot was collected outside the 14:40-14:45 window")
             if latest_collected_at is None or collected_at > latest_collected_at:
                 latest_collected_at = collected_at
-        return {"rows_total": len(rows), "collected_at_bj": latest_collected_at.isoformat(timespec="seconds")}
+        return {"rows_total": len(rows), "collected_at_bj": latest_collected_at.isoformat(timespec="microseconds")}
 
     def _save_audit(self, audit):
         self.report_dir.mkdir(parents=True, exist_ok=True)
@@ -843,14 +846,17 @@ class MarketIndexCollector:
         self, snapshot_version, trade_date=None, now=None,
         trading_day=None, calendar_provider=None,
     ):
-        if snapshot_version not in VERSIONS:
-            raise ValueError(f"snapshot_version must be one of {VERSIONS}")
+        is_live = bool(re.fullmatch(r"live_\\d{12}", str(snapshot_version)))
+        if snapshot_version not in VERSIONS and not is_live:
+            raise ValueError(f"snapshot_version must be one of {VERSIONS} or live_HHMMSSffffff")
         now = now or datetime.now(BJ)
         trade_date = trade_date or now.date().isoformat()
         output = self.data_dir / "daily" / f"{trade_date}_{snapshot_version}.csv"
         audit = {
             "created_at": now.isoformat(), "trade_date": trade_date,
             "snapshot_version": snapshot_version, "source": "sina", "status": "IN_PROGRESS",
+            "snapshot_mode": "live_request_time" if is_live else "scheduled_version",
+            "market_snapshot_time_bj": now.isoformat(timespec="microseconds"),
         }
         if output.is_file():
             try:
@@ -877,6 +883,22 @@ class MarketIndexCollector:
                     },
                 })
             return self._save_audit(audit)
+        if is_live:
+            now_bj = now.astimezone(BJ) if now.tzinfo else now.replace(tzinfo=BJ)
+            if trade_date != now_bj.date().isoformat():
+                audit.update({
+                    "status": "MISSING",
+                    "fatal_error": "live_market_snapshot_requires_current_trade_date; refusing to attach today's quote to a historical trade date",
+                    "http_request_count": 0,
+                    "http_status_counts": {},
+                    "sector_daily": {
+                        "status": "MISSING",
+                        "error": "Live Sina market data is only valid for the current Beijing trading date",
+                        "snapshot_mode": "live_request_time",
+                        "snapshot_version": snapshot_version,
+                    },
+                })
+                return self._save_audit(audit)
         if snapshot_version == "1440":
             now_bj = now.astimezone(BJ) if now.tzinfo else now.replace(tzinfo=BJ)
             cutoff = datetime.combine(
@@ -985,6 +1007,9 @@ class MarketIndexCollector:
             "status": status, "rows_total": len(rows), "expected_sectors": len(expected),
             "coverage": round(coverage, 6), "missing_sectors": missing,
             "extra_source_sectors": extra, "duplicate_sectors": duplicates, "invalid_rows": invalid,
+            "snapshot_mode": "live_request_time" if is_live else "scheduled_version",
+            "snapshot_version": snapshot_version,
+            "collected_at_bj": now.isoformat(timespec="microseconds"),
         }
         audit.update({
             "status": status, "http_request_count": len(self.client.http_log),
@@ -1018,6 +1043,23 @@ class MarketIndexCollector:
         audit["sector_daily"]["file"] = str(output)
         audit["sector_daily"]["source"] = "Sina Finance industry/concept spot endpoints"
         return self._save_audit(audit)
+
+    def collect_live_snapshot(self, trade_date=None, now=None, trading_day=None, calendar_provider=None):
+        """Capture one current Sina industry/concept quote snapshot for this run."""
+        now = now or datetime.now(BJ)
+        now_bj = now.astimezone(BJ) if now.tzinfo else now.replace(tzinfo=BJ)
+        version = "live_" + now_bj.strftime("%H%M%S%f")
+        result = self.collect_snapshot(
+            version,
+            trade_date=trade_date or now_bj.date().isoformat(),
+            now=now_bj,
+            trading_day=trading_day,
+            calendar_provider=calendar_provider,
+        )
+        result["snapshot_version"] = version
+        result["snapshot_mode"] = "live_request_time"
+        result["market_snapshot_time_bj"] = now_bj.isoformat(timespec="microseconds")
+        return result
 
 
 class MarketContextCollector:
