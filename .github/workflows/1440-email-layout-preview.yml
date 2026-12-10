@@ -33,14 +33,12 @@ jobs:
       EMAIL_TO: ${{ secrets.EMAIL_TO }}
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
-      - name: Activate existing cloud Python 3.11
+      - name: Activate the current runner's persistent cloud Python 3.11
         shell: bash
         run: |
           set -euo pipefail
-          PYTHON_BIN="/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/bin/python"
-          test -x "$PYTHON_BIN"
-          echo "PYTHON_BIN=$PYTHON_BIN" >> "$GITHUB_ENV"
-          echo "Using existing persistent Python environment."
+          CODE_ROOT="/var/lib/ashare-cloud-assets/runtime/code/$SOURCE_CODE_SHA"
+          bash "$CODE_ROOT/scripts/activate_cloud_python.sh"
 
       - name: Render modified email from the 14:40 report and send preview
         shell: bash
@@ -53,7 +51,7 @@ jobs:
           test -f "$REPORT_DIR/候选股票明细.csv"
           test -f "$REPORT_DIR/manifest.json"
           export PYTHONPATH="$CODE_ROOT"
-          "$PYTHON_BIN" - <<'PY'
+          python - <<'PY'
           import base64
           import importlib.util
           import json
