@@ -137,7 +137,7 @@ def verify_collection_receipt(
             return {"verification_status": mismatch, "status": "FAIL",
                     "receipt_path": str(path), "receipt": payload,
                     "expected_identity": expected}
-    if str(payload.get("status", "")).upper() not in {"PASS", "PARTIAL"}:
+    if str(payload.get("status", "")).upper() not in {"PASS", "PARTIAL", "MISSING"}:
         return {"verification_status": "COLLECTION_STATUS_NOT_USABLE", "status": "FAIL",
                 "receipt_path": str(path), "receipt": payload}
     details = payload.get("details") or {}
@@ -196,6 +196,17 @@ def verify_market_context_receipt(
     if result.get("verification_status") != "VERIFIED":
         return result
     details = (result.get("receipt") or {}).get("details") or {}
+    if result.get("status") == "MISSING":
+        # A MISSING receipt is usable only as a same-run diagnostic: its audit
+        # report has already been identity- and SHA-verified above. It never
+        # authorizes reading a market snapshot.
+        if details.get("snapshot_path"):
+            return {"verification_status": "MISSING_RECEIPT_HAS_SNAPSHOT", "status": "FAIL",
+                    "receipt_path": result.get("receipt_path"), "receipt": result.get("receipt")}
+        if not details.get("report_path"):
+            return {"verification_status": "MISSING_RECEIPT_HAS_NO_AUDIT", "status": "FAIL",
+                    "receipt_path": result.get("receipt_path"), "receipt": result.get("receipt")}
+        return {**result, "verification_status": "MARKET_SNAPSHOT_MISSING", "status": "MISSING"}
     recorded_path = details.get("snapshot_path")
     if not recorded_path:
         return {"verification_status": "MARKET_SNAPSHOT_PATH_MISSING", "status": "FAIL",
