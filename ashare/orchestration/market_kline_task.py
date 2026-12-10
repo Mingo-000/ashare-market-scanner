@@ -40,7 +40,7 @@ def parse_collection_window(value: str) -> tuple[str, str, str]:
 
 def validate_market_context_cutoff(target_time: str, market_version: str, collect_market: bool = True) -> None:
     """Require a run-time live snapshot identifier, independent of the stock-bar cutoff."""
-    if collect_market and not re.fullmatch(r"live_\\d{12}", str(market_version or "")):
+    if collect_market and not re.fullmatch(r"live_\d{12}", str(market_version or "")):
         raise ValueError(
             "14:40 market context must use the live Sina snapshot captured by this run; "
             "it is intentionally independent of the selected 5-minute stock-bar cutoff"
