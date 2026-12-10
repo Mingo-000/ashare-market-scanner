@@ -1,11 +1,13 @@
-"""Intraday email presentation template; no strategy or candidate qualification."""
+"""Mobile-first 14:40 email presentation; presentation only, no strategy logic."""
 from __future__ import annotations
+
 from html import escape
 from io import BytesIO
-
-from PIL import Image
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+from PIL import Image, ImageDraw, ImageFont
+
 
 def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int = 128) -> bytes:
     """Reduce inline email chart size while preserving the original archived PNG."""
@@ -20,84 +22,251 @@ def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int
         return output.getvalue()
 
 
+def _display(value: Any, suffix: str = "", digits: int = 2) -> str:
+    if value is None or value == "":
+        return "—"
+    try:
+        number = float(value)
+        return f"{number:.{digits}f}{suffix}"
+    except (TypeError, ValueError):
+        return f"{value}{suffix}"
+
+
+def _ratio(value: Any) -> str:
+    if value is None or value == "":
+        return "—"
+    try:
+        number = float(value)
+        if 0 <= number <= 1:
+            number *= 100
+        return f"{number:.1f}%"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _summary_image(report: Mapping[str, Any], *, failures: int, chart_count: int) -> bytes:
+    """Compact ASCII-only KPI strip; textual HTML/plain-text remains the accessible fallback."""
+    width, height = 680, 150
+    image = Image.new("RGB", (width, height), "#f4f6f8")
+    draw = ImageDraw.Draw(image)
+    try:
+        title_font = ImageFont.truetype("DejaVuSans.ttf", 15)
+        value_font = ImageFont.truetype("DejaVuSans.ttf", 28)
+        label_font = ImageFont.truetype("DejaVuSans.ttf", 11)
+    except OSError:
+        title_font = value_font = label_font = ImageFont.load_default()
+
+    boards = report.get("boards", [])
+    passed_boards = sum(1 for board in boards if str(board.get("status", "")).upper() == "PASS")
+    status = str(report.get("overall_status", "UNKNOWN")).upper()
+    market = report.get("market_context", {}) or {}
+    market_status = str(market.get("collection_status", market.get("status", "MISSING"))).upper()
+    draw.text((18, 12), f"14:40 SCREENING  |  {status}", fill="#263445", font=title_font)
+
+    tiles = [
+        ("BOARDS PASS", f"{passed_boards}/{len(boards)}"),
+        ("CANDIDATES", str(report.get("candidate_total", 0))),
+        ("FAIL", str(failures)),
+        ("CHARTS / MARKET", f"{chart_count} / {market_status}"),
+    ]
+    tile_width = 156
+    for index, (label, value) in enumerate(tiles):
+        x = 16 + index * 166
+        draw.rounded_rectangle((x, 48, x + tile_width, 132), radius=10, fill="#ffffff", outline="#d9e0e7", width=1)
+        draw.text((x + 12, 59), label, fill="#687789", font=label_font)
+        draw.text((x + 12, 82), value[:13], fill="#172b4d", font=value_font)
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+def _table_style() -> str:
+    return "width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:13px;"
+
+
+def _cell_style(*, header: bool = False, right: bool = False) -> str:
+    base = "padding:7px 6px;border-bottom:1px solid #e6eaf0;text-align:{};".format("right" if right else "left")
+    if header:
+        return base + "background:#f3f6f9;color:#526173;font-weight:600;"
+    return base + "color:#263445;"
+
+
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
     date = str(report["trade_date"])
     decision_time = str(report.get("decision_time") or "采集截止")
-    total = report["candidate_total"]
+    total = report.get("candidate_total", 0)
     limit_total = report.get("limit_up_total", 0)
-    market = report.get("market_context", {})
-    summary = market.get("summary", {})
-    industry, concept = summary.get("industry", {}), summary.get("concept", {})
-    market_text = (f"市场环境数据：{market.get('collection_status', market.get('status', 'MISSING'))}；"
-        f"行业涨幅均值 {industry.get('average_change_pct')}%；上涨比例 {industry.get('positive_change_ratio')}；"
-        f"量能变化 {industry.get('average_volume_change_pct')}%；正流入比例 {industry.get('positive_main_flow_ratio')}；"
-        f"概念涨幅均值 {concept.get('average_change_pct')}%；上涨比例 {concept.get('positive_change_ratio')}；"
-        f"量能变化 {concept.get('average_volume_change_pct')}%；正流入比例 {concept.get('positive_main_flow_ratio')}。")
+    market = report.get("market_context", {}) or {}
+    summary = market.get("summary", {}) or {}
+    industry = summary.get("industry", {}) or {}
+    concept = summary.get("concept", {}) or {}
     data_quality_status = report.get("data_quality_status", "UNASSESSED")
-    collection_selection = report.get("collection_selection", {})
+    collection_selection = report.get("collection_selection", {}) or {}
+    failures = int(report.get("failed_total", 0) or 0)
+    collection_failures = int(report.get("collection_fail_count", 0) or 0)
+    analysis_failures = int(report.get("analysis_fail_count", 0) or 0)
+    chart_count = int((report.get("chart_selection") or {}).get(
+        "generated_image_count",
+        sum(1 for board in report.get("boards", []) for candidate in board.get("candidates", [])
+            if candidate.get("chart_file")),
+    ))
+    market_status = market.get("collection_status", market.get("status", "MISSING"))
+    board_rows = []
+    for board in report.get("boards", []):
+        board_rows.append({
+            "name": board.get("board_name", board.get("board", "未知板块")),
+            "coverage": board.get("coverage"),
+            "candidates": board.get("candidate_count", 0),
+            "fail": board.get("failed_count", 0),
+            "status": board.get("status", "UNKNOWN"),
+        })
+
     selection_text = (
         f"市场数据={'是' if collection_selection.get('collect_market') else '否'}；"
         f"日内数据={'是' if collection_selection.get('collect_intraday') else '否'}；"
-        f"板块={report.get('board_selection', 'ALL')}；时间={report.get('target_interval', decision_time)}；市场版本={collection_selection.get('market_context_version', '1440')}"
+        f"板块={report.get('board_selection', 'ALL')}；"
+        f"时点={report.get('target_interval', decision_time)}；"
+        f"市场版本={collection_selection.get('market_context_version', '1440')}"
     )
-    failures = int(report.get("failed_total", 0))
-    collection_failures = int(report.get("collection_fail_count", 0))
-    analysis_failures = int(report.get("analysis_fail_count", 0))
-    chart_count = int((report.get("chart_selection") or {}).get("generated_image_count",
-        sum(1 for b in report.get("boards", []) for c in b.get("candidates", []) if c.get("chart_file"))))
-    board_fail_lines = [f"{b.get('board_name', b.get('board'))} FAIL {b.get('failed_count', 0)}（采集 {b.get('collection_fail_count', b.get('request_errors', 0))}；分析 {b.get('analysis_fail_count', 0)}）" for b in report.get("boards", [])]
-    plain = [f"A股时点筛选日期：{date} {decision_time}", f"总体状态：{report.get('overall_status')}；数据质量：{data_quality_status}", selection_text,
-        f"AB形态候选：{total}只；其中{decision_time}时点涨停：{limit_total}只。",
-        f"FAIL：{failures}（采集 {collection_failures}；分析 {analysis_failures}）；图片 {chart_count}张（容量上限40，无评分门槛）。",
-        *board_fail_lines,
-        *[f"数据失败：{item.get('type')}｜状态 {item.get('status')}｜行业覆盖 {item.get('industry_sector_daily_coverage')}｜概念覆盖 {item.get('concept_sector_daily_coverage')}｜成分覆盖 {item.get('membership_sector_coverage')}｜缺失 {item.get('missing_files', [])}" for item in report.get("failure_types", [])],
-        market_text, "候选仅限A/B形态通过的股票；涨停只作为附加标签，不单独纳入候选。",
-        "初始100分评分仅用于候选排序，不代表成功概率；权重：形态30、成交量25、MA5位置20、K线质量15、价格位置10。",
-        "全市场逐股筛选CSV保留在现有报告归档中；邮件仅附候选股票明细CSV。",
-        "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。"]
-    html = ["<html><body style='font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5'>",
-        f"<h2>A股时点筛选｜{escape(date)} {escape(decision_time)}</h2>",
-        f"<p>总体状态：<b>{escape(str(report.get('overall_status')))}</b>；数据质量：<b>{escape(str(data_quality_status))}</b></p>",
-        f"<p>{escape(selection_text)}</p>",
-        f"<p>AB形态候选：<b>{total}只</b>；其中{escape(decision_time)}时点涨停：{limit_total}只。涨停只作为附加标签，不单独纳入候选。</p>",
-        f"<p>FAIL：{failures}（采集 {collection_failures}；分析 {analysis_failures}）；图片 {chart_count}张（最多40张，无评分门槛）。</p>",
-        f"<p>{escape(market_text)}</p>",
-        "<p>全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>",
-        "<p>图表为日K线（OHLC），含成交量、MA5/MA10/MA20/MA60；最右侧虚线为选股日，图表不包含选股日之后的数据。</p>"]
+    plain = [
+        f"A股时点筛选｜{date} {decision_time}",
+        f"总体状态：{report.get('overall_status', 'UNKNOWN')}；数据质量：{data_quality_status}",
+        f"候选 {total}只（其中时点涨停 {limit_total}只）；FAIL {failures}（采集 {collection_failures}，分析 {analysis_failures}）；图表 {chart_count}张。",
+        f"市场环境：{market_status}；{selection_text}",
+        "板块采集情况：",
+        *[f"- {row['name']}：{row['status']}；覆盖率 {_ratio(row['coverage'])}；候选 {row['candidates']}；FAIL {row['fail']}" for row in board_rows],
+        "市场行情摘要：",
+        f"- 行业：平均涨跌 {_display(industry.get('average_change_pct'), '%')}；上涨比例 {_ratio(industry.get('positive_change_ratio'))}；平均量能变化 {_display(industry.get('average_volume_change_pct'), '%')}；覆盖 {industry.get('sector_count', '—')}个。",
+        f"- 概念：平均涨跌 {_display(concept.get('average_change_pct'), '%')}；上涨比例 {_ratio(concept.get('positive_change_ratio'))}；平均量能变化 {_display(concept.get('average_volume_change_pct'), '%')}；覆盖 {concept.get('sector_count', '—')}个。",
+        "候选仅限A/B形态通过者；涨停只作附加标签，不单独纳入候选。",
+        "评分仅用于候选排序，不代表成功概率；全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。",
+        "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。",
+    ]
+    if market_status not in ("PASS", "SUCCESS"):
+        plain.append(f"注意：市场环境数据状态为 {market_status}，本邮件不以旧快照补齐。")
+    for label, section in (("行业涨幅靠前", industry), ("概念涨幅靠前", concept)):
+        leaders = section.get("top_gainers", []) or []
+        if leaders:
+            plain.append(label + "：" + "；".join(
+                f"{item.get('sector_name', item.get('sector_code', '未命名'))} {_display(item.get('value'), '%')}"
+                for item in leaders[:5]
+            ))
+    for item in report.get("failure_types", []):
+        plain.append(
+            f"数据异常：{item.get('type')}｜{item.get('status')}｜"
+            f"缺失 {item.get('missing_files', [])}"
+        )
+
+    html = [
+        "<html><body style='margin:0;padding:12px;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5;color:#263445;background:#ffffff'>",
+        f"<h2 style='font-size:20px;margin:0 0 4px'>A股时点筛选｜{escape(date)} {escape(decision_time)}</h2>",
+        f"<p style='margin:0 0 10px;color:#64748b'>总体状态：<b>{escape(str(report.get('overall_status', 'UNKNOWN')))}</b>　数据质量：<b>{escape(str(data_quality_status))}</b></p>",
+        "<img src='cid:overview-1440' alt='运行概况：板块通过数、候选数、失败数、图表数和市场状态' style='display:block;width:100%;max-width:680px;height:auto;margin:8px 0 12px'>",
+        f"<p style='margin:0 0 12px'>{escape(selection_text)}<br>候选 <b>{total}只</b>（时点涨停 {limit_total}只）；FAIL <b>{failures}</b>（采集 {collection_failures}，分析 {analysis_failures}）；图表 {chart_count}张。</p>",
+        "<h3 style='font-size:16px;margin:16px 0 6px'>一、采集情况</h3>",
+        f"<table style='{_table_style()}'><thead><tr><th style='{_cell_style(header=True)}'>板块</th><th style='{_cell_style(header=True, right=True)}'>覆盖率</th><th style='{_cell_style(header=True, right=True)}'>候选</th><th style='{_cell_style(header=True, right=True)}'>FAIL</th></tr></thead><tbody>",
+    ]
+    for row in board_rows:
+        html.append(
+            f"<tr><td style='{_cell_style()}'>{escape(str(row['name']))}<br><span style='color:#718096;font-size:11px'>{escape(str(row['status']))}</span></td>"
+            f"<td style='{_cell_style(right=True)}'>{_ratio(row['coverage'])}</td>"
+            f"<td style='{_cell_style(right=True)}'>{row['candidates']}</td>"
+            f"<td style='{_cell_style(right=True)}'>{row['fail']}</td></tr>"
+        )
+    html.append("</tbody></table>")
+
+    html.extend([
+        "<h3 style='font-size:16px;margin:16px 0 6px'>二、市场行情</h3>",
+        f"<p style='margin:0 0 6px'>市场环境状态：<b>{escape(str(market_status))}</b>。快照版本：{escape(str(market.get('snapshot_version', collection_selection.get('market_context_version', '1440'))))}</p>",
+        f"<table style='{_table_style()}'><thead><tr><th style='{_cell_style(header=True)}'>类别</th><th style='{_cell_style(header=True, right=True)}'>平均涨跌</th><th style='{_cell_style(header=True, right=True)}'>上涨比例</th><th style='{_cell_style(header=True, right=True)}'>平均量能</th></tr></thead><tbody>",
+    ])
+    for label, section in (("行业", industry), ("概念", concept)):
+        html.append(
+            f"<tr><td style='{_cell_style()}'>{label}<br><span style='font-size:11px;color:#718096'>覆盖 {section.get('sector_count', '—')}个</span></td>"
+            f"<td style='{_cell_style(right=True)}'>{_display(section.get('average_change_pct'), '%')}</td>"
+            f"<td style='{_cell_style(right=True)}'>{_ratio(section.get('positive_change_ratio'))}</td>"
+            f"<td style='{_cell_style(right=True)}'>{_display(section.get('average_volume_change_pct'), '%')}</td></tr>"
+        )
+    html.append("</tbody></table>")
+    if market_status not in ("PASS", "SUCCESS"):
+        html.append(
+            f"<p style='padding:8px;background:#fff7ed;color:#9a3412;border-radius:6px;margin:8px 0'>"
+            f"市场环境数据当前为 {escape(str(market_status))}；未使用旧快照补齐，相关指标按实际可用数据展示。</p>"
+        )
+
+    for label, section in (("行业涨幅靠前", industry), ("概念涨幅靠前", concept)):
+        leaders = section.get("top_gainers", []) or []
+        if leaders:
+            html.append(f"<h4 style='font-size:14px;margin:12px 0 4px'>{label}</h4>")
+            html.append(f"<table style='{_table_style()}'><tbody>")
+            for item in leaders[:5]:
+                name = item.get("sector_name") or item.get("sector_code") or "未命名"
+                html.append(
+                    f"<tr><td style='{_cell_style()}'>{escape(str(name))}</td>"
+                    f"<td style='{_cell_style(right=True)}'>{_display(item.get('value'), '%')}</td></tr>"
+                )
+            html.append("</tbody></table>")
+
+    html.append(
+        "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作附加标签，不单独纳入候选。"
+        "评分仅用于排序，不代表成功概率。全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。</p>"
+    )
     if report.get("failure_types"):
-        html.append("<h3>数据质量失败明细</h3><ul>")
+        html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3><ul style='padding-left:20px'>")
         for item in report["failure_types"]:
             html.append("<li>" + escape(
-                f"{item.get('type')}｜状态 {item.get('status')}"
-                f"｜行业覆盖 {item.get('industry_sector_daily_coverage', 'NA')}"
-                f"｜概念覆盖 {item.get('concept_sector_daily_coverage', 'NA')}"
-                f"｜成分覆盖 {item.get('membership_sector_coverage', 'NA')}"
-                f"｜缺失 {item.get('missing_files', [])}"
+                f"{item.get('type')}｜状态 {item.get('status')}｜"
+                f"行业覆盖 {item.get('industry_sector_daily_coverage', 'NA')}｜"
+                f"概念覆盖 {item.get('concept_sector_daily_coverage', 'NA')}｜"
+                f"成分覆盖 {item.get('membership_sector_coverage', 'NA')}｜"
+                f"缺失 {item.get('missing_files', [])}"
             ) + "</li>")
         html.append("</ul>")
-    inline_images = []
-    for board in report["boards"]:
-        html.append(f"<h3>{escape(str(board['board_name']))}｜合并{board['candidate_count']}只（AB {board.get('ab_candidate_count', 0)}；涨停 {board.get('limit_up_count', 0)}）｜FAIL {board.get('failed_count', 0)}（采集 {board.get('collection_fail_count', board.get('request_errors', 0))}；分析 {board.get('analysis_fail_count', 0)}）</h3>")
+
+    inline_images = [("overview-1440", "1440-overview.png", _summary_image(
+        report, failures=failures, chart_count=chart_count
+    ), "png")]
+    for board in report.get("boards", []):
+        html.append(
+            f"<h3 style='font-size:16px;margin:18px 0 6px'>{escape(str(board.get('board_name', board.get('board', '板块'))))}"
+            f"｜候选 {board.get('candidate_count', 0)}只｜FAIL {board.get('failed_count', 0)}</h3>"
+        )
         if not board.get("candidates"):
-            html.append("<p>无候选股。</p>")
+            html.append("<p style='color:#718096'>无候选股。</p>")
             continue
-        for c in board["candidates"]:
-            code, name = str(c["code"]), str(c["name"])
-            html.append(f"<h4>{escape(code)} {escape(name)}｜{escape('/'.join(c['types']))}｜评分 {c.get('score_total', 'NA')}/100</h4>")
-            html.append(f"<p>形态 {c.get('score_shape', 'NA')}/30｜成交量 {c.get('score_volume', 'NA')}/25｜MA5位置 {c.get('score_ma5', 'NA')}/20｜K线质量 {c.get('score_candle', 'NA')}/15｜价格位置 {c.get('score_price', 'NA')}/10</p>")
-            score = c.get("score_total")
-            chart = c.get("chart_file")
-            path = Path(out_dir) / chart if chart else None
-            if path and path.is_file():
-                cid = f"daily-{board['board']}-{code}"
-                html.append(f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 22px'>")
-                inline_images.append((cid, path.name, _optimize_inline_chart(path.read_bytes()), "png"))
-            elif c.get("chart_status") == "NOT_SELECTED_CAPACITY":
-                html.append("<p>未入选图片容量配额，候选资格和明细不受影响。</p>")
+        for candidate in board["candidates"]:
+            code, name = str(candidate["code"]), str(candidate["name"])
+            html.append(
+                f"<h4 style='font-size:14px;margin:12px 0 4px'>{escape(code)} {escape(name)}｜"
+                f"{escape('/'.join(candidate.get('types', [])))}｜评分 {candidate.get('score_total', 'NA')}/100</h4>"
+            )
+            html.append(
+                f"<p style='margin:0 0 6px;color:#526173;font-size:12px'>形态 {candidate.get('score_shape', 'NA')}/30｜"
+                f"成交量 {candidate.get('score_volume', 'NA')}/25｜MA5位置 {candidate.get('score_ma5', 'NA')}/20｜"
+                f"K线质量 {candidate.get('score_candle', 'NA')}/15｜价格位置 {candidate.get('score_price', 'NA')}/10</p>"
+            )
+            chart = candidate.get("chart_file")
+            chart_path = Path(out_dir) / chart if chart else None
+            if chart_path and chart_path.is_file():
+                cid = f"daily-{board.get('board', 'board')}-{code}"
+                html.append(
+                    f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' "
+                    "style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 20px'>"
+                )
+                inline_images.append((cid, chart_path.name, _optimize_inline_chart(chart_path.read_bytes()), "png"))
+            elif candidate.get("chart_status") == "NOT_SELECTED_CAPACITY":
+                html.append("<p style='color:#718096;font-size:12px'>未入选图片容量配额，候选资格和明细不受影响。</p>")
             else:
-                html.append(f"<p>日线图生成失败：{escape(str(c.get('chart_error', '未生成图表')))}</p>")
-    html.append("<p>邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>")
-    email_csv_paths = [Path(p) for p in csv_paths if Path(p).name == "候选股票明细.csv"]
-    return {"subject": f"A股时点筛选｜三个月日线图｜{date}", "plain_text": "\n".join(plain),
-        "html_text": "\n".join(html), "inline_images": inline_images,
-        "attachments": [(p.name, p.read_bytes(), "csv") for p in email_csv_paths]}
+                html.append(f"<p style='color:#9a3412;font-size:12px'>日线图未生成：{escape(str(candidate.get('chart_error', '未生成图表')))}</p>")
+    html.append(
+        "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
+        "邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
+    )
+    email_csv_paths = [Path(item) for item in csv_paths if Path(item).name == "候选股票明细.csv"]
+    return {
+        "subject": f"A股时点筛选｜三个月日线图｜{date}",
+        "plain_text": "\n".join(plain),
+        "html_text": "\n".join(html),
+        "inline_images": inline_images,
+        "attachments": [(item.name, item.read_bytes(), "csv") for item in email_csv_paths],
+    }
