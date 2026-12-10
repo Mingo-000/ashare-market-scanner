@@ -138,7 +138,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "市场行情摘要：",
         f"- 行业：平均涨跌 {_display(industry.get('average_change_pct'), '%')}；上涨比例 {_ratio(industry.get('positive_change_ratio'))}；平均量能变化 {_display(industry.get('average_volume_change_pct'), '%')}；覆盖 {industry.get('sector_count', '—')}个。",
         f"- 概念：平均涨跌 {_display(concept.get('average_change_pct'), '%')}；上涨比例 {_ratio(concept.get('positive_change_ratio'))}；平均量能变化 {_display(concept.get('average_volume_change_pct'), '%')}；覆盖 {concept.get('sector_count', '—')}个。",
-        "候选仅限A/B形态通过者；涨停只作附加标签，不单独纳入候选。",
+        "候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。",
         "评分仅用于候选排序，不代表成功概率；全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。",
     ]
@@ -208,7 +208,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             html.append("</tbody></table>")
 
     html.append(
-        "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作附加标签，不单独纳入候选。"
+        "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。"
         "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
     )
     if report.get("failure_types"):
@@ -257,7 +257,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             elif candidate.get("chart_status") == "NOT_SELECTED_CAPACITY":
                 html.append("<p style='color:#718096;font-size:12px'>未入选图片容量配额，候选资格和明细不受影响。</p>")
             else:
-                html.append(f"<p style='color:#9a3412;font-size:12px'>日线图未生成：{escape(str(candidate.get('chart_error', '未生成图表')))}</p>")
+                html.append(f"<p style='color:#9a3412;font-size:12px'>未生成图表：{escape(str(candidate.get('chart_error', '未生成图表')))}</p>")
     html.append(
         "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
         "邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
