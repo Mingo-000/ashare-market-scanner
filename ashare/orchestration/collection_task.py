@@ -72,12 +72,12 @@ def main(task: str | None = None) -> int:
         version = os.getenv("MARKET_CONTEXT_VERSION", task.rsplit("-", 1)[1]).strip()
         result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-        status = result.get("sector_daily", {}).get("status")
+        sector = result.get("sector_daily", {})
+        status = sector.get("status")
         normalized = ("PASS" if status == "PASS" or
                       (status == "ALREADY_COLLECTED" and sector.get("reuse_verified")) else
                       "PARTIAL" if status == "PARTIAL" else
                       "SKIPPED_NOT_TRADING_DAY" if status == "SKIPPED_NOT_TRADING_DAY" else "FAIL")
-        sector = result.get("sector_daily", {})
         _record_receipt(
             "market_context_" + version, trade_date, normalized,
             {"snapshot_path": sector.get("file"), "report_path": result.get("report_path"),
