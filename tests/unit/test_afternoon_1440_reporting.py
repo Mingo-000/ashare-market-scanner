@@ -147,6 +147,40 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertIn("cid:overview-1440", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
 
+    def test_email_lists_only_candidates_with_existing_inline_charts_before_stock_sections(self):
+        report = self.sample_report()
+        board = report["boards"][0]
+        candidate = board["candidates"][0]
+        chart_dir = self.out / "charts"
+        chart_dir.mkdir()
+        chart_path = chart_dir / "main_sh_600001_daily_3m.png"
+        Image.new("RGB", (32, 24), "white").save(chart_path, format="PNG")
+        candidate["chart_file"] = "charts/main_sh_600001_daily_3m.png"
+
+        without_image = dict(candidate)
+        without_image.update({
+            "code": "600002", "name": "无图股份",
+            "chart_file": "charts/600002_missing.png",
+        })
+        board["candidates"].append(without_image)
+
+        csv_paths = save_screening_csvs(report, self.out)
+        draft = build_email_draft(report, csv_paths, self.out)
+        html = draft["html_text"]
+        start = html.index("四、图表股票名单")
+        end = html.index("五、个股图表")
+        stock_list_table = html[start:end]
+
+        self.assertIn("600001", stock_list_table)
+        self.assertIn("测试股份", stock_list_table)
+        self.assertNotIn("600002", stock_list_table)
+        self.assertNotIn("无图股份", stock_list_table)
+        self.assertLess(end, html.index("沪市主板｜候选"))
+        self.assertEqual(
+            [name for name, _, _ in draft["inline_images"]],
+            ["overview-1440", "anomalies-1440", "main_sh_600001_daily_3m.png"],
+        )
+
     def test_inline_chart_is_downsampled_and_palette_optimized(self):
         image = Image.new("RGB", (1885, 1160), "white")
         draw = ImageDraw.Draw(image)
