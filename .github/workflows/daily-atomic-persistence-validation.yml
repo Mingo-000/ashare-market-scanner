@@ -1,0 +1,28 @@
+name: "Daily atomic persistence offline validation"
+on:
+  push:
+    branches: [fix/daily-recollect-merge-semantics]
+  pull_request:
+    branches: [main]
+    paths:
+      - "ashare/storage/daily_atomic.py"
+      - "ashare/collectors/daily.py"
+      - "ashare/orchestration/collection_task.py"
+      - "ashare/orchestration/run_receipts.py"
+      - "tests/unit/test_daily_atomic_persistence.py"
+      - ".github/workflows/daily-atomic-persistence-validation.yml"
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m py_compile ashare/storage/daily_atomic.py ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py
+      - run: python -m unittest tests.unit.test_daily_atomic_persistence -v
