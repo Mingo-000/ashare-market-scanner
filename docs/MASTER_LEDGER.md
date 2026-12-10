@@ -1155,3 +1155,13 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 开发分支：feat/1440-live-market-context；隔离云Runner验证Run [48488232578](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48488232578)，编译及77项定向回归测试全部通过，测试使用隔离临时目录、未请求真实行情、未发送邮件。
 - PR [#28](https://github.com/Mingo-000/ashare-market-scanner/pull/28) 已由用户确认后squash合并main；合并提交SHA：1d9e72afb3c08154fcab422f695ff64ed994980a。改动文件限于14:40采集/编排/分析数据访问/邮件模板及相关测试。
 - 当前main 14:40 workflow仍为workflow_dispatch手动入口，未配置GitHub cron；本次未更改GitHub schedule或外部cron/systemd。真实行情采集、正式邮件、reports归档回读仍待本次main运行验证。
+
+
+## 2026-12-10 恢复14:40 GitHub Actions自动调度
+
+- 用户明确授权恢复14:40自动运行。main正式入口 .github/workflows/four-board-afternoon-scan.yml 新增GitHub Actions schedule：40 6 * * 1-5（UTC），对应北京时间周一至周五14:40。
+- schedule事件没有workflow_dispatch的inputs，因此已显式设置定时事件默认行为：采集新浪实时市场行情、采集四板块腾讯5分钟个股行情、目标K线结束时间14:40、板块ALL、正常执行分析/报告/归档并启用正式邮件；手动workflow_dispatch输入行为保持不变。
+- 定时任务增加A股交易日历门禁：使用BaoStock交易日历检查北京时间当日；非交易日跳过市场/个股采集及分析，避免周末和法定休市日运行。交易日历接口异常时步骤失败关闭，不继续采集。
+- GitHub Actions cron仅是工作日触发，非交易日由交易日历跳过。GitHub schedule触发时间可能因平台负载延迟，不保证14:40:00准点；14:40实时Sina采集仍受程序自身时点/数据可用性保护。
+- 本次只修改main正式14:40 workflow及台账；未修改09:26/09:45/15:30工作流，未触碰外部cron/systemd timer或Runner服务。
+- Workflow提交SHA：9fc64da01e53b63823809bba57314a0158425a5f；文件SHA：f144ef94c8c8c5e4cfbf2bd7472d1a0eeb6d7e9d。未手动触发本次workflow；首次自动运行将在下一个工作日的GitHub schedule窗口发生，实际运行结果、邮件和归档仍待首轮验收。
