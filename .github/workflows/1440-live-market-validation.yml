@@ -5,6 +5,7 @@ on:
       - feat/1440-live-market-context
     paths:
       - "ashare/collectors/market_context_sina.py"
+      - "ashare/analysis/data_access/market_snapshots.py"
       - "ashare/orchestration/collection_task.py"
       - "ashare/orchestration/market_kline_task.py"
       - "ashare/orchestration/afternoon_1440_task.py"
@@ -12,6 +13,7 @@ on:
       - "ashare/notifications/afternoon_1440.py"
       - "tests/unit/test_afternoon_1440_reporting.py"
       - "tests/unit/test_market_context_sina.py"
+      - "tests/unit/test_market_context_sina_analysis.py"
       - "tests/unit/test_market_kline_task.py"
       - ".github/workflows/1440-live-market-validation.yml"
 permissions:
