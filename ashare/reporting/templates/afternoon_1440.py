@@ -429,7 +429,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             inline_images.append((cid, chart_path.name, _optimize_inline_chart(chart_path.read_bytes()), "png"))
     html.append(
         "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
-        "邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
+        "邮件附件：候选股票名单.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
     )
     # Compact four-column CSV attachment: one board per column, stock name + score only.
     attachment_stream = StringIO(newline="")
