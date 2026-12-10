@@ -884,13 +884,13 @@ class MarketIndexCollector:
             ).replace(tzinfo=BJ)
             if trade_date != now_bj.date().isoformat() or not cutoff <= now_bj <= cutoff + timedelta(minutes=5):
                 audit.update({
-                    "status": "FAILED",
+                    "status": "MISSING",
                     "fatal_error": "historical_or_late_1440_snapshot_not_available; refusing live Sina request",
                     "http_request_count": 0,
                     "http_status_counts": {},
                     "sector_daily": {
-                        "status": "FAILED",
-                        "error": "Sina 14:40 data may only be collected on the same trade date from 14:40 to 14:45; historical or late requests are blocked",
+                        "status": "MISSING",
+                        "error": "No verified historical 14:40 Sina snapshot exists; live requests are blocked outside the 14:40-14:45 collection window",
                     },
                 })
                 return self._save_audit(audit)
