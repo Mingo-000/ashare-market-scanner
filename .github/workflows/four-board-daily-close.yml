@@ -1,4 +1,4 @@
-name: 15:30 Four-Board Market, Daily Bars, Strategy, Email and Archive
+name: "15:30 收盘行情采集与分析"
 
 on:
   workflow_dispatch:
