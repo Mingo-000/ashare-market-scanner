@@ -1,4 +1,4 @@
-name: 09:26 Auction Collection, Analysis, Email and Archive
+name: "09:26 竞价采集与分析"
 
 on:
   workflow_dispatch:
