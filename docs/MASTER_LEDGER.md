@@ -160,20 +160,26 @@ COS存储桶：`ashare-research-archive-1550066518`（上海地域、私有桶�
 
 ## 9. 专项文档索引
 
+以下文档保留的是仍有长期参考价值的架构、业务契约和技术规范，不是开发日志：
+
 | 文档 | 维护内容 |
 |---|---|
 | `docs/ARCHITECTURE_TARGET.md` | 系统整体架构、模块边界和架构约束 |
 | `docs/WORKFLOW_INVENTORY.md` | 当前工作流入口、触发方式、调度核验状态 |
-| `docs/COLLECTION_LAYER_INVENTORY.md` | 采集任务、数据来源、调用入口和采集层职责 |
 | `docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md` | 云端目录、Runner、存储保护和迁移规范 |
-| `docs/AFTERNOON_1440_PIPELINE.md` | 14:40任务流程与业务契约 |
-| `docs/ANALYSIS_MODULE_AUDIT.md` | 分析模块与现有代码映射 |
-| `docs/FEATURE_FORMULA_REGISTRY.md` | 指标/特征公式口径 |
-| `docs/STRATEGY_LAYER_REFACTOR.md` | 策略层职责和实现说明 |
-| `docs/REPORTING_LAYER_REFACTOR.md` | 报告层职责和实现说明 |
-| `docs/RESEARCH_LAYER_IMPLEMENTATION.md` | 研究层实现说明 |
+| `docs/REPOSITORY_DATA_GOVERNANCE.md` | 仓库分支、数据资产和读写治理规则 |
+| `docs/RUNTIME_ENVIRONMENT.md` | Python版本和云端运行环境约束 |
+| `docs/FEATURE_FORMULA_REGISTRY.md` | 指标/特征公式口径及固定样本基线 |
+| `docs/AUCTION_0925_DATA_CONTRACT.md` | 竞价采集字段、数据质量和输出契约 |
+| `docs/AUCTION_0925_STRATEGY_CONTRACT.md` | 次日竞价策略规则和边界 |
+| `docs/RESEARCH_LAYER_ARCHITECTURE.md` | 研究层目标架构与模块边界 |
+| `docs/STRATEGY_PERFORMANCE_FEEDBACK.md` | 策略表现监测、回溯和反馈设计 |
+| `docs/SINA_SECTOR_HISTORY_COLLECTOR.md` | 新浪行业/概念历史日线采集器说明 |
+| `docs/market-context-data-design.md` | 行业/概念成分和行情数据设计 |
+| `docs/analysis/INPUT_CONTRACTS.md` | 分析与策略模块输入输出契约 |
+| `docs/data-dictionary/market-context-1530.md` | 15:30市场上下文数据字典 |
 
-专项文档只维护各自必要的技术事实和接口契约。主台账不复制专项细节，不记录逐次提交、Run日志或已结束的开发过程。
+若某份专项文档与main实际代码冲突，以当前代码为准，并由对应模块在专项任务中更新文档。
 
 ---
 
