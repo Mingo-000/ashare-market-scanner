@@ -122,6 +122,14 @@ def build_auction_email_draft(report):
         f"数据质量：{report.get('data_quality_status', 'UNASSESSED')}；市场采集状态：{market_status}。\n"
         + "\n".join(failure_lines) + "\n全量逐股分析见CSV附件。"
     )
+    if report.get("recommendations"):
+        labels={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
+        for board in ("main_sh","main_sz","chinext","star"):
+            group=[r for r in report["recommendations"] if str(r.get("board","main_sh"))==board]
+            if group:
+                plain += "\\n" + labels[board] + "：" + "、".join(
+                    f"{r.get('name','')}（评分 {r.get('auction_score','—')}）" for r in group
+                )
     draft = {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
         "html_text": body_path.read_text(encoding="utf-8"),
         "attachments": [(csv_path.name, csv_path.read_bytes(), "csv")]}
