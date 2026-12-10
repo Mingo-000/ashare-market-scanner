@@ -87,11 +87,12 @@ class ReportingEmailTemplateTests(unittest.TestCase):
             draft = render_email(report, Path(temp), [])
             html = draft["html_text"]
             self.assertIn("三、数据异常", html)
-            self.assertIn("<table", html)
-            self.assertIn("<th", html)
-            self.assertIn("SINA_MARKET_CONTEXT", html)
-            self.assertIn("industry_daily.csv、concept_daily.csv", html)
-            self.assertNotIn("<ul", html)
+            self.assertIn("cid:anomalies-1440", html)
+            self.assertNotIn("SINA_MARKET_CONTEXT", html)
+            self.assertNotIn("<table", html[html.index("三、数据异常"):])
+            anomaly_image = next(item for item in draft["inline_images"] if item[0] == "anomalies-1440")
+            self.assertEqual(anomaly_image[1], "1440-data-anomalies.png")
+            self.assertTrue(anomaly_image[2].startswith(b"\\x89PNG"))
 
             report["failure_types"] = []
             empty_draft = render_email(report, Path(temp), [])
