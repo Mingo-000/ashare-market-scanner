@@ -50,13 +50,14 @@ def _cjk_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-        "DejaVuSans.ttf",
     ):
         try:
             return ImageFont.truetype(candidate, size)
         except OSError:
             continue
-    return ImageFont.load_default()
+    raise RuntimeError(
+        "No CJK font found. Install fonts-noto-cjk (preferred) or fonts-wqy-zenhei."
+    )
 
 
 def _status_zh(value: Any) -> str:
