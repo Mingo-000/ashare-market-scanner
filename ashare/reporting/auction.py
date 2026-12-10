@@ -124,8 +124,9 @@ def build_auction_email_draft(report):
     )
     if report.get("recommendations"):
         labels={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
+        aliases={"SH":"main_sh","SZ":"main_sz","CY":"chinext","STAR":"star","沪市主板":"main_sh","深市主板":"main_sz","创业板":"chinext","科创板":"star"}
         for board in ("main_sh","main_sz","chinext","star"):
-            group=[r for r in report["recommendations"] if str(r.get("board","main_sh"))==board]
+            group=[r for r in report["recommendations"] if aliases.get(str(r.get("board","main_sh")),str(r.get("board","main_sh")))==board]
             if group:
                 plain += "\n" + labels[board] + "：" + "、".join(
                     f"{r.get('name','')}（评分 {r.get('auction_score','—')}）" for r in group
