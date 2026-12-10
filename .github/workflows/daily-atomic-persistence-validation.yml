@@ -1,4 +1,4 @@
-name: "Daily atomic persistence offline validation"
+name: "Daily atomic persistence offline validation" # temporary-directory tests only
 
 on:
   push:
