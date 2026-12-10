@@ -76,6 +76,10 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
     ]
     plain_lines.extend([f"数据失败：{x.get('type')}｜{x.get('board','-')}｜{x.get('status')}｜覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}｜行业 {x.get('industry_sector_daily_coverage','—')}｜概念 {x.get('concept_sector_daily_coverage','—')}｜成分 {x.get('membership_sector_coverage','—')}｜缺失 {x.get('missing_stocks',x.get('missing_files','—'))}" for x in market.get('failure_types',[]) or []])
     plain_lines.append(f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。")
+    plain_lines.append(f"实际附图股票：{len(charted)}只")
+    for board in board_order:
+        names=[f"{x.get('name','')}（评分 {x.get('score_total','—')}）" for x in grouped.get(board,[])]
+        if names: plain_lines.append(f"{board_labels[board]}：{'、'.join(names)}")
     plain="\n".join(plain_lines)
     return {"subject":f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}","plain_text":plain,"html_text":body,"inline_images":images,"attachments":[(Path(all_csv).name,Path(all_csv).read_bytes(),"csv"),(Path(candidate_csv).name,Path(candidate_csv).read_bytes(),"csv"),(list_csv.name,list_csv.read_bytes(),"csv")]}
 
