@@ -80,6 +80,66 @@ def _summary_image(report: Mapping[str, Any], *, failures: int, chart_count: int
     return output.getvalue()
 
 
+def _anomaly_image(report: Mapping[str, Any]) -> bytes:
+    """Render data-quality exceptions as a compact, email-safe image."""
+    items = report.get("failure_types", []) or []
+    width = 680
+    row_height = 34
+    height = 82 + max(1, len(items)) * row_height
+    image = Image.new("RGB", (width, height), "#f7f8fa")
+    draw = ImageDraw.Draw(image)
+    try:
+        title_font = ImageFont.truetype("DejaVuSans.ttf", 15)
+        header_font = ImageFont.truetype("DejaVuSans.ttf", 10)
+        body_font = ImageFont.truetype("DejaVuSans.ttf", 11)
+    except OSError:
+        title_font = header_font = body_font = ImageFont.load_default()
+
+    draw.text((14, 10), "DATA ANOMALIES", fill="#263445", font=title_font)
+    columns = [
+        ("ITEM", 14, 145),
+        ("STATUS", 164, 76),
+        ("INDUSTRY", 246, 76),
+        ("CONCEPT", 328, 76),
+        ("MEMBERSHIP", 410, 92),
+        ("MISSING FILES", 508, 158),
+    ]
+    header_y = 39
+    draw.rounded_rectangle((10, header_y - 4, width - 10, header_y + 18), radius=5, fill="#e9eef3")
+    for label, x, _ in columns:
+        draw.text((x, header_y), label, fill="#526173", font=header_font)
+
+    if not items:
+        draw.text((14, 65), "No data anomalies detected.", fill="#526173", font=body_font)
+    else:
+        for index, item in enumerate(items):
+            y = 65 + index * row_height
+            if index % 2 == 0:
+                draw.rectangle((10, y - 5, width - 10, y + 25), fill="#ffffff")
+            missing = item.get("missing_files", [])
+            if isinstance(missing, (list, tuple, set)):
+                missing_text = ", ".join(str(value) for value in missing) or "—"
+            else:
+                missing_text = str(missing) if missing else "—"
+            values = [
+                str(item.get("type", "Unclassified")),
+                str(item.get("status", "UNKNOWN")),
+                str(item.get("industry_sector_daily_coverage", "—")),
+                str(item.get("concept_sector_daily_coverage", "—")),
+                str(item.get("membership_sector_coverage", "—")),
+                missing_text,
+            ]
+            for value, (_, x, max_width) in zip(values, columns):
+                text_value = value
+                while text_value and draw.textbbox((0, 0), text_value, font=body_font)[2] > max_width:
+                    text_value = text_value[:-2] + "…" if len(text_value) > 2 else text_value[:-1]
+                draw.text((x, y), text_value, fill="#263445", font=body_font)
+
+    output = BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
 def _table_style() -> str:
     return "width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:13px;"
 
@@ -219,41 +279,17 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
     )
     html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3>")
-    failure_types = report.get("failure_types", []) or []
-    if failure_types:
-        html.append(
-            f"<table style='{_table_style()}'><thead><tr>"
-            f"<th style='{_cell_style(header=True)}'>异常项目</th>"
-            f"<th style='{_cell_style(header=True)}'>状态</th>"
-            f"<th style='{_cell_style(header=True, right=True)}'>行业覆盖</th>"
-            f"<th style='{_cell_style(header=True, right=True)}'>概念覆盖</th>"
-            f"<th style='{_cell_style(header=True, right=True)}'>成分覆盖</th>"
-            f"<th style='{_cell_style(header=True)}'>缺失文件</th>"
-            "</tr></thead><tbody>"
-        )
-        for item in failure_types:
-            missing = item.get("missing_files", [])
-            if isinstance(missing, (list, tuple, set)):
-                missing_text = "、".join(str(name) for name in missing) or "—"
-            else:
-                missing_text = str(missing) if missing else "—"
-            html.append(
-                "<tr>"
-                f"<td style='{_cell_style()}'>{escape(str(item.get('type', '未分类')))}</td>"
-                f"<td style='{_cell_style()}'>{escape(str(item.get('status', 'UNKNOWN')))}</td>"
-                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('industry_sector_daily_coverage', '—')))}</td>"
-                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('concept_sector_daily_coverage', '—')))}</td>"
-                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('membership_sector_coverage', '—')))}</td>"
-                f"<td style='{_cell_style()};word-break:break-word'>{escape(missing_text)}</td>"
-                "</tr>"
-            )
-        html.append("</tbody></table>")
-    else:
-        html.append("<p style='padding:8px;background:#f3f6f9;color:#526173;border-radius:6px;margin:8px 0'>本次未发现数据异常。</p>")
+    html.append(
+        "<img src='cid:anomalies-1440' alt='数据异常摘要' "
+        "style='display:block;width:100%;max-width:680px;height:auto;margin:6px 0 12px'>"
+    )
 
-    inline_images = [("overview-1440", "1440-overview.png", _summary_image(
-        report, failures=failures, chart_count=chart_count
-    ), "png")]
+    inline_images = [
+        ("overview-1440", "1440-overview.png", _summary_image(
+            report, failures=failures, chart_count=chart_count
+        ), "png"),
+        ("anomalies-1440", "1440-data-anomalies.png", _anomaly_image(report), "png"),
+    ]
     for board in report.get("boards", []):
         html.append(
             f"<h3 style='font-size:16px;margin:18px 0 6px'>{escape(str(board.get('board_name', board.get('board', '板块'))))}"
