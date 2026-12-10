@@ -211,17 +211,38 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。"
         "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
     )
-    if report.get("failure_types"):
-        html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3><ul style='padding-left:20px'>")
-        for item in report["failure_types"]:
-            html.append("<li>" + escape(
-                f"{item.get('type')}｜状态 {item.get('status')}｜"
-                f"行业覆盖 {item.get('industry_sector_daily_coverage', 'NA')}｜"
-                f"概念覆盖 {item.get('concept_sector_daily_coverage', 'NA')}｜"
-                f"成分覆盖 {item.get('membership_sector_coverage', 'NA')}｜"
-                f"缺失 {item.get('missing_files', [])}"
-            ) + "</li>")
-        html.append("</ul>")
+    html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3>")
+    failure_types = report.get("failure_types", []) or []
+    if failure_types:
+        html.append(
+            f"<table style='{_table_style()}'><thead><tr>"
+            f"<th style='{_cell_style(header=True)}'>异常项目</th>"
+            f"<th style='{_cell_style(header=True)}'>状态</th>"
+            f"<th style='{_cell_style(header=True, right=True)}'>行业覆盖</th>"
+            f"<th style='{_cell_style(header=True, right=True)}'>概念覆盖</th>"
+            f"<th style='{_cell_style(header=True, right=True)}'>成分覆盖</th>"
+            f"<th style='{_cell_style(header=True)}'>缺失文件</th>"
+            "</tr></thead><tbody>"
+        )
+        for item in failure_types:
+            missing = item.get("missing_files", [])
+            if isinstance(missing, (list, tuple, set)):
+                missing_text = "、".join(str(name) for name in missing) or "—"
+            else:
+                missing_text = str(missing) if missing else "—"
+            html.append(
+                "<tr>"
+                f"<td style='{_cell_style()}'>{escape(str(item.get('type', '未分类')))}</td>"
+                f"<td style='{_cell_style()}'>{escape(str(item.get('status', 'UNKNOWN')))}</td>"
+                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('industry_sector_daily_coverage', '—')))}</td>"
+                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('concept_sector_daily_coverage', '—')))}</td>"
+                f"<td style='{_cell_style(right=True)}'>{escape(str(item.get('membership_sector_coverage', '—')))}</td>"
+                f"<td style='{_cell_style()};word-break:break-word'>{escape(missing_text)}</td>"
+                "</tr>"
+            )
+        html.append("</tbody></table>")
+    else:
+        html.append("<p style='padding:8px;background:#f3f6f9;color:#526173;border-radius:6px;margin:8px 0'>本次未发现数据异常。</p>")
 
     inline_images = [("overview-1440", "1440-overview.png", _summary_image(
         report, failures=failures, chart_count=chart_count
