@@ -276,6 +276,13 @@ def main():
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
     market_receipt_missing = collect_market and market_receipt.get("verification_status") == "MARKET_SNAPSHOT_MISSING"
+    market_receipt_details = (market_receipt.get("receipt") or {}).get("details") or {}
+    market_snapshot_time_bj = (
+        market_receipt_details.get("market_snapshot_time_bj")
+        or market_receipt_details.get("collected_at_bj")
+        or collection_manifest.get("market_context_collected_at_bj")
+        or ""
+    )
     if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, market_context_version)
@@ -284,9 +291,9 @@ def main():
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
     elif market_receipt_missing:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"MISSING",
-            "missing_files":["historical_sina_market_snapshot_unavailable"],"summary":{"status":"MISSING",
+            "missing_files":["live_sina_market_snapshot_unavailable_for_run_or_trade_date"],"summary":{"status":"MISSING",
             "collection_verification":market_receipt.get("verification_status"),
-            "reason":"No verified historical 14:40 Sina snapshot; no live request was made"},"stock_context":{}}
+            "reason":"No verified live Sina snapshot exists for this run/date; live quotes are never attached to a different historical trade date"},"stock_context":{}}
     elif collect_market:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAIL",
             "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
@@ -305,6 +312,8 @@ def main():
         "status": market_context["status"],
         "collection_status": market_collection_status,
         "snapshot_version": market_context["snapshot_version"],
+        "snapshot_mode": market_receipt_details.get("snapshot_mode", "live_request_time" if market_context_version.startswith("live_") else ""),
+        "collected_at_bj": market_snapshot_time_bj,
         "summary": market_context["summary"],
         "missing_files": market_context.get("missing_files", []),
         "error": market_context.get("error"),
@@ -320,8 +329,10 @@ def main():
       "market_collection_status":market_collection_status,
       "collection_selection":{"collect_market":collect_market,"collect_intraday":True,
           "board_selection":list(selected_boards),"target_interval":target_interval,
-          "market_context_version":market_context_version},
-      "data_source":"Tencent Finance native 5-minute K-line; daily history/universe from repository",
+          "market_context_version":market_context_version,
+          "market_context_snapshot_mode":market_context_summary.get("snapshot_mode"),
+          "market_context_collected_at_bj":market_snapshot_time_bj},
+      "data_source":"Sina live industry/concept market snapshot at actual collection time + Tencent Finance 5-minute stock bars at selected bar end time; daily history/universe from repository",
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
     if intraday_collection_verification == "VERIFIED":
