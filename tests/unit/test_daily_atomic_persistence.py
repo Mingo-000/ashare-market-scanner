@@ -29,7 +29,7 @@ class DailyAtomicPersistenceTests(unittest.TestCase):
    self.assertEqual(p.read_bytes(),old); m=json.loads((p.parent/"manifest.json").read_text()); self.assertEqual(m["dates"]["2026-12-08"]["current"]["sha256"],a["snapshot_sha256"])
  def test_interrupted_publish_recovers(self):
   with tempfile.TemporaryDirectory() as t:
-   root=Path(t); a=self.pub(root,rows(),"v1"); b=self.pub(root,rows("10.6"),"v2"); p=Path(b["snapshot_path"]); backup=p.parent/"versions"/"2026-12-08"/(b["snapshot_sha256"]+".csv")
+   root=Path(t); a=self.pub(root,rows(),"v1"); b=self.pub(root,rows("10.6"),"v2"); p=Path(b["snapshot_path"]); backup=p.parent/"versions"/"2026-12-08"/(b["snapshot_sha256"]+".csv"); backup.parent.mkdir(parents=True,exist_ok=True); backup.write_bytes(p.read_bytes())
    data=rows("10.7"); fd,staged=tempfile.mkstemp(dir=p.parent)
    with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as f:
     w=csv.DictWriter(f,fieldnames=("date","code","name","open","high","low","close","volume","amount","tradestatus")); w.writeheader(); w.writerows(data); f.flush(); os.fsync(f.fileno())
