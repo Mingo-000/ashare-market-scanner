@@ -19,8 +19,20 @@ def build_opening_collection_report(manifest:dict,output_dir:Path,*,analysis_row
     (root/"report.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
     plain=f"09:45股票池开盘分析｜{report['trade_date']}\n状态：{report['overall_status']}；数据质量：{report['data_quality_status']}\n信号日：{report['signal_date']}\n股票池：{report['pool_count']}只；完整：{report['complete_stock_count']}只；FAIL：{report['failed_stock_count']}只；保存K线：{report['saved_bar_count']}根；分析：{report['analysis_count']}只。\n策略状态：{report['strategy_status']}；候选：{report['strategy_candidate_count']}只。\n市场采集：{report['market_collection_status']}。\n"+"\n".join(f"数据失败：{x.get('type')}｜{x.get('status')}｜{x.get('missing_sources',x.get('missing_files',[]))}" for x in failures)+"\n完整K线、分析特征和失败代码CSV见附件。"
     intervals="、".join(report["expected_intervals"])
-    collection_html=("<table style='width:100%;border-collapse:collapse;font-size:12px'><tr><th align='left'>项目</th><th align='right'>结果</th></tr>"+f"<tr><td>信号日</td><td align='right'>{html.escape(str(report['signal_date']))}</td></tr><tr><td>采集区间</td><td align='right'>{html.escape(intervals)}</td></tr><tr><td>数据源</td><td align='right'>Tencent m5</td></tr><tr><td>完整股票 / 股票池</td><td align='right'>{report['complete_stock_count']} / {report['pool_count']}</td></tr><tr><td>保存K线</td><td align='right'>{report['saved_bar_count']}（每股3根）</td></tr></table>")
-    strategy_html=f"<p>策略状态：<b>{html.escape(str(report['strategy_status']))}</b>；候选：<b>{report['strategy_candidate_count']}只</b>；分析股票：{report['analysis_count']}只。</p>"
+    table_style="width:100%;border-collapse:separate;border-spacing:0;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;margin:6px 0 12px;font-size:11px;line-height:1.35"
+    head_style="padding:6px 7px;background:#294766;color:#fff;font-weight:600;text-align:left"
+    cell_style="padding:6px 7px;border-bottom:1px solid #e5ebf2;color:#263445"
+    collection_html=(f"<table style='{table_style}'><thead><tr><th style='{head_style}'>采集项目</th><th style='{head_style};text-align:right'>结果</th></tr></thead><tbody>"
+      +f"<tr><td style='{cell_style}'>信号日</td><td style='{cell_style};text-align:right'>{html.escape(str(report['signal_date']))}</td></tr>"
+      +f"<tr><td style='{cell_style}'>采集区间</td><td style='{cell_style};text-align:right'>{html.escape(intervals)}</td></tr>"
+      +f"<tr><td style='{cell_style}'>数据源</td><td style='{cell_style};text-align:right'>Tencent m5</td></tr>"
+      +f"<tr><td style='{cell_style}'>完整股票 / 股票池</td><td style='{cell_style};text-align:right'>{report['complete_stock_count']} / {report['pool_count']}</td></tr>"
+      +f"<tr><td style='{cell_style}'>保存K线</td><td style='{cell_style};text-align:right'>{report['saved_bar_count']}（每股3根）</td></tr></tbody></table>")
+    strategy_html=(f"<table style='{table_style}'><thead><tr><th style='{head_style}'>分析与策略</th><th style='{head_style};text-align:right'>结果</th></tr></thead><tbody>"
+      +f"<tr><td style='{cell_style}'>策略状态</td><td style='{cell_style};text-align:right'>{html.escape(str(report['strategy_status']))}</td></tr>"
+      +f"<tr><td style='{cell_style}'>策略候选</td><td style='{cell_style};text-align:right'>{report['strategy_candidate_count']}只</td></tr>"
+      +f"<tr><td style='{cell_style}'>完成分析</td><td style='{cell_style};text-align:right'>{report['analysis_count']}只</td></tr></tbody></table>"
+      +"<p style='margin:4px 0 8px;color:#64748b;font-size:12px'>当前策略规则尚待确认，因此不生成股票评分或买入名单；逐股开盘特征保留在分析CSV附件。</p>")
     anomaly=[{"type":x.get("type","采集异常"),"status":x.get("status","UNKNOWN"),"detail":f"覆盖 {x.get('covered_count','-')}/{x.get('expected_count','-')}；缺失 {x.get('missing_sources',x.get('missing_files','—'))}"} for x in failures]
     if report["market_collection_status"] not in ("PASS","SUCCESS","NOT_REQUESTED"): anomaly.append({"type":"市场行情","status":report["market_collection_status"],"detail":"市场环境数据未通过，未使用旧快照补齐。"})
     body=render_email_document(title="09:45 股票池开盘阶段分析",trade_date=report["trade_date"],status=report["overall_status"],data_quality=report["data_quality_status"],overview_rows=[("股票池信号日",report["signal_date"]),("股票池",f"{report['pool_count']}只"),("完整 / FAIL",f"{report['complete_stock_count']} / {report['failed_stock_count']}"),("保存K线",f"{report['saved_bar_count']}根（每股3根）"),("分析股票 / 策略候选",f"{report['analysis_count']} / {report['strategy_candidate_count']}只"),("市场采集",report["market_collection_status"])],sections=[("采集情况",collection_html),("分析与策略",strategy_html)],failures=anomaly,footer="完整K线、分析特征和失败代码见CSV附件。",subtitle="决策时点 09:45｜数据源 Tencent m5")
