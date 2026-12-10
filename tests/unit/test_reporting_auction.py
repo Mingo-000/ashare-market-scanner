@@ -40,6 +40,10 @@ class AuctionReportingTests(unittest.TestCase):
         self.assertEqual(result["recommendation_count"], 0)
         self.assertEqual(result["archive_status"], "PENDING_NOTIFICATION_AND_ARCHIVE")
         self.assertIn("subject", result["email_draft"])
+        self.assertEqual([x[0] for x in result["email_draft"]["attachments"]],
+                         ["auction_full_pool_analysis.csv", "竞价推荐名单.csv"])
+        list_csv=result["email_draft"]["attachments"][1][1].decode("utf-8-sig")
+        self.assertEqual(len(list_csv.splitlines()[0].split(",")), 4)
         self.assertNotIn("3%", body)
         self.assertIn("连续特征", body)
         self.assertIn("不设置固定涨幅门槛", body)
