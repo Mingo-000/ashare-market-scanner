@@ -132,6 +132,36 @@ class RunReceiptTests(unittest.TestCase):
         self.assertIn("attempt-2", first_path.name)
         self.assertIn("attempt-3", second_path.name)
 
+    def test_missing_market_receipt_is_verified_as_diagnostic_not_snapshot(self):
+        audit = self.root / "sina_audit.json"
+        audit.write_text('{"status":"MISSING"}', encoding="utf-8")
+        receipt = run_receipts.record_collection_receipt(
+            "afternoon_1440", "2026-12-09", "market_context_1440", "MISSING",
+            {"report_path": str(audit), "source_status": "MISSING"},
+        )
+        verified = run_receipts.verify_market_context_receipt(
+            "afternoon_1440", "2026-12-09", "1440"
+        )
+        self.assertEqual(receipt["status"], "MISSING")
+        self.assertEqual(verified["verification_status"], "MARKET_SNAPSHOT_MISSING")
+        self.assertEqual(verified["status"], "MISSING")
+        self.assertFalse((verified.get("receipt") or {}).get("details", {}).get("snapshot_path"))
+
+    def test_missing_market_receipt_cannot_claim_a_snapshot(self):
+        audit = self.root / "sina_audit.json"
+        snapshot = self.root / "old_market.csv"
+        audit.write_text('{"status":"MISSING"}', encoding="utf-8")
+        snapshot.write_text("old", encoding="utf-8")
+        run_receipts.record_collection_receipt(
+            "afternoon_1440", "2026-12-09", "market_context_1440", "MISSING",
+            {"report_path": str(audit), "snapshot_path": str(snapshot)},
+        )
+        verified = run_receipts.verify_market_context_receipt(
+            "afternoon_1440", "2026-12-09", "1440"
+        )
+        self.assertEqual(verified["verification_status"], "MISSING_RECEIPT_HAS_SNAPSHOT")
+        self.assertEqual(verified["status"], "FAIL")
+
     def test_market_receipt_must_match_exact_date_version_file(self):
         market_file = self.root / "market_context" / "sina_sectors" / "daily" / "2026-12-10_1530.csv"
         market_file.parent.mkdir(parents=True)
