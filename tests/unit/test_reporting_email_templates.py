@@ -96,6 +96,7 @@ class ReportingEmailTemplateTests(unittest.TestCase):
             report["failure_types"] = []
             empty_draft = render_email(report, Path(temp), [])
             self.assertIn("本次未发现数据异常", empty_draft["html_text"])
+            self.assertIn("本次未发现数据异常", empty_draft["plain_text"])
 
     def test_1530_template_keeps_intersection_wording(self):
         with tempfile.TemporaryDirectory() as temp:
