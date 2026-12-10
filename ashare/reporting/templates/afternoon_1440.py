@@ -66,6 +66,18 @@ def _status_zh(value: Any) -> str:
             "UNKNOWN": "未知", "NOT_COLLECTED": "未采集"}.get(status, str(value or "未知"))
 
 
+def _anomaly_type_zh(value: Any) -> str:
+    raw = str(value or "未分类")
+    return {
+        "SINA_MARKET_CONTEXT": "新浪市场环境",
+        "MARKET_CONTEXT": "市场环境",
+        "MARKET CONTEXT": "市场环境",
+        "INDUSTRY_SECTOR_DAILY": "行业日行情",
+        "CONCEPT_SECTOR_DAILY": "概念日行情",
+        "SECTOR_MEMBERSHIP": "板块成分数据",
+    }.get(raw.upper(), raw)
+
+
 def _summary_image(report: Mapping[str, Any], *, failures: int, chart_count: int) -> bytes:
     """Chinese KPI strip; textual HTML/plain-text remains the accessible fallback."""
     width, height = 680, 150
@@ -148,8 +160,8 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
             else:
                 missing_text = str(missing) if missing else "—"
             values = [
-                str(item.get("type", "Unclassified")),
-                str(item.get("status", "UNKNOWN")),
+                _anomaly_type_zh(item.get("type", "未分类")),
+                _status_zh(item.get("status", "UNKNOWN")),
                 str(item.get("industry_sector_daily_coverage", "—")),
                 str(item.get("concept_sector_daily_coverage", "—")),
                 str(item.get("membership_sector_coverage", "—")),
@@ -262,12 +274,13 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<h3 style='font-size:15px;margin:13px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>一、采集情况</h3>",
         f"<table style='{_table_style(compact=True)}'><thead><tr><th style='{_cell_style(header=True, compact=True)}'>板块</th><th style='{_cell_style(header=True, right=True, compact=True)}'>覆盖率</th><th style='{_cell_style(header=True, right=True, compact=True)}'>候选</th><th style='{_cell_style(header=True, right=True, compact=True)}'>失败</th></tr></thead><tbody>",
     ]
-    for row in board_rows:
+    for index, row in enumerate(board_rows):
+        shade = index % 2 == 0
         html.append(
-            f"<tr><td style='{_cell_style(compact=True, shade=True)}'><b>{escape(str(row['name']))}</b><br><span style='color:#64748b;font-size:10px'>{escape(_status_zh(row['status']))}</span></td>"
-            f"<td style='{_cell_style(right=True, compact=True)}'>{_ratio(row['coverage'])}</td>"
-            f"<td style='{_cell_style(right=True, compact=True, shade=True)}'>{row['candidates']}</td>"
-            f"<td style='{_cell_style(right=True, compact=True)}'><span style='color:{'#b42318' if row['fail'] else '#16804a'};font-weight:600'>{row['fail']}</span></td></tr>"
+            f"<tr><td style='{_cell_style(compact=True, shade=shade)}'><b>{escape(str(row['name']))}</b><br><span style='color:#64748b;font-size:10px'>{escape(_status_zh(row['status']))}</span></td>"
+            f"<td style='{_cell_style(right=True, compact=True, shade=shade)}'>{_ratio(row['coverage'])}</td>"
+            f"<td style='{_cell_style(right=True, compact=True, shade=shade)}'>{row['candidates']}</td>"
+            f"<td style='{_cell_style(right=True, compact=True, shade=shade)}'><span style='color:{'#b42318' if row['fail'] else '#16804a'};font-weight:600'>{row['fail']}</span></td></tr>"
         )
     html.append("</tbody></table>")
 
