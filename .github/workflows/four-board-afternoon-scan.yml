@@ -1,4 +1,4 @@
-name: 14:40 Four-Board Collection, Strategy, Email and Archive
+name: "14:40 午后行情采集与分析"
 on:
   workflow_dispatch:
     inputs:
