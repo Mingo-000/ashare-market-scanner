@@ -68,7 +68,7 @@ class DailyCloseReportingTests(unittest.TestCase):
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
         self.assertIn("仅列交集", html)
         self.assertIn("600001 测试股份", html)
-        self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv"])
+        self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv", "图表股票名单.csv"])
         self.assertEqual(parts[3].get_filename(), "图表股票名单.csv")
         self.assertIn("图表股票名单", html)
         self.assertEqual(html.count("colspan='2'"), 4)
