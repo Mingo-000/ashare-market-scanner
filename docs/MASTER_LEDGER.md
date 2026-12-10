@@ -1192,3 +1192,18 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 后续实时行情采集开发以该并发/重试/超时设置作为用户指定的初始参照；必须额外识别HTTP 403/429并停止采集，不得无限重试。是否沿用逐股请求或使用接口批量能力，需通过代码审查和小规模测试确认，不能擅自提高请求强度。
 - 用户计划2026-12-11在14:40实际使用云端定时采集功能，并在此前安排不同时间的多次实时行情测试。云端定时机制尚未配置/验证；本次没有修改云端cron/systemd、Runner服务或其他workflow schedule，没有触发采集、测试邮件或归档。
 - 腾讯实时行情代码开发仍在分支 `feat/tencent-realtime-quotes-1440-0945`，分支起点 `9c3ffd60cddcdeb9403282df05ccc40a03425602`；截至本记录时尚无代码提交、PR或Actions Run。14:40实时行情替代K线、09:45多次实时采样、分析输入契约改造和隔离验证均未完成。
+
+
+## 2026-12-10 正式任务市场行情采集统一暂停
+
+- 用户明确授权：因现有行业/概念成分股及市场行情数据可靠性不足，立即暂停main上所有正式任务的市场行情采集，宁可暂时不使用市场环境数据，也不继续使用不可靠数据。
+- 已在main修改以下正式workflow，保留个股竞价、个股日线、个股盘中行情、分析报告等非市场行情业务：
+  - `.github/workflows/auction-analysis.yml`（09:26）：workflow_dispatch的`collect_market`默认值改为false；采集Job和分析Job均强制设置`COLLECT_MARKET=false`，即使手动输入勾选true也不会触发市场行情采集。
+  - `.github/workflows/four-board-afternoon-scan.yml`（14:40）：`collect_market`默认值改为false；pipeline强制`COLLECT_MARKET=false`；市场环境采集步骤固定跳过。个股盘中采集入口保留。此前GitHub schedule已单独移除，workflow_dispatch保留。
+  - `.github/workflows/four-board-daily-close.yml`（15:30）：`collect_market`默认值改为false；市场环境采集Job固定跳过；分析Job强制`COLLECT_MARKET=false`；每周新浪行业/概念成分股刷新Job固定跳过。个股日线采集与股票池刷新流程保留。
+- 本次未删除任何市场历史文件/Manifest，未修改或覆盖市场数据；未触发正式任务、未发邮件、未执行日线补采；未更改外部cron/systemd或Runner服务。
+- 提交记录（均直接进入main，按先后顺序）：
+  - 09:26采集Job强制关闭：`1403e7272dc76793606ff0b77b6c2d5a263b04b0`；分析Job也强制关闭：`2b610dbfec8ca28301bcd0eeea24e26a6d8c3118`。
+  - 14:40市场行情步骤固定跳过：`536790351257d12ccff642e3241c14e96513dbee`。
+  - 15:30市场行情及每周成分股刷新固定跳过：`4008c69c28a66748aefddc3242beeac4d781ce2a`。
+- 当前状态：市场行情采集暂停已写入main，待最终重新读取三份workflow和main HEAD做逐项确认；后续新市场数据源必须在独立分支开发并完成覆盖率、时间戳、成分口径和真实实时采集验证，经用户确认后才能恢复正式任务。
