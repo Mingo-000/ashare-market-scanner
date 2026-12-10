@@ -125,6 +125,9 @@ def main(task: str | None = None) -> int:
             "PASS" if verdict == "PASS_100_PERCENT_COVERAGE" else
             "PARTIAL" if int(result.get("valid_rows", 0) or 0) > 0 else "FAIL",
             {"snapshot_path": str(data_root() / "boards" / args.board / "daily" / (trade_date + ".csv")),
+             "manifest_path": str(data_root() / "boards" / args.board / "daily" / "manifest.json"),
+             "dataset_version": result.get("dataset_version"),
+             "overwritten_rows": result.get("overwritten_rows", 0),
              "report_path": str(results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
              "source_status": verdict, "expected_stocks": result.get("universe_count"),
              "processed_stocks": result.get("processed_stocks"),
