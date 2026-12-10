@@ -75,7 +75,7 @@
 ## 7. 本阶段执行状态
 
 - 目标：建立统一上下文读取流程、00–06职责边界、状态快照和交接格式。
-- 当前工作：文档治理开发分支 `docs/project-context-governance-20261211`。
+- 当前工作：文档治理开发分支 `docs/project-context-governance-20261211`，PR [#37](https://github.com/Mingo-000/ashare-market-scanner/pull/37)（待审查，未合并）。
 - 本次基线SHA：`5a3324be7a19ba2ab701dd1c7a9b5cff8e8aec2c`。
 - 本文件及上下文规范在PR审查/合并前，不视为main正式规则。
 - 未触发任何业务Workflow、Actions测试任务、邮件、云端写入或资产操作。
