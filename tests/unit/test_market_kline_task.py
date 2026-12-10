@@ -20,11 +20,12 @@ class MarketKlineTaskWindowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_collection_window("14:40-14:20")
 
-    def test_future_market_snapshot_is_rejected_for_earlier_intraday_cutoff(self):
-        validate_market_context_cutoff("14:20", "1420", True)
+    def test_live_market_snapshot_is_independent_of_stock_bar_cutoff(self):
+        validate_market_context_cutoff("14:20", "live_142300000000", True)
+        validate_market_context_cutoff("14:20", "live_142312345678", True)
         with self.assertRaises(ValueError):
             validate_market_context_cutoff("14:20", "1440", True)
-        validate_market_context_cutoff("14:20", "1530", False)
+        validate_market_context_cutoff("14:20", "", False)
 
     def test_non_five_minute_boundary_is_rejected(self):
         with self.assertRaises(ValueError):
