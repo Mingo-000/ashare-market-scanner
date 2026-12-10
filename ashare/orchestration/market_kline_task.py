@@ -138,9 +138,7 @@ def main(trade_date: str | None = None) -> int:
          "target_interval": target_interval, "selected_boards": list(selected_boards),
          "boards": [{"board": item.get("board"), "status": item.get("status"),
                      "valid_target_bars": item.get("valid_target_bars"),
-                     "failed_count": item.get("failed_count")} for item in results],
-         "artifacts": [{"path": item.get("collection_file"), "sha256": item.get("sha256")}
-                       for item in results if item.get("collection_file")]},
+                     "failed_count": item.get("failed_count")} for item in results]},
     )
     print(json.dumps({"status": overall, "trade_date": trade_date, "target_time": target_time,
                       "board_selection": selection_label(selected_boards), "run_id": run_id,

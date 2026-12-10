@@ -73,20 +73,24 @@ def main(task: str | None = None) -> int:
         result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         status = result.get("sector_daily", {}).get("status")
-        normalized = ("PASS" if status == "PASS" else
-                      "REUSED_EXISTING" if status == "ALREADY_COLLECTED" else
+        normalized = ("PASS" if status == "PASS" or
+                      (status == "ALREADY_COLLECTED" and sector.get("reuse_verified")) else
                       "PARTIAL" if status == "PARTIAL" else
                       "SKIPPED_NOT_TRADING_DAY" if status == "SKIPPED_NOT_TRADING_DAY" else "FAIL")
         sector = result.get("sector_daily", {})
         _record_receipt(
             "market_context_" + version, trade_date, normalized,
             {"snapshot_path": sector.get("file"), "report_path": result.get("report_path"),
-             "source_status": status, "coverage": sector.get("coverage"),
+             "source_status": status, "reuse_verified": bool(sector.get("reuse_verified")),
+             "collected_at_bj": sector.get("collected_at_bj"),
+             "coverage": sector.get("coverage"),
              "expected_sectors": sector.get("expected_sectors"),
              "rows_total": sector.get("rows_total")},
         )
-        return 0 if status in (
-            "PASS", "ALREADY_COLLECTED", "SKIPPED_NOT_TRADING_DAY",
+        return 0 if (
+            status == "PASS"
+            or (status == "ALREADY_COLLECTED" and sector.get("reuse_verified"))
+            or status == "SKIPPED_NOT_TRADING_DAY"
         ) else 2
 
     if task == "daily-board":

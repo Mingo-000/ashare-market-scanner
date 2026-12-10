@@ -778,7 +778,58 @@ class MarketIndexCollector:
         self.report_dir = Path(report_dir) if report_dir is not None else (
             diagnostics_root() / "market-indices-sina"
         )
-        self.client = client or SinaClient()
+        self.client = client or SinaClient(max_attempts=2)
+
+    @staticmethod
+    def _validate_existing_snapshot(output, trade_date, snapshot_version):
+        """Validate a same-session Sina file before issuing a current-run reuse receipt."""
+        with Path(output).open("r", newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            missing_fields = set(INDEX_FIELDS) - set(reader.fieldnames or [])
+            if missing_fields:
+                raise ValueError("Existing Sina snapshot is missing columns: " + ", ".join(sorted(missing_fields)))
+            rows = list(reader)
+        if not rows:
+            raise ValueError("Existing Sina snapshot is empty")
+
+        cutoff = datetime.combine(
+            date.fromisoformat(trade_date),
+            datetime.strptime(snapshot_version, "%H%M").time(),
+        ).replace(tzinfo=BJ)
+        latest_collected_at = None
+        seen = set()
+        required_values = ("company_count", "average_price", "change_amount", "change_pct", "volume", "amount")
+        for row in rows:
+            if row.get("trade_date") != trade_date:
+                raise ValueError("Existing Sina snapshot trade_date mismatch")
+            if row.get("snapshot_version") != snapshot_version:
+                raise ValueError("Existing Sina snapshot version mismatch")
+            if row.get("source") != "sina":
+                raise ValueError("Existing Sina snapshot source mismatch")
+            sector_type = str(row.get("sector_type") or "")
+            sector_code = str(row.get("sector_code") or "").strip()
+            if sector_type not in {"industry", "concept"} or not sector_code:
+                raise ValueError("Existing Sina snapshot has an invalid sector identity")
+            key = (sector_type, sector_code)
+            if key in seen:
+                raise ValueError(f"Existing Sina snapshot contains duplicate sector {key!r}")
+            seen.add(key)
+            if any(row.get(field) in (None, "") for field in required_values):
+                raise ValueError(f"Existing Sina snapshot has incomplete values for {key!r}")
+            try:
+                collected_at = datetime.fromisoformat(str(row.get("collected_at") or ""))
+            except ValueError as exc:
+                raise ValueError("Existing Sina snapshot has an invalid collected_at timestamp") from exc
+            if collected_at.tzinfo is None:
+                raise ValueError("Existing Sina snapshot collected_at must include a timezone")
+            collected_at = collected_at.astimezone(BJ)
+            if collected_at.date().isoformat() != trade_date:
+                raise ValueError("Existing Sina snapshot was not collected on its trade date")
+            if snapshot_version == "1440" and not cutoff <= collected_at <= cutoff + timedelta(minutes=5):
+                raise ValueError("Existing 14:40 Sina snapshot was collected outside the 14:40-14:45 window")
+            if latest_collected_at is None or collected_at > latest_collected_at:
+                latest_collected_at = collected_at
+        return {"rows_total": len(rows), "collected_at_bj": latest_collected_at.isoformat(timespec="seconds")}
 
     def _save_audit(self, audit):
         self.report_dir.mkdir(parents=True, exist_ok=True)
@@ -802,10 +853,29 @@ class MarketIndexCollector:
             "snapshot_version": snapshot_version, "source": "sina", "status": "IN_PROGRESS",
         }
         if output.is_file():
-            audit.update({
-                "status": "SKIPPED_ALREADY_COLLECTED",
-                "sector_daily": {"status": "ALREADY_COLLECTED", "file": str(output)},
-            })
+            try:
+                reuse = self._validate_existing_snapshot(output, trade_date, snapshot_version)
+            except Exception as exc:
+                audit.update({
+                    "status": "FAILED",
+                    "fatal_error": "existing_snapshot_invalid: " + repr(exc),
+                    "http_request_count": 0,
+                    "http_status_counts": {},
+                    "sector_daily": {
+                        "status": "FAILED", "file": str(output),
+                        "reuse_verified": False, "error": repr(exc),
+                    },
+                })
+            else:
+                audit.update({
+                    "status": "SKIPPED_ALREADY_COLLECTED",
+                    "http_request_count": 0,
+                    "http_status_counts": {},
+                    "sector_daily": {
+                        "status": "ALREADY_COLLECTED", "file": str(output),
+                        "reuse_verified": True, **reuse,
+                    },
+                })
             return self._save_audit(audit)
         if trading_day is None:
             try:

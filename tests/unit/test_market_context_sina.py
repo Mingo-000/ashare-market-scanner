@@ -9,7 +9,7 @@ import requests
 
 from ashare.collectors.market_context_sina import (
     MarketConstituentsCollector, MarketIndexCollector, SinaClient,
-    ACCEPTED_MEMBER_COUNTS, MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
+    ACCEPTED_MEMBER_COUNTS, INDEX_FIELDS, MEMBER_COUNT_URL, MEMBER_DATA_URL, SinaCircuitBreakerOpen, _json_payload,
     _walk_sina_nodes, _stock_identity, is_last_trading_day_of_week,
 )
 
@@ -67,6 +67,27 @@ class MarketContextSinaTests(unittest.TestCase):
 
     def _members(self, base, client):
         return MarketConstituentsCollector(base, base / "reports", client)
+
+    def _write_existing_index_snapshot(self, base, collected_at="2026-12-07T14:41:00+08:00", version="1440"):
+        output = base / "daily" / f"2026-12-07_{version}.csv"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for sector_type, sector_code in (("industry", "new_a"), ("concept", "gn_a")):
+            row = {field: "" for field in INDEX_FIELDS}
+            row.update({
+                "trade_date": "2026-12-07", "source": "sina",
+                "sector_type": sector_type, "sector_code": sector_code,
+                "sector_name": sector_code, "company_count": "1",
+                "average_price": "10", "change_amount": "0.1",
+                "change_pct": "1", "volume": "100", "amount": "1000",
+                "collected_at": collected_at, "snapshot_version": version,
+            })
+            rows.append(row)
+        with output.open("w", newline="", encoding="utf-8-sig") as handle:
+            writer = csv.DictWriter(handle, fieldnames=INDEX_FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+        return output
 
     def test_legacy_sina_javascript_payload_parser_handles_unquoted_keys(self):
         payload = _json_payload('[{symbol:"sh600001", name:"样本股", value:undefined}]')
@@ -315,6 +336,53 @@ class MarketContextSinaTests(unittest.TestCase):
                 self.assertEqual(result["spot_endpoint_counts"], {"fixture": 2})
             for version in ("0926", "0945", "1420", "1440", "1530"):
                 self.assertTrue((base / "daily" / f"2026-12-07_{version}.csv").is_file())
+
+    def test_existing_index_snapshot_is_verified_and_reused_without_sina_requests(self):
+        class NoRequestClient:
+            http_log = []
+            breaker_open = False
+            def get_sector_spot(self):
+                raise AssertionError("existing snapshot reuse must not request Sina")
+            def status_counts(self):
+                return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            output = self._write_existing_index_snapshot(base)
+            result = MarketIndexCollector(base, base / "reports", NoRequestClient()).collect_snapshot(
+                "1440", "2026-12-07", self.now, trading_day=True,
+            )
+            self.assertEqual(result["status"], "SKIPPED_ALREADY_COLLECTED")
+            self.assertEqual(result["sector_daily"]["status"], "ALREADY_COLLECTED")
+            self.assertTrue(result["sector_daily"]["reuse_verified"])
+            self.assertEqual(result["sector_daily"]["rows_total"], 2)
+            self.assertEqual(result["sector_daily"]["file"], str(output))
+            self.assertEqual(result["http_request_count"], 0)
+
+    def test_invalid_existing_index_snapshot_fails_without_refetching(self):
+        class NoRequestClient:
+            http_log = []
+            breaker_open = False
+            def get_sector_spot(self):
+                raise AssertionError("invalid existing snapshot must not trigger a refetch")
+            def status_counts(self):
+                return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            self._write_existing_index_snapshot(base, collected_at="2026-12-07T15:00:00+08:00")
+            result = MarketIndexCollector(base, base / "reports", NoRequestClient()).collect_snapshot(
+                "1440", "2026-12-07", self.now, trading_day=True,
+            )
+            self.assertEqual(result["status"], "FAILED")
+            self.assertFalse(result["sector_daily"]["reuse_verified"])
+            self.assertIn("outside the 14:40-14:45 window", result["sector_daily"]["error"])
+
+    def test_market_index_collector_limits_each_sina_endpoint_to_one_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            collector = MarketIndexCollector(base, base / "reports")
+            self.assertEqual(collector.client.max_attempts, 2)
 
     def test_index_snapshot_skips_non_trading_day_without_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
