@@ -44,30 +44,47 @@ def _ratio(value: Any) -> str:
         return "—"
 
 
+def _cjk_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Prefer an installed CJK font so generated email images render Chinese labels."""
+    for candidate in (
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "DejaVuSans.ttf",
+    ):
+        try:
+            return ImageFont.truetype(candidate, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _status_zh(value: Any) -> str:
+    status = str(value or "UNKNOWN").upper()
+    return {"PASS": "通过", "SUCCESS": "成功", "PARTIAL": "部分完成",
+            "FAIL": "失败", "FAILED": "失败", "MISSING": "缺失",
+            "UNKNOWN": "未知", "NOT_COLLECTED": "未采集"}.get(status, str(value or "未知"))
+
+
 def _summary_image(report: Mapping[str, Any], *, failures: int, chart_count: int) -> bytes:
-    """Compact ASCII-only KPI strip; textual HTML/plain-text remains the accessible fallback."""
+    """Chinese KPI strip; textual HTML/plain-text remains the accessible fallback."""
     width, height = 680, 150
-    image = Image.new("RGB", (width, height), "#f4f6f8")
+    image = Image.new("RGB", (width, height), "#f1f5f9")
     draw = ImageDraw.Draw(image)
-    try:
-        title_font = ImageFont.truetype("DejaVuSans.ttf", 15)
-        value_font = ImageFont.truetype("DejaVuSans.ttf", 28)
-        label_font = ImageFont.truetype("DejaVuSans.ttf", 11)
-    except OSError:
-        title_font = value_font = label_font = ImageFont.load_default()
+    title_font, value_font, label_font = _cjk_font(15), _cjk_font(27), _cjk_font(11)
 
     boards = report.get("boards", [])
     passed_boards = sum(1 for board in boards if str(board.get("status", "")).upper() == "PASS")
     status = str(report.get("overall_status", "UNKNOWN")).upper()
     market = report.get("market_context", {}) or {}
     market_status = str(market.get("collection_status", market.get("status", "MISSING"))).upper()
-    draw.text((18, 12), f"14:40 SCREENING  |  {status}", fill="#263445", font=title_font)
+    draw.text((18, 12), f"14:40 午后筛选｜{_status_zh(status)}", fill="#263445", font=title_font)
 
     tiles = [
-        ("BOARDS PASS", f"{passed_boards}/{len(boards)}"),
-        ("CANDIDATES", str(report.get("candidate_total", 0))),
-        ("FAIL", str(failures)),
-        ("CHARTS / MARKET", f"{chart_count} / {market_status}"),
+        ("板块通过", f"{passed_boards}/{len(boards)}"),
+        ("候选股票", str(report.get("candidate_total", 0))),
+        ("失败数量", str(failures)),
+        ("图表 / 市场", f"{chart_count} / {_status_zh(market_status)}"),
     ]
     tile_width = 156
     for index, (label, value) in enumerate(tiles):
@@ -90,7 +107,7 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
         for item in items
     ):
         items.insert(0, {
-            "type": "MARKET CONTEXT",
+            "type": "市场环境",
             "status": market_status,
             "industry_sector_daily_coverage": market.get("industry_sector_daily_coverage", "—"),
             "concept_sector_daily_coverage": market.get("concept_sector_daily_coverage", "—"),
@@ -102,26 +119,21 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
     height = 82 + max(1, len(items)) * row_height
     image = Image.new("RGB", (width, height), "#f7f8fa")
     draw = ImageDraw.Draw(image)
-    try:
-        title_font = ImageFont.truetype("DejaVuSans.ttf", 15)
-        header_font = ImageFont.truetype("DejaVuSans.ttf", 10)
-        body_font = ImageFont.truetype("DejaVuSans.ttf", 11)
-    except OSError:
-        title_font = header_font = body_font = ImageFont.load_default()
+    title_font, header_font, body_font = _cjk_font(15), _cjk_font(10), _cjk_font(11)
 
-    draw.text((14, 10), "DATA ANOMALIES", fill="#263445", font=title_font)
+    draw.text((14, 10), "数据异常明细", fill="#263445", font=title_font)
     columns = [
-        ("ITEM", 14, 145),
-        ("STATUS", 164, 76),
-        ("INDUSTRY", 246, 76),
-        ("CONCEPT", 328, 76),
-        ("MEMBERSHIP", 410, 92),
-        ("MISSING FILES", 508, 158),
+        ("异常项目", 14, 145),
+        ("状态", 164, 76),
+        ("行业覆盖", 246, 76),
+        ("概念覆盖", 328, 76),
+        ("成分覆盖", 410, 92),
+        ("缺失文件", 508, 158),
     ]
     header_y = 39
-    draw.rounded_rectangle((10, header_y - 4, width - 10, header_y + 18), radius=5, fill="#e9eef3")
+    draw.rounded_rectangle((10, header_y - 4, width - 10, header_y + 18), radius=5, fill="#294766")
     for label, x, _ in columns:
-        draw.text((x, header_y), label, fill="#526173", font=header_font)
+        draw.text((x, header_y), label, fill="#ffffff", font=header_font)
 
     if not items:
         draw.text((14, 65), "No data anomalies detected.", fill="#526173", font=body_font)
@@ -154,15 +166,18 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
     return output.getvalue()
 
 
-def _table_style() -> str:
-    return "width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:13px;"
+def _table_style(*, compact: bool = False) -> str:
+    if compact:
+        return "width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 12px;font-size:11px;line-height:1.3;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;"
+    return "width:100%;border-collapse:separate;border-spacing:0;margin:7px 0 14px;font-size:12px;line-height:1.4;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;"
 
 
-def _cell_style(*, header: bool = False, right: bool = False) -> str:
-    base = "padding:7px 6px;border-bottom:1px solid #e6eaf0;text-align:{};".format("right" if right else "left")
+def _cell_style(*, header: bool = False, right: bool = False, compact: bool = False, shade: bool = False) -> str:
+    padding = "4px 5px" if compact else "6px 7px"
+    base = f"padding:{padding};border-bottom:1px solid #e5ebf2;text-align:{'right' if right else 'left'};white-space:nowrap;"
     if header:
-        return base + "background:#f3f6f9;color:#526173;font-weight:600;"
-    return base + "color:#263445;"
+        return base + "background:#294766;color:#ffffff;font-weight:600;"
+    return base + f"background:{'#f3f7fb' if shade else '#ffffff'};color:#263445;"
 
 
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
@@ -244,20 +259,20 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         f"<p style='margin:0 0 10px;color:#64748b'>总体状态：<b>{escape(str(report.get('overall_status', 'UNKNOWN')))}</b>　数据质量：<b>{escape(str(data_quality_status))}</b></p>",
         "<img src='cid:overview-1440' alt='运行概况：板块通过数、候选数、失败数、图表数和市场状态' style='display:block;width:100%;max-width:680px;height:auto;margin:8px 0 12px'>",
         f"<p style='margin:0 0 12px'>{escape(selection_text)}<br>候选 <b>{total}只</b>（时点涨停 {limit_total}只）；FAIL <b>{failures}</b>（采集 {collection_failures}，分析 {analysis_failures}）；图表 {chart_count}张。</p>",
-        "<h3 style='font-size:16px;margin:16px 0 6px'>一、采集情况</h3>",
-        f"<table style='{_table_style()}'><thead><tr><th style='{_cell_style(header=True)}'>板块</th><th style='{_cell_style(header=True, right=True)}'>覆盖率</th><th style='{_cell_style(header=True, right=True)}'>候选</th><th style='{_cell_style(header=True, right=True)}'>FAIL</th></tr></thead><tbody>",
+        "<h3 style='font-size:15px;margin:13px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>一、采集情况</h3>",
+        f"<table style='{_table_style(compact=True)}'><thead><tr><th style='{_cell_style(header=True, compact=True)}'>板块</th><th style='{_cell_style(header=True, right=True, compact=True)}'>覆盖率</th><th style='{_cell_style(header=True, right=True, compact=True)}'>候选</th><th style='{_cell_style(header=True, right=True, compact=True)}'>失败</th></tr></thead><tbody>",
     ]
     for row in board_rows:
         html.append(
-            f"<tr><td style='{_cell_style()}'>{escape(str(row['name']))}<br><span style='color:#718096;font-size:11px'>{escape(str(row['status']))}</span></td>"
-            f"<td style='{_cell_style(right=True)}'>{_ratio(row['coverage'])}</td>"
-            f"<td style='{_cell_style(right=True)}'>{row['candidates']}</td>"
-            f"<td style='{_cell_style(right=True)}'>{row['fail']}</td></tr>"
+            f"<tr><td style='{_cell_style(compact=True, shade=True)}'><b>{escape(str(row['name']))}</b><br><span style='color:#64748b;font-size:10px'>{escape(_status_zh(row['status']))}</span></td>"
+            f"<td style='{_cell_style(right=True, compact=True)}'>{_ratio(row['coverage'])}</td>"
+            f"<td style='{_cell_style(right=True, compact=True, shade=True)}'>{row['candidates']}</td>"
+            f"<td style='{_cell_style(right=True, compact=True)}'><span style='color:{'#b42318' if row['fail'] else '#16804a'};font-weight:600'>{row['fail']}</span></td></tr>"
         )
     html.append("</tbody></table>")
 
     html.extend([
-        "<h3 style='font-size:16px;margin:16px 0 6px'>二、市场行情</h3>",
+        "<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>二、市场行情</h3>",
         f"<p style='margin:0 0 6px'>市场环境状态：<b>{escape(str(market_status))}</b>。快照版本：{escape(str(market.get('snapshot_version', collection_selection.get('market_context_version', '1440'))))}</p>",
         f"<table style='{_table_style()}'><thead><tr><th style='{_cell_style(header=True)}'>类别</th><th style='{_cell_style(header=True, right=True)}'>平均涨跌</th><th style='{_cell_style(header=True, right=True)}'>上涨比例</th><th style='{_cell_style(header=True, right=True)}'>平均量能</th></tr></thead><tbody>",
     ])
@@ -292,7 +307,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。"
         "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
     )
-    html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3>")
+    html.append("<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>三、数据异常</h3>")
     html.append(
         "<img src='cid:anomalies-1440' alt='数据异常摘要' "
         "style='display:block;width:100%;max-width:680px;height:auto;margin:6px 0 12px'>"
