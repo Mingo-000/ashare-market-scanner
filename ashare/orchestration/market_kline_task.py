@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from ashare.collectors.afternoon_1440 import collect_board
@@ -15,7 +16,7 @@ from ashare.orchestration.run_receipts import current_run_identity, record_colle
 BJ = timezone(timedelta(hours=8))
 BOARDS = BOARD_CODES
 COLLECTION_TIME = os.getenv("COLLECTION_TIME", os.getenv("TARGET_TIME", "14:40")).strip()
-MARKET_CONTEXT_VERSION = os.getenv("MARKET_CONTEXT_VERSION", "1440").strip()
+MARKET_CONTEXT_VERSION = os.getenv("MARKET_CONTEXT_VERSION", "").strip()
 
 
 def parse_collection_window(value: str) -> tuple[str, str, str]:
@@ -38,10 +39,11 @@ def parse_collection_window(value: str) -> tuple[str, str, str]:
 
 
 def validate_market_context_cutoff(target_time: str, market_version: str, collect_market: bool = True) -> None:
-    if collect_market and str(market_version) > str(target_time).replace(":", ""):
+    """Require a run-time live snapshot identifier, independent of the stock-bar cutoff."""
+    if collect_market and not re.fullmatch(r"live_\d{12}", str(market_version or "")):
         raise ValueError(
-            f"market context version {market_version} is later than selected intraday cutoff {target_time}; "
-            "future market data is not allowed in historical/timepoint analysis"
+            "14:40 market context must use the live Sina snapshot captured by this run; "
+            "it is intentionally independent of the selected 5-minute stock-bar cutoff"
         )
 
 
@@ -117,6 +119,8 @@ def main(trade_date: str | None = None) -> int:
         "target_time": target_time,
         "snapshot_version": target_time.replace(":", ""),
         "market_context_version": MARKET_CONTEXT_VERSION,
+        "market_context_snapshot_mode": "live_request_time" if MARKET_CONTEXT_VERSION.startswith("live_") else "NOT_REQUESTED",
+        "market_context_collected_at_bj": os.getenv("MARKET_CONTEXT_COLLECTED_AT_BJ", ""),
         "collection_start_time": collection_start_time,
         "collection_end_time": target_time,
         "target_interval": target_interval,

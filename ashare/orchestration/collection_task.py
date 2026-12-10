@@ -69,8 +69,21 @@ def main(task: str | None = None) -> int:
 
     if task in ("market-context-0926", "market-context-1030", "market-context-1045", "market-context-1110", "market-context-1420", "market-context-1440", "market-context-1530"):
         from ashare.collectors.market_context_sina import MarketIndexCollector
-        version = os.getenv("MARKET_CONTEXT_VERSION", task.rsplit("-", 1)[1]).strip()
-        result = MarketIndexCollector().collect_snapshot(version, trade_date=trade_date)
+        collector = MarketIndexCollector()
+        if task == "market-context-1440":
+            result = collector.collect_live_snapshot(trade_date=trade_date)
+            version = str(result["snapshot_version"])
+            collected_at = str(result.get("market_snapshot_time_bj") or "")
+            os.environ["MARKET_CONTEXT_VERSION"] = version
+            os.environ["MARKET_CONTEXT_COLLECTED_AT_BJ"] = collected_at
+            github_env = os.getenv("GITHUB_ENV")
+            if github_env:
+                with open(github_env, "a", encoding="utf-8") as stream:
+                    stream.write(f"MARKET_CONTEXT_VERSION={version}\n")
+                    stream.write(f"MARKET_CONTEXT_COLLECTED_AT_BJ={collected_at}\n")
+        else:
+            version = os.getenv("MARKET_CONTEXT_VERSION", task.rsplit("-", 1)[1]).strip()
+            result = collector.collect_snapshot(version, trade_date=trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         sector = result.get("sector_daily", {})
         status = sector.get("status")
@@ -83,6 +96,9 @@ def main(task: str | None = None) -> int:
             "market_context_" + version, trade_date, normalized,
             {"snapshot_path": sector.get("file"), "report_path": result.get("report_path"),
              "source_status": status, "reuse_verified": bool(sector.get("reuse_verified")),
+             "snapshot_version": version,
+             "snapshot_mode": result.get("snapshot_mode") or sector.get("snapshot_mode"),
+             "market_snapshot_time_bj": result.get("market_snapshot_time_bj") or sector.get("collected_at_bj"),
              "collected_at_bj": sector.get("collected_at_bj"),
              "coverage": sector.get("coverage"),
              "expected_sectors": sector.get("expected_sectors"),

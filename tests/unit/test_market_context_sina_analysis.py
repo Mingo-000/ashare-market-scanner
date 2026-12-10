@@ -5,9 +5,34 @@ import unittest
 from pathlib import Path
 
 from ashare.analysis.market_context import analyze_market_context, attach_stock_context
+from ashare.analysis.data_access.market_snapshots import resolve_market_context_files
 
 
 class MarketContextSinaAnalysisTests(unittest.TestCase):
+    def test_live_snapshot_uses_nearest_prior_date_sector_snapshot_for_volume_comparison(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            daily = base / "daily"
+            daily.mkdir()
+            for filename in (
+                "2026-12-08_live_142300000000.csv",
+                "2026-12-09_1440.csv",
+                "2026-12-09_live_141900000000.csv",
+                "2026-12-09_live_142500000000.csv",
+            ):
+                (daily / filename).write_text("fixture", encoding="utf-8")
+            resolved = resolve_market_context_files(
+                "2026-12-10", "live_142300000000", context_root=base,
+            )
+            self.assertEqual(
+                resolved["previous_sector_daily"].name,
+                "2026-12-09_live_142500000000.csv",
+            )
+            self.assertEqual(
+                resolved["previous_sector_daily_policy"],
+                "nearest-time-of-day-on-latest-prior-date",
+            )
+
     def test_reads_latest_membership_snapshot_and_exact_index_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

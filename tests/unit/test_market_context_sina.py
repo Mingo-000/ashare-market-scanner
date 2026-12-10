@@ -408,6 +408,51 @@ class MarketContextSinaTests(unittest.TestCase):
             self.assertTrue(Path(result["report_path"]).is_file())
             self.assertFalse((base / "daily" / "2026-12-07_1440.csv").exists())
 
+    def test_live_snapshot_uses_actual_capture_time_not_stock_bar_cutoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            client = FakeSina(self.sectors, {"new_a": [], "gn_a": []})
+            self._members(base, client).collect_members_snapshot(
+                "2026-12-04", self.now, mode="baseline",
+            )
+            captured_at = datetime.fromisoformat("2026-12-07T14:23:12.345678+08:00")
+            result = MarketIndexCollector(base, base / "reports", client).collect_live_snapshot(
+                "2026-12-07", captured_at, trading_day=True,
+            )
+            version = "live_142312345678"
+            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["snapshot_version"], version)
+            self.assertEqual(result["snapshot_mode"], "live_request_time")
+            self.assertEqual(result["market_snapshot_time_bj"], captured_at.isoformat())
+            output = base / "daily" / f"2026-12-07_{version}.csv"
+            self.assertTrue(output.is_file())
+            with output.open(encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual({row["collected_at"] for row in rows}, {captured_at.isoformat()})
+            self.assertTrue(all(row["source_timestamp"] == "" for row in rows))
+
+    def test_live_snapshot_refuses_to_attach_current_quotes_to_historical_trade_date(self):
+        class NoRequestClient:
+            http_log = []
+            breaker_open = False
+            def get_sector_spot(self):
+                raise AssertionError("historical trade dates must not request live Sina quotes")
+            def status_counts(self):
+                return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "data"
+            captured_at = datetime.fromisoformat("2026-12-10T14:23:00+08:00")
+            result = MarketIndexCollector(base, base / "reports", NoRequestClient()).collect_live_snapshot(
+                "2026-12-09", captured_at, trading_day=True,
+            )
+            self.assertEqual(result["status"], "MISSING")
+            self.assertEqual(result["sector_daily"]["status"], "MISSING")
+            self.assertEqual(result["http_request_count"], 0)
+            self.assertTrue(Path(result["report_path"]).is_file())
+            self.assertFalse((base / "daily" / "2026-12-09_live_142300000000.csv").exists())
+
     def test_index_snapshot_skips_non_trading_day_without_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "data"
