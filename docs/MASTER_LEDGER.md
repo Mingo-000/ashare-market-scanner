@@ -1145,3 +1145,13 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 14:40分析将经当前Run/Attempt/Commit和审计报告SHA验证的市场快照缺失状态传递为`market_context.status=MISSING`，不调用市场分析、不读取旧快照。腾讯四板块仍按原有本次采集manifest/板块SHA校验后分析。报告整体标记`PARTIAL`、数据质量标记FAIL、failure_types说明市场环境MISSING；报告工件质量门禁可通过时允许诊断归档，邮件仍受`send_email=false`控制。
 - 新增/更新测试：历史Sina 1440缺失快照MISSING且零请求；MISSING receipt可作为诊断状态验证；MISSING receipt不得携带或授权snapshot_path。现有报告生命周期已允许`MISSING`市场状态。
 - 本轮只改14:40相关代码和测试；未运行真实行情采集、未请求新浪/腾讯、未发送邮件、未启动归档、未修改schedule/外部定时器、未删除或覆盖行情数据。代码已提交main，离线验证待执行；在专项validation_only通过前，不得再次启动真实历史采集。
+
+## 2026-12-10 14:40实时市场行情与指定个股5分钟K线解耦（PR #28）
+
+- 用户确认采用：14:40市场环境/行业/概念行情使用本次运行时新浪实时快照；个股行情按用户指定的Tencent 5分钟K线结束时点采集并使用该bar收盘价。两者时间独立，报告分别记录实际市场快照时间与个股bar结束时间。
+- 历史交易日不得请求当前新浪实时行情冒充历史快照；实时市场快照只能附着于当前北京时间交易日。市场实时快照版本带采集时分秒及微秒，采集凭证记录实际请求时间。
+- 市场成交量比较基准：对live快照，选择最近一个历史交易日中与当前快照时刻最接近的可用板块快照；固定时点版本仍按原同版本逻辑。
+- 14:40邮件明确显示新浪实时行情采集时间和个股5分钟K线收盘时点。移除人工选择固定Sina版本输入，避免市场快照被错误绑定到个股bar时间。
+- 开发分支：feat/1440-live-market-context；隔离云Runner验证Run [48488232578](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48488232578)，编译及77项定向回归测试全部通过，测试使用隔离临时目录、未请求真实行情、未发送邮件。
+- PR [#28](https://github.com/Mingo-000/ashare-market-scanner/pull/28) 已由用户确认后squash合并main；合并提交SHA：1d9e72afb3c08154fcab422f695ff64ed994980a。改动文件限于14:40采集/编排/分析数据访问/邮件模板及相关测试。
+- 当前main 14:40 workflow仍为workflow_dispatch手动入口，未配置GitHub cron；本次未更改GitHub schedule或外部cron/systemd。真实行情采集、正式邮件、reports归档回读仍待本次main运行验证。
