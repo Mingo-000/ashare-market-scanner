@@ -275,12 +275,18 @@ def main():
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
     )
     market_receipt_valid = collect_market and market_receipt.get("verification_status") == "VERIFIED"
+    market_receipt_missing = collect_market and market_receipt.get("verification_status") == "MARKET_SNAPSHOT_MISSING"
     if market_receipt_valid:
         try:
             market_context = analyze_market_context(trade_date, market_context_version)
         except Exception as context_error:
             market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAILED",
                 "missing_files":[],"summary":{"status":"FAILED","error":repr(context_error)},"stock_context":{},"error":repr(context_error)}
+    elif market_receipt_missing:
+        market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"MISSING",
+            "missing_files":["historical_sina_market_snapshot_unavailable"],"summary":{"status":"MISSING",
+            "collection_verification":market_receipt.get("verification_status"),
+            "reason":"No verified historical 14:40 Sina snapshot; no live request was made"},"stock_context":{}}
     elif collect_market:
         market_context = {"trade_date":trade_date,"snapshot_version":market_context_version,"status":"FAIL",
             "missing_files":["current_run_market_receipt_invalid"],"summary":{"status":"FAIL",
@@ -290,9 +296,9 @@ def main():
             "missing_files":[],"summary":{"status":"NOT_REQUESTED"},"stock_context":{}}
     market_collection_status = (
         "NOT_REQUESTED" if not collect_market
-        else (market_receipt.get("status") if market_receipt_valid else "FAIL")
+        else market_receipt.get("status") if (market_receipt_valid or market_receipt_missing) else "FAIL"
     )
-    if collect_market and market_collection_status != "PASS":
+    if collect_market and market_collection_status not in {"PASS", "MISSING"}:
         market_context["status"] = "FAIL"
         market_context["collection_verification"] = market_receipt.get("verification_status")
     market_context_summary = {
@@ -457,7 +463,7 @@ def main():
         market_summary = market_context_summary.get("summary", {})
         report["failure_types"].append({
             "type":"market_environment_and_sector_quotes",
-            "status":"FAIL",
+            "status":market_context_summary.get("status", "FAIL"),
             "sector_daily_coverage":market_summary.get("sector_daily_coverage"),
             "industry_sector_daily_coverage":market_summary.get("industry_sector_daily_coverage"),
             "concept_sector_daily_coverage":market_summary.get("concept_sector_daily_coverage"),
