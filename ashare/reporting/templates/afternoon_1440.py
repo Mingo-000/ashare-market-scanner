@@ -82,7 +82,21 @@ def _summary_image(report: Mapping[str, Any], *, failures: int, chart_count: int
 
 def _anomaly_image(report: Mapping[str, Any]) -> bytes:
     """Render data-quality exceptions as a compact, email-safe image."""
-    items = report.get("failure_types", []) or []
+    items = list(report.get("failure_types", []) or [])
+    market = report.get("market_context", {}) or {}
+    market_status = str(market.get("collection_status", market.get("status", "MISSING"))).upper()
+    if market_status not in ("PASS", "SUCCESS") and not any(
+        "MARKET" in str(item.get("type", "")).upper() or "SINA" in str(item.get("type", "")).upper()
+        for item in items
+    ):
+        items.insert(0, {
+            "type": "MARKET CONTEXT",
+            "status": market_status,
+            "industry_sector_daily_coverage": market.get("industry_sector_daily_coverage", "—"),
+            "concept_sector_daily_coverage": market.get("concept_sector_daily_coverage", "—"),
+            "membership_sector_coverage": market.get("membership_sector_coverage", "—"),
+            "missing_files": market.get("missing_files", []),
+        })
     width = 680
     row_height = 34
     height = 82 + max(1, len(items)) * row_height
