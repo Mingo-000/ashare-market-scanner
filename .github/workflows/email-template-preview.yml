@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           for key in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_TO; do
-            if [[ -z "\${!key:-}" ]]; then echo "::error::Missing required mail secret: $key"; exit 1; fi
+            if [[ -z "${!key:-}" ]]; then echo "::error::Missing required mail secret: $key"; exit 1; fi
           done
           python -m py_compile ashare/reporting/auction.py ashare/reporting/opening_collection.py ashare/reporting/daily_close.py ashare/reporting/templates/auction.py ashare/reporting/templates/daily_close.py
           python -m unittest tests.unit.test_reporting_auction tests.unit.test_opening_0945_reporting tests.unit.test_daily_close_reporting -v
