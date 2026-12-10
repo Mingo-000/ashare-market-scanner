@@ -201,6 +201,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             if candidate.get("chart_file")),
     ))
     market_status = market.get("collection_status", market.get("status", "MISSING"))
+    market_snapshot_time = market.get("collected_at_bj") or collection_selection.get("market_context_collected_at_bj") or "未记录"
     board_rows = []
     for board in report.get("boards", []):
         board_rows.append({
@@ -215,8 +216,9 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         f"市场数据={'是' if collection_selection.get('collect_market') else '否'}；"
         f"日内数据={'是' if collection_selection.get('collect_intraday') else '否'}；"
         f"板块={report.get('board_selection', 'ALL')}；"
-        f"时点={report.get('target_interval', decision_time)}；"
-        f"市场版本={collection_selection.get('market_context_version', '1440')}"
+        f"个股5分钟K线收盘时点={report.get('target_interval', decision_time)}；"
+        f"市场实时行情采集时间={market_snapshot_time}；"
+        f"市场快照={collection_selection.get('market_context_version', '未记录')}"
     )
     plain = [
         f"A股时点筛选｜{date} {decision_time}",
@@ -275,7 +277,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
 
     html.extend([
         "<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>二、市场行情</h3>",
-        f"<p style='margin:0 0 6px'>市场环境状态：<b>{escape(str(market_status))}</b>。快照版本：{escape(str(market.get('snapshot_version', collection_selection.get('market_context_version', '1440'))))}</p>",
+        f"<p style='margin:0 0 6px'>市场环境状态：<b>{escape(str(market_status))}</b>。新浪实时行情采集时间：{escape(str(market_snapshot_time))}；个股5分钟K线收盘时点：{escape(str(report.get('target_interval', decision_time)))}。</p>",
         f"<table style='{_table_style()}'><thead><tr><th style='{_cell_style(header=True)}'>类别</th><th style='{_cell_style(header=True, right=True)}'>平均涨跌</th><th style='{_cell_style(header=True, right=True)}'>上涨比例</th><th style='{_cell_style(header=True, right=True)}'>平均量能</th></tr></thead><tbody>",
     ])
     for label, section in (("行业", industry), ("概念", concept)):
