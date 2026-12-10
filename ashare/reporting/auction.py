@@ -127,7 +127,7 @@ def build_auction_email_draft(report):
         for board in ("main_sh","main_sz","chinext","star"):
             group=[r for r in report["recommendations"] if str(r.get("board","main_sh"))==board]
             if group:
-                plain += "\\n" + labels[board] + "：" + "、".join(
+                plain += "\n" + labels[board] + "：" + "、".join(
                     f"{r.get('name','')}（评分 {r.get('auction_score','—')}）" for r in group
                 )
     draft = {"subject": f"A股09:25竞价分析｜{date}", "plain_text": plain,
