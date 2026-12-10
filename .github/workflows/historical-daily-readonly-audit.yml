@@ -1,0 +1,71 @@
+name: Historical Daily Data Read-only Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "Start date YYYY-MM-DD (blank = six months ago)"
+        required: false
+        type: string
+      end_date:
+        description: "End date YYYY-MM-DD (blank = today)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: historical-daily-readonly-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: /var/lib/ashare-cloud-assets
+      ASHARE_DATA_ROOT: /var/lib/ashare-cloud-assets/current/branch-assets/current/data/data
+      ASHARE_RESULTS_ROOT: /var/lib/ashare-cloud-assets/runtime/results
+      AUDIT_START_DATE: ${{ inputs.start_date }}
+      AUDIT_END_DATE: ${{ inputs.end_date }}
+      AUDIT_OUTPUT_DIR: ${{ github.workspace }}/historical-daily-audit-output
+    steps:
+      - name: Checkout this audit branch only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+          persist-credentials: false
+
+      - name: Confirm read-only target roots
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ASHARE_CLOUD_ASSET_ROOT"
+          test -d "$ASHARE_DATA_ROOT"
+          test -d "$ASHARE_RESULTS_ROOT"
+          case "$AUDIT_OUTPUT_DIR" in
+            "$GITHUB_WORKSPACE"/*) ;;
+            *) echo "Audit output must stay inside workspace"; exit 2 ;;
+          esac
+          echo "Cloud asset root: $ASHARE_CLOUD_ASSET_ROOT"
+          echo "Business data root: $ASHARE_DATA_ROOT"
+          echo "Receipts root: $ASHARE_RESULTS_ROOT/collection-receipts"
+          echo "No collector, API client, or write operation against business data will be invoked."
+
+      - name: Run historical daily and market-context inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ashare/diagnostics/historical_daily_readonly_audit.py
+          python3 ashare/diagnostics/historical_daily_readonly_audit.py
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-daily-readonly-audit-${{ github.run_id }}
+          path: ${{ github.workspace }}/historical-daily-audit-output/
+          if-no-files-found: error
+          retention-days: 14
