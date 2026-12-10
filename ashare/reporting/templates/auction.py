@@ -13,8 +13,11 @@ def render_auction_html(trade_date:str,recommendations:Sequence[Mapping[str,Any]
         board_order=("main_sh","main_sz","chinext","star")
         board_labels={"main_sh":"沪市主板","main_sz":"深市主板","chinext":"创业板","star":"科创板"}
         grouped={b:[] for b in board_order}
+        board_aliases={"SH":"main_sh","SZ":"main_sz","CY":"chinext","STAR":"star","沪市主板":"main_sh","深市主板":"main_sz","创业板":"chinext","科创板":"star"}
         for rec in recommendations:
-            grouped.setdefault(str(rec.get("board","main_sh")),[]).append(rec)
+            raw_board=str(rec.get("board","main_sh"))
+            board=board_aliases.get(raw_board,raw_board)
+            grouped.setdefault(board,[]).append(rec)
         header="".join(f"<th colspan='2' style='padding:6px;background:#294766;color:#fff;text-align:center'>{board_labels.get(b,b)}</th>" for b in board_order)
         subheader="".join("<th style='padding:5px;background:#eaf0f6;text-align:left'>股票名称</th><th style='padding:5px;background:#eaf0f6;text-align:right'>评分</th>" for _ in board_order)
         height=max((len(grouped.get(b,[])) for b in board_order),default=0)
