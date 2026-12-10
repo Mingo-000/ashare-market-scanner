@@ -51,7 +51,7 @@ def record_collection_receipt(
     path.parent.mkdir(parents=True, exist_ok=True)
     receipt_details = dict(details or {})
     # Freeze hashes at receipt creation time; never infer them from a later file state.
-    for path_key in ("snapshot_path", "report_path", "bars_path", "failures_path"):
+    for path_key in ("snapshot_path", "manifest_path", "report_path", "bars_path", "failures_path"):
         artifact_path = receipt_details.get(path_key)
         if artifact_path:
             receipt_details[path_key + "_sha256"] = file_sha256(artifact_path)
