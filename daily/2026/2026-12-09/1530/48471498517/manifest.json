@@ -1,0 +1,118 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "daily_close",
+  "status": "FORMAL",
+  "trade_date": "2026-12-09",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "SMTP_ACCEPTED_INLINE_CHARTS:0",
+  "generated_at_bj": "2026-12-10T12:31:03+08:00",
+  "run_id": "48471498517",
+  "code_sha": "c6b34a78ab8fd91a7d2ff4494641dfde5094c0d3",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": "1530",
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": "3a762a1aa71aaa07ab43005bd73a613649dbe5d1c67553d51fef6a75e3fa82e0",
+  "quality": {
+    "status": "PASS",
+    "report_type": "daily_close",
+    "checked_at_bj": "2026-12-10T12:31:03+08:00",
+    "errors": [],
+    "artifact_count": 8,
+    "artifacts": [
+      {
+        "path": "close_candidates.csv",
+        "size_bytes": 12,
+        "sha256": "f6429ba14ddbe1c5cab53d38d7895f32721974d127af99f43638f386162dccd7"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 853,
+        "sha256": "e5d536367a745ba936e5a16e24624250e40534cb4f5e4d060bad682756503c28"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 583,
+        "sha256": "e5382ff8023a041096f840fed31694466a3e92cc332839c7c3e0652c4eb1e0e3"
+      },
+      {
+        "path": "four_board_daily_close_report.json",
+        "size_bytes": 8912,
+        "sha256": "9ddcf775b47ddde28056e779e085f080d21e58028770cad67eca7e5e0e4690ce"
+      },
+      {
+        "path": "limit_up_candidates.csv",
+        "size_bytes": 4812,
+        "sha256": "ce3a8c35454ae6bca54cea3748bd7d08036331272d59be83cf414419383341ab"
+      },
+      {
+        "path": "report.md",
+        "size_bytes": 666,
+        "sha256": "e4c2fa61e9c34c6e5b7decc38ffc68377a8b25365f485078f29f06bc1ceb88e7"
+      },
+      {
+        "path": "沪深主板AB与收盘涨停交集.csv",
+        "size_bytes": 12,
+        "sha256": "f6429ba14ddbe1c5cab53d38d7895f32721974d127af99f43638f386162dccd7"
+      },
+      {
+        "path": "沪深主板全市场逐股筛选结果.csv",
+        "size_bytes": 1441958,
+        "sha256": "c30db5885adf1b4c65820df0a51b983086b736a348d815ab289897b1e7a09fd3"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "close_candidates.csv",
+      "size_bytes": 12,
+      "sha256": "f6429ba14ddbe1c5cab53d38d7895f32721974d127af99f43638f386162dccd7"
+    },
+    {
+      "path": "email_body.html",
+      "size_bytes": 853,
+      "sha256": "e5d536367a745ba936e5a16e24624250e40534cb4f5e4d060bad682756503c28"
+    },
+    {
+      "path": "email_body.txt",
+      "size_bytes": 583,
+      "sha256": "e5382ff8023a041096f840fed31694466a3e92cc332839c7c3e0652c4eb1e0e3"
+    },
+    {
+      "path": "four_board_daily_close_report.json",
+      "size_bytes": 8912,
+      "sha256": "9ddcf775b47ddde28056e779e085f080d21e58028770cad67eca7e5e0e4690ce"
+    },
+    {
+      "path": "limit_up_candidates.csv",
+      "size_bytes": 4812,
+      "sha256": "ce3a8c35454ae6bca54cea3748bd7d08036331272d59be83cf414419383341ab"
+    },
+    {
+      "path": "report.md",
+      "size_bytes": 666,
+      "sha256": "e4c2fa61e9c34c6e5b7decc38ffc68377a8b25365f485078f29f06bc1ceb88e7"
+    },
+    {
+      "path": "沪深主板AB与收盘涨停交集.csv",
+      "size_bytes": 12,
+      "sha256": "f6429ba14ddbe1c5cab53d38d7895f32721974d127af99f43638f386162dccd7"
+    },
+    {
+      "path": "沪深主板全市场逐股筛选结果.csv",
+      "size_bytes": 1441958,
+      "sha256": "c30db5885adf1b4c65820df0a51b983086b736a348d815ab289897b1e7a09fd3"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  },
+  "data_quality_status": "PASS"
+}
