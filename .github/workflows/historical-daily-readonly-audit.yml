@@ -1,6 +1,8 @@
 name: Historical Daily Data Read-only Audit
 
 on:
+  push:
+    branches: [audit/historical-daily-readonly]
   workflow_dispatch:
     inputs:
       start_date:
@@ -54,6 +56,12 @@ jobs:
           echo "Business data root: $ASHARE_DATA_ROOT"
           echo "Receipts root: $ASHARE_RESULTS_ROOT/collection-receipts"
           echo "No collector, API client, or write operation against business data will be invoked."
+
+      - name: Run offline audit unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest tests.unit.test_historical_daily_readonly_audit -v
 
       - name: Run historical daily and market-context inventory
         shell: bash
