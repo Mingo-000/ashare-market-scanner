@@ -385,7 +385,7 @@ class MarketContextSinaTests(unittest.TestCase):
             collector = MarketIndexCollector(base, base / "reports")
             self.assertEqual(collector.client.max_attempts, 2)
 
-    def test_missing_historical_1440_snapshot_fails_without_sina_request(self):
+    def test_missing_historical_1440_snapshot_is_diagnostic_without_sina_request(self):
         class NoRequestClient:
             http_log = []
             breaker_open = False
@@ -401,9 +401,11 @@ class MarketContextSinaTests(unittest.TestCase):
                 datetime.fromisoformat("2026-12-10T14:41:00+08:00"),
                 trading_day=True,
             )
-            self.assertEqual(result["status"], "FAILED")
+            self.assertEqual(result["status"], "MISSING")
+            self.assertEqual(result["sector_daily"]["status"], "MISSING")
             self.assertIn("refusing live Sina request", result["fatal_error"])
             self.assertEqual(result["http_request_count"], 0)
+            self.assertTrue(Path(result["report_path"]).is_file())
             self.assertFalse((base / "daily" / "2026-12-07_1440.csv").exists())
 
     def test_index_snapshot_skips_non_trading_day_without_writing(self):
