@@ -6,6 +6,22 @@ from ashare.reporting.auction import build_auction_report
 
 
 class AuctionReportingTests(unittest.TestCase):
+    def test_buy_recommendations_render_as_four_board_name_score_matrix(self):
+        rows = [
+            {"code": "600001", "name": "沪市测试", "board": "main_sh",
+             "auction_score": 88, "buy_decision": "BUY"},
+            {"code": "000001", "name": "深市测试", "board": "main_sz",
+             "auction_score": 79, "buy_decision": "BUY"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            result = build_auction_report("2026-12-07", rows, Path(temp))
+            body = Path(result["report_body"]).read_text(encoding="utf-8")
+
+        self.assertEqual(result["recommendation_count"], 2)
+        for label in ("沪市主板", "深市主板", "创业板", "科创板", "沪市测试", "深市测试", "88", "79"):
+            self.assertIn(label, body)
+        self.assertEqual(body.count("colspan='2'"), 4)
+
     def test_unconfigured_strategy_report_does_not_reintroduce_three_percent_gate(self):
         rows = [{
             "code": "600001",
