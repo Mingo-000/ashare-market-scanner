@@ -15,6 +15,7 @@ def send_email(draft):
     send_mime_message(message, host=os.environ["SMTP_HOST"], port=int(os.environ["SMTP_PORT"]),
         username=os.environ["SMTP_USER"], password=os.environ["SMTP_PASSWORD"],
         recipients=recipients, timeout=120)
-    return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{len(draft.get('inline_images', ())) }"
+    daily_chart_count = sum(1 for item in draft.get("inline_images", ()) if item[0] != "overview-1440")
+    return f"SMTP_ACCEPTED_INLINE_DAILY_CHARTS:{daily_chart_count}"
 
 __all__ = ["send_email"]

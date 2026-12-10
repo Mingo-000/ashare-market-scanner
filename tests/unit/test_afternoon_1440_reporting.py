@@ -140,10 +140,11 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         candidate["chart_file"] = ""
         csv_paths = save_screening_csvs(report, self.out)
         draft = build_email_draft(report, csv_paths, self.out)
-        self.assertEqual(draft["inline_images"], [])
+        self.assertEqual([item[0] for item in draft["inline_images"]], ["overview-1440"])
         self.assertNotIn("80分", draft["html_text"])
         self.assertIn("未生成图表", draft["html_text"])
         self.assertIn("600001 测试股份", draft["html_text"])
+        self.assertIn("cid:overview-1440", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
 
     def test_inline_chart_is_downsampled_and_palette_optimized(self):
