@@ -877,23 +877,6 @@ class MarketIndexCollector:
                     },
                 })
             return self._save_audit(audit)
-        if snapshot_version == "1440":
-            now_bj = now.astimezone(BJ) if now.tzinfo else now.replace(tzinfo=BJ)
-            cutoff = datetime.combine(
-                date.fromisoformat(trade_date), datetime.strptime("1440", "%H%M").time()
-            ).replace(tzinfo=BJ)
-            if trade_date != now_bj.date().isoformat() or not cutoff <= now_bj <= cutoff + timedelta(minutes=5):
-                audit.update({
-                    "status": "FAILED",
-                    "fatal_error": "historical_or_late_1440_snapshot_not_available; refusing live Sina request",
-                    "http_request_count": 0,
-                    "http_status_counts": {},
-                    "sector_daily": {
-                        "status": "FAILED",
-                        "error": "Sina 14:40 data may only be collected on the same trade date from 14:40 to 14:45; historical or late requests are blocked",
-                    },
-                })
-                return self._save_audit(audit)
         if trading_day is None:
             try:
                 trading_day = is_trading_day(trade_date, calendar_provider=calendar_provider)

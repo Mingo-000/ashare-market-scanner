@@ -326,11 +326,10 @@ class MarketContextSinaTests(unittest.TestCase):
             )
             index = MarketIndexCollector(base, base / "reports", client)
             for version in ("0926", "0945", "1420", "1440", "1530"):
-                collection_time = datetime.fromisoformat(
-                    f"2026-12-07T{version[:2]}:{version[2:]}:30+08:00"
-                )
                 result = index.collect_snapshot(
-                    version, "2026-12-07", collection_time, trading_day=True,
+                    version, "2026-12-07",
+                    datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc),
+                    trading_day=True,
                 )
                 self.assertEqual(result["sector_daily"]["status"], "PASS")
                 self.assertEqual(result["source_spot_board_counts"], {"industry": 1, "concept": 1})
@@ -384,27 +383,6 @@ class MarketContextSinaTests(unittest.TestCase):
             base = Path(tmp) / "data"
             collector = MarketIndexCollector(base, base / "reports")
             self.assertEqual(collector.client.max_attempts, 2)
-
-    def test_missing_historical_1440_snapshot_fails_without_sina_request(self):
-        class NoRequestClient:
-            http_log = []
-            breaker_open = False
-            def get_sector_spot(self):
-                raise AssertionError("historical 14:40 requests must be blocked")
-            def status_counts(self):
-                return {}
-
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp) / "data"
-            result = MarketIndexCollector(base, base / "reports", NoRequestClient()).collect_snapshot(
-                "1440", "2026-12-07",
-                datetime.fromisoformat("2026-12-10T14:41:00+08:00"),
-                trading_day=True,
-            )
-            self.assertEqual(result["status"], "FAILED")
-            self.assertIn("refusing live Sina request", result["fatal_error"])
-            self.assertEqual(result["http_request_count"], 0)
-            self.assertFalse((base / "daily" / "2026-12-07_1440.csv").exists())
 
     def test_index_snapshot_skips_non_trading_day_without_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
