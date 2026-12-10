@@ -8,6 +8,8 @@ from typing import Any, Mapping, Sequence
 
 from PIL import Image, ImageDraw, ImageFont
 
+from ashare.reporting.templates.common import _cell_style, _table_style
+
 
 def _optimize_inline_chart(payload: bytes, *, max_width: int = 1400, colors: int = 128) -> bytes:
     """Reduce inline email chart size while preserving the original archived PNG."""
@@ -177,20 +179,6 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()
-
-
-def _table_style(*, compact: bool = False) -> str:
-    if compact:
-        return "width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 12px;font-size:11px;line-height:1.3;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;"
-    return "width:100%;border-collapse:separate;border-spacing:0;margin:7px 0 14px;font-size:12px;line-height:1.4;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;"
-
-
-def _cell_style(*, header: bool = False, right: bool = False, compact: bool = False, shade: bool = False) -> str:
-    padding = "4px 5px" if compact else "6px 7px"
-    base = f"padding:{padding};border-bottom:1px solid #e5ebf2;text-align:{'right' if right else 'left'};white-space:nowrap;"
-    if header:
-        return base + "background:#294766;color:#ffffff;font-weight:600;"
-    return base + f"background:{'#f3f7fb' if shade else '#ffffff'};color:#263445;"
 
 
 def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[Path]) -> dict[str, Any]:
