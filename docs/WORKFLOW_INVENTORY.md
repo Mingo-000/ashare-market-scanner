@@ -1,6 +1,6 @@
 # 当前GitHub Actions工作流清单
 
-最后核验：2026-12-09（北京时间）
+最后核验：2026-12-10（北京时间）
 仓库：`Mingo-000/ashare-market-scanner`
 
 **唯一业务代码与工作流来源：`main`。** 当前仅保留共享Bootstrap及四个正式业务入口；全部业务入口只允许从main手动触发，均以事件SHA下载不可变代码快照。
@@ -16,6 +16,7 @@
 ## 调度状态
 
 - 四个业务入口目前均没有GitHub schedule，仅手动触发。
+- 14:40此前的GitHub工作日schedule（UTC 06:40）已于2026-12-10从`.github/workflows/four-board-afternoon-scan.yml`移除，提交`dbd13c76518852d75dedb51ef5630ffd31e0732e`；workflow仍为active，保留手动`workflow_dispatch`，不是整体禁用。
 - 不代表外部cron/systemd timer已暂停；外部调度尚未检查或修改。
 - 未经单独确认，不恢复GitHub schedule或修改外部定时器。
 
