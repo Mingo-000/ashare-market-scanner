@@ -53,6 +53,8 @@ jobs:
           export PYTHONPATH="$CODE_ROOT"
           python - <<'PY'
           import base64
+          import csv
+          import io
           import importlib.util
           import json
           import os
@@ -130,6 +132,18 @@ jobs:
               raise RuntimeError(
                   f"Expected 2 summary images + 40 stock charts, got {len(draft.get('inline_images', []))}"
               )
+
+          attachments = draft.get("attachments", [])
+          if len(attachments) != 1 or attachments[0][0] != "候选股票名单.csv":
+              raise RuntimeError("Expected one compact candidate-list CSV attachment")
+          attachment_rows = list(csv.reader(io.StringIO(attachments[0][1].decode("utf-8-sig"))))
+          expected_headers = [board.get("board_name", board.get("board", "未知板块")) for board in report["boards"]]
+          if not attachment_rows or attachment_rows[0] != expected_headers:
+              raise RuntimeError("Compact CSV attachment must have one column per board")
+          if any(len(row) != 4 for row in attachment_rows):
+              raise RuntimeError("Compact CSV attachment must contain exactly four board columns")
+          if any(any(key in cell for key in ("成交量", "形态", "MA5", "K线质量")) for row in attachment_rows[1:] for cell in row):
+              raise RuntimeError("Detailed analysis fields leaked into compact CSV attachment")
 
           from ashare.notifications.afternoon_1440 import send_email
           result = send_email(draft)
