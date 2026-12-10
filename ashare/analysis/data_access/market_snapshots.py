@@ -48,11 +48,11 @@ def resolve_market_context_files(
     daily = base / "daily" / f"{trade_date}_{snapshot_version}.csv"
     if str(snapshot_version).startswith("live_"):
         def seconds_from_version(version):
-            live = re.fullmatch(r"live_(\\d{12})", str(version))
+            live = re.fullmatch(r"live_(\d{12})", str(version))
             if live:
                 value = live.group(1)[:6]
                 return int(value[:2]) * 3600 + int(value[2:4]) * 60 + int(value[4:6])
-            if re.fullmatch(r"\\d{4}", str(version)):
+            if re.fullmatch(r"\d{4}", str(version)):
                 return int(version[:2]) * 3600 + int(version[2:]) * 60
             return None
 
