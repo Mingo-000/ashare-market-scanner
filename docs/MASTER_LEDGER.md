@@ -1127,3 +1127,12 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - current_run_identity()从GitHub原生变量回退读取身份是预期行为，不修改生产校验逻辑，不放宽缺失身份FAIL-CLOSED规则。
 - 已修正tests/unit/test_run_receipts.py::test_missing_attempt_or_commit_identity_fails_closed：模拟Attempt缺失时同时清空GITHUB_RUN_ATTEMPT；模拟Commit SHA缺失时同时清空GITHUB_SHA。其他测试和业务逻辑不变。
 - 测试修正提交：65ef4a3c22fcec710ff22c37321cb75a2472b772（直接提交main）。本次提交后仍须执行14:40 validation_only专项回归；在新Run全部通过前，状态为FIX_COMMITTED_PENDING_VALIDATION，不得启动真实采集、分析、邮件或归档链路。
+
+
+## 2026-12-10 14:40凭证交接与新浪复用最小化修复
+
+- main代码修复提交：`308f3099d9b7a6652757b47f58e882869ce5d948`；后续仅修正collection_task中状态变量赋值顺序：`8e92e8d02b99f3e4d0c773b04f938f924c989974`。当前main以最新HEAD为准。
+- 腾讯5分钟数据：14:40本次运行receipt只绑定本次run/attempt/commit及采集manifest文件哈希；各板块数据文件的相对路径和SHA256继续由manifest保存，并由intraday snapshot reader在分析读取时按data_root解析、校验。移除receipt中重复登记的板块artifact列表，避免相对路径被错误地按工作目录解析并重复校验。
+- 新浪行业/概念行情：14:40已有文件不再触发请求；复用前检查CSV字段、交易日、版本、Sina来源、板块身份、重复项、关键行情字段及采集时间。1440版本要求采集时间在交易日14:40至14:45之间。合格文件由本次运行生成新的PASS receipt并绑定文件SHA；不合格文件FAIL且不自动重新请求或覆盖。14:40 MarketIndexCollector每个Sina endpoint最多2次请求（首次+一次重试）；403/429沿用立即熔断。
+- 离线测试新增：有效14:40旧文件零请求复用、无效文件不重新请求、14:40 collector重试上限；14:40 validation_only工作流增加`tests.unit.test_market_context_sina`。
+- 本轮没有启动任何真实行情采集，没有请求新浪或腾讯，没有发邮件，没有修改正式schedule或清理数据。状态：`IMPLEMENTED / OFFLINE_VALIDATION_PENDING / REAL_COLLECTION_NOT_RUN`。下一步只允许运行14:40 workflow的`validation_only=true`离线验证，并将`collect_market=false`、`collect_intraday=false`、`send_email=false`；全部通过后再由用户批准一次真实历史日期完整链路测试。
