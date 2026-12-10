@@ -1218,4 +1218,4 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 每板块日线目录新增`manifest.json`，记录当前CSV SHA256、采集时间、collection version、Run ID/Attempt、代码SHA、行数、覆盖/新增/移除数、前一版本SHA；旧版本按SHA256归档。Receipt同时记录CSV和Manifest SHA256。
 - CSV/Manifest双文件发布使用事务journal与回滚；离线测试覆盖首次创建、重采替换、旧版留存、校验失败保留旧版、Manifest失败回滚、中断恢复和SHA一致性。
 - 测试只用临时目录/合成数据，不调用BaoStock、不写云端正式目录、不发邮件、不触发正式workflow。验收前不执行12/8、12/10补采；通过后补采仍需用户另行授权。
-- 状态：本分支实现待离线Actions验收；main合并和补采未授权。
+- 状态：独立分支离线验收通过（Actions Run `48594482048`，Python编译及6项单测PASS）；Draft PR #35 已创建待审查。main合并和12/8、12/10补采均未授权。
