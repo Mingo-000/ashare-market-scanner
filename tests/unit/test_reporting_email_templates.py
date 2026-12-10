@@ -12,15 +12,15 @@ class ReportingEmailTemplateTests(unittest.TestCase):
             candidate_csv = Path(temp) / "候选股票明细.csv"
             candidate_csv.write_text("code\n600001\n", encoding="utf-8")
             report = {"trade_date": "2026-12-07", "candidate_total": 1, "limit_up_total": 1,
-                "market_context": {"status": "PASS", "summary": {}},
+                "market_context": {"status": "PASS", "snapshot_version": "1440", "summary": {\n                    "industry": {"sector_count": 30, "average_change_pct": 0.8, "positive_change_ratio": 0.6,\n                        "average_volume_change_pct": 4.2, "top_gainers": [{"sector_name": "电力设备", "value": 3.5}]},\n                    "concept": {"sector_count": 80, "average_change_pct": 1.2, "positive_change_ratio": 0.7,\n                        "average_volume_change_pct": 5.1, "top_gainers": [{"sector_name": "储能", "value": 4.1}]}}},
                 "boards": [{"board": "main_sh", "board_name": "沪市主板", "candidate_count": 1,
-                    "ab_candidate_count": 1, "limit_up_count": 1,
+                    "ab_candidate_count": 1, "limit_up_count": 1, "coverage": 0.98, "status": "PASS", "failed_count": 2,
                     "candidates": [{"code": "600001", "name": "样本", "types": ["A"], "score_total": 80}]}]}
             draft = render_email(report, Path(temp), [all_csv, candidate_csv])
         self.assertIn("涨停只作为附加标签", draft["plain_text"])
         self.assertIn("不单独纳入候选", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
-        self.assertIn("全市场逐股筛选结果保留在现有报告归档中", draft["html_text"])
+        self.assertIn("全市场逐股筛选结果保留在现有报告归档中", draft["html_text"])\n        self.assertIn("cid:overview-1440", draft["html_text"])\n        self.assertEqual(draft["inline_images"][0][0], "overview-1440")\n        self.assertIn("采集情况", draft["html_text"])\n        self.assertIn("市场行情", draft["html_text"])\n        self.assertIn("电力设备", draft["html_text"])\n        self.assertIn("候选 1只", draft["plain_text"])
 
     def test_1530_template_keeps_intersection_wording(self):
         with tempfile.TemporaryDirectory() as temp:
