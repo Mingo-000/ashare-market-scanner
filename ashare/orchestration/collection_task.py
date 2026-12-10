@@ -79,8 +79,8 @@ def main(task: str | None = None) -> int:
             github_env = os.getenv("GITHUB_ENV")
             if github_env:
                 with open(github_env, "a", encoding="utf-8") as stream:
-                    stream.write(f"MARKET_CONTEXT_VERSION={version}\\n")
-                    stream.write(f"MARKET_CONTEXT_COLLECTED_AT_BJ={collected_at}\\n")
+                    stream.write(f"MARKET_CONTEXT_VERSION={version}\n")
+                    stream.write(f"MARKET_CONTEXT_COLLECTED_AT_BJ={collected_at}\n")
         else:
             version = os.getenv("MARKET_CONTEXT_VERSION", task.rsplit("-", 1)[1]).strip()
             result = collector.collect_snapshot(version, trade_date=trade_date)
