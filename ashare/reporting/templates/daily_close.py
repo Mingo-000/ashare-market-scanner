@@ -20,9 +20,9 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
     failures=[]
     for x in market.get("failure_types",[]) or []:
         r=x.get("coverage_ratio"); failures.append({"type":f"{x.get('type','采集异常')}｜{x.get('board','-')}","status":x.get("status","UNKNOWN"),"detail":f"覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}"+(f"；比例 {r:.2%}" if isinstance(r,(int,float)) else "")+f"；缺失 {x.get('missing_stocks',x.get('missing_files','—'))}"})
-    market_html=("<table style='width:100%;border-collapse:collapse;font-size:12px'><tr><th align='left'>类别</th><th align='right'>平均涨跌</th><th align='right'>上涨比例</th><th align='right'>平均量能</th></tr>"
-      f"<tr><td>行业（{industry.get('sector_count','—')}个）</td><td align='right'>{escape(str(industry.get('average_change_pct','—')))}%</td><td align='right'>{escape(str(industry.get('positive_change_ratio','—')))}</td><td align='right'>{escape(str(industry.get('average_volume_change_pct','—')))}%</td></tr>"
-      f"<tr><td>概念（{concept.get('sector_count','—')}个）</td><td align='right'>{escape(str(concept.get('average_change_pct','—')))}%</td><td align='right'>{escape(str(concept.get('positive_change_ratio','—')))}</td><td align='right'>{escape(str(concept.get('average_volume_change_pct','—')))}%</td></tr></table><p>市场环境：{escape(str(ms))}；{escape(selection)}；日线覆盖 {escape(coverage)}。</p>")
+    market_html=("<table style='width:100%;border-collapse:collapse;font-size:12px'><tr><th align='left'>类别</th><th align='right'>平均涨跌</th><th align='right'>上涨比例</th><th align='right'>平均量能</th><th align='right'>正流入比例</th></tr>"
+      f"<tr><td>行业（{industry.get('sector_count','—')}个）</td><td align='right'>{escape(str(industry.get('average_change_pct','—')))}%</td><td align='right'>{escape(str(industry.get('positive_change_ratio','—')))}</td><td align='right'>{escape(str(industry.get('average_volume_change_pct','—')))}%</td><td align='right'>{escape(str(industry.get('positive_main_flow_ratio','—')))}</td></tr>"
+      f"<tr><td>概念（{concept.get('sector_count','—')}个）</td><td align='right'>{escape(str(concept.get('average_change_pct','—')))}%</td><td align='right'>{escape(str(concept.get('positive_change_ratio','—')))}</td><td align='right'>{escape(str(concept.get('average_volume_change_pct','—')))}%</td><td align='right'>{escape(str(concept.get('positive_main_flow_ratio','—')))}</td></tr></table><p>市场环境：{escape(str(ms))}；{escape(selection)}；日线覆盖 {escape(coverage)}。</p>")
     images=[]; rows=[]
     for board in main_boards:
         group=[x for x in candidates if x["board"]==board]; rows.append(f"<h4 style='font-size:14px;margin:12px 0 5px'>{escape(str(board_names.get(board,board)))}｜{len(group)}只</h4>")
@@ -36,7 +36,17 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
             else: rows.append("<p style='color:#9a3412;font-size:12px'>日线图未生成。</p>")
     if not candidates: rows.append("<p>今日无股票同时满足交集条件。</p>")
     body=render_email_document(title="A股收盘筛选",trade_date=str(date),status=str(ms),data_quality=str(ds),overview_rows=[("采集范围",selection),("日线覆盖",coverage),("沪深主板AB形态与收盘涨停交集",f"{len(candidates)}只"),("邮件候选口径","仅列交集：A/B形态（A或B）与收盘涨停的交集；非并集")],sections=[("市场行情",market_html),("交集候选与日K图","".join(rows))],failures=failures,footer="附件：沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。全市场结果与候选交集分别保留。")
-    plain="\n".join([f"A股收盘筛选｜{date}",f"数据质量状态：{ds}",selection,f"日线覆盖：{coverage}",f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只","筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",f"市场环境数据：{ms}",f"行业涨跌均值：{industry.get('average_change_pct','—')}%；概念涨跌均值：{concept.get('average_change_pct','—')}%。",f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。"])
+    plain_lines=[
+        f"A股收盘筛选｜{date}", f"数据质量状态：{ds}", selection, f"日线覆盖：{coverage}",
+        f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
+        "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",
+        f"市场环境数据：{ms}",
+        f"行业涨跌均值：{industry.get('average_change_pct','—')}%；上涨比例：{industry.get('positive_change_ratio','—')}；量能变化：{industry.get('average_volume_change_pct','—')}%；正流入比例：{industry.get('positive_main_flow_ratio','—')}。",
+        f"概念涨跌均值：{concept.get('average_change_pct','—')}%；上涨比例：{concept.get('positive_change_ratio','—')}；量能变化：{concept.get('average_volume_change_pct','—')}%；正流入比例：{concept.get('positive_main_flow_ratio','—')}。"
+    ]
+    plain_lines.extend([f"数据失败：{x.get('type')}｜{x.get('board','-')}｜{x.get('status')}｜覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}｜行业 {x.get('industry_sector_daily_coverage','—')}｜概念 {x.get('concept_sector_daily_coverage','—')}｜成分 {x.get('membership_sector_coverage','—')}｜缺失 {x.get('missing_stocks',x.get('missing_files','—'))}" for x in market.get('failure_types',[]) or []])
+    plain_lines.append(f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。")
+    plain="\n".join(plain_lines)
     return {"subject":f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}","plain_text":plain,"html_text":body,"inline_images":images,"attachments":[(Path(all_csv).name,Path(all_csv).read_bytes(),"csv"),(Path(candidate_csv).name,Path(candidate_csv).read_bytes(),"csv")]}
 
 def render_markdown(report: Mapping[str, Any]) -> str:
