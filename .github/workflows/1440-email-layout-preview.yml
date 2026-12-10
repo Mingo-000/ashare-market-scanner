@@ -32,6 +32,19 @@ jobs:
           ref: feature/1440-email-layout
           fetch-depth: 1
 
+      - name: Install and verify Chinese fonts on cloud runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -r /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]]; then
+            sudo apt-get update
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+          sudo fc-cache -f
+          test -r /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+          fc-match -f '%{file}\\n' ':lang=zh' | head -n 1
+          echo "CJK_FONT_READY=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+
       - name: Activate existing cloud Python
         shell: bash
         run: |
