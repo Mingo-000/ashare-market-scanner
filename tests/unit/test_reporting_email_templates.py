@@ -68,6 +68,35 @@ class ReportingEmailTemplateTests(unittest.TestCase):
         self.assertIn("电力设备", draft["html_text"])
         self.assertIn("候选 1只", draft["plain_text"])
 
+    def test_1440_data_anomalies_render_as_table_and_empty_state_is_explicit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = {
+                "trade_date": "2026-12-09",
+                "overall_status": "PARTIAL",
+                "market_context": {},
+                "boards": [],
+                "failure_types": [{
+                    "type": "SINA_MARKET_CONTEXT",
+                    "status": "MISSING",
+                    "industry_sector_daily_coverage": "0/30",
+                    "concept_sector_daily_coverage": "0/80",
+                    "membership_sector_coverage": "0/110",
+                    "missing_files": ["industry_daily.csv", "concept_daily.csv"],
+                }],
+            }
+            draft = render_email(report, Path(temp), [])
+            html = draft["html_text"]
+            self.assertIn("三、数据异常", html)
+            self.assertIn("<table", html)
+            self.assertIn("<th", html)
+            self.assertIn("SINA_MARKET_CONTEXT", html)
+            self.assertIn("industry_daily.csv、concept_daily.csv", html)
+            self.assertNotIn("<ul", html)
+
+            report["failure_types"] = []
+            empty_draft = render_email(report, Path(temp), [])
+            self.assertIn("本次未发现数据异常", empty_draft["html_text"])
+
     def test_1530_template_keeps_intersection_wording(self):
         with tempfile.TemporaryDirectory() as temp:
             all_csv = Path(temp) / "all.csv"
