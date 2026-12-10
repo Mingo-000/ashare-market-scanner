@@ -209,7 +209,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
 
     html.append(
         "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作附加标签，不单独纳入候选。"
-        "评分仅用于排序，不代表成功概率。全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。</p>"
+        "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
     )
     if report.get("failure_types"):
         html.append("<h3 style='font-size:16px;margin:16px 0 6px'>三、数据异常</h3><ul style='padding-left:20px'>")
