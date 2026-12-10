@@ -7,6 +7,7 @@ from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
+from ashare.storage.daily_atomic import publish_daily_snapshot
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -180,7 +181,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             raise RuntimeError("Canonical "+BOARD+" universe unexpectedly small: "+str(len(universe))+
                                " (minimum "+str(minimums[BOARD])+")")
         errors=[]; results=[]; valid_rows=[]; invalid=0; received=0; valid=0
-        valid_expected_keys=set(); duplicate_rows=0; storage_conflicts=[]
+        valid_expected_keys=set(); duplicate_rows=0
         timeout_count=0; retry_count=0; slowest_request=0.0; progress_started=time.monotonic()
         empty_fields={}; invalid_examples=[]; missing_total=0; incomplete=0
         workers = daily_fetch_workers()
@@ -314,48 +315,29 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
-        # The canonical universe is read-only during daily-bar collection.
-        # Persist immediately after collection/validation; no later audit can block saving.
-        merged_by_key={}
-        for d in dates:
-            p=daily/(d+".csv")
-            if p.exists():
-                with p.open(newline="",encoding="utf-8-sig") as rf:
-                    for oldrow in csv.DictReader(rf):
-                        key=(oldrow.get("code",""),oldrow.get("date",""))
-                        if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
-        for row in valid_rows:
-            key=(row["code"],row["date"])
-            if key in merged_by_key:
-                oldrow=merged_by_key[key]
-                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
-                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
-                    continue
-            else: merged_by_key[key]=row
-        for d in dates:
-            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
-            target=daily/(d+".csv")
-            # Write a complete merged snapshot beside the target, fsync it, then
-            # atomically replace the file. A process interruption cannot leave a
-            # half-written daily CSV; existing valid rows remain in merged_by_key.
-            fd,temp_name=tempfile.mkstemp(prefix="."+d+".",suffix=".tmp",dir=daily)
-            try:
-                with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as wf:
-                    w=csv.DictWriter(wf,fieldnames=header)
-                    w.writeheader()
-                    w.writerows(sorted(rows,key=lambda x:x["code"]))
-                    wf.flush()
-                    os.fsync(wf.fileno())
-                os.replace(temp_name,target)
-            except Exception:
-                try: os.unlink(temp_name)
-                except FileNotFoundError: pass
-                raise
-        persisted_count=len(merged_by_key)
+        # Quality gate is evaluated before any authoritative CSV is published.
+        success=len(results); rate=success/len(universe)
+        coverage=(valid/expected_sessions) if expected_sessions else 0.0
+        passed=(coverage==1.0 and missing_total==0 and invalid==0 and duplicate_rows==0 and not errors)
+        publication_results=[]; persisted_count=0; overwritten_rows=0
+        manifest_path=""; manifest_sha256=""; dataset_version=""
+        if passed:
+            run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or ""
+            run_attempt=os.getenv("ASHARE_RUN_ATTEMPT") or os.getenv("GITHUB_RUN_ATTEMPT") or ""
+            code_sha=os.getenv("ASHARE_GITHUB_SHA") or os.getenv("GITHUB_SHA") or ""
+            dataset_version=(run_id+"-a"+run_attempt+"-"+code_sha[:12]) if run_id and run_attempt and code_sha else datetime.now(BJ).strftime("%Y%m%dT%H%M%S%f%z")
+            for d in dates:
+                item=publish_daily_snapshot(daily/(d+".csv"),by_date[d],board=BOARD,trade_date=d,
+                    collected_at_bj=report["tested_at_beijing"],collection_version=dataset_version,
+                    run_id=run_id,run_attempt=run_attempt,code_sha=code_sha)
+                publication_results.append(item); persisted_count+=item["row_count"]
+            overwritten_rows=sum(x["overwritten_rows"] for x in publication_results)
+            manifest_path=publication_results[-1]["manifest_path"]
+            manifest_sha256=publication_results[-1]["manifest_sha256"]
         success=len(results); rate=success/len(universe)
         coverage=(valid/expected_sessions) if expected_sessions else 0.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
-                duplicate_rows==0 and not errors and not storage_conflicts)
+                duplicate_rows==0 and not errors)
         failure_rows=[]
         error_by_code={str(x.get("code","")):x for x in errors}
         for item in results:
@@ -375,11 +357,11 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         report["failed_code_count"]=len(failure_rows)
         report.update({"processed_stocks":len(universe),"successful_stocks":success,
           "api_or_processing_errors":len(errors),"success_rate":round(rate,4),"expected_stock_session_records":expected_sessions,"valid_expected_stock_session_records":len(valid_expected_keys),"stock_session_coverage":round(coverage,6),
-          "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
+          "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,
           "empty_fields":empty_fields,"invalid_examples":invalid_examples,
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,"zero_data_stocks":zero_data_stocks,
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
-          "persisted_valid_rows":persisted_count,"errors_sample":errors[:100],
+          "persisted_valid_rows":persisted_count,"overwritten_rows":overwritten_rows,\n          "publication_status":"PUBLISHED" if passed else "BLOCKED_QUALITY_GATE",\n          "daily_manifest_path":manifest_path,"daily_manifest_sha256":manifest_sha256,\n          "dataset_version":dataset_version,"publication_details":publication_results,\n          "errors_sample":errors[:100],
           "request_timeouts":timeout_count,"request_retries":retry_count,
           "slowest_request_seconds":round(slowest_request,2),
           "elapsed_request_seconds":round(req_elapsed,1),
@@ -387,7 +369,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"No historical-universe audit. Current active board universe collected; empty results counted as zero. Data persisted immediately after collection. Invalid and duplicate records excluded, never fabricated. Existing stored rows retained on missing fetches; conflicting new rows do not overwrite stored rows."})
+          "note":"No historical-universe audit. Current active board universe collected. Daily CSVs are replaced only after a 100% quality pass; failed or incomplete runs preserve prior snapshots. Previous versions are SHA-archived and tracked in the board daily manifest."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
@@ -398,16 +380,10 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             release_connection_slot(connection_slot)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    # Daily incremental updates persist every valid row and must not block
-    # downstream selection because a small number of symbols are missing.
-    # Historical backfills keep the strict 100% gate unless explicitly opted in.
-    allow_partial = os.getenv("ALLOW_INCOMPLETE_DAILY", "false").lower() == "true"
     if report.get("fatal_error") is not None:
         raise SystemExit("Data collection failed: "+str(report.get("fatal_error")))
-    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE" and not allow_partial:
-        raise SystemExit("Data collection quality gate failed: "+str(report.get("verdict")))
-    if allow_partial and report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
-        print("DAILY_PARTIAL_DATA_PERSISTED: continuing with valid records; see report diagnostics.", flush=True)
+    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
+        raise SystemExit("Data collection quality gate failed; existing daily CSVs were preserved: "+str(report.get("verdict")))
     return report
 
 if __name__=="__main__": main()
