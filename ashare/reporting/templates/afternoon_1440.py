@@ -212,9 +212,12 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
             "status": board.get("status", "UNKNOWN"),
         })
 
+    # Only chart files that exist in this run feed both the name list and chart section.
     chart_candidates = []
     seen_chart_codes = set()
     for board in report.get("boards", []):
+        board_code = str(board.get("board", "")).strip()
+        board_name = str(board.get("board_name", board_code or "未知板块")).strip()
         for candidate in board.get("candidates", []):
             chart = candidate.get("chart_file")
             chart_path = Path(out_dir) / chart if chart else None
@@ -222,11 +225,16 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
                 continue
             code = str(candidate.get("code", "")).strip()
             name = str(candidate.get("name", "")).strip()
-            identity = code or name
-            if not identity or identity in seen_chart_codes:
+            identity = (board_code, code or name)
+            if not identity[1] or identity in seen_chart_codes:
                 continue
             seen_chart_codes.add(identity)
-            chart_candidates.append({"code": code, "name": name})
+            chart_candidates.append({
+                "board": board_code, "board_name": board_name,
+                "code": code, "name": name,
+                "score_total": candidate.get("score_total", "NA"),
+                "chart_path": chart_path,
+            })
 
     selection_text = (
         f"市场数据={'是' if collection_selection.get('collect_market') else '否'}；"
@@ -250,10 +258,14 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "评分仅用于候选排序，不代表成功概率；全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。",
     ]
-    plain.append(
-        f"图表股票名单（{len(chart_candidates)}只）：" +
-        "；".join(f"{item['code']} {item['name']}".strip() for item in chart_candidates)
-    )
+    plain.append(f"图表股票名单（仅含实际附图，{len(chart_candidates)}只）：")
+    for board in report.get("boards", []):
+        board_code = str(board.get("board", "")).strip()
+        board_name = str(board.get("board_name", board_code or "未知板块")).strip()
+        names = [f"{item['name']} {item['score_total']}分"
+                 for item in chart_candidates if item["board"] == board_code]
+        if names:
+            plain.append(f"- {board_name}：" + "；".join(names))
     if market_status not in ("PASS", "SUCCESS"):
         plain.append(f"注意：市场环境数据状态为 {market_status}，本邮件不以旧快照补齐。")
     for label, section in (("行业涨幅靠前", industry), ("概念涨幅靠前", concept)):
@@ -347,21 +359,47 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         f"<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>"
         f"四、图表股票名单（{len(chart_candidates)}只）</h3>"
     )
+    board_groups = [
+        (str(board.get("board", "")).strip(),
+         str(board.get("board_name", board.get("board", "未知板块"))).strip())
+        for board in report.get("boards", [])
+    ]
+    grouped_charts = {
+        code: [item for item in chart_candidates if item["board"] == code]
+        for code, _ in board_groups
+    }
     if chart_candidates:
-        html.append(
-            f"<table style='{_table_style(compact=True)}'><thead><tr>"
-            f"<th style='{_cell_style(header=True, compact=True)}'>序号</th>"
-            f"<th style='{_cell_style(header=True, compact=True)}'>股票代码</th>"
-            f"<th style='{_cell_style(header=True, compact=True)}'>股票名称</th>"
-            f"</tr></thead><tbody>"
-        )
-        for index, item in enumerate(chart_candidates, start=1):
-            shade = index % 2 == 0
+        html.append(f"<table style='{_table_style(compact=True)}'><thead><tr>")
+        for _, board_name in board_groups:
             html.append(
-                f"<tr><td style='{_cell_style(compact=True, shade=shade)}'>{index}</td>"
-                f"<td style='{_cell_style(compact=True, shade=shade)}'>{escape(item['code'])}</td>"
-                f"<td style='{_cell_style(compact=True, shade=shade)}'><b>{escape(item['name'])}</b></td></tr>"
+                f"<th colspan='2' style='{_cell_style(header=True, compact=True)};text-align:center'>"
+                f"{escape(board_name)}</th>"
             )
+        html.append("</tr><tr>")
+        for _ in board_groups:
+            html.append(
+                f"<th style='{_cell_style(header=True, compact=True)}'>股票名称</th>"
+                f"<th style='{_cell_style(header=True, compact=True, right=True)}'>评分</th>"
+            )
+        html.append("</tr></thead><tbody>")
+        row_count = max((len(items) for items in grouped_charts.values()), default=0)
+        for row_index in range(row_count):
+            shade = row_index % 2 == 0
+            html.append("<tr>")
+            for board_code, _ in board_groups:
+                items = grouped_charts.get(board_code, [])
+                if row_index < len(items):
+                    item = items[row_index]
+                    html.append(
+                        f"<td style='{_cell_style(compact=True, shade=shade)}'>{escape(item['name'])}</td>"
+                        f"<td style='{_cell_style(compact=True, right=True, shade=shade)}'><b>{escape(str(item['score_total']))}</b></td>"
+                    )
+                else:
+                    html.append(
+                        f"<td style='{_cell_style(compact=True, shade=shade)}'>—</td>"
+                        f"<td style='{_cell_style(compact=True, right=True, shade=shade)}'>—</td>"
+                    )
+            html.append("</tr>")
         html.append("</tbody></table>")
     else:
         html.append("<p style='color:#718096'>本次没有实际生成并附带的个股图表。</p>")
@@ -370,38 +408,24 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "五、个股图表</h3>"
     )
 
-    for board in report.get("boards", []):
-        html.append(
-            f"<h3 style='font-size:16px;margin:18px 0 6px'>{escape(str(board.get('board_name', board.get('board', '板块'))))}"
-            f"｜候选 {board.get('candidate_count', 0)}只｜FAIL {board.get('failed_count', 0)}</h3>"
-        )
-        if not board.get("candidates"):
-            html.append("<p style='color:#718096'>无候选股。</p>")
+    for board_code, board_name in board_groups:
+        board_candidates = grouped_charts.get(board_code, [])
+        if not board_candidates:
             continue
-        for candidate in board["candidates"]:
-            code, name = str(candidate["code"]), str(candidate["name"])
+        html.append(f"<h3 style='font-size:16px;margin:18px 0 6px'>{escape(board_name)}</h3>")
+        for candidate in board_candidates:
+            code, name = candidate["code"], candidate["name"]
             html.append(
-                f"<h4 style='font-size:14px;margin:12px 0 4px'>{escape(code)} {escape(name)}｜"
-                f"{escape('/'.join(candidate.get('types', [])))}｜评分 {candidate.get('score_total', 'NA')}/100</h4>"
+                f"<h4 style='font-size:14px;margin:12px 0 4px'>"
+                f"{escape(name)}｜评分 {escape(str(candidate['score_total']))}/100</h4>"
             )
+            chart_path = candidate["chart_path"]
+            cid = f"daily-{board_code}-{code}"
             html.append(
-                f"<p style='margin:0 0 6px;color:#526173;font-size:12px'>形态 {candidate.get('score_shape', 'NA')}/30｜"
-                f"成交量 {candidate.get('score_volume', 'NA')}/25｜MA5位置 {candidate.get('score_ma5', 'NA')}/20｜"
-                f"K线质量 {candidate.get('score_candle', 'NA')}/15｜价格位置 {candidate.get('score_price', 'NA')}/10</p>"
+                f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' "
+                "style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 20px'>"
             )
-            chart = candidate.get("chart_file")
-            chart_path = Path(out_dir) / chart if chart else None
-            if chart_path and chart_path.is_file():
-                cid = f"daily-{board.get('board', 'board')}-{code}"
-                html.append(
-                    f"<img src='cid:{cid}' alt='{escape(code)} {escape(name)} 三个月日线图' "
-                    "style='display:block;width:100%;max-width:820px;height:auto;margin:8px 0 20px'>"
-                )
-                inline_images.append((cid, chart_path.name, _optimize_inline_chart(chart_path.read_bytes()), "png"))
-            elif candidate.get("chart_status") == "NOT_SELECTED_CAPACITY":
-                html.append("<p style='color:#718096;font-size:12px'>未入选图片容量配额，候选资格和明细不受影响。</p>")
-            else:
-                html.append(f"<p style='color:#9a3412;font-size:12px'>未生成图表：{escape(str(candidate.get('chart_error', '未生成图表')))}</p>")
+            inline_images.append((cid, chart_path.name, _optimize_inline_chart(chart_path.read_bytes()), "png"))
     html.append(
         "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
         "邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
