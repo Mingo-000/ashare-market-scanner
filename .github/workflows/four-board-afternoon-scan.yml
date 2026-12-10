@@ -21,20 +21,6 @@ on:
         required: true
         type: string
         default: "14:40"
-      market_context_version:
-        description: "Sina snapshot version; must not be later than the selected 5-minute cutoff"
-        required: true
-        type: choice
-        options:
-          - "0926"
-          - "0945"
-          - "1030"
-          - "1045"
-          - "1110"
-          - "1420"
-          - "1440"
-          - "1530"
-        default: "1440"
       board_selection:
         description: "ALL or comma-separated SH,SZ,CY,STAR"
         required: false
@@ -79,7 +65,6 @@ jobs:
       COLLECT_MARKET: ${{ inputs.collect_market }}
       COLLECT_INTRADAY: ${{ inputs.collect_intraday }}
       COLLECTION_TIME: ${{ inputs.collection_time || '14:40' }}
-      MARKET_CONTEXT_VERSION: ${{ inputs.market_context_version || '1440' }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
       ASHARE_TASK: afternoon-scan
