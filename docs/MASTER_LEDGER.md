@@ -1136,3 +1136,11 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - 新浪行业/概念行情：14:40已有文件不再触发请求；复用前检查CSV字段、交易日、版本、Sina来源、板块身份、重复项、关键行情字段及采集时间。1440版本要求采集时间在交易日14:40至14:45之间。若文件不存在，只允许在交易日当天14:40至14:45窗口内实时采集；历史日期或延迟启动且无文件时直接FAIL，不向新浪请求当前行情冒充历史快照。合格文件由本次运行生成新的PASS receipt并绑定文件SHA；不合格文件FAIL且不自动重新请求或覆盖。14:40 MarketIndexCollector每个Sina endpoint最多2次请求（首次+一次重试）；403/429沿用立即熔断。
 - 离线测试新增：有效14:40旧文件零请求复用、无效文件不重新请求、14:40 collector重试上限；14:40 validation_only工作流增加`tests.unit.test_market_context_sina`。
 - 本轮没有启动任何真实行情采集，没有请求新浪或腾讯，没有发邮件，没有修改正式schedule或清理数据。状态：`IMPLEMENTED / OFFLINE_VALIDATION_PENDING / REAL_COLLECTION_NOT_RUN`。下一步只允许运行14:40 workflow的`validation_only=true`离线验证，并将`collect_market=false`、`collect_intraday=false`、`send_email=false`；全部通过后再由用户批准一次真实历史日期完整链路测试。
+
+## 2026-12-10 14:40历史回放市场快照缺失状态修复
+
+- 修复基线：历史测试Run `48443114714`，原代码SHA `bd737992a9c136ebc31b9459682af66fbff93df1`。该Run四板块腾讯5分钟数据均100%覆盖、分析完成；由于没有2026-12-09的Sina 14:40快照，采集器按保护规则拒绝在次日请求实时Sina数据，但把“历史快照不存在”记为FAIL，导致诊断报告被质量门禁阻断。
+- 修复行为：历史/延迟14:40快照不存在时，采集器返回`MISSING`并保留审计报告，HTTP请求数为0；collection receipt绑定当前Run ID、Attempt、Commit SHA及审计报告SHA。凭证验证只允许将该receipt识别为`MARKET_SNAPSHOT_MISSING`，不允许它授权任何市场行情文件读取；如MISSING receipt同时声称有snapshot_path，验证仍FAIL。
+- 14:40分析将经当前Run/Attempt/Commit和审计报告SHA验证的市场快照缺失状态传递为`market_context.status=MISSING`，不调用市场分析、不读取旧快照。腾讯四板块仍按原有本次采集manifest/板块SHA校验后分析。报告整体标记`PARTIAL`、数据质量标记FAIL、failure_types说明市场环境MISSING；报告工件质量门禁可通过时允许诊断归档，邮件仍受`send_email=false`控制。
+- 新增/更新测试：历史Sina 1440缺失快照MISSING且零请求；MISSING receipt可作为诊断状态验证；MISSING receipt不得携带或授权snapshot_path。现有报告生命周期已允许`MISSING`市场状态。
+- 本轮只改14:40相关代码和测试；未运行真实行情采集、未请求新浪/腾讯、未发送邮件、未启动归档、未修改schedule/外部定时器、未删除或覆盖行情数据。代码已提交main，离线验证待执行；在专项validation_only通过前，不得再次启动真实历史采集。
