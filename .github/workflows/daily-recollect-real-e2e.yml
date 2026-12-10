@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: daily-recollect-real-e2e-\${{ github.ref }}
+  group: daily-recollect-real-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   real-baostock-isolated-recollect:
-    name: "Real BaoStock isolated recollect — \${{ matrix.board }}"
+    name: "Real BaoStock isolated recollect — ${{ matrix.board }}"
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 90
     strategy:
@@ -25,25 +25,25 @@ jobs:
       matrix:
         board: [main_sh, main_sz, chinext, star]
     env:
-      BOARD: \${{ matrix.board }}
+      BOARD: ${{ matrix.board }}
       AS_OF_DATE: "2026-12-08"
       HISTORY_DAYS: "1"
       DAILY_FETCH_WORKERS: "1"
       ASHARE_RUNTIME_MODE: cloud
-      ASHARE_CLOUD_ASSET_ROOT: \${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: filesystem
       ASHARE_STORAGE_REQUIRE_MOUNT: "false"
-      SOURCE_DATA_ROOT: \${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RUN_ID: \${{ github.run_id }}
-      ASHARE_RUN_ATTEMPT: \${{ github.run_attempt }}
-      ASHARE_GITHUB_SHA: \${{ github.sha }}
+      SOURCE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_RUN_ATTEMPT: ${{ github.run_attempt }}
+      ASHARE_GITHUB_SHA: ${{ github.sha }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     steps:
       - name: Checkout exact development commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
@@ -238,11 +238,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: daily-recollect-e2e-\${{ matrix.board }}
+          name: daily-recollect-e2e-${{ matrix.board }}
           path: |
-            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/data/boards/\${{ matrix.board }}/daily/**
-            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/results/**
-            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/source_before.json
-            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/verification.json
+            ${{ runner.temp }}/daily-recollect-real-e2e-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.board }}/data/boards/${{ matrix.board }}/daily/**
+            ${{ runner.temp }}/daily-recollect-real-e2e-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.board }}/results/**
+            ${{ runner.temp }}/daily-recollect-real-e2e-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.board }}/source_before.json
+            ${{ runner.temp }}/daily-recollect-real-e2e-${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.board }}/verification.json
           if-no-files-found: warn
           retention-days: 7
