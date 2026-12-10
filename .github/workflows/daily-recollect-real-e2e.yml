@@ -1,0 +1,248 @@
+name: "Daily Recollect Real BaoStock Isolation E2E"
+
+on:
+  push:
+    branches:
+      - fix/daily-recollect-merge-semantics
+    paths:
+      - ".github/workflows/daily-recollect-real-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-recollect-real-e2e-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  real-baostock-isolated-recollect:
+    name: "Real BaoStock isolated recollect — \${{ matrix.board }}"
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        board: [main_sh, main_sz, chinext, star]
+    env:
+      BOARD: \${{ matrix.board }}
+      AS_OF_DATE: "2026-12-08"
+      HISTORY_DAYS: "1"
+      DAILY_FETCH_WORKERS: "1"
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: \${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: filesystem
+      ASHARE_STORAGE_REQUIRE_MOUNT: "false"
+      SOURCE_DATA_ROOT: \${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RUN_ID: \${{ github.run_id }}
+      ASHARE_RUN_ATTEMPT: \${{ github.run_attempt }}
+      ASHARE_GITHUB_SHA: \${{ github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    steps:
+      - name: Checkout exact development commit
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+
+      - name: Prepare isolated data root and copy read-only baselines
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/daily-recollect-real-e2e-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/$BOARD"
+          SOURCE="$(realpath "$SOURCE_DATA_ROOT")"
+          test -d "$SOURCE"
+          test ! -e "$ROOT"
+          mkdir -p "$ROOT/data/boards/$BOARD/daily" "$ROOT/data/boards/$BOARD" "$ROOT/data/universe" "$ROOT/results" "$ROOT/research" "$ROOT/diagnostics"
+          test "$(realpath "$ROOT")" != "$SOURCE"
+          case "$(realpath "$ROOT")/" in "$SOURCE/"*) echo "Isolation root must not be inside production data root"; exit 1;; esac
+
+          UNIVERSE_SOURCE="$SOURCE/boards/$BOARD/universe.csv"
+          test -f "$UNIVERSE_SOURCE"
+          test ! -L "$UNIVERSE_SOURCE"
+          cp -- "$UNIVERSE_SOURCE" "$ROOT/data/boards/$BOARD/universe.csv"
+
+          UNIVERSE_MANIFEST_SOURCE="$SOURCE/universe/current_manifest.json"
+          if [[ -f "$UNIVERSE_MANIFEST_SOURCE" && ! -L "$UNIVERSE_MANIFEST_SOURCE" ]]; then
+            cp -- "$UNIVERSE_MANIFEST_SOURCE" "$ROOT/data/universe/current_manifest.json"
+          fi
+
+          EXISTING_SOURCE="$SOURCE/boards/$BOARD/daily/2026-12-08.csv"
+          EXISTING_PRESENT=false
+          EXISTING_SHA=""
+          if [[ -e "$EXISTING_SOURCE" ]]; then
+            test -f "$EXISTING_SOURCE"
+            test ! -L "$EXISTING_SOURCE"
+            cp -- "$EXISTING_SOURCE" "$ROOT/data/boards/$BOARD/daily/2026-12-08.csv"
+            EXISTING_PRESENT=true
+            EXISTING_SHA="$(sha256sum "$EXISTING_SOURCE" | awk '{print $1}')"
+          fi
+
+          UNIVERSE_SHA="$(sha256sum "$UNIVERSE_SOURCE" | awk '{print $1}')"
+          UNIVERSE_MANIFEST_SHA=""
+          if [[ -f "$UNIVERSE_MANIFEST_SOURCE" ]]; then
+            UNIVERSE_MANIFEST_SHA="$(sha256sum "$UNIVERSE_MANIFEST_SOURCE" | awk '{print $1}')"
+          fi
+          export ROOT EXISTING_PRESENT EXISTING_SHA UNIVERSE_SHA UNIVERSE_MANIFEST_SHA SOURCE
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ROOT"])
+          payload = {
+              "board": os.environ["BOARD"],
+              "trade_date": os.environ["AS_OF_DATE"],
+              "production_data_root_read_only": os.environ["SOURCE"],
+              "production_daily_csv_present": os.environ["EXISTING_PRESENT"] == "true",
+              "production_daily_csv_sha256_before": os.environ["EXISTING_SHA"] or None,
+              "production_universe_csv_sha256": os.environ["UNIVERSE_SHA"],
+              "production_universe_manifest_sha256": os.environ["UNIVERSE_MANIFEST_SHA"] or None,
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "code_sha": os.environ["GITHUB_SHA"],
+              "isolation_root": str(root),
+          }
+          (root / "source_before.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          {
+            echo "ISOLATION_ROOT=$ROOT"
+            echo "ASHARE_DATA_ROOT=$ROOT/data"
+            echo "ASHARE_RESULTS_ROOT=$ROOT/results"
+            echo "ASHARE_RESEARCH_ROOT=$ROOT/research"
+            echo "ASHARE_DIAGNOSTICS_ROOT=$ROOT/diagnostics"
+          } >> "$GITHUB_ENV"
+
+          echo "Prepared isolated root: $ROOT"
+          echo "Production data root was only read; all collector outputs are redirected to the isolated root."
+
+      - name: Compile and run atomic persistence tests before network collection
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/storage/daily_atomic.py ashare/collectors/daily.py
+          python -m unittest tests.unit.test_daily_atomic_persistence -v
+
+      - name: Collect real BaoStock daily bars into isolated directory
+        run: python -m ashare.collectors.daily
+
+      - name: Verify CSV, Manifest, archived baseline and production immutability
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ISOLATION_ROOT SOURCE_DATA_ROOT BOARD AS_OF_DATE
+          python - <<'PY'
+          import csv, hashlib, json, os
+          from pathlib import Path
+
+          root = Path(os.environ["ISOLATION_ROOT"]).resolve()
+          source = Path(os.environ["SOURCE_DATA_ROOT"]).resolve()
+          board = os.environ["BOARD"]
+          trade_date = os.environ["AS_OF_DATE"]
+          daily = root / "data" / "boards" / board / "daily"
+          target = daily / f"{trade_date}.csv"
+          manifest_path = daily / "manifest.json"
+          report_path = root / "results" / "board-daily-collection" / os.environ["GITHUB_RUN_ID"] / f"{board}_baostock_report.json"
+          source_daily = source / "boards" / board / "daily" / f"{trade_date}.csv"
+          source_before = json.loads((root / "source_before.json").read_text(encoding="utf-8"))
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          entry = manifest["dates"][trade_date]
+          current = entry["current"]
+
+          def sha(path):
+              h = hashlib.sha256()
+              with path.open("rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          assert root in target.resolve().parents, f"CSV escaped isolation root: {target}"
+          assert root in manifest_path.resolve().parents, f"Manifest escaped isolation root: {manifest_path}"
+          assert target.is_file() and manifest_path.is_file()
+          csv_sha = sha(target)
+          manifest_sha = sha(manifest_path)
+          assert current["sha256"] == csv_sha, "Manifest current CSV SHA mismatch"
+          assert current["row_count"] == sum(1 for _ in target.open(encoding="utf-8-sig")) - 1, "Manifest row count mismatch"
+          assert report["verdict"] == "PASS_100_PERCENT_COVERAGE", f"Collector quality gate did not pass: {report['verdict']}"
+          assert report["daily_manifest_sha256"] == manifest_sha, "Collector report Manifest SHA mismatch"
+          assert report["daily_manifest_path"] == str(manifest_path), "Collector report Manifest path mismatch"
+
+          previous_sha = source_before["production_daily_csv_sha256_before"]
+          archived_path = None
+          if source_before["production_daily_csv_present"]:
+              assert previous_sha, "Production baseline SHA was not captured"
+              assert current["previous_sha256"] == previous_sha, "Published version did not reference the copied production baseline"
+              old_records = [x for x in entry.get("versions", []) if x.get("sha256") == previous_sha]
+              assert old_records, "Previous production CSV was not recorded in Manifest history"
+              archived_path = Path(old_records[-1]["archived_file"])
+              assert root in archived_path.resolve().parents, "Archived baseline escaped isolation root"
+              assert archived_path.is_file() and sha(archived_path) == previous_sha, "Archived baseline SHA mismatch"
+              assert source_daily.is_file() and sha(source_daily) == previous_sha, "Production CSV changed during isolated test"
+          else:
+              assert current.get("previous_sha256") in (None, ""), "Unexpected previous SHA when no production baseline existed"
+
+          with target.open(newline="", encoding="utf-8-sig") as f:
+              reader = csv.DictReader(f)
+              rows = list(reader)
+              assert reader.fieldnames == ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "tradestatus"]
+              assert all(r["date"] == trade_date for r in rows)
+              assert len({r["code"] for r in rows}) == len(rows)
+
+          payload = {
+              "status": "PASS",
+              "board": board,
+              "trade_date": trade_date,
+              "verdict": report["verdict"],
+              "collection_universe_date": report.get("collection_universe_date"),
+              "universe_count": report.get("universe_count"),
+              "processed_stocks": report.get("processed_stocks"),
+              "successful_stocks": report.get("successful_stocks"),
+              "expected_stock_session_records": report.get("expected_stock_session_records"),
+              "valid_expected_stock_session_records": report.get("valid_expected_stock_session_records"),
+              "stock_session_coverage": report.get("stock_session_coverage"),
+              "csv_rows": len(rows),
+              "csv_bytes": target.stat().st_size,
+              "csv_sha256": csv_sha,
+              "manifest_sha256": manifest_sha,
+              "previous_production_csv_sha256": previous_sha,
+              "archived_previous_path": str(archived_path) if archived_path else None,
+              "overwritten_rows": current.get("overwritten_rows"),
+              "inserted_rows": current.get("inserted_rows"),
+              "removed_rows": current.get("removed_rows"),
+              "source_production_csv_unchanged": True if previous_sha else None,
+              "isolation_root": str(root),
+              "report_path": str(report_path),
+          }
+          (root / "verification.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          summary = [
+              f"### {board} — {trade_date}",
+              f"- Result: PASS ({report['verdict']})",
+              f"- Current universe date: {report.get('collection_universe_date')}",
+              f"- Stocks: {report.get('universe_count')} expected / {report.get('successful_stocks')} processed successfully",
+              f"- Rows: {len(rows)}; coverage: {report.get('stock_session_coverage')}",
+              f"- CSV SHA-256: {csv_sha}",
+              f"- Manifest SHA-256: {manifest_sha}",
+              f"- Previous production CSV: {previous_sha or 'not present; first isolated publication'}",
+              f"- Archived previous CSV: {str(archived_path) if archived_path else 'not applicable'}",
+              f"- Overwritten / inserted / removed rows: {current.get('overwritten_rows')} / {current.get('inserted_rows')} / {current.get('removed_rows')}",
+              "- Production data was read-only; all writes remained under the isolated directory.",
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(summary) + "\n")
+          print(json.dumps(payload, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload isolated CSV, Manifest and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-recollect-e2e-\${{ matrix.board }}
+          path: |
+            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/data/boards/\${{ matrix.board }}/daily/**
+            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/results/**
+            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/source_before.json
+            \${{ runner.temp }}/daily-recollect-real-e2e-\${{ github.run_id }}-\${{ github.run_attempt }}/\${{ matrix.board }}/verification.json
+          if-no-files-found: warn
+          retention-days: 7
