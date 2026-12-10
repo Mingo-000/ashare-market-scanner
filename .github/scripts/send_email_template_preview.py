@@ -41,7 +41,7 @@ def main() -> None:
         auction = build_auction_report(
             trade_date, auction_rows, root / "auction",
             market_context={"status": "PASS", "collection_status": "PASS",
-                            "data_quality_status": "PASS", "failure_types": []},
+                            "data_quality_status": "PASS", "input_completeness_status": "AVAILABLE", "failure_types": []},
         )
         auction_draft = auction["email_draft"]
         auction_draft["subject"] = "[模板测试09:26] " + auction_draft["subject"]
