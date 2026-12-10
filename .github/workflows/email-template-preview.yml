@@ -7,13 +7,13 @@ on:
         description: "待测试模板分支或40位SHA"
         required: true
         type: string
-        default: "feat/shared-email-layout-0926-0945-1530"
+        default: "4d874335eeb92847fe8dbe6e2ef801744f99037a"
 
 permissions:
   contents: read
 
 concurrency:
-  group: email-template-preview-\${{ github.run_id }}
+  group: email-template-preview-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -21,18 +21,25 @@ jobs:
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 30
     env:
-      SMTP_HOST: \${{ secrets.SMTP_HOST }}
-      SMTP_PORT: \${{ secrets.SMTP_PORT }}
-      SMTP_USER: \${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: \${{ secrets.SMTP_PASSWORD }}
-      EMAIL_TO: \${{ secrets.EMAIL_TO }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      EMAIL_TO: ${{ secrets.EMAIL_TO }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     steps:
+      - name: Checkout test harness from the dispatched main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: test-harness
+          persist-credentials: false
+
       - name: Checkout isolated template source
         uses: actions/checkout@v4
         with:
-          ref: \${{ inputs.template_ref }}
+          ref: ${{ inputs.template_ref }}
           path: template-source
           persist-credentials: false
 
@@ -43,7 +50,7 @@ jobs:
       - name: Verify mail secrets and run the three focused reporting tests
         working-directory: template-source
         env:
-          PYTHONPATH: \${{ github.workspace }}/template-source
+          PYTHONPATH: ${{ github.workspace }}/template-source
         run: |
           set -euo pipefail
           for key in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_TO; do
@@ -55,10 +62,10 @@ jobs:
       - name: Generate three fixture-based emails and send to configured test recipient
         working-directory: template-source
         env:
-          PYTHONPATH: \${{ github.workspace }}/template-source
-        run: python "\${{ github.workspace }}/.github/scripts/send_email_template_preview.py"
+          PYTHONPATH: ${{ github.workspace }}/template-source
+        run: python "${{ github.workspace }}/test-harness/.github/scripts/send_email_template_preview.py"
 
       - name: Record tested source SHA
         run: |
-          echo "Template source ref: \${{ inputs.template_ref }}"
+          echo "Template source ref: ${{ inputs.template_ref }}"
           echo "Template source SHA: $(git -C template-source rev-parse HEAD)"
