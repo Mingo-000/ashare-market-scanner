@@ -28,6 +28,11 @@ on:
         required: true
         type: boolean
         default: false
+      remove_invalid_sina_snapshot:
+        description: "One-time removal of the invalid 2026-12-09 15:30 Sina sector snapshot; only effective with trade_date=2026-12-09"
+        required: true
+        type: boolean
+        default: false
       trade_date:
         description: "Trading date (Beijing time)"
         required: false
@@ -86,6 +91,34 @@ jobs:
       - name: Verify persistent cloud dependencies (Sina market-context and calendar dependencies only when unavailable)
         run: |
           python -c "import requests, baostock"
+      - name: Remove only the explicitly authorized invalid 2026-12-09 Sina snapshot
+        if: ${{ inputs.remove_invalid_sina_snapshot && inputs.trade_date == '2026-12-09' && inputs.collect_market && !inputs.validation_only }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          data_root = Path(os.environ["ASHARE_DATA_ROOT"]).resolve()
+          target = (data_root / "market_context" / "sina_sectors" / "daily" / "2026-12-09_1530.csv").resolve()
+          if data_root not in target.parents:
+              raise SystemExit(f"Refusing path outside ASHARE_DATA_ROOT: {target}")
+          if target.name != "2026-12-09_1530.csv" or target.parent.name != "daily":
+              raise SystemExit(f"Refusing unexpected target: {target}")
+          if target.exists():
+              if not target.is_file():
+                  raise SystemExit(f"Refusing non-file target: {target}")
+              raw = target.read_bytes()
+              print(f"PRE_DELETE path={target} bytes={len(raw)} sha256={hashlib.sha256(raw).hexdigest()}")
+              print("PRE_DELETE_HEADER=" + raw.splitlines()[0][:500].decode("utf-8", errors="replace") if raw else "PRE_DELETE_EMPTY_FILE")
+              target.unlink()
+          else:
+              print(f"TARGET_ALREADY_ABSENT path={target}")
+          if target.exists():
+              raise SystemExit(f"Deletion verification failed: {target}")
+          print(f"DELETE_VERIFIED path={target} exists=false")
+          PY
       - name: Collect all-market industry and concept context
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
