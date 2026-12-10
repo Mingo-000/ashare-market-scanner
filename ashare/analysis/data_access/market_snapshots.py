@@ -59,7 +59,7 @@ def resolve_market_context_files(
         current_seconds = seconds_from_version(snapshot_version)
         candidates = []
         for path in (base / "daily").glob("*.csv"):
-            if len(path.stem) < 16 or path.stem[:10] >= trade_date or path.stem[10:11] != "_":
+            if len(path.stem) < 15 or path.stem[:10] >= trade_date or path.stem[10:11] != "_":
                 continue
             previous_seconds = seconds_from_version(path.stem[11:])
             if previous_seconds is not None:
