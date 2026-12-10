@@ -39,11 +39,44 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
     plain="\n".join([f"A股收盘筛选｜{date}",f"数据质量状态：{ds}",selection,f"日线覆盖：{coverage}",f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只","筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",f"市场环境数据：{ms}",f"行业涨跌均值：{industry.get('average_change_pct','—')}%；概念涨跌均值：{concept.get('average_change_pct','—')}%。",f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。"])
     return {"subject":f"A股收盘筛选｜沪深主板AB形态∩涨停｜{date}","plain_text":plain,"html_text":body,"inline_images":images,"attachments":[(Path(all_csv).name,Path(all_csv).read_bytes(),"csv"),(Path(candidate_csv).name,Path(candidate_csv).read_bytes(),"csv")]}
 
-def render_markdown(report:Mapping[str,Any])->str:
-    s=report.get("collection_selection",{}); aliases={"main_sh":"SH","main_sz":"SZ","chinext":"CY","star":"STAR"}; boards=",".join(aliases.get(x,x) for x in s.get("board_selection",[])) or "未选择"
-    lines=[f"# A股收盘筛选｜{report.get('trade_date','UNKNOWN')}","",f"- 数据质量状态：{report.get('data_quality_status','UNASSESSED')}",f"- 采集范围：市场数据={'是' if s.get('collect_market') else '否'}；个股日线={'是' if s.get('collect_daily') else '否'}；板块={boards}",f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count',0)}只",f"- 次日竞价涨停池：{report.get('limit_up_pool_count',0)}只",f"- 市场环境状态：{report.get('market_context',{}).get('collection_status',report.get('market_context',{}).get('status','MISSING'))}",f"- 日线覆盖：{report.get('daily_bar_coverage',{}).get('covered_stocks',0)}/{report.get('daily_bar_coverage',{}).get('expected_stocks',0)}","","## 采集失败明细",""]
-    for f in report.get("failure_types",[]): lines.append(f"- {f.get('type')}｜{f.get('board','-')}｜{f.get('status')}｜覆盖 {f.get('covered_stocks',f.get('covered_sectors','-'))}/{f.get('expected_stocks',f.get('expected_sectors','-'))}")
-    lines.extend(["","## 候选股票（仅A/B形态与收盘涨停交集）",""])
-    for r in report.get("candidates",[]): lines.append(f"- {r.get('board')} {r.get('code')} {r.get('name')}｜{' / '.join(r.get('types',[]))}｜收盘 {r.get('close','NA')}｜涨停价 {r.get('limit_price','NA')}｜量比 {r.get('volume_ratio','NA')}｜MA5乖离 {r.get('ma5_deviation_pct','NA')}%")
-    lines.extend(["","## 口径说明","- 邮件候选严格为沪深主板既有A/B（A或B）与收盘涨停的交集，不是并集。","- close_candidates.csv保留交集候选；limit_up_candidates.csv保留全部收盘涨停股供次日09:25竞价分析。","- 本报告不改变策略筛选、评分或交易规则。"])
-    return "\n".join(lines)+"\n"
+def render_markdown(report: Mapping[str, Any]) -> str:
+    selection = report.get("collection_selection", {})
+    board_aliases = {"main_sh": "SH", "main_sz": "SZ", "chinext": "CY", "star": "STAR"}
+    selected_board_text = ",".join(
+        board_aliases.get(item, item) for item in selection.get("board_selection", [])
+    ) or "未选择"
+    selection_line = (
+        f"- 采集范围：市场数据={'是' if selection.get('collect_market') else '否'}；"
+        f"个股日线={'是' if selection.get('collect_daily') else '否'}；板块={selected_board_text}"
+    )
+    lines = [f"# A股收盘筛选｜{report.get('trade_date', 'UNKNOWN')}", "",
+        f"- 数据质量状态：{report.get('data_quality_status', 'UNASSESSED')}",
+        selection_line,
+        f"- 沪深主板AB形态与收盘涨停交集：{report.get('candidate_count', 0)}只",
+        f"- 次日竞价涨停池：{report.get('limit_up_pool_count', 0)}只",
+        f"- 市场环境状态：{report.get('market_context', {}).get('collection_status', report.get('market_context', {}).get('status', 'MISSING'))}",
+        f"- 日线覆盖：{report.get('daily_bar_coverage', {}).get('covered_stocks', 0)}/{report.get('daily_bar_coverage', {}).get('expected_stocks', 0)}"
+        + (f"（{report.get('daily_bar_coverage', {}).get('coverage_ratio'):.2%}）" if isinstance(report.get('daily_bar_coverage', {}).get('coverage_ratio'), (int, float)) else ""),
+        "", "## 采集失败明细", ""]
+    for failure in report.get("failure_types", []):
+        covered=failure.get("covered_stocks", failure.get("covered_sectors", "-"))
+        expected=failure.get("expected_stocks", failure.get("expected_sectors", "-"))
+        ratio=failure.get("coverage_ratio")
+        ratio_text=f"｜比例 {ratio:.2%}" if isinstance(ratio,(int,float)) else ""
+        industry_ratio = failure.get("industry_sector_daily_coverage")
+        concept_ratio = failure.get("concept_sector_daily_coverage")
+        membership_ratio = failure.get("membership_sector_coverage")
+        detail = (
+            (f"｜行业 {industry_ratio:.2%}" if isinstance(industry_ratio, (int, float)) else "")
+            + (f"｜概念 {concept_ratio:.2%}" if isinstance(concept_ratio, (int, float)) else "")
+            + (f"｜成分 {membership_ratio:.2%}" if isinstance(membership_ratio, (int, float)) else "")
+        )
+        lines.append(f"- {failure.get('type')}｜{failure.get('board', '-')}｜{failure.get('status')}｜覆盖 {covered}/{expected}{ratio_text}{detail}")
+    lines.extend(["", "## 候选股票（仅A/B形态与收盘涨停交集）", ""])
+    for r in report.get("candidates", []):
+        lines.append(f"- {r.get('board')} {r.get('code')} {r.get('name')}｜{' / '.join(r.get('types', []))}｜收盘 {r.get('close', 'NA')}｜涨停价 {r.get('limit_price', 'NA')}｜量比 {r.get('volume_ratio', 'NA')}｜MA5乖离 {r.get('ma5_deviation_pct', 'NA')}%")
+    lines.extend(["", "## 口径说明",
+        "- 邮件候选严格为沪深主板既有A/B（A或B）与收盘涨停的交集，不是并集。",
+        "- close_candidates.csv保留交集候选；limit_up_candidates.csv保留全部收盘涨停股供次日09:25竞价分析。",
+        "- 本报告不改变策略筛选、评分或交易规则。"])
+    return "\n".join(lines) + "\n"
