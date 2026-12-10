@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from html import escape
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -430,11 +431,32 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
         "邮件附件：候选股票明细.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
     )
-    email_csv_paths = [Path(item) for item in csv_paths if Path(item).name == "候选股票明细.csv"]
+    # Compact four-column CSV attachment: one board per column, stock name + score only.
+    attachment_stream = StringIO(newline="")
+    attachment_writer = csv.writer(attachment_stream, lineterminator="\n")
+    attachment_writer.writerow([
+        str(board.get("board_name", board.get("board", "未知板块")))
+        for board in report.get("boards", [])
+    ])
+    board_candidates = [
+        list(board.get("candidates", []))
+        for board in report.get("boards", [])
+    ]
+    attachment_row_count = max((len(items) for items in board_candidates), default=0)
+    for row_index in range(attachment_row_count):
+        row = []
+        for items in board_candidates:
+            if row_index < len(items):
+                item = items[row_index]
+                row.append(f"{item.get('name', '')} {item.get('score_total', 'NA')}分")
+            else:
+                row.append("")
+        attachment_writer.writerow(row)
+    compact_attachment = attachment_stream.getvalue().encode("utf-8-sig")
     return {
         "subject": f"A股时点筛选｜三个月日线图｜{date}",
         "plain_text": "\n".join(plain),
         "html_text": "\n".join(html),
         "inline_images": inline_images,
-        "attachments": [(item.name, item.read_bytes(), "csv") for item in email_csv_paths],
+        "attachments": [("候选股票名单.csv", compact_attachment, "csv")],
     }
