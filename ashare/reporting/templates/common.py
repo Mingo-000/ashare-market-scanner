@@ -5,7 +5,7 @@ from typing import Any, Mapping, Sequence
 def _table_style(compact=False):
     return "width:100%;border-collapse:separate;border-spacing:0;margin:5px 0 12px;font-size:11px;line-height:1.3;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;" if compact else "width:100%;border-collapse:separate;border-spacing:0;margin:7px 0 14px;font-size:12px;line-height:1.4;border:1px solid #dbe4ee;border-radius:7px;overflow:hidden;"
 def _cell_style(header=False,right=False,compact=False,shade=False):
-    base=f"padding:{'4px 5px' if compact else '6px 7px'};border-bottom:1px solid #e5ebf2;text-align:{'right' if right else 'left'};vertical-align:top;"
+    base=f"padding:{'4px 5px' if compact else '6px 7px'};border-bottom:1px solid #e5ebf2;text-align:{'right' if right else 'left'};white-space:nowrap;vertical-align:top;"
     return base+("background:#294766;color:#fff;font-weight:600;" if header else f"background:{'#f3f7fb' if shade else '#fff'};color:#263445;")
 def _v(v): return "—" if v is None or v=="" else escape(str(v))
 def render_email_document(*,title:str,trade_date:str,status:str,data_quality:str,overview_rows:Sequence[tuple[str,Any]],sections:Sequence[tuple[str,str]],failures:Sequence[Mapping[str,Any]]=(),footer:str="",subtitle:str="")->str:
