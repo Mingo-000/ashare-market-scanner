@@ -19,7 +19,7 @@ permissions:
 jobs:
   validate:
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       ASHARE_DISABLE_NOTIFICATIONS: "true"
       ASHARE_GITHUB_ARCHIVE_TOKEN: ""
