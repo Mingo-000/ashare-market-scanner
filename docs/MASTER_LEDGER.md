@@ -1165,3 +1165,12 @@ C. 混合架构（公共准备一次，板块独立完成采集/分析/保存，
 - GitHub Actions cron仅是工作日触发，非交易日由交易日历跳过。GitHub schedule触发时间可能因平台负载延迟，不保证14:40:00准点；14:40实时Sina采集仍受程序自身时点/数据可用性保护。
 - 本次只修改main正式14:40 workflow及台账；未修改09:26/09:45/15:30工作流，未触碰外部cron/systemd timer或Runner服务。
 - Workflow提交SHA：9fc64da01e53b63823809bba57314a0158425a5f；文件SHA：f144ef94c8c8c5e4cfbf2bd7472d1a0eeb6d7e9d。未手动触发本次workflow；首次自动运行将在下一个工作日的GitHub schedule窗口发生，实际运行结果、邮件和归档仍待首轮验收。
+
+## 2026-12-10 14:40邮件新增图表股票名单
+
+- 用户确认新增要求：在个股图表内容之前，增加一张表，列出所有实际带图的股票，便于东方财富图片导入股票列表。
+- 已在 `ashare/reporting/templates/afternoon_1440.py` 增加“图表股票名单”表，字段为序号、股票代码、股票名称；位置在数据异常摘要之后、各板块个股图表之前。
+- 名单严格按本次报告输出目录中实际存在的 `chart_file` 生成；未生成图片、未入选图片配额或图表文件不存在的候选股不会进入名单；按股票代码去重。
+- 纯文本邮件同步列出同一份名单；不改变候选资格、评分、图表配额、图表生成或其他报告布局。
+- 新增测试 `tests/unit/test_afternoon_1440_reporting.py::test_email_lists_only_candidates_with_existing_inline_charts_before_stock_sections`，覆盖只列实际存在图表文件的股票及名单位置。
+- 当前代码与测试已提交main；本次定向测试尚未执行，不能标记为通过。未启动生产采集、未发送邮件、未触发正式14:40任务。
