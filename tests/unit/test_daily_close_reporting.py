@@ -69,6 +69,10 @@ class DailyCloseReportingTests(unittest.TestCase):
         self.assertIn("仅列交集", html)
         self.assertIn("600001 测试股份", html)
         self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv"])
+        self.assertEqual(parts[3].get_filename(), "图表股票名单.csv")
+        self.assertIn("图表股票名单", html)
+        self.assertEqual(html.count("colspan='2'"), 4)
+        self.assertIn("测试股份", html)
         self.assertEqual(parts[0].get_payload()[1].get_filename(), "candidate.png")
 
     def test_empty_candidate_email_does_not_create_inline_images(self):
