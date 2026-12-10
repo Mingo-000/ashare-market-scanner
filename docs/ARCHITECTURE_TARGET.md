@@ -299,3 +299,14 @@ BaoStock全日5分钟数据采集迁入 `ashare.collectors.five_minute`，仅负
 - 不为一次性回补或实验建立分支；手动workflow传参，运行产物按云端run_id/experiment_id隔离。
 - workflow只承载触发、环境、参数和薄编排；同一板块采集/分析业务由ashare统一实现。避免每板块复制业务workflow；确有并行/独立调度要求时，仅保留参数化薄入口。
 - 目前已盘点main有27个分支、26个workflow文件；本节要求先分类再逐项收敛，不授权批量删除或改变现有生产任务状态。
+
+
+## 四板块日线CSV原子重采与版本审计（2026-12-11）
+
+- 权威路径保持 `data/boards/{board}/daily/{trade_date}.csv`；同一板块/日期重采自动完整快照替换，不要求人工先删除旧CSV。用户仍可在维护时手动删除；该操作不是重采前置条件。
+- 旧CSV替换后退出正式读取路径；旧版本按SHA256不可变归档至`versions/{trade_date}/{old_sha256}.csv`，仅用于审计、对比或恢复。历史版本保留期限和空间预算另行制定。
+- 只有完整采集通过100%股票-交易日覆盖、无缺失、无无效行、无重复记录、无采集/处理错误后，才允许发布；质量门禁失败必须保留旧CSV。
+- 新CSV先写同目录临时文件，flush/fsync并回读核验schema、日期、唯一代码、数值、行数和SHA256，再原子替换。
+- 每板块日线目录维护`manifest.json`，记录当前SHA256、采集时间、collection version、Run ID/Attempt、代码SHA、行数、覆盖/新增/移除数量和前一版本SHA。Receipt同时绑定CSV与Manifest SHA256。
+- CSV与Manifest双文件发布使用事务journal；Manifest提交失败时回滚CSV。进程中断后下次发布先核验journal并恢复/确认。
+- 日常采集与历史补采共用此机制；离线验收通过前不执行2026-12-08/12-10补采。
