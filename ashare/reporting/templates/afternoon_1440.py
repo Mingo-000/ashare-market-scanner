@@ -151,11 +151,18 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
                 f"{item.get('sector_name', item.get('sector_code', '未命名'))} {_display(item.get('value'), '%')}"
                 for item in leaders[:5]
             ))
-    for item in report.get("failure_types", []):
-        plain.append(
-            f"数据异常：{item.get('type')}｜{item.get('status')}｜"
-            f"缺失 {item.get('missing_files', [])}"
-        )
+    failure_types = report.get("failure_types", []) or []
+    if failure_types:
+        for item in failure_types:
+            plain.append(
+                f"数据异常：{item.get('type')}｜{item.get('status')}｜"
+                f"行业覆盖 {item.get('industry_sector_daily_coverage', '—')}｜"
+                f"概念覆盖 {item.get('concept_sector_daily_coverage', '—')}｜"
+                f"成分覆盖 {item.get('membership_sector_coverage', '—')}｜"
+                f"缺失 {item.get('missing_files', [])}"
+            )
+    else:
+        plain.append("数据异常：本次未发现数据异常。")
 
     html = [
         "<html><body style='margin:0;padding:12px;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:14px;line-height:1.5;color:#263445;background:#ffffff'>",
