@@ -1,5 +1,8 @@
 name: "14:40 午后行情采集与分析"
 on:
+  schedule:
+    # 14:40 Beijing time (UTC+8), weekdays; skip mainland market holidays using the exchange calendar.
+    - cron: "40 6 * * 1-5"
   workflow_dispatch:
     inputs:
       trade_date:
@@ -62,11 +65,11 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
-      COLLECT_INTRADAY: ${{ inputs.collect_intraday }}
+      COLLECT_MARKET: ${{ github.event_name == 'schedule' || inputs.collect_market }}
+      COLLECT_INTRADAY: ${{ github.event_name == 'schedule' || inputs.collect_intraday }}
       COLLECTION_TIME: ${{ inputs.collection_time || '14:40' }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ github.event_name == 'schedule' && 'false' || ((inputs.validation_only || inputs.send_email == false) && 'true' || 'false') }}
       ASHARE_TASK: afternoon-scan
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -130,13 +133,31 @@ jobs:
       - name: Verify persistent cloud dependencies (scan dependencies only when unavailable)
         run: |
           python -c "import requests, pandas, matplotlib"
+      - name: Check mainland exchange trading calendar for scheduled run
+        id: trading-day
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from ashare.collectors.market_context_sina import is_trading_day
+
+          trade_date = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+          trading = is_trading_day(trade_date)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"is_trading_day={'true' if trading else 'false'}\n")
+          print(f"TRADE_DATE={trade_date}")
+          print(f"MAINLAND_EXCHANGE_TRADING_DAY={trading}")
+          PY
       - name: Compile 14:40 pipeline and run focused regression tests
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/market_context_sina.py ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/analysis/contracts.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/collection_task.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/orchestration/run_receipts.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
           python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_kline_task tests.unit.test_market_context_sina tests.unit.test_market_context_sina_analysis tests.unit.test_run_receipts -v
       - name: Collect 14:40 market context snapshot
-        if: ${{ inputs.collect_market && !inputs.validation_only }}
+        if: ${{ !inputs.validation_only && (github.event_name != 'schedule' || steps.trading-day.outputs.is_trading_day == 'true') && (github.event_name == 'schedule' || inputs.collect_market) }}
         run: |
           if python -m ashare.orchestration.runner --task market-context-1440; then
             echo "MARKET_CONTEXT_COLLECTION_EXIT=0"
@@ -144,8 +165,8 @@ jobs:
             echo "MARKET_CONTEXT_COLLECTION_INCOMPLETE_OR_FAILED; analysis will record and gate it"
           fi
       - name: Collect and freeze selected four-board 5-minute K-line snapshots
-        if: ${{ inputs.collect_intraday && !inputs.validation_only }}
+        if: ${{ !inputs.validation_only && (github.event_name != 'schedule' || steps.trading-day.outputs.is_trading_day == 'true') && (github.event_name == 'schedule' || inputs.collect_intraday) }}
         run: python -m ashare.orchestration.runner --task market-kline-1440
       - name: Analyze frozen snapshots, generate report and quality-gate delivery
-        if: ${{ inputs.collect_intraday && !inputs.validation_only }}
+        if: ${{ !inputs.validation_only && (github.event_name != 'schedule' || steps.trading-day.outputs.is_trading_day == 'true') && (github.event_name == 'schedule' || inputs.collect_intraday) }}
         run: python -m ashare.orchestration.runner --task afternoon-1440
