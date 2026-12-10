@@ -73,7 +73,7 @@ class ReportingEmailTemplateTests(unittest.TestCase):
             report = {
                 "trade_date": "2026-12-09",
                 "overall_status": "PARTIAL",
-                "market_context": {},
+                "market_context": {"status": "MISSING"},
                 "boards": [],
                 "failure_types": [{
                     "type": "SINA_MARKET_CONTEXT",
@@ -95,6 +95,7 @@ class ReportingEmailTemplateTests(unittest.TestCase):
             self.assertTrue(anomaly_image[2].startswith(b"\\x89PNG"))
 
             report["failure_types"] = []
+            report["market_context"] = {"status": "PASS"}
             empty_draft = render_email(report, Path(temp), [])
             self.assertIn("本次未发现数据异常", empty_draft["html_text"])
             self.assertIn("本次未发现数据异常", empty_draft["plain_text"])
