@@ -9,7 +9,7 @@
 |---|---|---|
 | main-only代码与workflow | 静态核验完成，动态验收待测 | 正式业务代码和工作流统一从main运行；Bootstrap锁定workflow事件SHA |
 | main离线全量测试 | IMPLEMENTED，待新Run | Run #44发现2项失败、15项错误；旧测试入口/接口和一个Reporting重建参数缺陷已修复，需在最新main重新运行 |
-| 旧分支清理 | VERIFIED_EXECUTION | 已复核GitHub全部分支，仅剩data、main、reports |
+| 旧分支清理 | IN_PROGRESS_USER_ACTION_REQUIRED | 2026-12-10复核发现18个旧分支仍存在；需在GitHub网页端删除，保留data/main/reports |
 | 台账整合 | IMPLEMENTED | 旧版详细记录已归档，当前文档为精简现行台账 |
 
 ## 代码修复基准
@@ -18,7 +18,7 @@
 
 ## 分支清理结果
 
-已完成用户手动删除并经助手复核。当前GitHub分支列表仅有：
+目标保留分支为（旧分支尚待删除）：
 
 - `main`：正式业务代码和全部正式业务workflow。
 - `data`：权威原始行情数据。
