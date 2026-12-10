@@ -1,4 +1,4 @@
-name: "Daily atomic persistence offline validation" # temporary-directory tests only
+name: "Daily atomic persistence offline validation" # temporary-directory tests only; rollback recovery is fault-injected
 
 on:
   push:
