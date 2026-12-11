@@ -1,7 +1,7 @@
 # 项目上下文与对话协作规范
 
-更新日期：2026-12-11（北京时间）
-仓库：`Mingo-000/ashare-market-scanner`
+更新日期：2026-12-11（北京时间）  
+仓库：`Mingo-000/ashare-market-scanner`  
 适用项目：ChatGPT 项目「不亏钱」
 
 ## 1. 目的
@@ -15,7 +15,7 @@
 | 层级 | 文档/来源 | 作用 | 维护原则 |
 |---|---|---|---|
 | 入口层 | `docs/PROJECT_CONTEXT_GUIDE.md` | 告诉所有对话如何读取资料、分工和交接 | 稳定规则；少量更新 |
-| 状态层 | `docs/PROJECT_CURRENT_STATE.md` | 一页了解当前基线、模块状态、阻塞和下一步 | 只记录当前有效状态；建议控制在约100–200行 |
+| 状态层 | `docs/PROJECT_CURRENT_STATE.md` | 一页了解当前基线、模块状态、阻塞和下一步 | 只记录当前有效状态 |
 | 规则层 | `docs/MASTER_LEDGER.md` | 全局业务规则、架构边界、数据保护、开发验收门禁 | 不写逐次开发日志、逐条Run日志 |
 | 专项层 | `docs/WORKFLOW_INVENTORY.md`及各领域文档 | 记录工作流、采集、策略、报告、测试、云端等技术细节 | 由对应专项对话维护；只在相关任务读取 |
 | 历史层 | Git提交、PR、Actions Run、历史归档文档 | 保存决策过程、旧方案和执行证据 | 不作为当前执行指令；需要追溯时按需检索 |
@@ -41,6 +41,7 @@
 - 涉及报告/邮件/归档：读取报告模板、邮件及归档相关文档。
 - 涉及测试/验收：读取测试矩阵、对应Workflow和相关Run证据。
 - 涉及云端/存储/Runner：读取 `CLOUD_STORAGE_AND_RUNNER_POLICY.md`、运行环境及仓库数据治理文档。
+- 涉及架构调整：按需读取 `ARCHITECTURE_TARGET.md`；它不是每个新对话的必读文件。
 
 只有当当前专项文档无法回答问题时，才检索历史PR、Run、提交或归档；不要要求每个对话完整读取所有专项资料。
 
@@ -99,3 +100,16 @@
 - 不将代码已提交、Workflow绿色、Run已创建或SMTP已接受等同于业务闭环验收通过。
 - 不为“看起来完整”而重复建立状态看板、台账或平行索引。
 - 不删除历史档案来换取上下文精简；通过索引和按需检索降低日常读取量。
+
+## 9. ChatGPT项目附件维护
+
+ChatGPT项目附件是便于对话读取的参考副本，不是GitHub仓库的替代品；附件数量有限时，不要把所有专项文档都上传。
+
+建议长期保留的5份高频附件：
+1. `MASTER_LEDGER.md`：全局规则与执行入口。
+2. `PROJECT_CONTEXT_GUIDE.md`：上下文读取、分工和交接。
+3. `PROJECT_CURRENT_STATE.md`：当前状态快照。
+4. `WORKFLOW_INVENTORY.md`：四个正式任务入口和暂停状态。
+5. `CLOUD_STORAGE_AND_RUNNER_POLICY.md`：云端资产与Runner保护。
+
+`ARCHITECTURE_TARGET.md`、策略契约、数据源和其他专项资料按任务需要从GitHub读取，不要求全部占用项目附件名额。已从main移除或仅保留在历史中的文件，不应继续作为现行项目附件；例如旧版 `COLLECTION_LAYER_INVENTORY.md` 不再作为当前执行依据。
