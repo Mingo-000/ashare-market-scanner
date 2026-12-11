@@ -31,6 +31,11 @@ class Afternoon1440ReportingTests(unittest.TestCase):
             "candidate_total": 1,
             "overall_status": "PASS",
             "email_status": "PENDING",
+            "collection_selection": {"collect_market": False, "collect_intraday": True},
+            "market_context": {"status": "FAIL", "collection_status": "FAIL",
+                               "summary": {"industry": {"average_change_pct": 2.0}},
+                               "failure_types": [{"type": "SINA_MARKET_CONTEXT", "status": "FAIL"}]},
+            "failure_types": [{"type": "SINA_MARKET_CONTEXT", "status": "FAIL"}],
             "boards": [{
                 "board": "main_sh",
                 "board_name": "沪市主板",
