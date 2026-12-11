@@ -3,11 +3,6 @@ name: "15:30 收盘行情采集与分析"
 on:
   workflow_dispatch:
     inputs:
-      collect_market:
-        description: "Collect Sina market environment and industry/concept sector quotes"
-        required: true
-        type: boolean
-        default: true
       collect_daily:
         description: "Collect daily bars for selected stock boards"
         required: true
@@ -52,47 +47,6 @@ jobs:
     with:
       code_ref: main
 
-
-  market-context:
-    needs: [bootstrap]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collect_market && !inputs.validation_only }}
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 90
-    env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
-      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
-      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
-      PYTHONDONTWRITEBYTECODE: "1"
-      PIP_NO_CACHE_DIR: "1"
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RUN_ID: ${{ github.run_id }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - name: Activate persistent cloud Python 3.11
-        run: bash scripts/activate_cloud_python.sh
-      - name: Compile and test market-context collector and date normalization before collection
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/market_context_sina.py ashare/analysis/market_context.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py ashare/orchestration/runner.py tests/unit/test_market_context_partial.py
-          python -m unittest tests.unit.test_market_context_sina tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_run_receipts -v
-      - name: Verify persistent cloud dependencies (Sina market-context and calendar dependencies only when unavailable)
-        run: |
-          python -c "import requests, baostock"
-      - name: Collect all-market industry and concept context
-        run: |
-          if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task market-context-1530 --trade-date "$TRADE_DATE"
-          else
-            python -m ashare.orchestration.runner --task market-context-1530
-          fi
 
   universe-refresh:
     needs: [bootstrap]
@@ -227,13 +181,13 @@ jobs:
           fi
 
   close-analysis:
-    needs: [bootstrap, market-context, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_market || inputs.collect_daily) }}
+    needs: [bootstrap, daily-boards, auction-pool]
+    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_daily) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_MARKET: "false"
       COLLECT_DAILY: ${{ inputs.collect_daily }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
@@ -270,45 +224,3 @@ jobs:
         if: ${{ !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task daily-close-analysis
 
-  weekly-constituents:
-    needs: [bootstrap, close-analysis]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_market && !inputs.validation_only && inputs.trade_date == '' }}
-    runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 90
-    env:
-      ASHARE_RUNTIME_MODE: cloud
-      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
-      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
-      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RUN_ID: ${{ github.run_id }}
-      PYTHONDONTWRITEBYTECODE: "1"
-      PIP_NO_CACHE_DIR: "1"
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ needs.bootstrap.outputs.code_root }}
-    steps:
-      - name: Activate persistent cloud Python 3.11
-        run: bash scripts/activate_cloud_python.sh
-      - name: Refresh Sina industry and concept constituents only after 16:00 on the final trading day of the week
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from datetime import datetime
-          from time import sleep
-          from zoneinfo import ZoneInfo
-          from ashare.collectors.market_context_sina import is_last_trading_day_of_week
-          from ashare.providers.baostock import get_trade_dates
-          now = datetime.now(ZoneInfo("Asia/Shanghai"))
-          trade_date = now.date().isoformat()
-          if not is_last_trading_day_of_week(trade_date, calendar_provider=get_trade_dates):
-              print("WEEKLY_CONSTITUENTS_SKIPPED_NOT_LAST_TRADING_DAY")
-              raise SystemExit(0)
-          target = now.replace(hour=16, minute=0, second=0, microsecond=0)
-          if now < target:
-              wait_seconds = (target - now).total_seconds()
-              print(f"WAITING_FOR_1600_BJ seconds={int(wait_seconds)}")
-              sleep(wait_seconds)
-          PY
-          python -m ashare.orchestration.runner --task market-constituents-weekly
