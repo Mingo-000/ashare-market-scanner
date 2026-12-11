@@ -202,8 +202,8 @@ def main() -> None:
         if len(attachment) != 1 or attachment[0][0] != "候选股票名单.csv":
             raise RuntimeError("14:40 compact candidate CSV attachment missing")
         csv_rows = list(csv.reader(StringIO(attachment[0][1].decode("utf-8-sig"))))
-        if len(csv_rows) != 351 or any(len(row) != 4 for row in csv_rows):
-            raise RuntimeError(f"14:40 compact CSV expected 4 columns and 350 data rows; got {len(csv_rows)-1} rows")
+        if len(csv_rows) != 89 or any(len(row) != 4 for row in csv_rows):
+            raise RuntimeError(f"14:40 compact CSV expected 4 columns and 88 data rows (maximum board count); got {len(csv_rows)-1} rows")
         require_accepted("14:40", send_1440_email(draft_1440))
 
 
