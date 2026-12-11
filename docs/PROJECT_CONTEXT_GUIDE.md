@@ -8,6 +8,8 @@
 
 **一个总控、八个长期工作区域、每项需求一个临时专项分支。**
 
+长期目标：把项目建设为AI研发团队、AI量化研究中心与完整量化交易平台三者协同的系统。
+
 - 00—08是ChatGPT项目中的长期职责分区，不是GitHub永久代码分支。
 - 一个独立需求只由一个专项对话负责写入；代码、配置、Workflow或正式文档改动均使用该需求的临时分支。
 - 不同需求不共用开发分支；同一需求的开发和测试使用同一专项分支及隔离环境。
@@ -29,13 +31,10 @@
 
 ## 3. 最小读取流程
 
-所有对话开始时只需读取：
-1. 本文件：`docs/PROJECT_CONTEXT_GUIDE.md`
-2. 当前状态：`docs/PROJECT_CURRENT_STATE.md`
-3. 全局规则：`docs/MASTER_LEDGER.md`
-4. 自己区域的领域台账：`docs/ledgers/对应文件`
-
-然后只读取本次任务真正需要的技术文档、代码、Workflow和测试证据。不得每次加载全部docs、历史PR或所有历史Run。
+- 00总控优先读取本文件、`docs/PROJECT_CURRENT_STATE.md`；涉及权限、架构、资产或协作规则时再读取`docs/MASTER_LEDGER.md`。
+- 01—08工作区读取当前状态、对应领域台账，以及本次任务真正需要的技术文档、代码、Workflow和测试证据。
+- 不要求每次启动都加载全部台账、技术契约、历史PR或Actions Run；只有问题需要时才追溯。
+- 如附件与GitHub当前main不一致，以main为准；附件只是启动上下文，不是权威副本。
 
 文档与当前main代码冲突时，以用户最新明确确认和可复核的main实现为准；先说明冲突，不得静默覆盖。
 
@@ -68,6 +67,6 @@
 2. `docs/PROJECT_CONTEXT_GUIDE.md`
 3. `docs/PROJECT_CURRENT_STATE.md`
 4. `docs/WORKFLOW_INVENTORY.md`
-5. `docs/ledgers/01_FORMAL_TASKS.md`
+5. `docs/STRATEGY_MEMORY.md`
 
 其他领域台账和技术契约按任务从GitHub按需读取。不要上传历史档案、一次性测试报告或临时任务台账。
