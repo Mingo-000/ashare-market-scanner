@@ -36,15 +36,15 @@
 - PR #42（Draft）：https://github.com/Mingo-000/ashare-market-scanner/pull/42。
 - PR base SHA：9462eab047c658b4b9533db49fc3db01710011c8；PR head在本次状态更新前为7697e2c39acfb1541b92afd81bc585026cd39539。
 - PR当前状态：OPEN，GitHub复核mergeable=true / clean；尚未合并，等待用户审查和批准。
-- 变更范围复核：17个文件，全部为Markdown；无业务代码、Workflow、配置或资产改动。
+- 变更范围复核：18个文件，全部为Markdown；无业务代码、Workflow、配置或资产改动。
 - 归档逐字一致性检查通过；专项文档路径引用检查未发现缺失。
 - 本轮未运行Python测试或触发Actions；文档改造采用静态核验。
 
 ## 6. 第一轮静态核验结果
-- 本分支相对基线共17个文件变更，全部为Markdown文档；未修改Python业务代码、Workflow、配置或数据资产。
+- 本分支相对基线共18个文件变更，全部为Markdown文档；未修改Python业务代码、Workflow、配置或数据资产。
 - 原主台账1168行，新主台账116行。
 - 原主台账已逐字保存在docs/archive/MASTER_LEDGER_HISTORY_2026-12-11.md；归档内容与main原文件逐字匹配。
-- 八个长期领域台账、上下文规范、当前状态快照、临时任务台账说明和模板均已建立。
+- 八个长期领域台账、上下文规范、当前状态快照、临时任务台账说明和模板均已建立。\n- 已按当前main核验并更新docs/WORKFLOW_INVENTORY.md：四个正式Workflow均为手动触发、无GitHub schedule；collect_market输入仍在且默认true，与用户目标不一致，已登记至01领域台账。\n- 已核验feat/manual-only-market-off-email-preview-20261211虽含移除collect_market选项的改动，但其21文件差异混有邮件预览/Reporting任务，25 ahead / 2 behind；不直接合并。
 - main HEAD复核仍为9462eab047c658b4b9533db49fc3db01710011c8，未发生变化。
 - 文档改造不需要运行Python业务测试或触发Actions；未触发任何业务Workflow。
 - 当前分支HEAD（本次核验前）：e615c26a215775b5fcd35e0430303c746b8db894。
