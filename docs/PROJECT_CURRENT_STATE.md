@@ -21,7 +21,11 @@
 - 本轮只改项目文档和台账治理文件；不改业务代码、Workflow、生产配置、云端资产或数据。
 - 尚未合并main；合并必须经用户明确批准。
 
-## 3. 与台账治理有关的既有PR
+## 3. 当前台账治理PR
+- [PR #42：docs: reorganize project ledgers and task workflow](https://github.com/Mingo-000/ashare-market-scanner/pull/42)：Draft / OPEN；GitHub复核mergeable=true / clean；等待用户审查和批准，未合并。
+- 开发分支：docs/ledger-governance-20261211。
+
+## 4. 与台账治理有关的既有PR
 | PR | 当前核验状态 | 处理原则 |
 |---|---|---|
 | [#38 专项任务台账生命周期](https://github.com/Mingo-000/ashare-market-scanner/pull/38) | OPEN；分支docs/task-ledger-lifecycle-20261211；PR说明称仅改一份文档，但按PR声明基线比较实际涉及43个文件，包含Workflow、Reporting、测试及大量文档变更 | 不直接合并；只提取可确认的台账规则，重新基于当前main实施 |
@@ -29,14 +33,14 @@
 
 其他业务PR不属于本轮台账治理范围，不在本专项中修改或合并。
 
-## 4. 台账治理前的核验发现
+## 5. 台账治理前的核验发现
 - 当前docs/MASTER_LEDGER.md有1168行，包含全局规则、当前状态、历史Run、已完成任务和多轮追加记录。
 - 仓库已有docs/archive/MASTER_LEDGER_HISTORY_2026-12-07.md历史快照，但12月7日之后的大量过程记录仍留在当前主台账。
 - 根目录PROJECT_STATUS.md仍显示12月7日状态，存在过期信息。
 - 仓库已有多个台账治理分支；本轮不复用旧基线分支，已从最新main创建独立治理分支。
 - 专项技术文档继续作为各领域的技术依据；领域台账只记录本区域当前有效结论和合并后的最终更新，不复制技术正文。
 
-## 5. 当前阻塞与下一步
+## 6. 当前阻塞与下一步
 1. 完成本分支的主台账精简、领域台账结构、上下文规范、状态快照及任务小台账规则。
 2. 检查链接、文件索引、八个区域职责、旧记录归档和变更范围。
 3. 形成PR供用户审查；未经用户明确批准不合并main。
