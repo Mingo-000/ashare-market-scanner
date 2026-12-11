@@ -189,7 +189,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertLess(end, html.index("<h3 style='font-size:16px;margin:18px 0 6px'>沪市主板</h3>"))
         self.assertIn("图表股票名单（1只）", stock_list_table)
         self.assertEqual(
-            [name for name, _, _ in draft["inline_images"]],
+            [draft["inline_images"][0][0], draft["inline_images"][1][0], draft["inline_images"][2][1]],
             ["overview-1440", "anomalies-1440", "main_sh_600001_daily_3m.png"],
         )
 
