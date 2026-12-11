@@ -221,7 +221,7 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         prior_daily_history_by_code=histories,
     )
 
-    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    collect_market = os.getenv("COLLECT_MARKET", "false").strip().lower() in {"1", "true", "yes", "on"}
     market_receipt = (
         verify_market_context_receipt("auction_0926", trade_date, "0926")
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
