@@ -3,9 +3,10 @@
 - Status: USER-APPROVED DESIGN BASELINE; implementation not yet authorized by this document alone.
 - Repository: Mingo-000/ashare-market-scanner
 - Current business-code and workflow source: `main` (sole authoritative branch)
-- Date: 2026-12-07 (Beijing time)
+- Design baseline date: 2026-12-07 (Beijing time)
+- Last documentation status review: 2026-12-12 (Beijing time)
 
-> **Current execution rule (2026-12-07, Beijing time):** `main` is the sole authoritative source for business code, tests, active documentation and GitHub Actions workflows. Research implementation lives under `ashare/research/` on `main`. Historical branches are not runtime sources; any exception requires the user's prior confirmation.
+`main` remains the sole authoritative source for business code, tests, active documentation and GitHub Actions workflows. Research code, where present, is research-only and does not become a production runtime source by virtue of existing on `main`.
 
 ## 1. Mission and positioning
 
@@ -260,30 +261,15 @@ Dynamic parameters must be evaluated with walk-forward/out-of-sample tests. They
 
 Do not start parameter optimization before dataset versioning, point-in-time correctness, execution assumptions, experiment tracking, and out-of-sample validation are established.
 
-## 9. First implementation task
+## 9. Current implementation status (documentation review: 2026-12-12)
 
-Before moving or writing research code:
-1. Read the master ledger and this baseline.
-2. Verify latest branch HEAD and PR status.
-3. Inventory the actual ashare/research/ tree, all imports/callers, tests, workflows, storage paths, and existing run outputs.
-4. Produce a file-by-file migration map and dependency graph.
-5. Identify which work can proceed entirely within Research and which proposed changes would touch Collectors, Analysis, or Strategies.
-6. Do not modify protected layers while inventorying. If a protected-layer change is necessary, stop and ask the user for explicit second confirmation before implementation.
+- This file remains the user-approved Research architecture/design baseline; it is not blanket authorization to implement every module or change protected production layers.
+- The following Research code files were confirmed to exist on the reviewed main baseline: ashare/research/events/recommendations.py, events/outcomes.py, replay/execution.py, evaluation/performance.py, experiments/tracks.py, and monitoring/drift.py.
+- File existence does not establish complete module coverage, test success, production integration, historical-data readiness, or strategy profitability. This documentation review did not run code tests.
+- The target package layout in Section 4 remains a responsibility map, not a claim that every target file exists or that all phases are complete.
+- Before any Research implementation task, inspect the current main tree, actual callers, tests, workflows, data readiness and storage paths. Work on an isolated branch and obtain the relevant authorization for protected-layer changes.
+- Production recommendation capture, historical snapshot coverage, full execution/backtest validity, and candidate strategy efficacy must be verified from current code and evidence before being described as complete.
 
-## 10. Cross-conversation restore prompt
+## 10. Non-negotiable promotion boundary
 
-At the start of the next conversation, read:
-- docs/MASTER_LEDGER.md sections 9.106–9.112 (and any newer entries);
-- docs/RESEARCH_LAYER_ARCHITECTURE.md;
-- docs/STRATEGY_LAYER_REFACTOR.md section 8 for the completed/frozen strategy architecture;
-- docs/REPORTING_LAYER_REFACTOR.md only as needed to respect the concurrent reporting-layer scope.
-
-Then verify current branch HEAD and PR state, restate this research-layer baseline, and begin with Phase 1 inventory. Do not assume target files exist or that the branch SHA is unchanged.
-
-## 11. Status
-
-- Architecture baseline: USER-APPROVED.
-- Target modules and boundaries: USER-APPROVED.
-- Implementation/migration: NOT STARTED under this baseline.
-- Protected-layer changes: NOT AUTHORIZED; separate explicit second confirmation required.
-- Backtest profitability, dynamic parameter validity, and scoring efficacy: NOT YET ESTABLISHED.
+Research outputs are proposals and evidence only. They do not automatically alter Collectors, Analysis, formal Strategies, Reporting, Notifications, orchestration, production parameters, workflows, or production data. Promotion requires a scoped implementation task, validation evidence, and explicit user approval.
