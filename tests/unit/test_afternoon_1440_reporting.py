@@ -110,6 +110,11 @@ class Afternoon1440ReportingTests(unittest.TestCase):
 
     def test_email_body_attaches_candidate_csv_only_and_keeps_full_market_csv_on_disk(self):
         report = self.sample_report()
+        chart_dir = self.out / "charts"
+        chart_dir.mkdir()
+        chart_path = chart_dir / "main_sh_600001_daily_3m.png"
+        Image.new("RGB", (32, 24), "white").save(chart_path, format="PNG")
+        report["boards"][0]["candidates"][0]["chart_file"] = "charts/main_sh_600001_daily_3m.png"
         csv_paths = save_screening_csvs(report, self.out)
         env = {
             "SMTP_HOST": "smtp.invalid", "SMTP_PORT": "465",
@@ -121,15 +126,18 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         ) as send:
             draft = build_email_draft(report, csv_paths, self.out)
             status = send_email(draft)
-        self.assertEqual(status, "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:0")
+        self.assertEqual(status, "SMTP_ACCEPTED_INLINE_DAILY_CHARTS:1")
         self.assertEqual(send.call_count, 1)
         self.assertEqual(send.call_args.kwargs["timeout"], 120)
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
         parts = message.get_payload()
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
-        self.assertIn("测试股份", html)
-        self.assertNotIn("600001", html)
-        self.assertIn("评分 82/100", html)
+        start = html.index("四、图表股票名单")
+        end = html.index("五、个股图表")
+        stock_list_table = html[start:end]
+        self.assertIn("测试股份", stock_list_table)
+        self.assertNotIn("600001", stock_list_table)
+        self.assertIn("82", stock_list_table)
         self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
