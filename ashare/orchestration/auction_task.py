@@ -18,7 +18,7 @@ def run_auction_task(trade_date: str | None = None) -> dict:
     trade_date = trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
     identity = current_run_identity()
     # Collection only. Market data is optional and must never block auction rows.
-    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    collect_market = os.getenv("COLLECT_MARKET", "false").strip().lower() in {"1", "true", "yes", "on"}
     if collect_market:
         with ThreadPoolExecutor(max_workers=2) as pool:
             market_future = pool.submit(
