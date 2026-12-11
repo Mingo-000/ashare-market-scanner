@@ -68,8 +68,35 @@ class DailyCloseReportingTests(unittest.TestCase):
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
         self.assertIn("仅列交集", html)
         self.assertIn("600001 测试股份", html)
-        self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv"])
+        self.assertEqual([part.get_filename() for part in parts[1:]], ["all.csv", "intersection.csv", "图表股票名单.csv"])
+        self.assertEqual(parts[3].get_filename(), "图表股票名单.csv")
+        list_payload=draft["attachments"][2][1].decode("utf-8-sig")
+        self.assertEqual(len(list_payload.splitlines()[0].split(",")), 4)
+        self.assertIn("测试股份", list_payload)
+        self.assertIn("图表股票名单", html)
+        self.assertEqual(html.count("colspan='2'"), 4)
+        self.assertIn("测试股份", html)
         self.assertEqual(parts[0].get_payload()[1].get_filename(), "candidate.png")
+
+    def test_chart_list_contains_only_candidates_with_existing_images(self):
+        candidates = [
+            {
+                "board": "main_sh", "full_code": "sh.600001", "code": "600001",
+                "name": "有图股份", "types": ["A"], "close": 11.0,
+            },
+            {
+                "board": "main_sz", "full_code": "sz.000001", "code": "000001",
+                "name": "无图股份", "types": ["B"], "close": 9.0,
+            },
+        ]
+        boards = {"main_sh": {"history": {"sh.600001": object()}}}
+        with patch("ashare.reporting.daily_close.make_chart", return_value=self.png):
+            draft = self._draft(candidates, boards)
+        html = draft["html_text"]
+        chart_section = html.split("图表股票名单", 1)[1].split("交集候选与日K图", 1)[0]
+        self.assertIn("有图股份", chart_section)
+        self.assertNotIn("无图股份", chart_section)
+        self.assertEqual(len(draft["inline_images"]), 1)
 
     def test_empty_candidate_email_does_not_create_inline_images(self):
         env = {
