@@ -116,7 +116,7 @@ def run_opening_0945_analysis(trade_date: str | None = None) -> dict:
     ])
     collection_status = opening_receipt.get("status") if receipt_valid else "FAIL"
 
-    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    collect_market = os.getenv("COLLECT_MARKET", "false").strip().lower() in {"1", "true", "yes", "on"}
     market_version = "0945"
     market_receipt = (
         verify_market_context_receipt("opening_0945", trade_date, "0945")
