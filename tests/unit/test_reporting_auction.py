@@ -48,6 +48,8 @@ class AuctionReportingTests(unittest.TestCase):
         self.assertIn("连续特征", body)
         self.assertIn("不设置固定涨幅门槛", body)
         self.assertIn("尚未配置并验收", body)
+        self.assertNotIn("市场行情", result["email_draft"]["html_text"])
+        self.assertNotIn("市场环境", result["email_draft"]["html_text"])
 
 
 if __name__ == "__main__":
