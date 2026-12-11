@@ -50,6 +50,8 @@ class AuctionReportingTests(unittest.TestCase):
         self.assertIn("尚未配置并验收", body)
         self.assertNotIn("市场行情", result["email_draft"]["html_text"])
         self.assertNotIn("市场环境", result["email_draft"]["html_text"])
+        self.assertNotIn("市场采集", result["email_draft"]["plain_text"])
+        self.assertNotIn("市场数据", result["email_draft"]["plain_text"])
 
 
 if __name__ == "__main__":
