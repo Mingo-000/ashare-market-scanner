@@ -118,12 +118,10 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
 
     draw.text((14, 10), "数据异常明细", fill="#263445", font=title_font)
     columns = [
-        ("异常项目", 14, 145),
-        ("状态", 164, 76),
-        ("行业覆盖", 246, 76),
-        ("概念覆盖", 328, 76),
-        ("成分覆盖", 410, 92),
-        ("缺失文件", 508, 158),
+        ("异常项目", 14, 170),
+        ("状态", 190, 76),
+        ("异常说明", 274, 220),
+        ("缺失文件", 506, 160),
     ]
     header_y = 39
     draw.rounded_rectangle((10, header_y - 4, width - 10, header_y + 18), radius=5, fill="#294766")
@@ -142,12 +140,11 @@ def _anomaly_image(report: Mapping[str, Any]) -> bytes:
                 missing_text = ", ".join(str(value) for value in missing) or "—"
             else:
                 missing_text = str(missing) if missing else "—"
+            detail = item.get("detail", item.get("message", "—"))
             values = [
                 _anomaly_type_zh(item.get("type", "未分类")),
                 _status_zh(item.get("status", "UNKNOWN")),
-                str(item.get("industry_sector_daily_coverage", "—")),
-                str(item.get("concept_sector_daily_coverage", "—")),
-                str(item.get("membership_sector_coverage", "—")),
+                str(detail),
                 missing_text,
             ]
             for value, (_, x, max_width) in zip(values, columns):
