@@ -135,6 +135,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         attachment = parts[1].get_content()
         self.assertIn("测试股份 82分", attachment)
         self.assertNotIn("600001", attachment)
+
     def test_candidate_without_selected_chart_is_not_listed_as_an_inline_chart(self):
         report = self.sample_report()
         candidate = report["boards"][0]["candidates"][0]
@@ -149,6 +150,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertNotIn("600001", draft["html_text"])
         self.assertIn("cid:overview-1440", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票名单.csv"])
+
     def test_email_lists_only_candidates_with_existing_inline_charts_before_stock_sections(self):
         report = self.sample_report()
         board = report["boards"][0]
