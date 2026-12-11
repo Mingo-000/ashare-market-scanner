@@ -42,6 +42,9 @@ class Opening0945ReportingTests(unittest.TestCase):
             self.assertEqual(report["market_collection_status"],"FAIL")
             self.assertEqual(report["analysis_count"],1)
             self.assertEqual(report["overall_status"],"PARTIAL")
+            email_html=(root/"email_body.html").read_text(encoding="utf-8")
+            self.assertIn("策略规则尚待确认", email_html)
+            self.assertIn("#294766", email_html)
             self.assertEqual(len(draft["attachments"]),3)
             self.assertTrue((root/"opening_0945_analysis.csv").is_file())
 
