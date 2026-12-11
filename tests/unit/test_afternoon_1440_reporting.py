@@ -186,7 +186,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertIn("测试股份", stock_list_table)
         self.assertNotIn("600002", stock_list_table)
         self.assertNotIn("无图股份", stock_list_table)
-        self.assertLess(end, html.index("沪市主板｜候选"))
+        self.assertLess(end, html.index("<h3 style='font-size:16px;margin:18px 0 6px'>沪市主板</h3>"))
         self.assertIn("图表股票名单（1只）", stock_list_table)
         self.assertEqual(
             [name for name, _, _ in draft["inline_images"]],
