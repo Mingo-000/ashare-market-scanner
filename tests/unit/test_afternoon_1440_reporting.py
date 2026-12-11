@@ -141,6 +141,9 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
+        self.assertNotIn("市场行情", html)
+        self.assertNotIn("市场环境", html)
+        self.assertNotIn("市场行情", draft["plain_text"])
 
     def test_candidate_without_selected_chart_remains_listed_without_inline_image(self):
         report = self.sample_report()
