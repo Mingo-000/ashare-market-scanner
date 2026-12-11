@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_MARKET: "false"
       ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
