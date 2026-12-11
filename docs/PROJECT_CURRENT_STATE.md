@@ -1,53 +1,40 @@
 # 百万计划｜项目当前状态
 
-更新时间：2026-12-11 16:41（北京时间）
+更新时间：2026-12-11（北京时间）
 仓库：Mingo-000/ashare-market-scanner
 正式分支：main
 
 > 本文件是当前状态快照，不是历史日志。开始实际开发前必须重新核验main、PR、分支和Run。
 
 ## 1. 当前正式代码基线
-- 本次只读核验的main HEAD：9462eab047c658b4b9533db49fc3db01710011c8。
-- 核验时间：2026-12-11（北京时间）。
-- main为唯一正式业务代码、配置和Workflow来源；data为权威数据资产分支；reports为报告归档分支。
-- 四个正式任务入口分别为09:26、09:45、14:40、15:30；具体参数、开关和触发状态以当前main的Workflow文件及docs/WORKFLOW_INVENTORY.md为准。
+
+- 当前main HEAD：`fe4831925b56e62c135570f07ac35f850c462c14`。
+- 四个正式任务：09:26、09:45、14:40、15:30。
+- 四个任务的市场行情采集默认关闭，Workflow入口隐藏；邮件在市场行情关闭时不展示市场行情状态和内容。
+- 市场数据源开发完成并验证后，再恢复统一市场行情按钮；该按钮同时控制采集与邮件展示。
+- 14:40图表使用云端已安装的Noto CJK字体。
+- GitHub Actions四个正式业务Workflow均为手动触发；当前没有GitHub schedule。外部cron/systemd状态需单独核验。
+- data为权威数据资产分支；reports为报告归档分支。
 
 ## 2. 当前台账治理专项
+
 - 任务ID：20261211-ledger-governance。
-- 状态：TEST；第一轮静态范围核验通过，待PR审查。
 - 开发分支：docs/ledger-governance-20261211。
-- 开发基线：9462eab047c658b4b9533db49fc3db01710011c8。
-- 目标：压缩主台账、建立00—08长期分工、建立八个领域台账、规范单项任务分支与临时台账生命周期。
-- 本轮只改项目文档和台账治理文件；不改业务代码、Workflow、生产配置、云端资产或数据。
-- 尚未合并main；合并必须经用户明确批准。
+- PR：[ #42 台账体系重整 ](https://github.com/Mingo-000/ashare-market-scanner/pull/42)。
+- 本次整理将主台账收敛为全局规则与索引，建立00—08职责区、八个领域台账、唯一当前状态快照和临时任务台账生命周期。
+- 四任务市场行情开关状态写入01领域台账；邮件规则写入04领域台账；既有测试证据和本次未重复测试的事实写入05领域台账。
+- 不保留原主台账的整份历史副本；已完成小任务和开发过程不进入长期台账。
 
-## 3. 当前台账治理PR
-- [PR #42：docs: reorganize project ledgers and task workflow](https://github.com/Mingo-000/ashare-market-scanner/pull/42)：Draft / OPEN；GitHub复核mergeable=true / clean；等待用户审查和批准，未合并。
-- 开发分支：docs/ledger-governance-20261211。
+## 3. 近期已合并功能
 
-## 4. 与台账治理有关的既有PR
-| PR | 当前核验状态 | 处理原则 |
-|---|---|---|
-| [#38 专项任务台账生命周期](https://github.com/Mingo-000/ashare-market-scanner/pull/38) | OPEN；分支docs/task-ledger-lifecycle-20261211；PR说明称仅改一份文档，但按PR声明基线比较实际涉及43个文件，包含Workflow、Reporting、测试及大量文档变更 | 不直接合并；只提取可确认的台账规则，重新基于当前main实施 |
-| [#37 项目上下文治理](https://github.com/Mingo-000/ashare-market-scanner/pull/37) | 已合并，合并SHA 9c2d048cf0633acfb3b6e5b059a73d721ba3c8a4 | 作为历史变更追溯；当前文件仍以最新main树为准 |
+- PR #44：四任务邮件模板统一、市场行情默认关闭和邮件行情内容隐藏；合并SHA `fe4831925b56e62c135570f07ac35f850c462c14`。
+- 本次按用户明确要求未重复运行测试；此前Run 48776292014 attempt 3的四任务邮件均获SMTP_ACCEPTED，市场行情隐藏检查通过。
 
-其他业务PR不属于本轮台账治理范围，不在本专项中修改或合并。
+## 4. 当前重要待办
 
-## 5. 当前正式任务的重要待办
-- 当前main四个正式Workflow均只有workflow_dispatch，没有GitHub Actions schedule；外部cron/systemd尚未核验。
-- 当前main四个Workflow的collect_market输入仍存在且默认true，与用户确认的移除选项/默认关闭目标不一致。
-- 分支feat/manual-only-market-off-email-preview-20261211含有移除collect_market输入的修改，但相对main为25 ahead / 2 behind，21个文件变更并混有邮件预览和Reporting模板；不得直接合并，需拆分任务。
-- 详细状态见docs/WORKFLOW_INVENTORY.md及docs/ledgers/01_FORMAL_TASKS.md。
+1. 开发并验证市场数据源；完成后恢复统一市场行情按钮。
+2. 市场数据源恢复前，四个任务继续保持市场行情关闭，邮件不显示市场行情内容。
+3. 台账治理PR合并后，清理本次临时任务小台账和已完成的临时分支。
+4. 任何生产采集、正式邮件、数据迁移或云端清理均按用户明确授权执行。
 
-## 6. 台账治理前的核验发现
-- 当前docs/MASTER_LEDGER.md有1168行，包含全局规则、当前状态、历史Run、已完成任务和多轮追加记录。
-- 仓库已有docs/archive/MASTER_LEDGER_HISTORY_2026-12-07.md历史快照，但12月7日之后的大量过程记录仍留在当前主台账。
-- 根目录PROJECT_STATUS.md仍显示12月7日状态，存在过期信息。
-- 仓库已有多个台账治理分支；本轮不复用旧基线分支，已从最新main创建独立治理分支。
-- 专项技术文档继续作为各领域的技术依据；领域台账只记录本区域当前有效结论和合并后的最终更新，不复制技术正文。
-
-## 7. 当前阻塞与下一步
-1. 完成本分支的主台账精简、领域台账结构、上下文规范、状态快照及任务小台账规则。
-2. 检查链接、文件索引、八个区域职责、旧记录归档和变更范围。
-3. 形成PR供用户审查；未经用户明确批准不合并main。
-4. 合并后只把最终治理结论写入全局主台账；清理本任务小台账和临时分支。
+详细规则见`docs/MASTER_LEDGER.md`；领域状态见`docs/ledgers/README.md`及对应01—08台账；Workflow事实见`docs/WORKFLOW_INVENTORY.md`。
