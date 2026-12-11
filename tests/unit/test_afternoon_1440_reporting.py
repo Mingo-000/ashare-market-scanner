@@ -127,13 +127,15 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
         parts = message.get_payload()
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
-        self.assertIn("600001 测试股份", html)
-        self.assertIn("评分 82/100", html)
-        self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票明细.csv"])
+        self.assertIn("四、图表股票名单（0只）", html)
+        self.assertNotIn("600001", html)
+        self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
-
-    def test_candidate_without_selected_chart_remains_listed_without_inline_image(self):
+        attachment = parts[1].get_content()
+        self.assertIn("测试股份 82分", attachment)
+        self.assertNotIn("600001", attachment)
+    def test_candidate_without_selected_chart_is_not_listed_as_an_inline_chart(self):
         report = self.sample_report()
         candidate = report["boards"][0]["candidates"][0]
         candidate["score_total"] = 79
@@ -142,11 +144,11 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         draft = build_email_draft(report, csv_paths, self.out)
         self.assertEqual([item[0] for item in draft["inline_images"]], ["overview-1440", "anomalies-1440"])
         self.assertNotIn("80分", draft["html_text"])
-        self.assertIn("未生成图表", draft["html_text"])
-        self.assertIn("600001 测试股份", draft["html_text"])
+        self.assertIn("四、图表股票名单（0只）", draft["html_text"])
+        self.assertIn("本次没有实际生成并附带的个股图表。", draft["html_text"])
+        self.assertNotIn("600001", draft["html_text"])
         self.assertIn("cid:overview-1440", draft["html_text"])
-        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
-
+        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票名单.csv"])
     def test_email_lists_only_candidates_with_existing_inline_charts_before_stock_sections(self):
         report = self.sample_report()
         board = report["boards"][0]
@@ -171,16 +173,16 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         end = html.index("五、个股图表")
         stock_list_table = html[start:end]
 
-        self.assertIn("600001", stock_list_table)
         self.assertIn("测试股份", stock_list_table)
+        self.assertIn("82", stock_list_table)
+        self.assertNotIn("600001", stock_list_table)
         self.assertNotIn("600002", stock_list_table)
         self.assertNotIn("无图股份", stock_list_table)
-        self.assertLess(end, html.index("沪市主板｜候选"))
+        self.assertLess(end, html.index("沪市主板", end))
         self.assertEqual(
             [name for name, _, _ in draft["inline_images"]],
             ["overview-1440", "anomalies-1440", "main_sh_600001_daily_3m.png"],
         )
-
     def test_inline_chart_is_downsampled_and_palette_optimized(self):
         image = Image.new("RGB", (1885, 1160), "white")
         draw = ImageDraw.Draw(image)
