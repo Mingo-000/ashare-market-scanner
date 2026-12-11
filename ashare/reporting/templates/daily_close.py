@@ -17,7 +17,7 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
     ms=market.get("collection_status",market.get("status","MISSING")); ds=market.get("data_quality_status","UNASSESSED"); sel=market.get("collection_selection",{})
     market_enabled=bool(sel.get("collect_market",False))
     aliases={"main_sh":"SH","main_sz":"SZ","chinext":"CY","star":"STAR"}; board_text=",".join(aliases.get(x,x) for x in sel.get("board_selection",[])) or "未选择"
-    selection=f"市场数据={'是' if sel.get('collect_market') else '否'}；个股日线={'是' if sel.get('collect_daily') else '否'}；板块={board_text}"
+    selection=f"个股日线={'是' if sel.get('collect_daily') else '否'}；板块={board_text}"
     cov=market.get("daily_bar_coverage",{}); coverage=f"{cov.get('covered_stocks',0)}/{cov.get('expected_stocks',0)}"+(f"（{cov.get('coverage_ratio'):.2%}）" if isinstance(cov.get("coverage_ratio"),(int,float)) else "")
     failures=[]
     for x in (market.get("failure_types",[]) or []) if market_enabled else []:
