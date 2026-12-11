@@ -72,12 +72,15 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
     plain_lines=[
         f"A股收盘筛选｜{date}", f"数据质量状态：{ds}", selection, f"日线覆盖：{coverage}",
         f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
-        "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。",
-        f"市场环境数据：{ms}",
-        f"行业涨跌均值：{industry.get('average_change_pct','—')}%；上涨比例：{industry.get('positive_change_ratio','—')}；量能变化：{industry.get('average_volume_change_pct','—')}%；正流入比例：{industry.get('positive_main_flow_ratio','—')}。",
-        f"概念涨跌均值：{concept.get('average_change_pct','—')}%；上涨比例：{concept.get('positive_change_ratio','—')}；量能变化：{concept.get('average_volume_change_pct','—')}%；正流入比例：{concept.get('positive_main_flow_ratio','—')}。"
+        "筛选口径为AB形态（A或B）与收盘涨停的交集；非并集。"
     ]
-    plain_lines.extend([f"数据失败：{x.get('type')}｜{x.get('board','-')}｜{x.get('status')}｜覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}｜行业 {x.get('industry_sector_daily_coverage','—')}｜概念 {x.get('concept_sector_daily_coverage','—')}｜成分 {x.get('membership_sector_coverage','—')}｜缺失 {x.get('missing_stocks',x.get('missing_files','—'))}" for x in market.get('failure_types',[]) or []])
+    if market_enabled:
+        plain_lines.extend([
+            f"市场环境数据：{ms}",
+            f"行业涨跌均值：{industry.get('average_change_pct','—')}%；上涨比例：{industry.get('positive_change_ratio','—')}；量能变化：{industry.get('average_volume_change_pct','—')}%；正流入比例：{industry.get('positive_main_flow_ratio','—')}%。",
+            f"概念涨跌均值：{concept.get('average_change_pct','—')}%；上涨比例：{concept.get('positive_change_ratio','—')}；量能变化：{concept.get('average_volume_change_pct','—')}%；正流入比例：{concept.get('positive_main_flow_ratio','—')}%。"
+        ])
+        plain_lines.extend([f"数据失败：{x.get('type')}｜{x.get('board','-')}｜{x.get('status')}｜覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}｜行业 {x.get('industry_sector_daily_coverage','—')}｜概念 {x.get('concept_sector_daily_coverage','—')}｜成分 {x.get('membership_sector_coverage','—')}｜缺失 {x.get('missing_stocks',x.get('missing_files','—'))}" for x in market.get('failure_types',[]) or []])
     plain_lines.append(f"数据异常：{len(failures)}项。" if failures else "数据异常：本次未发现数据异常。")
     plain_lines.append(f"实际附图股票：{len(charted)}只")
     for board in board_order:
