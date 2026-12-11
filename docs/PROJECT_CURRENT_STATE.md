@@ -1,99 +1,71 @@
 # 项目当前状态快照
 
-更新时间：2026-12-11（北京时间）
-仓库：`Mingo-000/ashare-market-scanner`
+更新时间：2026-12-11（北京时间）  
+仓库：`Mingo-000/ashare-market-scanner`  
 正式分支：`main`
 
 > 本文件是快速状态快照，不替代主台账、专项文档或实时证据。未注明实时核验的状态，开始执行前必须重新确认。
 
 ## 1. 当前代码基线
 
-- 最近核验的 `main` HEAD：`5a3324be7a19ba2ab701dd1c7a9b5cff8e8aec2c`。
-- 核验来源：GitHub `branches/main`；该提交时间为2026-12-10 16:45:08（北京时间）。
-- 该SHA只代表本次文档治理开始时读取到的基线；每次代码任务开始前都必须重新读取main HEAD。
-- 仓库默认分支为 `main`；`main` 是唯一正式代码、配置和Workflow来源。
-- 数据资产分支 `data` 与报告归档分支 `reports` 的保护规则见主台账和仓库数据治理文档。
+- 最近核验的main HEAD：`5a3324be7a19ba2ab701dd1c7a9b5cff8e8aec2c`。
+- 核验来源：GitHub提交记录；该提交时间为2026-12-10 16:45:08（北京时间）。
+- 每项代码任务开始前仍须重新读取main最新HEAD；本SHA仅代表本次文档审查基线。
+- `main` 是唯一正式代码、配置和Workflow来源；`data` 保存权威行情资产；`reports` 保存报告归档。
 
-## 2. 正式任务入口概况
+## 2. 四个正式任务入口
 
-当前主台账记录四个正式业务Workflow入口：
-
-| 任务 | Workflow | 已知职责 |
+| 任务 | Workflow | 当前入口事实 |
 |---|---|---|
-| 09:26 竞价分析 | `.github/workflows/auction-analysis.yml` | 竞价数据准备/采集、分析评分、报告和邮件 |
-| 09:45 开盘池观察 | `.github/workflows/opening-pool-0945.yml` | 读取前一交易日主板收盘涨停池，观察开盘初段5分钟K线 |
-| 14:40 尾盘扫描 | `.github/workflows/four-board-afternoon-scan.yml` | 四板块14:35–14:40目标K线、分析评分、图表、报告和邮件 |
-| 15:30 收盘任务 | `.github/workflows/four-board-daily-close.yml` | 四板块日线、股票池/涨停池维护、收盘分析、报告和邮件 |
+| 09:26竞价分析 | `auction-analysis.yml` | 手动触发；竞价采集、分析评分、报告和邮件 |
+| 09:45开盘池观察 | `opening-pool-0945.yml` | 手动触发；前一交易日主板涨停池，前三根5分钟K线 |
+| 14:40尾盘扫描 | `four-board-afternoon-scan.yml` | 手动触发；四板块目标K线、分析评分、图表、报告和邮件 |
+| 15:30收盘任务 | `four-board-daily-close.yml` | 手动触发；四板块日线、股票池/涨停池维护、收盘分析、报告和邮件 |
 
-- `WORKFLOW_INVENTORY.md`最后核验日期为2026-12-10；其中记录四个业务入口均为手动 `workflow_dispatch`，无GitHub schedule。
-- 外部cron、systemd timer或其他调度器状态未由该文档证明；不得据此宣称外部定时已暂停或已恢复。
-- Workflow文件存在不等于该任务真实E2E通过。四项任务的最新运行状态、运行中Actions、邮件及归档证据均须按任务重新核验。
-- 市场行业/概念行情采集状态（按当前main工作流配置核对）：
+当前main的 `.github/workflows/` 目录共5个文件：上述4个业务入口及共享Bootstrap。四个业务入口均无GitHub schedule。外部cron、systemd timer或其他调度器状态未由本次仓库审查证明。
 
-| 任务 | Sina市场环境/行业概念行情 | 当前配置证据 |
+## 3. 市场行业/概念行情开关
+
+以下只描述Sina市场环境、行业/概念行情及相关成分数据，不代表暂停个股竞价、盘中K线、四板块日线或任务整体。
+
+| 任务 | 当前配置 |
+|---|---|
+| 09:26 | 采集和分析Job均固定 `COLLECT_MARKET=false`，市场行情暂停 |
+| 09:45 | `collect_market`默认true，可手动关闭；当前默认启用，是唯一例外 |
+| 14:40 | pipeline固定 `COLLECT_MARKET=false`，市场行情暂停 |
+| 15:30 | 市场行情Job由 `if: false` 禁用；个股日线和股票池刷新仍保留 |
+
+是否也暂停09:45市场行情尚待用户确认；本次不修改Workflow。
+
+## 4. 当前明确的待审查PR
+
+| PR | 内容 | 当前证据与结论 |
 |---|---|---|
-| 09:26 | 暂停 | Workflow收集与分析阶段均强制 `COLLECT_MARKET=false` |
-| 09:45 | **未暂停：默认启用** | `collect_market` 默认值为 `true`，并传入收集/分析阶段；需用户确认是否也应暂停 |
-| 14:40 | 暂停 | Workflow强制 `COLLECT_MARKET=false` |
-| 15:30 | 暂停 | 市场行情及每周行业/概念成分刷新Job均由 `if: false` 禁用；收盘个股日线和股票池刷新仍保留 |
+| [#37](https://github.com/Mingo-000/ashare-market-scanner/pull/37) | 项目上下文治理 | 文档分支基于当前main；本次文档精简和状态修订继续在该分支完成，未合并 |
+| [#35](https://github.com/Mingo-000/ashare-market-scanner/pull/35) | 日线CSV原子替换与Manifest | 6项离线测试通过；真实隔离Run `48596929010`整体失败：上证有1条无效记录触发质量门禁，深市/科创板采集验证通过但Artifact上传遇到网络重置，创业板Job启动时遇到SSL错误。不能视为真实E2E通过；分支相对当前main落后1个提交 |
+| [#32](https://github.com/Mingo-000/ashare-market-scanner/pull/32) | 历史日线只读审计 | Run `48507307171`成功；只读审计代码有参考价值，但分支相对当前main落后11个提交，不应直接合并旧分支 |
 
-以上暂停只针对市场环境、行业/概念行情及相应成分数据，不代表暂停个股竞价/盘中行情、四板块个股日线或四项任务整体。任何候选数据源（包括妙想API）均需先研究和隔离验证，不能仅因接口可用就视为生产启用。
+PR状态、head SHA和Run状态在下一次执行前必须重新核验。未获用户批准不得合并或关闭这些PR。
 
-## 3. 系统模块与对话职责
+## 5. 当前配置风险与未决事项
 
-项目当前按00–06七个对话分工：
+- `four-board-daily-close.yml`当前仍设置 `ALLOW_INCOMPLETE_DAILY=true`。PR #35拟移除此覆盖，但未合并；不得把该改动写成main已生效。
+- 09:45市场行情默认启用，是否保留需用户确认。
+- 外部cron/systemd timer状态尚未核验；不得据此宣称外部调度已暂停或恢复。
+- 四个正式任务的完整业务E2E状态必须按实际代码SHA、Run、产物、邮件和归档回读证据逐项判断；Workflow存在不代表验收完成。
 
-- **00 总控：**全局状态、规则、模块依赖、优先级及跨模块协调。
-- **01 正式任务：**四项正式任务的业务流程、参数、依赖和Workflow入口。
-- **02 数据采集：**数据源、Provider/Collector、数据契约、质量和采集存储。
-- **03 分析评分：**指标、特征、市场环境、策略硬条件、评分和排序。
-- **04 报告邮件：**报告内容、图表、邮件模板、通知和归档。
-- **05 测试验收：**隔离测试、测试矩阵、执行证据、验收门槛和回归。
-- **06 云端存储：**云主机、Runner、存储、COS和资产保护。
+## 6. 文档与项目附件治理
 
-详细职责和交接规范见 `PROJECT_CONTEXT_GUIDE.md`。
+- 当前main主台账为精简版；本轮正在继续压缩重复的架构/云端说明，并把旧迁移日志从现行架构文档中移出。
+- 根目录 `PROJECT_STATUS.md` 旧SHA已过期，拟改为只指向主台账和当前状态，不再维护第二份状态。
+- 项目附件中的 `MASTER_LEDGER.md` 是旧版长台账（1184行）；当前main版本为187行。
+- 项目附件中的 `COLLECTION_LAYER_INVENTORY.md` 在当前main的docs目录中不存在，不应继续作为现行执行依据。
+- 项目附件应按 `PROJECT_CONTEXT_GUIDE.md` 中的5份高频文件建议重新同步；附件是副本，GitHub main才是权威来源。
 
-## 4. 关键全局约束
+## 7. 本阶段下一步
 
-- 所有业务时间使用北京时间（UTC+8）。
-- 正式代码和Workflow只从 `main` 获取；开发修改先在独立分支。
-- 同一组Workflow/代码文件同一时间只能由一个对话负责写入。
-- 单只股票最多读取两次（首次+一次重试）；仍失败标记FAIL并隔离。
-- 测试必须隔离数据、收件人和归档；未经授权不发正式邮件、不触发正式任务。
-- 不擅自删除、覆盖、迁移云端数据/报告/研究/诊断/代码快照，不改生产调度或Runner服务。
-- 代码提交、Workflow绿色、Run创建、SMTP接受均不单独构成业务验收通过。
-
-完整规则见 `MASTER_LEDGER.md` 和对应专项文档。
-
-## 5. 云端与存储已知状态
-
-- 主台账记录云端环境为腾讯云Lighthouse、上海区、Ubuntu 24.04.4、4 vCPU、约3.6 GiB RAM、40 GiB系统盘。
-- 已记录两套自托管Runner：`tencent-cloud-runner`、`tencent-cloud-runner-2`。在线状态和磁盘容量未在本次文档治理中重新核验。
-- 默认资产根：`/var/lib/ashare-cloud-assets`；数据、results、research、diagnostics分别管理。
-- 当前存储后端为filesystem；COS后端尚未实现/启用。不得将 `cos://` 当作本地文件系统路径。
-- 不执行云端清理、迁移、覆盖或Runner维护；这些工作必须由06专项在单独授权下进行。
-
-## 6. 当前文档治理状态
-
-- 当前main已有精简版 `MASTER_LEDGER.md`、架构、工作流清单和云端策略文档。
-- 项目附件中的同名文档可能是旧副本；不能将其自动视为当前main版本。
-- 当前仓库没有 `docs/COLLECTION_LAYER_INVENTORY.md`；项目中上传的同名文件是参考副本，不应误认为已存在于main。
-- 本次上下文治理先新增入口规范与状态快照，不改业务代码、Workflow、数据或生产配置。
-- 专项文档进一步瘦身应由对应专项对话分批负责，避免本次总控任务大范围改写技术文档。
-
-## 7. 本阶段执行状态
-
-- 目标：建立统一上下文读取流程、00–06职责边界、状态快照和交接格式。
-- 当前工作：文档治理开发分支 `docs/project-context-governance-20261211`，PR [#37](https://github.com/Mingo-000/ashare-market-scanner/pull/37)（待审查，未合并）。
-- 本次基线SHA：`5a3324be7a19ba2ab701dd1c7a9b5cff8e8aec2c`。
-- 本文件及上下文规范在PR审查/合并前，不视为main正式规则。
-- 未触发任何业务Workflow、Actions测试任务、邮件、云端写入或资产操作。
-
-## 8. 每次继续项目的唯一正确入口
-
-1. 阅读 `PROJECT_CONTEXT_GUIDE.md`。
-2. 阅读本文件，确认快照日期及main SHA是否过期。
-3. 阅读 `MASTER_LEDGER.md`。
-4. 只阅读当前任务所需的专项文档。
-5. 涉及代码/运行时，重新核验main SHA、PR、分支、Actions及真实产物。
-6. 结束时按交接模板更新对应专项文档；只有全局状态变化才更新本快照。
+1. 完成PR #37中的文档精简与差异复核。
+2. 检查完整diff、文档链接、事实一致性和main基线；不运行任何业务Workflow。
+3. 提交PR供用户审查；未经明确批准不合并main。
+4. PR获批合并后，生成一套与main一致的5文件项目附件同步包，由用户在ChatGPT项目中替换旧附件。
+5. 文档同步完成后，再由00总控创建新阶段的短交接；各专项对话只读取必要文档，不再依赖旧聊天全文。
