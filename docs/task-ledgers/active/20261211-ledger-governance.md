@@ -33,7 +33,12 @@
 - PR #38仍开放；其声明范围与实际43文件差异不一致，本任务不复用或合并该PR。
 
 ## 5. 执行与验收记录
-待本分支提交后补充真实Commit SHA、PR和文档检查结果。
+- PR #42（Draft）：https://github.com/Mingo-000/ashare-market-scanner/pull/42。
+- PR base SHA：9462eab047c658b4b9533db49fc3db01710011c8；PR head在本次状态更新前为7697e2c39acfb1541b92afd81bc585026cd39539。
+- PR当前状态：OPEN，GitHub复核mergeable=true / clean；尚未合并，等待用户审查和批准。
+- 变更范围复核：17个文件，全部为Markdown；无业务代码、Workflow、配置或资产改动。
+- 归档逐字一致性检查通过；专项文档路径引用检查未发现缺失。
+- 本轮未运行Python测试或触发Actions；文档改造采用静态核验。
 
 ## 6. 第一轮静态核验结果
 - 本分支相对基线共17个文件变更，全部为Markdown文档；未修改Python业务代码、Workflow、配置或数据资产。
