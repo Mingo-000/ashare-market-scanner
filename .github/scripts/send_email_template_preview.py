@@ -24,6 +24,14 @@ def require_accepted(label: str, status: str) -> None:
         raise RuntimeError(f"{label} email was not accepted by SMTP: {status}")
 
 
+def require_market_hidden(label: str, draft: dict) -> None:
+    forbidden = ("市场行情", "市场环境", "市场采集", "市场数据", "行业涨幅", "概念涨幅", "新浪实时行情")
+    content = f"{draft.get('plain_text', '')}\n{draft.get('html_text', '')}"
+    leaked = [term for term in forbidden if term in content]
+    if leaked:
+        raise RuntimeError(f"{label} market-off email contains hidden market content: {leaked}")
+
+
 def main() -> None:
     # Synthetic records only. No collector, market-data API, archive or
     # production workflow is invoked. Each email is explicitly marked as test.
@@ -51,6 +59,7 @@ def main() -> None:
         )
         auction_draft = auction["email_draft"]
         auction_draft["subject"] = "[模板测试09:26] " + auction_draft["subject"]
+        require_market_hidden("09:26", auction_draft)
         require_accepted("09:26", notify_auction_report(auction_draft, enabled=True))
 
         opening_dir = root / "opening"
@@ -75,6 +84,7 @@ def main() -> None:
             overall_status="PASS",
         )
         opening_draft["subject"] = "[模板测试09:45] " + opening_draft["subject"]
+        require_market_hidden("09:45", opening_draft)
         require_accepted("09:45", send_opening_email(opening_draft))
 
         close_dir = root / "close"
@@ -115,6 +125,7 @@ def main() -> None:
                             "data_quality_status": "PASS"},
         )
         draft["subject"] = "[模板测试15:30] " + draft["subject"]
+        require_market_hidden("15:30", draft)
         require_accepted("15:30", send_close_email(draft))
 
         # 14:40: 350 synthetic candidates, 40 real inline chart files, no collectors or archives.
@@ -182,6 +193,7 @@ def main() -> None:
         csv_paths_1440 = save_screening_csvs(report_1440, afternoon_dir)
         draft_1440 = build_1440_email_draft(report_1440, csv_paths_1440, afternoon_dir)
         draft_1440["subject"] = "[模板测试14:40] " + draft_1440["subject"]
+        require_market_hidden("14:40", draft_1440)
         if len(draft_1440.get("inline_images", [])) != 42:
             raise RuntimeError(f"14:40 expected 42 inline images including 2 summaries; got {len(draft_1440.get('inline_images', []))}")
         if "图表股票名单（40只）" not in draft_1440["html_text"]:
