@@ -18,7 +18,7 @@ def run_opening_0945(trade_date: str | None = None) -> dict:
     identity = current_run_identity()
     run_id = identity["run_id"]
     run_attempt = identity["run_attempt"]
-    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    collect_market = os.getenv("COLLECT_MARKET", "false").strip().lower() in {"1", "true", "yes", "on"}
 
     market = {}
     market_error = None
