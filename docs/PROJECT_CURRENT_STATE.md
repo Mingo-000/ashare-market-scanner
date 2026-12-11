@@ -33,7 +33,13 @@
 
 其他业务PR不属于本轮台账治理范围，不在本专项中修改或合并。
 
-## 5. 当前正式任务的重要待办\n- 当前main四个正式Workflow均只有workflow_dispatch，没有GitHub Actions schedule；外部cron/systemd尚未核验。\n- 当前main四个Workflow的collect_market输入仍存在且默认true，与用户确认的移除选项/默认关闭目标不一致。\n- 分支feat/manual-only-market-off-email-preview-20261211含有移除collect_market输入的修改，但相对main为25 ahead / 2 behind，21个文件变更并混有邮件预览和Reporting模板；不得直接合并，需拆分任务。\n- 详细状态见docs/WORKFLOW_INVENTORY.md及docs/ledgers/01_FORMAL_TASKS.md。\n\n## 6. 台账治理前的核验发现
+## 5. 当前正式任务的重要待办
+- 当前main四个正式Workflow均只有workflow_dispatch，没有GitHub Actions schedule；外部cron/systemd尚未核验。
+- 当前main四个Workflow的collect_market输入仍存在且默认true，与用户确认的移除选项/默认关闭目标不一致。
+- 分支feat/manual-only-market-off-email-preview-20261211含有移除collect_market输入的修改，但相对main为25 ahead / 2 behind，21个文件变更并混有邮件预览和Reporting模板；不得直接合并，需拆分任务。
+- 详细状态见docs/WORKFLOW_INVENTORY.md及docs/ledgers/01_FORMAL_TASKS.md。
+
+## 6. 台账治理前的核验发现
 - 当前docs/MASTER_LEDGER.md有1168行，包含全局规则、当前状态、历史Run、已完成任务和多轮追加记录。
 - 仓库已有docs/archive/MASTER_LEDGER_HISTORY_2026-12-07.md历史快照，但12月7日之后的大量过程记录仍留在当前主台账。
 - 根目录PROJECT_STATUS.md仍显示12月7日状态，存在过期信息。
