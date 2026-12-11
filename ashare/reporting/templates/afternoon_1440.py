@@ -292,13 +292,13 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
                 f"<td style='{_cell_style(right=True)}'>{_display(section.get('average_volume_change_pct'), '%')}</td></tr>"
             )
         html.append("</tbody></table>")
-    if market_status not in ("PASS", "SUCCESS"):
+    if market_enabled and market_status not in ("PASS", "SUCCESS"):
         html.append(
             f"<p style='padding:8px;background:#fff7ed;color:#9a3412;border-radius:6px;margin:8px 0'>"
             f"市场环境数据当前为 {escape(str(market_status))}；未使用旧快照补齐，相关指标按实际可用数据展示。</p>"
         )
 
-    for label, section in (("行业涨幅靠前", industry), ("概念涨幅靠前", concept)):
+    for label, section in ((("行业涨幅靠前", industry), ("概念涨幅靠前", concept)) if market_enabled else ()):
         leaders = section.get("top_gainers", []) or []
         if leaders:
             html.append(f"<h4 style='font-size:14px;margin:12px 0 4px'>{label}</h4>")
