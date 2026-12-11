@@ -58,7 +58,7 @@ jobs:
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       COLLECT_MARKET: "false"
-      COLLECT_INTRADAY: ${{ github.event_name == 'schedule' || inputs.collect_intraday }}
+      COLLECT_INTRADAY: ${{ inputs.collect_intraday }}
       COLLECTION_TIME: ${{ inputs.collection_time || '14:40' }}
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
