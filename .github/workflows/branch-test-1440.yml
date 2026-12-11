@@ -1,0 +1,25 @@
+name: "14:40 reporting regression (isolated)"
+on:
+  push:
+    branches:
+      - feat/tencent-realtime-1440-quotes
+    paths:
+      - "tests/unit/test_afternoon_1440_reporting.py"
+      - ".github/workflows/branch-test-1440.yml"
+      - "ashare/reporting/**"
+      - "ashare/notifications/**"
+      - "requirements-test.txt"
+jobs:
+  reporting-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-test.txt
+      - name: Run isolated 14:40 reporting tests
+        run: python -m unittest tests.unit.test_afternoon_1440_reporting -v
