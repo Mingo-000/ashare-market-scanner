@@ -7,11 +7,6 @@ on:
         description: "Trading date in Beijing time; blank means today"
         required: false
         type: string
-      collect_market:
-        description: "Collect the same-day Sina 09:45 market context"
-        required: true
-        type: boolean
-        default: true
       send_email:
         description: "Send final 09:45 analysis email (turn off for tests)"
         required: true
@@ -49,7 +44,7 @@ jobs:
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
-      COLLECT_MARKET: ${{ inputs.collect_market }}
+      COLLECT_MARKET: "false"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
