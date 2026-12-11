@@ -15,11 +15,12 @@ def _ratio(v:Any)->str:
 def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[str,Any],board_names:Mapping[str,str],main_boards:Sequence[str],out_dir:Path,candidate_csv:Path,all_csv:Path,market_context:Mapping[str,Any]|None=None,chart_builder=None)->dict[str,Any]:
     market=market_context or {}; s=market.get("summary",{}); industry=s.get("industry",{}); concept=s.get("concept",{})
     ms=market.get("collection_status",market.get("status","MISSING")); ds=market.get("data_quality_status","UNASSESSED"); sel=market.get("collection_selection",{})
+    market_enabled=bool(sel.get("collect_market",False))
     aliases={"main_sh":"SH","main_sz":"SZ","chinext":"CY","star":"STAR"}; board_text=",".join(aliases.get(x,x) for x in sel.get("board_selection",[])) or "未选择"
     selection=f"市场数据={'是' if sel.get('collect_market') else '否'}；个股日线={'是' if sel.get('collect_daily') else '否'}；板块={board_text}"
     cov=market.get("daily_bar_coverage",{}); coverage=f"{cov.get('covered_stocks',0)}/{cov.get('expected_stocks',0)}"+(f"（{cov.get('coverage_ratio'):.2%}）" if isinstance(cov.get("coverage_ratio"),(int,float)) else "")
     failures=[]
-    for x in market.get("failure_types",[]) or []:
+    for x in (market.get("failure_types",[]) or []) if market_enabled else []:
         r=x.get("coverage_ratio"); failures.append({"type":f"{x.get('type','采集异常')}｜{x.get('board','-')}","status":x.get("status","UNKNOWN"),"detail":f"覆盖 {x.get('covered_stocks',x.get('covered_sectors','-'))}/{x.get('expected_stocks',x.get('expected_sectors','-'))}"+(f"；比例 {r:.2%}" if isinstance(r,(int,float)) else "")+f"；缺失 {x.get('missing_stocks',x.get('missing_files','—'))}"})
     market_html=("<table style='width:100%;border-collapse:collapse;font-size:12px'><tr><th align='left'>类别</th><th align='right'>平均涨跌</th><th align='right'>上涨比例</th><th align='right'>平均量能</th><th align='right'>正流入比例</th></tr>"
       f"<tr><td>行业（{industry.get('sector_count','—')}个）</td><td align='right'>{escape(str(industry.get('average_change_pct','—')))}%</td><td align='right'>{escape(str(industry.get('positive_change_ratio','—')))}</td><td align='right'>{escape(str(industry.get('average_volume_change_pct','—')))}%</td><td align='right'>{escape(str(industry.get('positive_main_flow_ratio','—')))}</td></tr>"
@@ -65,7 +66,9 @@ def render_email(date:str,candidates:Sequence[Mapping[str,Any]],boards:Mapping[s
                 f"{grouped[b][idx].get('name','')}（{grouped[b][idx].get('score_total','—')}）" if idx<len(grouped.get(b,[])) else ""
                 for b in board_order
             ])
-    body=render_email_document(title="A股收盘筛选",trade_date=str(date),status=str(ms),data_quality=str(ds),overview_rows=[("采集范围",selection),("日线覆盖",coverage),("沪深主板AB形态与收盘涨停交集",f"{len(candidates)}只"),("实际附图股票",f"{len(charted)}只"),("邮件候选口径","仅列交集：A/B形态（A或B）与收盘涨停的交集；非并集")],sections=[("市场行情",market_html),("图表股票名单",chart_table),("交集候选与日K图","".join(rows))],failures=failures,footer="附件：图表股票名单.csv（四板块四列，仅实际附图股票名称与评分）、沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。全市场结果与候选交集分别保留。")
+    overview=[("采集范围",f"个股日线={'是' if sel.get('collect_daily') else '否'}；板块={board_text}"),("日线覆盖",coverage),("沪深主板AB形态与收盘涨停交集",f"{len(candidates)}只"),("实际附图股票",f"{len(charted)}只"),("邮件候选口径","仅列交集：A/B形态（A或B）与收盘涨停的交集；非并集")]
+    sections=([("市场行情",market_html)] if market_enabled else [])+[("图表股票名单",chart_table),("交集候选与日K图","".join(rows))]
+    body=render_email_document(title="A股收盘筛选",trade_date=str(date),status=str(ms) if market_enabled else "PASS",data_quality=str(ds),overview_rows=overview,sections=sections,failures=failures,footer="附件：图表股票名单.csv（四板块四列，仅实际附图股票名称与评分）、沪深主板全市场逐股筛选结果.csv、交集候选股票.csv。全市场结果与候选交集分别保留。")
     plain_lines=[
         f"A股收盘筛选｜{date}", f"数据质量状态：{ds}", selection, f"日线覆盖：{coverage}",
         f"沪深主板同时符合A/B形态且收盘涨停：{len(candidates)}只",
