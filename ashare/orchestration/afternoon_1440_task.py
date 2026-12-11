@@ -269,7 +269,7 @@ def main():
     target_interval = str(collection_manifest.get("target_interval") or f"{target_time}-{target_time}")
     snapshot_version = str(collection_manifest.get("snapshot_version") or target_time.replace(":", ""))
     market_context_version = str(collection_manifest.get("market_context_version") or os.getenv("MARKET_CONTEXT_VERSION", "1440"))
-    collect_market = os.getenv("COLLECT_MARKET", "true").strip().lower() in {"1", "true", "yes", "on"}
+    collect_market = os.getenv("COLLECT_MARKET", "false").strip().lower() in {"1", "true", "yes", "on"}
     market_receipt = (
         verify_market_context_receipt("afternoon_1440", trade_date, market_context_version)
         if collect_market else {"verification_status": "NOT_REQUESTED", "status": "NOT_REQUESTED"}
