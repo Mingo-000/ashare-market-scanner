@@ -58,7 +58,7 @@ PR状态、head SHA和Run状态在下一次执行前必须重新核验。未获�
 
 - 当前main主台账为精简版；本轮正在继续压缩重复的架构/云端说明，并把旧迁移日志从现行架构文档中移出。
 - 根目录 `PROJECT_STATUS.md` 旧SHA已过期，拟改为只指向主台账和当前状态，不再维护第二份状态。
-- 项目附件中的 `MASTER_LEDGER.md` 是旧版长台账（1184行）；当前main版本为187行。
+- 项目附件中的 `MASTER_LEDGER.md` 是旧版长台账（1184行）；本轮PR把主台账从main基线的187行压缩到91行，保留核心规则和专项文档索引。
 - 项目附件中的 `COLLECTION_LAYER_INVENTORY.md` 在当前main的docs目录中不存在，不应继续作为现行执行依据。
 - 项目附件应按 `PROJECT_CONTEXT_GUIDE.md` 中的5份高频文件建议重新同步；附件是副本，GitHub main才是权威来源。
 
