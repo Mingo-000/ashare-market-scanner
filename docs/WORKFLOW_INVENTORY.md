@@ -2,9 +2,9 @@
 
 最后核验：2026-12-11（北京时间）
 仓库：Mingo-000/ashare-market-scanner
-核验基线：main SHA 9462eab047c658b4b9533db49fc3db01710011c8
+核验基线：main SHA fe4831925b56e62c135570f07ac35f850c462c14
 
-**唯一正式业务代码与Workflow来源：main。** 当前保留共享Bootstrap及四个正式业务入口。以下结论来自当前main四个Workflow文件，不以旧PR或开发分支内容替代。
+**唯一正式业务代码与Workflow来源：main。** 当前保留共享Bootstrap及四个正式业务入口。以下结论来自PR #44合并后的main。
 
 ## 1. 正式入口与触发方式
 
@@ -18,40 +18,27 @@
 
 ## 2. 定时任务状态
 
-- 当前main四个正式业务Workflow均只有workflow_dispatch入口；四个文件均未配置GitHub Actions schedule。
-- 14:40的GitHub schedule已由PR #41对应的main更新取消。
-- 本清单只证明GitHub Actions Workflow中没有schedule；不证明云主机外部cron、systemd timer或其他调度器已停止。外部调度需另行只读核验，不在本次文档更新中操作。
+- 当前四个正式业务Workflow均为workflow_dispatch手动入口，没有GitHub Actions schedule。
+- 14:40的GitHub schedule已取消。
+- 本清单只证明GitHub Actions Workflow中没有schedule；不证明云主机外部cron、systemd timer或其他调度器已停止。外部调度需另行只读核验。
 - 未经用户明确授权，不恢复任何schedule或修改外部定时器。
 
-## 3. 市场行情采集开关：当前main与用户要求不一致
+## 3. 市场行情采集与邮件展示
 
-当前main四个Workflow仍保留collect_market输入，且默认值均为true：
+- 当前四个任务的市场行情采集默认关闭，Workflow界面不再显示市场行情采集选项。
+- 市场行情数据源尚在开发阶段，因此市场行情按钮保持隐藏；不得把未完成的数据源提前开放。
+- 市场行情关闭时，四个任务的邮件不显示市场行情采集状态、行情数据、行业/概念展示区或相关失败提示。
+- 后续市场数据源完成开发并验证后，恢复一个统一的“市场行情”按钮；该按钮必须同时控制市场行情采集和邮件展示。开启时采集并展示，关闭时不采集也不展示。
+- 个股数据采集选项（如14:40个股5分钟K线、15:30个股日线）与市场行业/概念行情开关不同，不因本次关闭市场行情而取消。
 
-| 任务 | main是否保留collect_market输入 | 默认值 | 当前结论 |
-|---|---:|---:|---|
-| 09:26 | 是 | true | 尚未落实默认关闭/移除选项 |
-| 09:45 | 是 | true | 尚未落实默认关闭/移除选项 |
-| 14:40 | 是 | true | 尚未落实默认关闭/移除选项 |
-| 15:30 | 是 | true | 尚未落实默认关闭/移除选项 |
+## 4. 手动输入与运行保护
 
-**用户已确认的目标：**取消市场行情采集的手动选项，并在程序中默认关闭。当前main尚未达到该目标，因此不得在状态或报告中写成已完成。
-
-发现开发分支 feat/manual-only-market-off-email-preview-20261211 已移除四个Workflow中的collect_market输入，但该分支相对当前main为25个提交领先、2个提交落后，比较涉及21个文件，混有邮件预览Workflow、邮件模板和Reporting代码。它不是单一范围的干净变更，不得直接合并。应将市场采集开关整改与邮件预览/报告模板任务拆开，分别基于最新main验证。
-
-## 4. 手动输入默认值
-
-- 四个任务的send_email输入默认值均为true；测试时必须显式隔离收件人或关闭正式发送，除非用户明确授权使用默认收件人进行测试。
-- 四个任务的validation_only默认值均为false；纯离线验证必须显式选择validation_only=true，并确认不会进入采集、分析、邮件或归档链路。
-- 14:40的collect_intraday默认true；15:30的collect_daily默认true；这些是个股业务数据采集，不等同于行业/概念市场行情采集开关。
+- send_email输入默认值及validation_only行为以各Workflow当前文件为准；测试必须使用隔离收件人或显式关闭正式发送，除非用户明确授权。
+- 14:40的collect_intraday、15:30的collect_daily属于个股业务数据采集，不等同于市场行情采集。
+- 运行历史、SMTP接受状态或Workflow绿色不单独代表完整业务验收；结论应关联实际代码SHA、Run/Attempt及产物。
 
 ## 5. 清理与保护边界
 
 - 共享Bootstrap必须保留供四个正式工作流复用。
 - 旧Workflow文件从main工作树移除，不代表GitHub Actions历史Run、data/reports分支、云端数据与归档可删除。
-- 不因Workflow存在或可手动触发，就认定业务E2E已验收通过。
-
-## 6. 验收状态
-
-- 本清单只记录当前main文件事实，不代表四项业务真实E2E已通过。
-- 编译/单测、真实采集、邮件投递、reports归档回读和文件SHA256必须按实际代码SHA、Run/Attempt和产物逐项核验。
-- 09:26与09:45的实时窗口若已过，盘后补采只能标记为历史补采。
+- 未经明确授权，不清理权威行情数据、报告归档、Runner服务或外部定时器。
