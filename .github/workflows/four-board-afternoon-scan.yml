@@ -1,8 +1,5 @@
 name: "14:40 午后行情采集与分析"
 on:
-  schedule:
-    # 14:40 Beijing time (UTC+8), weekdays; skip mainland market holidays using the exchange calendar.
-    - cron: "40 6 * * 1-5"
   workflow_dispatch:
     inputs:
       trade_date:
