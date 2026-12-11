@@ -1,33 +1,10 @@
-# 项目当前状态
+# 项目状态入口（兼容链接）
 
-更新日期：2026-12-11（北京时间）
-仓库：`Mingo-000/ashare-market-scanner`
-正式代码基线：`main`
-已核对的main基线：`4267c929e36b744f11011413bdf656a19cb05ff3`
+本文件保留用于兼容历史链接，不再维护重复状态、旧SHA或开发日志。
 
-**唯一项目总入口：** [docs/MASTER_LEDGER.md](docs/MASTER_LEDGER.md)
+- **唯一总台账：** [docs/MASTER_LEDGER.md](docs/MASTER_LEDGER.md)
+- **项目上下文规范：** [docs/PROJECT_CONTEXT_GUIDE.md](docs/PROJECT_CONTEXT_GUIDE.md)
+- **当前状态快照：** [docs/PROJECT_CURRENT_STATE.md](docs/PROJECT_CURRENT_STATE.md)
+- **Workflow清单：** [docs/WORKFLOW_INVENTORY.md](docs/WORKFLOW_INVENTORY.md)
 
-## 当前结构
-
-- `main` 是唯一正式业务代码、配置和工作流来源。
-- `data` 保存权威行情数据资产。
-- `reports` 保存报告、图表及附件归档。
-- 四个正式业务入口：09:26、09:45、14:40、15:30。
-- 腾讯云自托管Runner和存储目录信息见主台账。
-
-## 当前需要注意的状态
-
-- 四个正式工作流的入口和触发方式以 [WORKFLOW_INVENTORY.md](docs/WORKFLOW_INVENTORY.md) 为准。
-- 行业/概念市场行情采集目前暂停；新数据源完成隔离验证并经用户批准前，不恢复生产采集。
-- COS对象存储后端尚未实现/启用；当前正式存储仍为云端文件系统。
-- 日线同日期数据的自动更新/原子替换机制仍需专项设计和验收；不得据此直接覆盖权威数据。
-- 正式任务的完整E2E验收状态必须以对应代码SHA、实际运行产物和回读证据判断，不能仅以workflow绿色判断。
-
-## 协作规则
-
-- 每个模块对话负责自己的专项工作；总控只协调状态、依赖和发布决策。
-- 所有代码改动在独立分支完成；隔离测试通过后审查diff，未经用户明确批准不得合并main。
-- 不得擅自修改生产调度、Runner、云端文件、正式数据、邮件和归档。
-- 历史开发过程不在本页维护；Git提交历史保留代码变更追溯能力。
-
-本文件只提供简短状态摘要。若与当前代码或工作流不一致，以重新核验后的main实际内容为准。
+当前执行事实以重新核验后的main代码、Workflow、PR、Actions运行及实际产物为准。
