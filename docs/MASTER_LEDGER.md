@@ -19,7 +19,8 @@
 | 位置 | 用途 | 保护规则 |
 |---|---|---|
 | main | 正式业务代码、配置、依赖、文档和Workflow | 唯一正式来源；变更先分支开发、验收后经用户批准合并 |
-| data | 权威原始行情与数据资产 | 未经明确授权不得删除、重置、迁移或覆盖 |
+| data | 权威原始行情与数据资产 | 未经明确授权不得删除、重置、迁移或覆盖；保留2026-06-01以来有效日线、竞价数据、必要5分钟目标快照、行业/概念行情及成分关系 |
+| COS / 云端资产库 | 大体量研究与历史归档 | 仅按已确认的资产策略使用；未经明确授权不得清理、迁移、覆盖或改变访问策略 |
 | reports | 正式报告、图表和附件归档 | 不存业务代码、Workflow或临时测试产物 |
 | 其他分支 | 单项需求的临时开发、测试和审查 | 不作为正式运行来源；任务关闭后清理 |
 
@@ -39,6 +40,8 @@
 | Storage / Config / Schemas | 数据路径、版本、配置、契约和基础设施 |
 
 完整当前目录和业务链路见`docs/REFACTOR_MIGRATION_MAP.md`。
+
+长期方向：建设由AI研发团队、AI量化研究中心和完整量化交易平台组成的协同体系；研究成果必须经过验证和人工批准后才能进入正式策略或交易链路。
 
 ## 4. 开发、测试与运行规则
 
@@ -90,7 +93,7 @@
 | 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | FEATURE_FORMULA_REGISTRY.md、STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md |
 | 04 报告与邮件 | ledgers/04_REPORTING_EMAIL.md | REPORTING_LAYER_REFACTOR.md及ashare/reporting/ |
 | 05 测试与验收 | ledgers/05_TEST_ACCEPTANCE.md | tests/与当前验证Workflow |
-| 06 量化研究 | ledgers/06_QUANT_RESEARCH.md | RESEARCH_LAYER_ARCHITECTURE.md、STRATEGY_PERFORMANCE_FEEDBACK.md |
+| 06 量化研究 | ledgers/06_QUANT_RESEARCH.md | STRATEGY_MEMORY.md、RESEARCH_LAYER_ARCHITECTURE.md、STRATEGY_PERFORMANCE_FEEDBACK.md |
 | 07 交易与风险 | ledgers/07_TRADING_RISK.md | 后续按实际功能建立正式契约 |
 | 08 研发与运维 | ledgers/08_ENGINEERING_OPS.md | RUNTIME_ENVIRONMENT.md、CODE_SNAPSHOT_GIT_METADATA_OPTIMIZATION.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
 

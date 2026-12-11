@@ -2,7 +2,7 @@
 
 最后核验：2026-12-12（北京时间）
 仓库：Mingo-000/ashare-market-scanner
-核验基线：main提交 `97680e12b040a29c4de8c8e05efe2dfabd0d80a2`
+核验基线：main提交 `2b0bade98c682fa967d97514e194346f85335545`
 
 **唯一正式业务代码与Workflow来源：main。**
 

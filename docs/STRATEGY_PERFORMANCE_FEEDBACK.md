@@ -3,11 +3,12 @@
 
 - Status: USER-APPROVED DESIGN DIRECTION; implementation scope and each cross-layer change remain subject to the permissions in the master ledger.
 - Repository: Mingo-000/ashare-market-scanner
-- Canonical branch: main (PR #18 has been merged; the former refactor branch is no longer the runtime source).
+- Canonical branch: main (sole authoritative source; verify the current HEAD before implementation).
 - Date: 2026-12-07 (Beijing time)
 - Parent architecture: docs/RESEARCH_LAYER_ARCHITECTURE.md
-- Implementation tracking: docs/RESEARCH_LAYER_IMPLEMENTATION.md
-- Master index: docs/MASTER_LEDGER.md, Section 9.128
+- Research architecture: docs/RESEARCH_LAYER_ARCHITECTURE.md
+- Current research status and permissions: docs/MASTER_LEDGER.md and docs/ledgers/06_QUANT_RESEARCH.md
+- Strategy pattern memory: docs/STRATEGY_MEMORY.md
 
 ## 1. Purpose and positioning
 
@@ -263,33 +264,17 @@ Each phase requires file-level scope, tests and documented acceptance. A green u
 - Any change to collection source/frequency/fields, Analysis feature contracts, Strategy API or production parameters requires the corresponding separate explicit user approval.
 
 
-## 16. Code framework implementation mapping (2026-12-07)
+## 16. Current implementation and integration status (reviewed 2026-12-12)
 
-The first Research-owned code framework has been added to the canonical \`main\` branch. Implementation details and current limitations are tracked in \`docs/RESEARCH_LAYER_IMPLEMENTATION.md\` Section 13; the required verification matrix is \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
+The following Research-owned source files were confirmed to exist on the reviewed main baseline:
+- ashare/research/events/recommendations.py and ashare/research/events/outcomes.py.
+- ashare/research/replay/execution.py.
+- ashare/research/evaluation/performance.py.
+- ashare/research/experiments/tracks.py.
+- ashare/research/monitoring/drift.py.
 
-Implemented code contracts:
-- \`events/recommendations.py\`: immutable recommendation snapshot builder, deterministic event/hash identity, current \`strategy_result_v1\` adapter, write-once per-event persistence.
-- \`events/outcomes.py\`: exact trading-calendar outcome tracking, 1/3/5/10-session close returns, MFE/MAE, maturity and missing-bar blocking.
-- \`replay/execution.py\` and \`replay/exit_policies.py\`: existing daily fill/cost proxy plus versioned exit policy simulation and conservative same-bar ambiguity.
-- \`evaluation/performance.py\` and \`evaluation/attribution.py\`: event/opportunity metrics, risk/streak/fill summaries, descriptive attribution and matched benchmark comparisons.
-- \`experiments/tracks.py\`: Formal/Candidate/Shadow version descriptors and paired comparison.
-- \`monitoring/drift.py\`, \`monitoring/cadence.py\`, \`monitoring/feedback_cycle.py\`: evidence-only drift, pure cadence planner, structured proposal orchestration.
-- Existing dataset manifests, readiness diagnostics, Strategy API adapter, walk-forward, point-in-time studies, portfolio ledger, experiment registry, artifact hashes and human promotion gate remain the common foundation.
+This is a file-existence check only. It does not claim that the entire Research roadmap is implemented, that these files passed a complete test matrix, that production recommendation capture is connected, that historical snapshots are complete, or that any strategy has demonstrated profitability. The former standalone implementation tracker and test-plan files are not present in the current documentation tree; this document and the Research architecture baseline now hold the design/status boundaries without linking to those removed files.
 
-Important integration finding:
-- The formal Strategy API emits \`strategy_result_v1\`. Production callers were identified in \`ashare/orchestration/daily_close_task.py\`, \`ashare/orchestration/afternoon_1440_task.py\` and \`ashare/orchestration/auction_analysis_task.py\`.
-- Research can adapt the result envelope, but automatic snapshot capture has not been connected to these callers. That connection changes orchestration/production behavior and requires separate explicit authorization. No cross-layer file was modified.
-- Historical recommendation snapshots and point-in-time context coverage have not been proven complete. Reconstructed candidates must remain labelled as reconstructed/proxy.
-- No schedule/workflow, historical backfill, shadow run, full replay, optimization or production task has been created or triggered.
+The 2026-12-08 event-contract audit recorded that the Strategy result envelope could be adapted by Research, while automatic persistence into the three production orchestration callers remained unwired and required separate authorization. Treat that as the last recorded audit finding, not as a freshly revalidated runtime fact; recheck the current code before any integration work.
 
-Verification state: \`IMPLEMENTED_NOT_TESTED\`. No tests were run by request. The exact test matrix and deferred limitations are documented in \`docs/STRATEGY_PERFORMANCE_FEEDBACK_TEST_PLAN.md\`.
-
-## 17. Phase 1 event-contract audit update (2026-12-08)
-
-The first implementation pass inspected the current main Strategy API and all three real orchestration callers. The current `strategy_result_v1` envelope carries strategy/version, parameter version/hash, trade date, stock code, candidate state and score fields; its rank is currently null. The 15:30 and 14:40 callers unwrap the Strategy result before final report assembly, and the 14:40 caller sorts qualified candidates later. The auction caller merges auction analysis and strategy output; its source signal date may be the previous session while the decision date is the current 09:26 session.
-
-Research-owned event snapshots now preserve source `signal_date` separately from `decision_date`, support an explicit decision timestamp and occurrence ID, disclose whether identity is exact-timestamp, explicit-occurrence or date-level fallback, and carry a stable stock/board/strategy/track opportunity-series key. The series key is not an independent opportunity/episode ID; episode grouping remains a separately versioned rule. Missing or non-positive decision price, score profile, point-in-time context and lineage are explicitly marked rather than inferred; a zero/negative price is stored as null and cannot become an outcome reference. Legacy snapshot identity validation is retained for pre-extension records.
-
-The Research adapter now preserves `payload.signal_date` when present and records `result.trade_date` as the decision date. Existing event and snapshot hashes are validated; legacy identity validation remains compatible with snapshots created before the identity extension.
-
-**Important limits:** this does not connect snapshot persistence to production callers. Automatic capture remains `NOT_WIRED` pending separate explicit approval for the three orchestration files. No source/production layer, workflow, collector, Analysis contract, Strategy contract, Reporting, notification or data asset was modified. No historical snapshot coverage or live point-in-time context completeness is claimed. The new contract remains pending Runner verification; Phase 1 is not yet accepted.
+No code tests were run as part of this documentation refresh. Do not infer acceptance, production readiness, historical coverage, execution realism, or strategy efficacy from the existence of source files.

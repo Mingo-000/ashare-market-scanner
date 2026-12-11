@@ -3,6 +3,7 @@
 更新时间：2026-12-12（北京时间）
 仓库：Mingo-000/ashare-market-scanner
 正式分支：`main`
+当前main基线：`2b0bade98c682fa967d97514e194346f85335545`（PR #47合并后）
 
 > 本文件是当前状态快照。main是唯一正式代码来源；每次实际操作前仍须读取GitHub当前main HEAD、相关PR、分支和Actions证据。
 
@@ -18,11 +19,8 @@
 
 ## 2. 最近完成
 
-- PR #44：四任务邮件模板统一，市场行情关闭时隐藏相关邮件内容。合并提交：`fe4831925b56e62c135570f07ac35f850c462c14`。
-- PR #42：项目台账和00—08职责体系整理。合并提交：`652e7bf206b0fdf07eeec790443ab2e0897d3a6d`。
-- PR #45：同步当前状态快照及README。合并提交：`97680e12b040a29c4de8c8e05efe2dfabd0d80a2`。
-- PR #46：当前文档体系清理，删除过期迁移方案、一次性审计、历史流水和重复归档；重写当前架构地图、14:40流程、报告层及策略层职责。合并提交：`a1c1084da07e2c0178e5994ffd0c2d072a874a75`。
-- PR #32、#35按用户要求关闭，均未合并；对应遗留分支仍需清理。
+- PR #47：完成文档清理后的最终状态同步；当前基线为 `2b0bade98c682fa967d97514e194346f85335545`。
+- 四任务邮件模板统一及市场行情默认关闭状态已在此前PR合并；以当前main实现为准，不重复记录开发过程。
 
 ## 3. 当前重要事项
 
@@ -42,6 +40,7 @@
 ## 5. 权威入口
 
 - 全局规则：`docs/MASTER_LEDGER.md`
+- 策略长期记忆：`docs/STRATEGY_MEMORY.md`
 - 当前架构地图：`docs/REFACTOR_MIGRATION_MAP.md`
 - 对话分工：`docs/PROJECT_CONTEXT_GUIDE.md`
 - Workflow事实：`docs/WORKFLOW_INVENTORY.md`
