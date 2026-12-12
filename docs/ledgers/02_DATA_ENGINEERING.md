@@ -19,5 +19,5 @@
 - 市场数据设计：`market-context-data-design.md`
 - 市场数据字典：`data-dictionary/market-context-1530.md`
 - 新浪历史板块采集：`SINA_SECTOR_HISTORY_COLLECTOR.md`
-- 存储与Runner：`CLOUD_STORAGE_AND_RUNNER_POLICY.md`
+- 存储与Runner治理（由08区域唯一维护）：`CLOUD_STORAGE_AND_RUNNER_POLICY.md`
 - 代码Schema和接口以当前main中的`ashare/`实现为准。
