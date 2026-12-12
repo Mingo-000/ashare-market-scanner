@@ -270,7 +270,7 @@ def main():
                 collection_manifest = {}
                 collection_manifest_path = None
     intraday_collection_status = (
-        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED" else "FAIL"
+        intraday_receipt.get("status") if intraday_collection_verification in {"VERIFIED", "REUSED_VERIFIED"} else "FAIL"
     )
     selected_boards = tuple(collection_manifest.get("selected_boards") or parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
     if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
@@ -345,7 +345,7 @@ def main():
       "data_source":("Sina live industry/concept market snapshot + Tencent Finance 5-minute stock bars + persisted daily history" if collect_market else "Tencent Finance 5-minute stock bars + persisted daily history and universe"),
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
-    if intraday_collection_verification == "VERIFIED":
+    if intraday_collection_verification in {"VERIFIED", "REUSED_VERIFIED"}:
         with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
             futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
             future_items = as_completed(futures)
