@@ -10,9 +10,9 @@ def save_screening_csvs(report, out_dir):
     candidate_path=out_dir/"候选股票名单.csv"
     all_rows=[r for b in report["boards"] for r in b.get("all_stock_rows",[])]
     candidate_rows=[
-        {"board": b.get("board_name", b.get("board", "")),
-         "code": c.get("code", ""), "name": c.get("name", ""),
-         "score": c.get("score_total", "")}
+        {"板块": b.get("board_name", b.get("board", "")),
+         "股票代码": c.get("code", ""), "股票名称": c.get("name", ""),
+         "评分": c.get("score_total", "")}
         for b in report["boards"] for c in b.get("candidates", [])
         if c.get("final_candidate")
     ]
@@ -22,7 +22,7 @@ def save_screening_csvs(report, out_dir):
     )
     write_csv_rows(
         candidate_path, candidate_rows, exclude_nested=True, list_delimiter=";",
-        empty_rows=[{"board": "", "code": "", "name": "", "score": ""}],
+        empty_rows=[{"板块": "", "股票代码": "", "股票名称": "", "评分": ""}],
     )
     report["csv_attachments"]={"all_market":{"file":all_path.name,"rows":len(all_rows)},
                                "candidates":{"file":candidate_path.name,"rows":len(candidate_rows)}}

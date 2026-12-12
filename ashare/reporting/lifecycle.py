@@ -24,7 +24,7 @@ def _sha256(path: Path) -> str:
 def _csv_data_rows(path: Path) -> int:
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    return 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
+    return 0 if len(rows) == 1 and ("message" in rows[0] or not any(rows[0].values())) else len(rows)
 
 def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
                     required_files: Sequence[str]) -> dict[str, Any]:

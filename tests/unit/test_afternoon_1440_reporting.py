@@ -133,7 +133,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         candidate_rows = list(csv.DictReader((self.out / "候选股票名单.csv").open(encoding="utf-8-sig")))
-        self.assertEqual(candidate_rows[0]["code"], "600001")
+        self.assertEqual(candidate_rows[0]["股票代码"], "600001")
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
 
     def test_candidate_without_selected_chart_is_not_listed_as_chart(self):
