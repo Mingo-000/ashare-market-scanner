@@ -127,13 +127,13 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         message = BytesParser(policy=policy.default).parsebytes(send.call_args.args[0].as_bytes())
         parts = message.get_payload()
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
-        self.assertIn("600001 测试股份", html)
-        self.assertIn("评分 82/100", html)
+        self.assertNotIn("600001 测试股份", html)
+        self.assertIn("图表股票名单（0只）", html)
         self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票明细.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
 
-    def test_candidate_without_selected_chart_remains_listed_without_inline_image(self):
+    def test_candidate_without_selected_chart_is_not_listed_as_chart(self):
         report = self.sample_report()
         candidate = report["boards"][0]["candidates"][0]
         candidate["score_total"] = 79
@@ -142,8 +142,8 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         draft = build_email_draft(report, csv_paths, self.out)
         self.assertEqual([item[0] for item in draft["inline_images"]], ["overview-1440", "anomalies-1440"])
         self.assertNotIn("80分", draft["html_text"])
-        self.assertIn("未生成图表", draft["html_text"])
-        self.assertIn("600001 测试股份", draft["html_text"])
+        self.assertIn("本次没有实际生成并附带的个股图表。", draft["html_text"])
+        self.assertNotIn("600001 测试股份", draft["html_text"])
         self.assertIn("cid:overview-1440", draft["html_text"])
         self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
 
