@@ -35,7 +35,8 @@
 
 ## 5. 代码来源、数据和验收边界
 
-- 正式生产运行以`main`为唯一权威代码来源，并使用该Workflow事件提供的不可变`github.sha`。
+- 正式生产运行以`main`为唯一权威代码来源，并使用该Workflow事件提供的不可变`github.sha`；分支运行只用于专项开发/验收，不改变生产基线。
+- 14:40正式入口不暴露历史采集Run ID/Attempt；默认执行本次采集后再分析。
 - `validation_only=true`只执行编译和单元测试，不采集、不分析、不发邮件、不归档。
 - 当前正式Workflow使用云端持久化Python 3.11环境；详见`RUNTIME_ENVIRONMENT.md`。
 - 业务验收须对应实际代码SHA、Run/Attempt及产物；Workflow绿色或SMTP接受本身不等于完整业务验收。
