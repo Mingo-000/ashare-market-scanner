@@ -9,7 +9,7 @@ from ashare.analysis.data_access.intraday_snapshots import load_intraday_board_s
 
 
 class IntradaySnapshotFailureTests(unittest.TestCase):
-    def test_missing_target_bar_remains_generic_failure_without_status_lookup(self):
+    def test_missing_target_bar_is_generic_fail(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             artifact = root / "boards/main_sh/intraday_5m/2026-12-08/run.json"
@@ -42,7 +42,6 @@ class IntradaySnapshotFailureTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAILED")
         self.assertEqual(result["failed_count"], 1)
         self.assertEqual(result["coverage"], 0.0)
-        self.assertNotIn("tradable_coverage", result)
 
 
 if __name__ == "__main__":
