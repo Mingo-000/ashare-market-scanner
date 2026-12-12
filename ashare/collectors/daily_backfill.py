@@ -86,7 +86,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             for item in _rows(query):
                 code, name = item.get("code", ""), item.get("code_name", "")
                 board = board_for(code)
-                if board not in BOARDS or item.get("tradeStatus") != "1":
+                if board not in BOARDS:
                     continue
                 if "ST" in name.upper() or "退" in name:
                     continue

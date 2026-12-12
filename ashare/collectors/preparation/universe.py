@@ -47,7 +47,7 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
         code = (row.get("code") or "").strip()
         name = (row.get("code_name") or "").strip()
         board = board_for(code)
-        if board is None or not name or row.get("tradeStatus") != "1":
+        if board is None or not name:
             continue
         if "ST" in name.upper() or "退" in name:
             continue
@@ -112,7 +112,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
                 "as_of_date": as_of.isoformat(),
                 "collected_at_beijing": datetime.now(BJ).isoformat(),
                 "source": "BaoStock query_all_stock",
-                "filters": ["eligible board code", "tradeStatus=1", "exclude ST", "exclude 退"],
+                "filters": ["eligible board code", "exclude ST", "exclude 退"],
                 "files": {
                     board: {
                         "path": str(targets[board].relative_to(root)),
