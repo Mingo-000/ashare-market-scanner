@@ -15,8 +15,8 @@ class IntradaySnapshotFailureTests(unittest.TestCase):
             artifact = root / "boards/main_sh/intraday_5m/2026-12-08/run.json"
             artifact.parent.mkdir(parents=True)
             payload = {
-                "trade_date": "2026-12-08", "target_time": "14:40", "board": "main_sh",
-                "universe_count": 1,
+                "trade_date": "2026-12-08", "target_time": "14:40", "target_interval": "14:35-14:40",
+                "board": "main_sh", "universe_count": 1,
                 "universe": [{"code": "603778", "name": "测试股票", "board": "main_sh"}],
                 "stocks": [],
                 "failures": [{"code": "603778", "name": "测试股票", "board": "main_sh",
