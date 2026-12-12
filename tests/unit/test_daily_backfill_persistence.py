@@ -44,10 +44,10 @@ class FakeBaoStock:
 
     def query_all_stock(self, day):
         rows = [
-            {"code": code, "code_name": name, "tradeStatus": ("0" if code == "sh.600001" else "1")}
+            {"code": code, "code_name": name}
             for code, name in STOCKS
         ]
-        return FakeQuery(["code", "code_name", "tradeStatus"], rows)
+        return FakeQuery(["code", "code_name"], rows)
 
     def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
         if code in self.missing_codes:
@@ -56,7 +56,7 @@ class FakeBaoStock:
             rows = [{
                 "date": start, "code": code,
                 "open": "10", "high": "11", "low": "9", "close": "10.5",
-                "volume": "1000", "amount": "10500", "tradestatus": "1", "isST": "0",
+                "volume": "1000", "amount": "10500", "isST": "0",
             }]
         return FakeQuery(fields, rows)
 
