@@ -31,22 +31,23 @@
 
 ## 3. 最小读取流程
 
-- 00总控优先读取本文件、`docs/PROJECT_CURRENT_STATE.md`；涉及权限、架构、资产或协作规则时再读取`docs/MASTER_LEDGER.md`。
-- 01—08工作区读取当前状态、对应领域台账，以及本次任务真正需要的技术文档、代码、Workflow和测试证据。
-- 不要求每次启动都加载全部台账、技术契约、历史PR或Actions Run；只有问题需要时才追溯。
-- 如附件与GitHub当前main不一致，以main为准；附件只是启动上下文，不是权威副本。
+1. **所有工作先读**`docs/MASTER_LEDGER.md`，确认全局开发纪律、资产保护和授权边界。
+2. **再读**`docs/PROJECT_CURRENT_STATE.md`，确认当前状态、重要阻塞和当前权威入口。
+3. **读取本次负责区域的领域台账**`docs/ledgers/0X_*.md`；跨区域任务按实际影响扩展。
+4. **按需读取**`docs/README.md`索引所列技术契约、架构、字段字典、Workflow、代码和实际测试证据。
+5. 执行前动态核验GitHub main HEAD、相关PR、分支、Workflow和Actions Run；不以旧附件或历史对话替代实时证据。
 
-文档与当前main代码冲突时，以用户最新明确确认和可复核的main实现为准；先说明冲突，不得静默覆盖。
+不要求每次启动都加载全部台账、技术契约、历史PR或Actions Run；只有问题需要时才追溯。文档与当前main代码冲突时，以用户最新明确确认和可复核的main实现为准；先说明冲突，不得静默覆盖。
 
 ## 4. 单项需求生命周期
 
 状态：NEW → DEV → TEST → MERGED → CLOSED。
 
 - NEW：确认目标、非目标、负责区域、验收标准、风险、用户授权和main基线。
-- DEV：创建独立临时分支及`docs/task-ledgers/active/<task-id>.md`；只实施该需求。
+- DEV：创建独立临时分支及`docs/task-ledgers/active/<task-id>.md`；`active/`只在存在实际活动任务时创建，没有任务时不保留空目录或占位文件；只实施该需求。
 - TEST：优先使用隔离数据、路径、收件人和归档目标；若Workflow未提供隔离能力，先说明共享云端路径、可能覆盖范围和真实收件人并取得授权。分支Workflow必须运行所选分支的准确SHA；记录Run/Attempt、产物和结果。未执行不得写成通过。
 - MERGED：只有用户明确批准后合并main；核对最终SHA和实际文件变化。
-- CLOSED：最终结论写入对应领域台账，删除临时小台账和已完成临时分支；PR、Commit和Run保留追溯证据。
+- CLOSED：最终结论写入对应领域台账，删除临时小台账和已完成临时分支；PR、Commit和Run保留追溯证据。不建立长期过程归档目录。
 
 ## 5. 多对话写入互斥
 
