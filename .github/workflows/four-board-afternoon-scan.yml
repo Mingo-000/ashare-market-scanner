@@ -12,7 +12,7 @@ on:
         type: boolean
         default: true
       reuse_collection_run_id:
-        description: "Reuse an existing cloud collection run ID or LATEST instead of collecting again"
+        description: "Reuse an existing cloud collection run ID instead of collecting again"
         required: false
         type: string
         default: ""
