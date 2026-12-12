@@ -5,7 +5,7 @@
 - 仓库：`Mingo-000/ashare-market-scanner`
 - 本次逐份核对基线：`main` @ `11ceb4067a8331055ee5e16cecbcc2e3768b9af4`
 - 核对日期：2026-12-12（北京时间）
-- 文档数量：30份Markdown（不含本索引；本索引合并后为第31份）
+- 正式文档数量：31份Markdown（含本索引；不含任务期间的active临时台账）
 - 00—08是ChatGPT项目长期职责分区，不是GitHub分支。
 
 ## 1. 如何读取和维护
