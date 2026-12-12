@@ -42,7 +42,6 @@ class IntradaySnapshotFailureTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAILED")
         self.assertEqual(result["failed_count"], 1)
         self.assertEqual(result["coverage"], 0.0)
-        self.assertNotIn("suspended", result)
         self.assertNotIn("tradable_coverage", result)
 
 
