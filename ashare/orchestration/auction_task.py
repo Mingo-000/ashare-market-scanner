@@ -73,7 +73,7 @@ def run_auction_task(trade_date: str | None = None) -> dict:
          "source_status": auction.get("final_result_status"),
          "signal_date": auction.get("signal_date"),
          "pool_count": auction.get("pool_count"),
-         "accounted_coverage": auction.get("final_result_accounted_coverage_rate")},
+         "coverage": auction.get("final_result_coverage_rate")},
     )
     result = {
         "trade_date": trade_date,"run_id":identity["run_id"],
@@ -89,7 +89,6 @@ def run_auction_task(trade_date: str | None = None) -> dict:
         "auction_collection_error": auction_error,
         "auction_pool_count": auction.get("pool_count", 0),
         "auction_signal_date": auction.get("signal_date"),
-        "auction_suspended_count": auction.get("final_result_suspended_stock_count", 0),
         "auction_accounted_coverage": auction.get("final_result_accounted_coverage_rate"),
         "analysis": "NOT_RUN",
         "strategy_report": "NOT_GENERATED",

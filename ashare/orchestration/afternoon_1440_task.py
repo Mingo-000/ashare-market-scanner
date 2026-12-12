@@ -55,7 +55,6 @@ def scan_board(board,trade_date):
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
-    suspended=collection.get("suspended", [])
     daily=load_history(board)
     valid=collection["valid_target_bars"]
     rows=[]; candidates=[]; all_stock_rows=[]; analysis_failures=[]
@@ -142,51 +141,33 @@ def scan_board(board,trade_date):
                 "data_status":"AVAILABLE","strategy_status":"FAIL","failure_stage":"analysis",
                 "failure_reason":failure["error"],"score_total":None,"final_candidate":False,
                 "screening_result":"analysis_error","first_failed_filter":"analysis_error"})
-    # Keep unresolved collection failures and known suspensions as distinct states.
+    # Every unresolved collection failure is a generic FAIL; do not infer stock status.
     for err in errors:
         code=err["code"]
         if code in completed_codes: continue
         stock=next((x for x in stocks if x["code"]==code),{})
-        state=err.get("data_status", "REQUEST_FAILED")
-        reason=state.lower()
+        state="FAIL"
+        reason="fail"
         all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":stock.get("name",""),
             "bar_time":trade_date+" "+target_time,"data_status":state,"strategy_status":"NOT_EVALUATED",
             "failure_stage":"collection","failure_reason":err.get("error",""),
-            "status_source":(err.get("status_lookup") or {}).get("source"),
-            "tradestatus":err.get("tradestatus"),
             "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
             "score_total":None,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason,
-            "request_error":err.get("error") if state == "REQUEST_FAILED" else None})
+            })
         reasons[reason]+=1
-    for item in suspended:
-        code=item.get("code","")
-        if code in completed_codes: continue
-        all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":item.get("name",""),
-            "bar_time":trade_date+" "+target_time,"data_status":"SUSPENDED","strategy_status":"NOT_EVALUATED",
-            "failure_stage":"trading_status","failure_reason":"BaoStock tradestatus=0",
-            "status_source":item.get("status_source","baostock"),"tradestatus":item.get("tradestatus","0"),
-            "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
-            "score_total":None,"final_candidate":False,"screening_result":"suspended","first_failed_filter":"suspended"})
-        reasons["suspended"]+=1
     coverage=valid/max(len(stocks),1)
-    suspended_count=len(suspended)
-    accounted_coverage=(valid+suspended_count)/max(len(stocks),1)
-    tradable_universe=len(stocks)-suspended_count
-    tradable_coverage=valid/tradable_universe if tradable_universe>0 else None
     collection_fail_count=len(errors)
     analysis_fail_count=len(analysis_failures)
     if not stocks and collection_fail_count == 0 and analysis_fail_count == 0:
         collection_fail_count = 1
     failed_count=collection_fail_count+analysis_fail_count
-    status="PASS" if len(stocks)>0 and valid+suspended_count==len(stocks) and failed_count==0 else ("PARTIAL" if valid+suspended_count>0 else "FAILED")
+    status="PASS" if len(stocks)>0 and valid==len(stocks) and failed_count==0 else ("PARTIAL" if valid>0 else "FAILED")
     candidates.sort(key=lambda x:(-(x.get("score_total") or 0),
                                   -(x["today_vs_previous_day_volume_multiple"] or 0),x["code"]))
     ordered=[("股票池总数",len(stocks)),("目标K线有效",valid)]
     for k in stage_names[1:]:ordered.append((k,counts[k]))
     return {"board":board,"board_name":BOARDS[board],"universe_count":len(stocks),"valid_target_bars":valid,
-      "suspended_count":suspended_count,"suspended_codes":[item.get("code") for item in suspended],
-      "coverage":round(coverage,6),"accounted_coverage":round(accounted_coverage,6),
-      "tradable_coverage":round(tradable_coverage,6) if tradable_coverage is not None else None,
+      "coverage":round(coverage,6),
       "missing_target_bar_count":collection.get("missing_target_bar_count",0),
       "request_error_count":collection.get("request_error_count",0),
       "raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
@@ -484,7 +465,6 @@ def main():
         })
     report["collection_fail_count"] = sum(int(x.get("collection_fail_count", x.get("request_errors", 0))) for x in report["boards"])
     report["analysis_fail_count"] = sum(int(x.get("analysis_fail_count", 0)) for x in report["boards"])
-    report["suspended_total"] = sum(int(x.get("suspended_count", 0)) for x in report["boards"])
     report["failed_total"] = report["collection_fail_count"] + report["analysis_fail_count"]
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
@@ -524,10 +504,9 @@ def main():
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
         "board_selection":report["board_selection"],"collection_fail_count":report["collection_fail_count"],
         "analysis_fail_count":report["analysis_fail_count"],"failed_total":report["failed_total"],
-        "suspended_total":report["suspended_total"],
         "email_status":report["email_status"],"archive_status":report["archive_status"],
         "report_quality_status":quality["status"],"quality_errors":quality.get("errors",[]),
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","accounted_coverage","tradable_coverage","suspended_count","suspended_codes","request_error_count","missing_target_bar_count","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","request_error_count","missing_target_bar_count","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
     quality=finalize_report("intraday",report,OUT,required_files)

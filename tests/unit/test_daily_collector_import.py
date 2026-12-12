@@ -23,6 +23,7 @@ class DailyCollectorImportTests(unittest.TestCase):
                 self.assertTrue(callable(module.main))
                 self.assertIn("board_name", inspect.signature(module.main).parameters)
                 self.assertEqual(module.daily_fetch_workers(), 1)
+                self.assertNotIn("tradestatus", module.FIELDS.lower())
                 with patch.dict(os.environ, {"DAILY_FETCH_WORKERS": "1"}):
                     self.assertEqual(module.daily_fetch_workers(), 1)
                 for invalid_workers in ("2", "5"):

@@ -52,7 +52,7 @@ SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-time
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
-FIELDS="date,code,open,high,low,close,volume,amount,tradestatus,isST"
+FIELDS="date,code,open,high,low,close,volume,amount"
 PRICE_FIELDS=("open","high","low","close")
 NUMERIC=PRICE_FIELDS+("volume","amount")
 
@@ -239,33 +239,28 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                                     nums[k]=float(v)
                                     if nums[k]<=0: malformed.append(k)
                                 except ValueError: malformed.append(k)
-                        status=r.get("tradestatus","").strip()
                         volume=r.get("volume","").strip()
                         amount=r.get("amount","").strip()
-                        repair_note=None
-                        # No suspension-specific zero-fill: missing values remain invalid.
+                        # Missing values remain invalid; do not synthesize zero-fill.
                         missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
                         for k,v in (("volume",volume),("amount",amount)):
                             if v:
                                 try:
                                     if float(v)<0: malformed.append(k)
                                 except ValueError: malformed.append(k)
-                        if status not in ("0","1"): malformed.append("tradestatus")
-                        if status=="1" and (not r.get("volume","").strip() or not r.get("amount","").strip()):
-                            missing_fields=[*missing_fields, *[k for k in ("volume","amount") if not r.get(k,"").strip()]]
                         if missing_fields or malformed:
                             invalid+=1; stock_invalid+=1
                             for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
                             if len(invalid_examples)<100:
                                 invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
-                                  "tradestatus":status,"empty_fields":sorted(set(missing_fields)),
+                                  "empty_fields":sorted(set(missing_fields)),
                                   "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                         else:
                             valid+=1
                             valid_expected_keys.add((stock["code"],r["date"]))
                             valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                               "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
-                              "volume":volume,"amount":amount,"tradestatus":status})
+                              "volume":volume,"amount":amount})
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                       "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                       "first_returned_date":first_returned_date,
@@ -313,7 +308,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         daily=data_root()/"boards"/BOARD/"daily"; daily.mkdir(parents=True,exist_ok=True)
         by_date={d:[] for d in dates}
         for r in valid_rows: by_date[r["date"]].append(r)
-        header=["date","code","name","open","high","low","close","volume","amount","tradestatus"]
+        header=["date","code","name","open","high","low","close","volume","amount"]
         # The canonical universe is read-only during daily-bar collection.
         # Persist immediately after collection/validation; no later audit can block saving.
         merged_by_key={}
@@ -322,13 +317,14 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             if p.exists():
                 with p.open(newline="",encoding="utf-8-sig") as rf:
                     for oldrow in csv.DictReader(rf):
+                        oldrow={field:oldrow.get(field,"") for field in header}
                         key=(oldrow.get("code",""),oldrow.get("date",""))
                         if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
         for row in valid_rows:
             key=(row["code"],row["date"])
             if key in merged_by_key:
                 oldrow=merged_by_key[key]
-                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount","tradestatus")):
+                if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount")):
                     storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
                     continue
             else: merged_by_key[key]=row
@@ -341,7 +337,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             fd,temp_name=tempfile.mkstemp(prefix="."+d+".",suffix=".tmp",dir=daily)
             try:
                 with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as wf:
-                    w=csv.DictWriter(wf,fieldnames=header)
+                    w=csv.DictWriter(wf,fieldnames=header,extrasaction="ignore")
                     w.writeheader()
                     w.writerows(sorted(rows,key=lambda x:x["code"]))
                     wf.flush()

@@ -48,7 +48,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
                 "pattern_A": True, "pattern_B": False,
             }]).to_csv(close_run / "close_candidates.csv", index=False, encoding="utf-8-sig")
             (auction_dir / f"{trade_date}_report.json").write_text(
-                json.dumps({"raw_snapshot_status": "COMPLETE", "raw_snapshot_status_counts": {"complete": 1}}),
+                json.dumps({"final_result_status": "COMPLETE"}),
                 encoding="utf-8",
             )
             (close_run / "four_board_daily_close_report.json").write_text(

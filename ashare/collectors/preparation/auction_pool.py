@@ -36,8 +36,8 @@ def load_prior_limit_up_pool(trade_date):
     """Build the previous-session closing-limit-up pool from main-board daily bars.
 
     The existing ordinary-main-board 10% limit rule is retained. Records with
-    insufficient listing history, suspended/zero-volume bars, ST/delisting
-    names, or board/code mismatches fail closed and are not collected.
+    insufficient listing history, zero-volume bars, ST/delisting names, or
+    board/code mismatches are not collected. No separate trading-status lookup is used.
     """
     pool = []
     board_dates = {}
@@ -80,9 +80,6 @@ def load_prior_limit_up_pool(trade_date):
             if "isST" in rows.columns:
                 if _is_one(today.get("isST", "")):
                     continue
-            # A suspended bar cannot be a genuine closing limit-up signal.
-            if "tradestatus" in rows.columns and not _is_one(today.get("tradestatus", "")):
-                continue
             if "volume" not in rows.columns or pd.isna(today.get("volume")) or float(today["volume"]) <= 0:
                 continue
             limit_price = round(float(prev["close"]) * 1.10 + 1e-9, 2)

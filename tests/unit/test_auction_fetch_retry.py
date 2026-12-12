@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 import pandas as pd
 
-from ashare.collectors.auction import fetch_one
+from ashare.collectors.auction import fetch_one, normalize_auction_rows
 
 
 STOCK = {"code": "600130", "name": "波导股份", "board": "main_sh"}
@@ -20,34 +20,46 @@ class _Ak:
 
 
 class AuctionFetchRetryTests(unittest.TestCase):
+    def test_normalizer_discards_all_minute_rows_except_0926(self):
+        frame = pd.DataFrame([
+            {"时间": "2026-12-03 09:15:00", "收盘": 4.0},
+            {"时间": "2026-12-03 09:25:00", "收盘": 4.2},
+            {"时间": "2026-12-03 09:26:00", "收盘": 4.26},
+        ])
+        rows, audit = normalize_auction_rows(frame, STOCK, "2026-12-03", "collected")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows.iloc[0]["时间"], "2026-12-03 09:26:00")
+        self.assertEqual(audit["status"], "complete")
+        self.assertEqual(audit["times"], ["09:26"])
+
     @patch("ashare.collectors.auction.time.sleep", return_value=None)
     @patch("ashare.collectors.auction.normalize_auction_rows")
     def test_retries_until_0926_source_row_is_present(self, normalize, _sleep):
         ak = _Ak()
         normalize.side_effect = [
-            (pd.DataFrame([{"time": "09:15"}]), {"status": "complete", "supplemental_0926_present": False, "rows": 1}),
-            (pd.DataFrame([{"time": "09:26"}]), {"status": "complete", "supplemental_0926_present": True, "rows": 1}),
+            (pd.DataFrame(), {"status": "error", "rows": 0, "error": "missing_0926_source_row"}),
+            (pd.DataFrame([{"time": "09:26"}]), {"status": "complete", "rows": 1, "times": ["09:26"]}),
         ]
         rows, audit = fetch_one(ak, STOCK, "2026-12-03", "collected")
         self.assertEqual(ak.calls, 2)
         self.assertEqual(audit["attempts"], 2)
         self.assertEqual(audit["retries"], 1)
-        self.assertTrue(audit["supplemental_0926_present"])
+        self.assertEqual(audit["status"], "complete")
 
     @patch("ashare.collectors.auction.time.sleep", return_value=None)
     @patch("ashare.collectors.auction.normalize_auction_rows")
     def test_missing_0926_is_limited_to_two_total_requests(self, normalize, _sleep):
         ak = _Ak()
         normalize.return_value = (
-            pd.DataFrame([{"time": "09:15"}]),
-            {"status": "complete", "supplemental_0926_present": False, "rows": 1},
+            pd.DataFrame(),
+            {"status": "error", "rows": 0, "error": "missing_0926_source_row"},
         )
         rows, audit = fetch_one(ak, STOCK, "2026-12-03", "collected")
         self.assertEqual(ak.calls, 2)
         self.assertEqual(audit["attempts"], 2)
         self.assertEqual(audit["retries"], 1)
-        self.assertEqual(audit["status"], "partial")
-        self.assertEqual(audit["missing_target"], "09:26")
+        self.assertEqual(audit["status"], "error")
+        self.assertIn("09:26", audit["error"])
 
     @patch("ashare.collectors.auction.time.sleep", return_value=None)
     def test_request_failure_is_recorded_after_one_retry(self, _sleep):

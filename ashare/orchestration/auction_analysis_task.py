@@ -172,9 +172,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     missing_final_keys = pool_keys - final_keys
     incomplete_final_rows = [row for row in final_records if str(row.get("row_status", "")) != "COMPLETE"]
     missing_history_codes = sorted(codes - set(histories))
-    collector_report = _read_json(collector_report_path) if auction_receipt_valid and collector_report_path.exists() else {}
-    raw_snapshot_status = collector_report.get("raw_snapshot_status", "UNKNOWN")
-    raw_snapshot_status_counts = collector_report.get("raw_snapshot_status_counts", {})
 
     missing_sources = []
     if not final_path.is_file() and prior_pool:
@@ -185,8 +182,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         missing_sources.append("prior_ab_candidates")
     if missing_final_keys or incomplete_final_rows:
         missing_sources.append("auction_final_rows_incomplete")
-    if raw_snapshot_status not in {"COMPLETE", "EMPTY_POOL"}:
-        missing_sources.append("auction_raw_snapshots_incomplete")
     if auction_collection_status != "PASS":
         missing_sources.append("auction_collection_run_verification")
     if missing_history_codes:
@@ -197,7 +192,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
         not critical_file_missing and ab_path is not None
         and not missing_final_keys and not incomplete_final_rows
         and not missing_history_codes
-        and raw_snapshot_status in {"COMPLETE", "EMPTY_POOL"}
         and auction_collection_status == "PASS"
     )
     completeness_status = (
@@ -324,8 +318,6 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
             "final_record_keys": len(final_keys),
             "missing_final_pool_rows": len(missing_final_keys),
             "incomplete_final_rows": len(incomplete_final_rows),
-            "raw_snapshot_status": raw_snapshot_status,
-            "raw_snapshot_status_counts": raw_snapshot_status_counts,
             "missing_prior_history_codes": missing_history_codes,
             "prior_history_load_error": history_load_error,
         },

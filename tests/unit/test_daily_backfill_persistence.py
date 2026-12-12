@@ -56,7 +56,7 @@ class FakeBaoStock:
             rows = [{
                 "date": start, "code": code,
                 "open": "10", "high": "11", "low": "9", "close": "10.5",
-                "volume": "1000", "amount": "10500", "tradestatus": "1", "isST": "0",
+                "volume": "1000", "amount": "10500",
             }]
         return FakeQuery(fields, rows)
 
@@ -75,7 +75,9 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             for board in ("main_sh", "main_sz", "chinext", "star"):
                 path = root / "boards" / board / "daily" / "2026-12-04.csv"
                 self.assertTrue(path.is_file(), board)
-                self.assertIn("2026-12-04", path.read_text(encoding="utf-8-sig"))
+                saved = path.read_text(encoding="utf-8-sig")
+                self.assertIn("2026-12-04", saved)
+                self.assertNotIn("tradestatus", saved.lower())
             self.assertEqual(api.logout_count, 1)
 
     def test_incomplete_date_is_not_written_and_existing_date_is_untouched(self):

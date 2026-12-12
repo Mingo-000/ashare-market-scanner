@@ -73,7 +73,7 @@ class AuctionFinalResultTests(unittest.TestCase):
 
     def test_source_failure_is_not_reported_as_strategy_failure(self):
         result = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "error"
+            pd.DataFrame(), STOCK, "2026-12-03", "collected"
         )
         self.assertEqual(result["row_status"], "FAIL")
         self.assertEqual(result["auction_price"], "")
@@ -102,44 +102,13 @@ class AuctionFinalResultTests(unittest.TestCase):
         self.assertEqual(result["auction_volume_to_prevday_pct"], "")
 
 
-    def test_unreadable_suspension_hint_is_still_generic_fail(self):
-        result = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "suspended"
-        )
-        self.assertEqual(result["row_status"], "FAIL")
-        self.assertEqual(result["auction_price"], "")
-
-    def test_no_trade_record_and_unknown_status_are_distinct(self):
-        no_record = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "no_trade_record"
-        )
-        unknown = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "unknown_status_no_auction_record"
-        )
-        self.assertEqual(no_record["row_status"], "FAIL")
-        self.assertEqual(unknown["row_status"], "FAIL")
-
-    def test_request_and_parse_failures_are_distinct(self):
-        request_failed = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "request_failed"
-        )
-        parse_failed = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "collected", "parse_failed"
-        )
-        self.assertEqual(request_failed["row_status"], "FAIL")
-        self.assertEqual(parse_failed["row_status"], "FAIL")
-
-    def test_persistence_replaces_old_suspended_label_with_generic_fail(self):
-        suspended = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "first", "suspended"
-        )
-        unknown = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "retry", "unknown_status_no_auction_record"
-        )
+    def test_persistence_replaces_prior_generic_fail_without_downgrading_complete(self):
+        first = standardize_final_result(pd.DataFrame(), STOCK, "2026-12-03", "first")
+        retry = standardize_final_result(pd.DataFrame(), STOCK, "2026-12-03", "retry")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "auction_final.csv"
-            self.assertEqual(persist_final_result_records(path, [suspended]), 1)
-            self.assertEqual(persist_final_result_records(path, [unknown]), 1)
+            self.assertEqual(persist_final_result_records(path, [first]), 1)
+            self.assertEqual(persist_final_result_records(path, [retry]), 1)
             saved = pd.read_csv(path, dtype={"code": str})
             self.assertEqual(saved.iloc[0]["row_status"], "FAIL")
 
@@ -148,7 +117,7 @@ class AuctionFinalResultTests(unittest.TestCase):
             provider_rows(), STOCK, "2026-12-03", "first"
         )
         missing = standardize_final_result(
-            pd.DataFrame(), STOCK, "2026-12-03", "retry", "missing_target_bar"
+            pd.DataFrame(), STOCK, "2026-12-03", "retry"
         )
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "auction_final.csv"

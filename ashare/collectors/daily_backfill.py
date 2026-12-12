@@ -15,10 +15,10 @@ from ashare.storage.paths import data_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
-STOCK_FIELDS = "date,code,open,high,low,close,volume,amount,tradestatus,isST"
+STOCK_FIELDS = "date,code,open,high,low,close,volume,amount"
 CSV_FIELDS = [
     "date", "code", "name", "open", "high", "low", "close",
-    "volume", "amount", "tradestatus",
+    "volume", "amount",
 ]
 
 
@@ -149,17 +149,14 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                             raise ValueError("non-positive OHLC")
                         volume = float(row.get("volume", ""))
                         amount = float(row.get("amount", ""))
-                        status = row.get("tradestatus", "")
-                        if volume < 0 or amount < 0 or status not in ("0", "1"):
-                            raise ValueError("invalid volume/amount/tradestatus")
-                        if status == "0":
-                            volume, amount = 0.0, 0.0
+                        if volume < 0 or amount < 0:
+                            raise ValueError("invalid volume/amount")
                         output.append({
                             "date": date, "code": code, "name": name,
                             "open": row["open"], "high": row["high"], "low": row["low"],
                             "close": row["close"],
                             "volume": str(int(volume)) if volume.is_integer() else str(volume),
-                            "amount": str(amount), "tradestatus": status,
+                            "amount": str(amount),
                         })
                     except Exception as exc:
                         invalid.append({"code": code, "error": repr(exc)})

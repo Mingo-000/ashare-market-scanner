@@ -56,7 +56,7 @@
 ## 5. 已实现的分析基础
 
 `ashare/strategies/auction.py`当前提供：
-- `evaluate_auction_record`：检查竞价数据契约、前一日涨停池归属、共享3%硬门槛，并识别A/B策略适用性。
+- `evaluate_auction_record`：检查竞价数据契约、前一日涨停池归属，并识别A/B策略适用性；不设置固定竞价涨幅硬门槛。
 - `evaluate_auction_batch`：批量关联09:26标准化结果、普通涨停池和A/B交集池。
 - 对规则未配置的候选明确返回`PENDING_RULES`，不产生买入建议或虚构评分。
 - 离线测试覆盖两策略交集、普通涨停单策略、股票池不匹配、重复键、数据完整性和时点约束。
