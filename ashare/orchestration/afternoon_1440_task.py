@@ -9,7 +9,12 @@ from ashare.storage.paths import results_root
 from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path as build_collection_manifest_path, load_intraday_board_snapshot, load_intraday_collection_manifest
+from ashare.analysis.data_access.intraday_snapshots import (
+    collection_manifest_path as build_collection_manifest_path,
+    find_latest_intraday_collection_manifest,
+    load_intraday_board_snapshot,
+    load_intraday_collection_manifest,
+)
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -225,10 +230,20 @@ def main():
     collection_manifest = {}
     collection_manifest_path = None
     if reuse_collection:
-        collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
-            trade_date, str(collection_run_id), run_attempt=collection_attempt
-        )
-        if collection_attempt and str(collection_manifest.get("run_attempt", "")) != str(collection_attempt):
+        if str(collection_run_id).upper() == "LATEST":
+            requested_time = os.getenv("COLLECTION_TIME", "14:40").strip().split("-")[-1].strip()
+            collection_manifest, collection_manifest_path = find_latest_intraday_collection_manifest(
+                trade_date, requested_time, tuple(parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
+            )
+            collection_run_id = str(collection_manifest["run_id"])
+            collection_attempt = str(collection_manifest.get("run_attempt", "1"))
+            os.environ["ASHARE_COLLECTION_RUN_ID"] = collection_run_id
+            os.environ["ASHARE_COLLECTION_RUN_ATTEMPT"] = collection_attempt
+        else:
+            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
+                trade_date, str(collection_run_id), run_attempt=collection_attempt
+            )
+        if collection_attempt and str(collection_manifest.get("run_attempt", "1")) != str(collection_attempt):
             raise ValueError("Selected collection run attempt does not match its manifest")
         intraday_collection_verification = "REUSED_VERIFIED"
         intraday_receipt = {"verification_status": intraday_collection_verification,
@@ -327,7 +342,7 @@ def main():
           "market_context_version":market_context_version,
           "market_context_snapshot_mode":market_context_summary.get("snapshot_mode"),
           "market_context_collected_at_bj":market_snapshot_time_bj},
-      "data_source":"Sina live industry/concept market snapshot at actual collection time + Tencent Finance 5-minute stock bars at selected bar end time; daily history/universe from repository",
+      "data_source":("Sina live industry/concept market snapshot + Tencent Finance 5-minute stock bars + persisted daily history" if collect_market else "Tencent Finance 5-minute stock bars + persisted daily history and universe"),
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
     if intraday_collection_verification == "VERIFIED":
