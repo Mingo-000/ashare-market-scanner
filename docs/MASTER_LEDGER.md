@@ -32,7 +32,7 @@
 |---|---|
 | Providers / Collectors | 外部数据适配、采集、标准化、质量校验和保存 |
 | Analysis / Features | 读取A层数据，计算指标、特征和市场环境 |
-| Strategies / Scanners | 策略硬条件、候选筛选、评分排序及业务时点适配 |
+| Strategies / Orchestration | 策略硬条件、候选筛选、评分排序及业务时点任务编排 |
 | Research | 数据集、事件研究、回放、回测、评估、优化和实验治理 |
 | Reporting | 图表、报告、文件、邮件内容和归档产物 |
 | Notifications | 邮件封装、凭据与传输 |
@@ -90,7 +90,7 @@
 |---|---|---|
 | 01 四大正式任务 | ledgers/01_FORMAL_TASKS.md | WORKFLOW_INVENTORY.md、AFTERNOON_1440_PIPELINE.md、AUCTION_0925_DATA_CONTRACT.md、AUCTION_0925_STRATEGY_CONTRACT.md |
 | 02 数据工程与数据资产 | ledgers/02_DATA_ENGINEERING.md | market-context-data-design.md、data-dictionary/、SINA_SECTOR_HISTORY_COLLECTOR.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
-| 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | FEATURE_FORMULA_REGISTRY.md、STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md |
+| 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md、AUCTION_0925_STRATEGY_CONTRACT.md |
 | 04 报告与邮件 | ledgers/04_REPORTING_EMAIL.md | REPORTING_LAYER_REFACTOR.md及ashare/reporting/ |
 | 05 测试与验收 | ledgers/05_TEST_ACCEPTANCE.md | tests/与当前验证Workflow |
 | 06 量化研究 | ledgers/06_QUANT_RESEARCH.md | STRATEGY_MEMORY.md、RESEARCH_LAYER_ARCHITECTURE.md、STRATEGY_PERFORMANCE_FEEDBACK.md |
