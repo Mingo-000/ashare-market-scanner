@@ -50,6 +50,37 @@ def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time:
         raise ValueError("Collection manifest is missing collection-owned target_time")
     return manifest, path
 
+def find_latest_intraday_collection_manifest(
+    trade_date: str, target_time: str, selected_boards: tuple[str, ...],
+    root: Path | None = None,
+) -> tuple[dict[str, Any], Path]:
+    base = Path(root) if root is not None else data_root()
+    folder = base / "market_snapshots" / "intraday_1440" / trade_date
+    matches = []
+    for path in folder.glob("*.json") if folder.is_dir() else ():
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            available = set(manifest.get("selected_boards") or ())
+            if (
+                manifest.get("schema_version") == "ashare_intraday_collection_manifest_v1"
+                and manifest.get("trade_date") == trade_date
+                and manifest.get("target_time") == target_time
+                and manifest.get("status") in {"PASS", "PARTIAL"}
+                and set(selected_boards).issubset(available)
+                and manifest.get("run_id")
+            ):
+                matches.append((str(manifest.get("completed_at_bj", "")), manifest, path))
+        except (OSError, ValueError, TypeError):
+            continue
+    if not matches:
+        raise FileNotFoundError(
+            f"No reusable 14:40 collection for {trade_date} {target_time} "
+            f"covering {','.join(selected_boards)}"
+        )
+    _, manifest, path = max(matches, key=lambda item: item[0])
+    return manifest, path
+
+
 def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None, run_attempt: str | None = None) -> dict[str, Any]:
     if board not in BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
