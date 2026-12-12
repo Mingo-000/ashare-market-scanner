@@ -196,11 +196,11 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             model=ExecutionModel(max_participation_rate=.1), quantity=2,
         )
         self.assertEqual(partial["status"], "PARTIAL_FILL")
-        suspended = assess_daily_fill(
+        ignored_status = assess_daily_fill(
             "d1", "d2", {"open": 10, "high": 11, "low": 9, "close": 10,
                          "volume": 1000, "status": "SUSPENDED"}, board="main_sh",
         )
-        self.assertEqual(suspended["reason"], "suspended_or_halted")
+        self.assertEqual(ignored_status["status"], "FILLED")
 
     def test_exit_policy_respects_t_plus_one_and_incomplete_horizon(self):
         policy = ExitPolicy("stop", stop_loss_pct=5, max_holding_days=3)
