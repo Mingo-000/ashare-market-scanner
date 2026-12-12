@@ -33,9 +33,9 @@ def _sha256(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
-def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None):
+def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None, run_attempt: str | None = None):
     base = Path(root) if root is not None else data_root()
-    path = collection_manifest_path(trade_date, run_id, base)
+    path = collection_manifest_path(trade_date, run_id, base, run_attempt)
     if not path.is_file():
         raise FileNotFoundError(f"14:40 collection manifest is missing: {path}")
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -50,11 +50,11 @@ def load_intraday_collection_manifest(trade_date: str, run_id: str, target_time:
         raise ValueError("Collection manifest is missing collection-owned target_time")
     return manifest, path
 
-def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None) -> dict[str, Any]:
+def load_intraday_board_snapshot(board: str, trade_date: str, run_id: str, target_time: str | None = None, root: Path | None = None, run_attempt: str | None = None) -> dict[str, Any]:
     if board not in BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
     base = Path(root) if root is not None else data_root()
-    manifest, manifest_path = load_intraday_collection_manifest(trade_date, run_id, target_time, base)
+    manifest, manifest_path = load_intraday_collection_manifest(trade_date, run_id, target_time, base, run_attempt)
     target_time = str(manifest["target_time"])
     snapshot_version = str(manifest.get("snapshot_version") or target_time.replace(":", ""))
     selected_boards = tuple(manifest.get("selected_boards") or (item.get("board") for item in manifest.get("boards", [])))
