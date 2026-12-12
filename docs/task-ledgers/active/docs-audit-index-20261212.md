@@ -4,11 +4,11 @@
 - 任务名称：30份项目文档逐份核对、去重与总索引建立
 - 负责区域：00总控、01—08跨区域
 - 负责人对话：00｜项目总控与当前状态
-- 状态：DEV
+- 状态：TEST
 - 开始时间（北京时间）：2026-12-12
 - main基线SHA：11ceb4067a8331055ee5e16cecbcc2e3768b9af4
 - 开发分支：docs/audit-and-index-20261212
-- PR：待创建
+- PR：https://github.com/Mingo-000/ashare-market-scanner/pull/52
 - 涉及文件/资产：仅docs文档；未修改代码、Workflow、云端资产、COS、Runner或外部调度器
 
 ## 1. 目标与非目标
