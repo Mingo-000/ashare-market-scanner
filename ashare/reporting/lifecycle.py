@@ -63,7 +63,7 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         for board in report.get("boards", []):
             if board.get("status") not in {"PASS", "PARTIAL", "FAILED"}:
                 errors.append(f"invalid_board_status:{board.get('board')}:{board.get('status')}")
-        candidate_path = root / "候选股票明细.csv"
+        candidate_path = root / "候选股票名单.csv"
         all_path = root / "全市场逐股筛选结果.csv"
         if candidate_path.is_file():
             actual = _csv_data_rows(candidate_path)
