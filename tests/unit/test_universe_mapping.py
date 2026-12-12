@@ -12,7 +12,7 @@ from ashare.universe.refresh import board_for
 
 
 class _Query:
-    fields = ["code", "code_name", "tradeStatus"]
+    fields = ["code", "code_name"]
     error_code = "0"
     error_msg = ""
 
@@ -42,19 +42,22 @@ class BoardMappingTests(unittest.TestCase):
         self.assertIsNone(board_for("sz.600000"))
         self.assertIsNone(board_for("not-a-code"))
 
-    def test_universe_does_not_filter_stocks_by_trade_status(self):
+    def test_universe_includes_all_valid_board_stocks(self):
         rows = [
-            {"code": "sh.600001", "code_name": "正常沪市股", "tradeStatus": "1"},
-            {"code": "sh.600002", "code_name": "停牌沪市股", "tradeStatus": "0"},
-            {"code": "sz.000001", "code_name": "正常深市股", "tradeStatus": "1"},
-            {"code": "sz.300001", "code_name": "正常创业板股", "tradeStatus": "1"},
-            {"code": "sh.688001", "code_name": "正常科创板股", "tradeStatus": "1"},
+            {"code": "sh.600001", "code_name": "沪市样本一"},
+            {"code": "sh.600002", "code_name": "沪市样本二"},
+            {"code": "sz.000001", "code_name": "深市样本"},
+            {"code": "sz.300001", "code_name": "创业板样本"},
+            {"code": "sh.688001", "code_name": "科创板样本"},
         ]
         minimums = {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1}
         with patch.object(universe.bs, "query_all_stock", return_value=_Query(rows), create=True), \
              patch.dict(universe.MINIMUMS, minimums):
             pools = universe.fetch_all(date(2026, 12, 12))
-        self.assertIn("sh.600002", {item["code"] for item in pools["main_sh"]})
+        self.assertEqual({item["code"] for item in pools["main_sh"]}, {"sh.600001", "sh.600002"})
+        self.assertEqual(len(pools["main_sz"]), 1)
+        self.assertEqual(len(pools["chinext"]), 1)
+        self.assertEqual(len(pools["star"]), 1)
 
 
 if __name__ == "__main__":
