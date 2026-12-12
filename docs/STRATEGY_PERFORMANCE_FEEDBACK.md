@@ -1,13 +1,14 @@
 # Strategy Performance & Feedback
 ## 策略表现监测、历史回溯与反馈子系统设计基线 V1.0
 
-- Status: USER-APPROVED DESIGN DIRECTION; implementation scope and each cross-layer change remain subject to the permissions in the master ledger.
+- Status: USER-APPROVED DESIGN DIRECTION; a partial Research implementation footprint exists on main; end-to-end integration and acceptance are not established by this document.
 - Repository: Mingo-000/ashare-market-scanner
 - Canonical branch: main (sole authoritative source; verify the current HEAD before implementation).
-- Date: 2026-12-07 (Beijing time)
+- Design date: 2026-12-07 (Beijing time)
+- Documentation status review: 2026-12-12 (Beijing time)
+- Audited source baseline: `11ceb4067a8331055ee5e16cecbcc2e3768b9af4`
 - Parent architecture: docs/RESEARCH_LAYER_ARCHITECTURE.md
-- Research architecture: docs/RESEARCH_LAYER_ARCHITECTURE.md
-- Current research status and permissions: docs/MASTER_LEDGER.md and docs/ledgers/06_QUANT_RESEARCH.md
+- Current research status and permissions: docs/ledgers/06_QUANT_RESEARCH.md
 - Strategy pattern memory: docs/STRATEGY_MEMORY.md
 
 ## 1. Purpose and positioning
@@ -94,9 +95,9 @@ Track each recommendation independently through its required observation horizon
 - Matured observations: the full required horizon has elapsed and required data is available.
 - In-progress observations: the horizon has not elapsed.
 - Blocked/unavailable observations: missing or invalid data prevents evaluation.
-- Special outcomes: suspension, delisting, listing-age constraints, corporate actions, limit-lock conditions and other non-standard cases.
+- Special outcomes: listing-age constraints, corporate actions, limit-lock conditions and other non-standard cases.
 
-Never classify an immature event as a loss or silently remove it from the denominator. Report sample counts and reasons for excluded/blocked observations alongside every metric. Apply point-in-time universe membership and survivorship-bias controls; delisted or otherwise unavailable names must not disappear from historical universes merely because they are inconvenient.
+Never classify an immature event as a loss or silently remove it from the denominator. Report sample counts and reasons for excluded/blocked observations alongside every metric. Apply point-in-time universe membership and survivorship-bias controls; unavailable names must not disappear from historical universes merely because they are inconvenient.
 
 Maintain two complementary counting views:
 - **Signal-event view:** every valid recommendation event is counted, including repeated recommendations; measures signal discovery and event-level behavior.
@@ -127,13 +128,13 @@ Evaluate separately versioned exit policies, such as fixed profit target, fixed 
 - Earliest legal exit under T+1.
 - Order timing and price convention.
 - Stop/target priority and ambiguity handling.
-- Gap-through behavior, limit-up/down and suspension handling.
+- Gap-through behavior, price-limit handling, and liquidity assumptions.
 - Fees, taxes, slippage and liquidity assumptions.
 
 Do not combine outcomes from different exit rules into one metric.
 
 ### 6.4 Executable-fill and portfolio simulation
-Where data supports it, model actual constraints: T+1, limit-up/down queue/fillability, suspension, liquidity/participation, price limits, order timing, fees, taxes, slippage, position sizing, simultaneous candidates, capital limits and portfolio exposure. Distinguish signal qualification, theoretical eligibility, simulated order, simulated fill and portfolio P&L.
+Where data supports it, model actual constraints: T+1, price-limit queue/fillability, liquidity/participation, price limits, order timing, fees, taxes, slippage, position sizing, simultaneous candidates, capital limits and portfolio exposure. Distinguish signal qualification, theoretical eligibility, simulated order, simulated fill and portfolio P&L.
 
 Daily OHLC bars cannot reveal the intraday sequence of high and low. If both stop and target are touched on the same daily bar, do not assume the favorable event happened first. Use higher-frequency evidence where available or a conservative, explicitly documented ambiguity rule. Daily-bar fills remain proxies and must never be described as verified live fills.
 
@@ -151,7 +152,7 @@ At minimum evaluate:
 - After-cost return and sensitivity to fees/slippage.
 - Sample size, effective sample size where estimable, uncertainty/confidence intervals and maturity coverage.
 
-Do not optimize win rate in isolation. The system objective is durable after-cost expected return under acceptable drawdown/tail risk and realistic fillability, with stable behavior across market environments. A high win rate can be undesirable if it is achieved by truncating winners or accepting rare large losses.
+Do not optimize win rate in isolation. The system objective is durable after-cost expected return under acceptable drawdown/tail risk and realistic fillability, with stable behavior across market environments.
 
 ## 8. Attribution, failure diagnosis and comparison groups
 
@@ -165,38 +166,15 @@ Break down results where data is valid by:
 - Time period and holding horizon.
 - Entry/exit rule and execution constraint.
 
-Investigate loss/failure attribution, including market weakness, sector weakness, late/extended entry, abnormal volume, high-level acceleration, poor liquidity, limit-lock/unfillable orders, timing mismatch, stop/target ambiguity and data defects. These are hypotheses to test, not labels to assign without evidence.
-
-Use suitable comparison groups:
-- Formal baseline versus candidate/shadow on identical timestamps and universe.
-- Broad-market reference for market contribution.
-- Same-sector/concept or matched-universe reference where reliable.
-- Other appropriate controls, without substituting benchmark performance for strategy performance.
-
-A positive absolute return does not establish strategy edge if the comparable market/universe performed better. Conversely, relative underperformance in a rising market should be interpreted with risk and exposure, not one metric alone.
+Investigate failure attribution with explicit evidence and avoid assigning unverified causal labels. Use suitable baseline, market and matched-universe comparisons.
 
 ## 9. Overlap, repeated signals and portfolio effects
 
-In addition to event-level statistics, evaluate:
-- Repeated signals in the same stock and the grouping rule for independent opportunities.
-- Concurrent recommendations and capital competition.
-- Sector/concept concentration, single-stock concentration and correlated exposures.
-- Cross-strategy overlap, conflicts and duplicate exposure.
-- Position sizing, cash usage, turnover and portfolio drawdown.
-
-A large number of correlated recommendations must not be treated as the same number of independent observations. Portfolio-level compounded results must remain distinct from descriptive event returns.
+Evaluate repeated signals in the same stock, concurrent recommendations, capital competition, sector concentration, correlated exposures, cross-strategy overlap, position sizing, cash usage, turnover and portfolio drawdown. Keep event-level statistics distinct from portfolio-level compounded results.
 
 ## 10. Drift monitoring and alert policy
 
-Daily tracking supports weekly monitoring and monthly evaluation. Alerts may be raised for:
-- Recent return or win-rate deterioration relative to a suitable historical baseline.
-- Abnormal drawdown, tail loss or consecutive-loss behavior.
-- Deterioration concentrated in a regime, board, sector or signal family.
-- Changes in score/factor distribution or recommendation mix.
-- Lower fillability or higher unfilled rate.
-- Material divergence between simulated and observed execution, when actual fills are available.
-
-Alerts initiate diagnosis and evidence collection. They do not change formal strategy parameters. Use minimum sample and maturity requirements, persistence checks and uncertainty estimates to reduce false alarms. Avoid repeated testing of many subgroups without accounting for multiple comparisons.
+Daily tracking supports weekly monitoring and monthly evaluation. Alerts may initiate diagnosis and evidence collection; they do not change formal strategy parameters. Use minimum sample and maturity requirements, persistence checks and uncertainty estimates to reduce false alarms.
 
 ## 11. Research-to-Strategy feedback contract
 
@@ -223,7 +201,7 @@ The Strategy layer may consume approved research proposals through an explicit b
 - Avoid look-ahead, survivorship, selection, repeated-testing and data-leakage bias.
 - Compare candidates on identical samples and execution assumptions.
 - Use parameter perturbation and cost/liquidity stress tests; avoid selecting a fragile single optimum.
-- Report missing historical snapshots and unavailable source fields. Existing readiness warnings about missing 09:26/14:40/15:30 snapshots must be respected; do not infer intraday context that was not persisted.
+- Report missing historical snapshots and unavailable source fields. Do not infer intraday context that was not persisted.
 - If historical recommendation snapshots, point-in-time constituents or intraday data are absent, narrow the claim and mark the result as proxy/reconstructed. Do not fabricate or silently backfill missing history.
 
 ## 13. Research module ownership
@@ -245,8 +223,8 @@ No unnecessary micro-modules or independent workflows should be created before a
 ## 14. Implementation phases and acceptance gates
 
 1. **Recommendation event contract:** inspect real formal recommendation outputs and callers; define immutable event snapshot, identity, price/timestamp semantics, version lineage, repeated-event grouping and missing-history status.
-2. **Outcome tracking and maturity:** build read-only daily tracking for each cohort and horizon; validate corporate actions, suspensions, delisting, incomplete bars, maturity and coverage.
-3. **Execution and exit model:** specify entry/exit policies, T+1, price limits, order/fill assumptions, intraday ambiguity, costs, slippage, liquidity and portfolio constraints; label daily proxies.
+2. **Outcome tracking and maturity:** build read-only daily tracking for each cohort and horizon; validate corporate actions, data completeness, maturity and coverage.
+3. **Execution and exit model:** specify entry/exit policies, T+1, price-limit, order/fill assumptions, intraday ambiguity, costs, slippage, liquidity and portfolio constraints; label daily proxies.
 4. **Evaluation and attribution:** implement metrics, event/opportunity/portfolio views, market/board/sector/signal breakdowns, failure analysis, benchmarks and uncertainty.
 5. **Drift, candidates and shadow comparison:** weekly alerts, monthly formal assessment, candidate optimization, walk-forward, stress tests and same-time shadow comparison.
 6. **Feedback governance and scheduling:** structured proposals, human approval, audit trail and only then periodic workflow scheduling with production isolation.
@@ -260,21 +238,24 @@ Each phase requires file-level scope, tests and documented acceptance. A green u
 - No automatic parameter/hard-filter/score change.
 - No overwrite or deletion of historical recommendation snapshots, source data or experiment artifacts.
 - Research output remains in the established research root, in unique, traceable experiment/proposal paths.
-- Preserve the user's established cloud-first asset policy: runtime datasets and results remain in the cloud asset store; GitHub holds code and necessary versioned documentation, not routine runtime result dumps.
+- Runtime datasets and results remain in the cloud asset store; GitHub holds code and necessary versioned documentation, not routine runtime result dumps.
 - Any change to collection source/frequency/fields, Analysis feature contracts, Strategy API or production parameters requires the corresponding separate explicit user approval.
 
+## 16. Current implementation footprint and integration status (reviewed 2026-12-12)
 
-## 16. Current implementation and integration status (reviewed 2026-12-12)
+The following Research implementation areas were present in the reviewed main tree:
+- Recommendation/event records and outcomes: `events/recommendations.py`, `events/outcomes.py`, `events/sampling.py`.
+- Dataset manifest and readiness: `datasets/manifest.py`, `diagnostics/data_quality.py`, `diagnostics/readiness.py`.
+- Replay and backtest: `replay/daily_v2.py`, `replay/execution.py`, `replay/exit_policies.py`, `backtest/daily_v3.py`.
+- Evaluation: `evaluation/daily_v3.py`, `evaluation/performance.py`, `evaluation/attribution.py`, `evaluation/robustness.py`.
+- Scoring and optimization: `scoring/factors.py`, `optimization/scoring.py`, `optimization/daily_v3.py`, `optimization/walk_forward.py`.
+- Research-only strategy prototypes and adapter: `strategy_lab/prototypes.py`, `strategies/formal_adapter.py`.
+- Regime, portfolio, experiments, monitoring and governance: `regime_studies/point_in_time.py`, `portfolio/ledger.py`, `experiments/artifacts.py`, `experiments/registry.py`, `experiments/tracks.py`, `monitoring/cadence.py`, `monitoring/drift.py`, `monitoring/feedback_cycle.py`, `governance/promotion_gate.py`.
 
-The following Research-owned source files were confirmed to exist on the reviewed main baseline:
-- ashare/research/events/recommendations.py and ashare/research/events/outcomes.py.
-- ashare/research/replay/execution.py.
-- ashare/research/evaluation/performance.py.
-- ashare/research/experiments/tracks.py.
-- ashare/research/monitoring/drift.py.
+This is a source-tree inventory only. It does not establish complete implementation, correct runtime callers, automatic persistence from all production recommendation paths, complete historical snapshots, end-to-end daily monitoring, successful test execution, research validity, or profitability.
 
-This is a file-existence check only. It does not claim that the entire Research roadmap is implemented, that these files passed a complete test matrix, that production recommendation capture is connected, that historical snapshots are complete, or that any strategy has demonstrated profitability. The former standalone implementation tracker and test-plan files are not present in the current documentation tree; this document and the Research architecture baseline now hold the design/status boundaries without linking to those removed files.
+The 2026-12-08 event-contract audit recorded that the Strategy result envelope could be adapted by Research, while automatic persistence into the three production orchestration callers remained unwired and required separate authorization. This is the last recorded audit finding, not a freshly revalidated runtime fact; recheck current code before any integration work.
 
-The 2026-12-08 event-contract audit recorded that the Strategy result envelope could be adapted by Research, while automatic persistence into the three production orchestration callers remained unwired and required separate authorization. Treat that as the last recorded audit finding, not as a freshly revalidated runtime fact; recheck the current code before any integration work.
+The current main tree also contains `tests/unit/test_strategy_performance_feedback.py`; file existence does not establish that all integration or acceptance tests pass. No code tests or research jobs were run as part of this documentation refresh.
 
-No code tests were run as part of this documentation refresh. Do not infer acceptance, production readiness, historical coverage, execution realism, or strategy efficacy from the existence of source files.
+Do not infer end-to-end acceptance, production readiness, historical coverage, execution realism, or strategy efficacy from the existence of source files. Before implementation, inspect current callers, tests, workflows, data readiness and storage paths; use an isolated branch and obtain authorization for protected-layer changes.
