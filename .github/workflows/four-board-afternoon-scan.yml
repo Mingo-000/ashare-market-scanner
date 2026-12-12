@@ -11,16 +11,6 @@ on:
         required: true
         type: boolean
         default: true
-      reuse_collection_run_id:
-        description: "Reuse an existing cloud collection run ID instead of collecting again"
-        required: false
-        type: string
-        default: ""
-      reuse_collection_run_attempt:
-        description: "Attempt number of the existing collection run (normally 1)"
-        required: false
-        type: string
-        default: "1"
       collection_time:
         description: "Beijing 5-minute bar end time HH:MM or inclusive bar-end range HH:MM-HH:MM (e.g. 14:20-14:40)"
         required: true
@@ -84,9 +74,7 @@ jobs:
       ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
-      ASHARE_COLLECTION_RUN_ID: ${{ inputs.reuse_collection_run_id }}
-      ASHARE_COLLECTION_RUN_ATTEMPT: ${{ inputs.reuse_collection_run_attempt }}
-      ASHARE_REUSE_COLLECTION: ${{ inputs.reuse_collection_run_id != '' && 'true' || 'false' }}
+      ASHARE_REUSE_COLLECTION: "false"
       ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
@@ -111,8 +99,6 @@ jobs:
 
           raw = os.environ.get("TRADE_DATE", "").strip()
           if not raw:
-              if os.environ.get("ASHARE_REUSE_COLLECTION", "").strip().lower() == "true":
-                  raise SystemExit("TRADE_DATE is required when reusing an existing collection run.")
               print("TRADE_DATE=default-today")
               raise SystemExit(0)
 

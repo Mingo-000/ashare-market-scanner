@@ -7,16 +7,22 @@ from ashare.reporting.lifecycle import save_email_draft
 
 def save_screening_csvs(report, out_dir):
     all_path=out_dir/"全市场逐股筛选结果.csv"
-    candidate_path=out_dir/"候选股票明细.csv"
+    candidate_path=out_dir/"候选股票名单.csv"
     all_rows=[r for b in report["boards"] for r in b.get("all_stock_rows",[])]
-    candidate_rows=[c for b in report["boards"] for c in b.get("candidates",[]) if c.get("final_candidate")]
+    candidate_rows=[
+        {"board": b.get("board_name", b.get("board", "")),
+         "code": c.get("code", ""), "name": c.get("name", ""),
+         "score": c.get("score_total", "")}
+        for b in report["boards"] for c in b.get("candidates", [])
+        if c.get("final_candidate")
+    ]
     write_csv_rows(
         all_path, all_rows, exclude_nested=True, list_delimiter=";",
         empty_rows=[{"message":"No screening rows"}],
     )
     write_csv_rows(
         candidate_path, candidate_rows, exclude_nested=True, list_delimiter=";",
-        empty_rows=[{"message":"No screening rows"}],
+        empty_rows=[{"board": "", "code": "", "name": "", "score": ""}],
     )
     report["csv_attachments"]={"all_market":{"file":all_path.name,"rows":len(all_rows)},
                                "candidates":{"file":candidate_path.name,"rows":len(candidate_rows)}}

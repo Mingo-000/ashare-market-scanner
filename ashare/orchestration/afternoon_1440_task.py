@@ -52,7 +52,7 @@ def scan_board(board,trade_date):
     start=time.monotonic()
     collection_run_id=os.getenv('ASHARE_COLLECTION_RUN_ID') or os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
     if not collection_run_id:
-        raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
+        raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required for the current collection run')
     collection_attempt=os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or None
     collection=load_intraday_board_snapshot(board,trade_date,collection_run_id,run_attempt=collection_attempt)
     target_time=collection["target_time"]
@@ -222,10 +222,17 @@ def main():
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
     reuse_collection = os.getenv("ASHARE_REUSE_COLLECTION", "").strip().lower() in {"1", "true", "yes"}
     collection_run_id = os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
-    collection_attempt = os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or None
-    if not run_id or not collection_run_id:
+    if not run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
+    if reuse_collection and not os.getenv("ASHARE_COLLECTION_RUN_ID"):
+        raise RuntimeError("ASHARE_COLLECTION_RUN_ID is required for internal historical-data reuse")
+    collection_run_id = os.getenv("ASHARE_COLLECTION_RUN_ID") if reuse_collection else run_id
     identity = current_run_identity()
+    collection_attempt = (
+        os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or "1"
+        if reuse_collection else str(identity["run_attempt"])
+    )
+    os.environ["ASHARE_COLLECTION_RUN_ATTEMPT"] = str(collection_attempt)
     collection_manifest = {}
     collection_manifest_path = None
     if reuse_collection:
