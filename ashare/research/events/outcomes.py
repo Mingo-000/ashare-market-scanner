@@ -105,10 +105,7 @@ def track_recommendation_outcomes(
             for _, bar in window_bars:
                 if bar is None:
                     continue
-                status = str(bar.get("status") or "").upper()
-                if _flag(bar.get("is_suspended")) or status in {"SUSPENDED", "HALTED"}:
-                    special = special or "SUSPENDED"
-                elif _flag(bar.get("is_delisted")) or status == "DELISTED":
+                if _flag(bar.get("is_delisted")) or str(bar.get("status") or "").upper() == "DELISTED":
                     special = special or "DELISTED"
                 elif _flag(bar.get("corporate_action")):
                     special = special or "CORPORATE_ACTION_REVIEW_REQUIRED"
