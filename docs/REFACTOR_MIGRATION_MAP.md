@@ -14,7 +14,7 @@ B 业务分析与策略
 数据读取 → Features/市场环境 → Strategies/筛选评分排序
                                       ↓
 报告与交付
-Scanners/Orchestration → Reporting → Notifications → reports归档
+Orchestration → Reporting → Notifications → reports归档
 
 C 量化研究
 固定数据集 → 事件研究/回放/回测/评估/优化 → 参数与策略候选
@@ -35,26 +35,28 @@ D 实验策略
 
 ```
 ashare/
-  providers/       # 外部数据源适配
-  collectors/      # 日线、竞价、盘中及市场数据采集
-  preparation/     # 采集前股票池/输入准备（位于对应业务包内）
-  universe/        # 股票池与交易日历
-  storage/         # 数据/结果路径、持久化和版本辅助能力
-  analysis/        # 已采集数据的分析与数据访问
-  features/        # 可复用指标和市场特征
-  strategies/      # 正式业务策略、筛选与评分
-  scanners/        # 业务时点扫描器
-  research/        # 数据集、事件研究、回放、回测、评估、优化和实验治理
-  reporting/       # 报告、图表、文件和模板
-  notifications/   # 邮件封装与发送
-  orchestration/   # 任务编排入口
-  diagnostics/     # 只读诊断与数据源检查
-  config/          # 参数与配置
-.github/workflows/ # 共享运行环境及正式任务触发入口
-docs/              # 当前规则、契约、台账和架构索引
+  providers/          # 外部数据源适配
+  collectors/         # 日线、竞价、盘中及市场数据采集
+    preparation/      # 采集前股票池/输入准备
+  universe/           # 股票池与交易日历
+  storage/            # 数据/结果路径、持久化和版本辅助能力
+  analysis/           # 已采集数据的分析与数据访问
+    data_access/       # 统一读取入口
+  features/           # 可复用指标和市场特征
+  strategies/         # 正式业务策略、筛选与评分
+    config/            # 正式策略参数版本
+  research/           # 数据集、事件研究、回放、回测、评估、优化和实验治理
+  reporting/          # 报告、图表、文件和模板
+  notifications/      # 邮件封装与发送
+  orchestration/      # 任务编排入口
+  diagnostics/        # 只读诊断与数据源检查
+  config/             # 兼容配置入口（策略参数权威文件位于strategies/config）
+.github/workflows/    # 共享运行环境及正式任务触发入口
+docs/                 # 当前规则、契约、台账和架构索引
+tests/                # 单元测试及必要的运行契约测试
 ```
 
-目录与实际文件以当前main工作树为准；本地图不承诺每个目录下所有规划能力均已完成生产接入。
+目录与实际文件以当前main工作树为准；本地图不承诺每个目录下所有规划能力均已完成生产接入。仓库根目录的历史配置文件不作为运行时配置来源。
 
 ## 3. 四个正式业务任务
 
@@ -87,7 +89,7 @@ docs/              # 当前规则、契约、台账和架构索引
 
 - 全局规则：`MASTER_LEDGER.md`
 - 当前状态：`PROJECT_CURRENT_STATE.md`
-- 对话分工与交接：`PROJECT_CONTEXT_GUIDE.md`
+- 对话分工：`PROJECT_CONTEXT_GUIDE.md`
 - 正式Workflow：`WORKFLOW_INVENTORY.md`
 - 四任务：`ledgers/01_FORMAL_TASKS.md`
 - 数据工程：`ledgers/02_DATA_ENGINEERING.md`
