@@ -11,7 +11,6 @@ from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
 from ashare.analysis.data_access.intraday_snapshots import (
     collection_manifest_path as build_collection_manifest_path,
-    find_latest_intraday_collection_manifest,
     load_intraday_board_snapshot,
     load_intraday_collection_manifest,
 )
@@ -230,19 +229,9 @@ def main():
     collection_manifest = {}
     collection_manifest_path = None
     if reuse_collection:
-        if str(collection_run_id).upper() == "LATEST":
-            requested_time = os.getenv("COLLECTION_TIME", "14:40").strip().split("-")[-1].strip()
-            collection_manifest, collection_manifest_path = find_latest_intraday_collection_manifest(
-                trade_date, requested_time, tuple(parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
-            )
-            collection_run_id = str(collection_manifest["run_id"])
-            collection_attempt = str(collection_manifest.get("run_attempt", "1"))
-            os.environ["ASHARE_COLLECTION_RUN_ID"] = collection_run_id
-            os.environ["ASHARE_COLLECTION_RUN_ATTEMPT"] = collection_attempt
-        else:
-            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
-                trade_date, str(collection_run_id), run_attempt=collection_attempt
-            )
+        collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
+            trade_date, str(collection_run_id), run_attempt=collection_attempt
+        )
         if collection_attempt and str(collection_manifest.get("run_attempt", "1")) != str(collection_attempt):
             raise ValueError("Selected collection run attempt does not match its manifest")
         intraday_collection_verification = "REUSED_VERIFIED"
