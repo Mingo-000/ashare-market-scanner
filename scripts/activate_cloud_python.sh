@@ -17,7 +17,7 @@ PYTHON_BIN="${PYTHON_ENV}/bin/python"
 
 if [[ ! -x "$PYTHON_BIN" ]]; then
   echo "::error::Persistent Python environment for $RUNNER_NAME is missing: $PYTHON_ENV"
-  echo "::error::Run the manual workflow 'Cloud Python Runtime Provision and Verify' first."
+  echo "::error::Provision the persistent CPython 3.11 environment for this Runner before starting business workflows."
   exit 20
 fi
 

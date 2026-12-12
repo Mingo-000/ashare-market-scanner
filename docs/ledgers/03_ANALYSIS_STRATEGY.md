@@ -16,7 +16,7 @@
 市场行业/概念数据源仍在开发和验证阶段；在数据源完成前，不恢复依赖该数据的市场行情开关。
 
 ## 4. 技术索引
-- 特征公式：`FEATURE_FORMULA_REGISTRY.md`
+- 分析输入契约：`analysis/INPUT_CONTRACTS.md`
 - 分析输入契约：`analysis/INPUT_CONTRACTS.md`
 - 当前分析与策略分层：`STRATEGY_LAYER_REFACTOR.md`
 - 具体实现以main中的`ashare/analysis/`、`ashare/features/`和`ashare/strategies/`为准。

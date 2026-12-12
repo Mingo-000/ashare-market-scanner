@@ -16,14 +16,14 @@ TRADE_DATE = "2026-12-09"
 DATES = pd.date_range("2026-12-01", periods=6, freq="B")
 
 
-def stock_rows(code, name, *, sessions=6, status="1", volume=1000):
+def stock_rows(code, name, *, sessions=6, volume=1000):
     rows = []
     for i, date in enumerate(DATES[:sessions]):
         close = 10.0 if i < sessions - 1 else 11.0
         rows.append({
             "date": date.strftime("%Y-%m-%d"), "code": code, "name": name,
             "open": close, "high": close, "low": close, "close": close,
-            "volume": volume, "tradestatus": status, "isST": "0",
+            "volume": volume, "isST": "0",
         })
     return rows
 
@@ -40,15 +40,14 @@ class PriorLimitUpPoolTests(unittest.TestCase):
             sh_rows += stock_rows("sh.600001", "普通沪市股")
             sh_rows += stock_rows("sh.600002", "ST风险股")
             sh_rows += stock_rows("sh.600003", "退市整理股")
-            sh_rows += stock_rows("sh.600004", "停牌股", status="0", volume=0)
             sh_rows += stock_rows("sh.600005", "零成交股", volume=0)
             sh_rows += stock_rows("sh.600006", "上市未满六个交易日", sessions=5)
-            # CSV numeric inference may turn integer flags into floats (1.0/0.0).
-            float_flag_active = stock_rows("sh.600008", "数值型正常交易标记", status=1.0)
+            # CSV numeric inference may turn isST flags into floats (1.0/0.0).
+            float_flag_active = stock_rows("sh.600008", "数值型非ST标记")
             for row in float_flag_active:
                 row["isST"] = 0.0
             sh_rows += float_flag_active
-            float_flag_st = stock_rows("sh.600009", "数值型ST标记", status=1.0)
+            float_flag_st = stock_rows("sh.600009", "数值型ST标记")
             for row in float_flag_st:
                 row["isST"] = 1.0
             sh_rows += float_flag_st

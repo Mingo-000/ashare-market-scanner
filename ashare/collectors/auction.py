@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Collect current-day pre-open snapshots for prior-session main-board limit-ups.
+"""Collect only the current-day 09:26 final result for prior-session main-board limit-ups.
 
-The collector intentionally stores only 09:15-09:25 snapshots from
-AKShare stock_zh_a_hist_pre_min_em. It does not reconstruct historical auctions.
+Minute-by-minute pre-open rows are used only transiently to locate the 09:26 source row;
+raw minute snapshots are not persisted.
 """
 import json
 import math
@@ -23,8 +23,6 @@ BJ = timezone(timedelta(hours=8))
 DATA_ROOT = data_root()
 OUT_DIR = DATA_ROOT / "auction_daily"
 BOARDS = ("main_sh", "main_sz")
-EXPECTED_TIMES = {f"09:{m:02d}" for m in range(15, 26)}
-SUPPLEMENTAL_TIMES = {"09:26"}
 SOURCE = "AKShare.stock_zh_a_hist_pre_min_em"
 MAX_REQUEST_ATTEMPTS = 2
 
@@ -33,48 +31,30 @@ def now_bj():
     return datetime.now(BJ)
 
 
-def _is_one(value):
-    """Treat numeric/string representations of 1 consistently (e.g. 1, 1.0, '1.0')."""
-    if isinstance(value, bool):
-        return value
-    try:
-        return float(str(value).strip()) == 1.0
-    except (TypeError, ValueError):
-        return str(value).strip().lower() in {"true", "yes", "y"}
-
-
 def normalize_auction_rows(df, stock, trade_date, collected_at):
+    """Return only the provider's 09:26 row; earlier minute rows are discarded."""
     if df is None or df.empty:
-        return pd.DataFrame(), {"status": "empty", "rows": 0, "times": []}
+        return pd.DataFrame(), {"status": "error", "rows": 0, "times": [], "error": "empty_provider_response"}
     time_col = next((c for c in ("时间", "日期", "成交时间", "time", "datetime") if c in df.columns), None)
     if time_col is None:
         raise RuntimeError(f"No recognizable time column; columns={list(df.columns)}")
     raw_time = df[time_col].astype(str).str.strip()
     parsed = pd.to_datetime(raw_time, errors="coerce")
-    # Some provider responses may expose clock-only values.
     if parsed.isna().all():
         parsed = pd.to_datetime(trade_date + " " + raw_time, errors="coerce")
-    valid = parsed.notna()
-    clock = parsed.dt.strftime("%H:%M")
-    mask = valid & (parsed.dt.strftime("%Y-%m-%d") == trade_date) & clock.isin(EXPECTED_TIMES | SUPPLEMENTAL_TIMES)
+    mask = parsed.notna() & (parsed.dt.strftime("%Y-%m-%d") == trade_date) & (parsed.dt.strftime("%H:%M") == "09:26")
     result = df.loc[mask].copy()
+    if time_col != "时间" and not result.empty:
+        result = result.rename(columns={time_col: "时间"})
     if result.empty:
-        return result, {"status": "no_auction_rows_for_trade_date", "rows": 0, "times": []}
+        return result, {"status": "error", "rows": 0, "times": [], "error": "missing_0926_source_row"}
     result.insert(0, "trade_date", trade_date)
     result.insert(1, "board", stock["board"])
     result.insert(2, "code", stock["code"])
     result.insert(3, "name", stock["name"])
     result["source"] = SOURCE
     result["collected_at_bj"] = collected_at
-    times = sorted(set(parsed.loc[mask].dt.strftime("%H:%M")))
-    core_times = set(times) & EXPECTED_TIMES
-    missing = sorted(EXPECTED_TIMES - core_times)
-    status = "complete" if not missing else "partial"
-    return result, {
-        "status": status, "rows": len(result), "times": times,
-        "missing_times": missing, "supplemental_0926_present": "09:26" in times
-    }
-
+    return result, {"status": "complete", "rows": len(result), "times": ["09:26"]}
 
 
 
@@ -88,7 +68,7 @@ def _numeric(value):
         return None
 
 
-def standardize_final_result(rows, stock, trade_date, collected_at, source_status=None):
+def standardize_final_result(rows, stock, trade_date, collected_at):
     """Build one auditable 09:26-source final-result record per pool stock.
 
     The provider timestamp remains 09:26; the business signal time remains 09:25.
@@ -119,46 +99,26 @@ def standardize_final_result(rows, stock, trade_date, collected_at, source_statu
         "unmatched_side": "",
         "unsupported_fields": "unmatched_volume,unmatched_side,virtual_match_price,virtual_match_volume",
         "raw_fields_json": "",
-        "row_status": "MISSING_TARGET_BAR",
+        "row_status": "FAIL",
         "error": "",
-        "status_source": "",
-        "tradestatus": "",
         "request_count": 0,
         "retry_count": 0,
         "collected_at": collected_at,
         "available_at": collected_at,
     }
-    special_statuses = {
-        "SUSPENDED", "NO_TRADE_RECORD", "REQUEST_FAILED", "PARSE_FAILED",
-        "MISSING_TARGET_BAR", "UNKNOWN_STATUS_NO_AUCTION_RECORD",
-        "UNKNOWN_STATUS_MISSING_0926", "SOURCE_SCHEMA_ERROR",
-    }
     if rows is None or rows.empty:
-        status_map = {
-            "error": "FAIL",
-            "fail": "FAIL",
-            "empty": "FAIL",
-            "no_auction_rows_for_trade_date": "FAIL",
-            "suspended": "FAIL",
-            "no_trade_record": "FAIL",
-            "request_failed": "FAIL",
-            "parse_failed": "FAIL",
-            "missing_target_bar": "FAIL",
-            "unknown_status_no_auction_record": "FAIL",
-            "unknown_status_missing_0926": "FAIL",
-        }
-        record["row_status"] = status_map.get(source_status, source_status if source_status in special_statuses else "MISSING_TARGET_BAR")
-        record["error"] = "No usable 09:26 provider row"
+        record["row_status"] = "FAIL"
+        record["error"] = "No usable 09:26 provider row after two reads"
         return record
     if "时间" not in rows.columns:
-        record["row_status"] = "SOURCE_SCHEMA_ERROR"
+        record["row_status"] = "FAIL"
         record["error"] = "Missing provider time column 时间"
         return record
 
     times = pd.to_datetime(rows["时间"].astype(str), errors="coerce")
     selected = rows.loc[times.dt.strftime("%H:%M") == "09:26"]
     if selected.empty:
-        record["row_status"] = source_status if source_status in special_statuses else "FAIL"
+        record["row_status"] = "FAIL"
         record["error"] = "Provider response has no 09:26 row"
         return record
     if len(selected) > 1:
@@ -253,7 +213,7 @@ def fetch_one(ak, stock, trade_date, collected_at):
             audit["attempts"] = attempt
             audit["retries"] = attempt - 1
             last_rows, last_audit = rows, audit
-            if audit.get("status") == "complete" and audit.get("supplemental_0926_present"):
+            if audit.get("status") == "complete":
                 return rows, audit
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
@@ -262,10 +222,9 @@ def fetch_one(ak, stock, trade_date, collected_at):
     if last_audit:
         last_audit["attempts"] = MAX_REQUEST_ATTEMPTS
         last_audit["retries"] = MAX_REQUEST_ATTEMPTS - 1
-        if last_audit.get("status") == "complete" and not last_audit.get("supplemental_0926_present"):
-            last_audit["status"] = "partial"
-            last_audit["missing_target"] = "09:26"
-            last_audit["error"] = "09:26 source row missing after bounded retries"
+        if last_audit.get("status") != "complete":
+            last_audit["status"] = "error"
+            last_audit["error"] = last_audit.get("error") or "09:26 source row missing after two reads"
         if last_error:
             last_audit["last_request_error"] = last_error
         return last_rows, last_audit
@@ -302,14 +261,11 @@ def main(trade_date: str | None = None):
     collected_at = now_bj().isoformat(timespec="seconds")
 
     import akshare as ak
-    records = []
     stock_audits = []
     rows_by_code = {}
     audits_by_code = {}
     for i, stock in enumerate(pool, 1):
         rows, audit = fetch_one(ak, stock, trade_date, collected_at)
-        if not rows.empty:
-            records.append(rows)
         code = str(stock["code"]).zfill(6)
         rows_by_code[code] = rows
         audits_by_code[code] = audit
@@ -317,61 +273,22 @@ def main(trade_date: str | None = None):
         print(f"[{i}/{len(pool)}] {code} {stock['name']}: {audit['status']} rows={audit['rows']} attempts={audit.get('attempts', 0)}", flush=True)
         time.sleep(0.25)
 
-    # No suspended-stock exception: two unsuccessful reads mean FAIL.
-    status_map = {}
-    stock_audit_by_code = {str(item.get("code", "")).zfill(6): item for item in stock_audits}
+    # Every stock without a usable 09:26 row after two reads is a generic FAIL.
     final_result_records = []
     for stock in pool:
         code = str(stock["code"]).zfill(6)
         rows, audit = rows_by_code[code], audits_by_code[code]
-        lookup = status_map.get(code, {})
-        source_status = audit.get("status", "error")
-        if source_status == "error":
-            error_text = str(audit.get("error", ""))
-            source_status = "parse_failed" if "No recognizable time column" in error_text or "Missing provider time column" in error_text else "request_failed"
-        elif not audit.get("supplemental_0926_present"):
-            source_status = "FAIL"
-        final_record = standardize_final_result(rows, stock, trade_date, collected_at, source_status)
+        final_record = standardize_final_result(rows, stock, trade_date, collected_at)
         final_record.update({
             "request_count": int(audit.get("attempts", 0) or 0),
             "retry_count": int(audit.get("retries", 0) or 0),
-            "status_source": lookup.get("source", ""),
-            "tradestatus": lookup.get("tradestatus", ""),
         })
-        if lookup:
-            audit["status_lookup"] = lookup
         audit["data_status"] = final_record["row_status"]
-        audit["status_source"] = lookup.get("source", "")
-        audit["tradestatus"] = lookup.get("tradestatus", "")
-        audit_row = stock_audit_by_code.get(code)
-        if audit_row is not None:
-            audit_row.update({
-                "data_status": final_record["row_status"],
-                "status_source": lookup.get("source", ""),
-                "tradestatus": lookup.get("tradestatus", ""),
-                "status_lookup": lookup or None,
-                "source_status": source_status,
-            })
         if audit.get("error") and final_record["row_status"] != "COMPLETE":
             final_record["error"] = str(audit.get("error"))[:300]
         final_result_records.append(final_record)
 
-    data_path = OUT_DIR / f"{trade_date}.csv"
     final_result_path = OUT_DIR / f"{trade_date}_final.csv"
-    new_data = pd.concat(records, ignore_index=True) if records else pd.DataFrame()
-    if data_path.exists() and not new_data.empty:
-        # Merge same-day retries without discarding already captured stocks.
-        old = pd.read_csv(data_path, dtype={"code": str}, encoding="utf-8-sig")
-        key_cols = [c for c in ("trade_date", "board", "code", "时间") if c in old.columns and c in new_data.columns]
-        new_data = pd.concat([old, new_data], ignore_index=True, sort=False)
-        if key_cols:
-            new_data = new_data.drop_duplicates(subset=key_cols, keep="last")
-    if not new_data.empty:
-        sort_cols = [c for c in ("board", "code", "时间") if c in new_data.columns]
-        new_data = new_data.sort_values(sort_cols)
-    # Do not replace an existing raw snapshot file with an empty file on a failed fetch.
-    if not new_data.empty:
-        new_data.to_csv(data_path, index=False, encoding="utf-8-sig")
     final_result_saved = persist_final_result_records(final_result_path, final_result_records)
     pool_keys = {(str(x["board"]), str(x["code"]).zfill(6)) for x in pool}
     saved_final = pd.read_csv(final_result_path, dtype={"code": str}, encoding="utf-8-sig") if final_result_path.exists() else pd.DataFrame()
@@ -384,69 +301,42 @@ def main(trade_date: str | None = None):
                 saved_status[key] = str(row.get("row_status", "MISSING"))
     status_counts = Counter(saved_status.values())
     final_complete = status_counts.get("COMPLETE", 0)
-    final_suspended = 0
-    final_no_trade_record = status_counts.get("NO_TRADE_RECORD", 0)
-    final_request_failed = status_counts.get("REQUEST_FAILED", 0)
-    final_parse_failed = status_counts.get("PARSE_FAILED", 0)
-    final_missing = sum(status_counts.get(state, 0) for state in (
-        "MISSING", "MISSING_TARGET_BAR", "UNKNOWN_STATUS_NO_AUCTION_RECORD", "UNKNOWN_STATUS_MISSING_0926"
-    ))
-    final_anomalous = sum(count for state, count in status_counts.items() if state.startswith("ANOMALOUS") or state == "SOURCE_SCHEMA_ERROR")
+    final_fail = status_counts.get("FAIL", 0)
+    final_anomalous = sum(count for state, count in status_counts.items() if state.startswith("ANOMALOUS"))
     final_not_attempted = status_counts.get("NOT_ATTEMPTED", 0)
     final_unrecorded = len(pool_keys - set(saved_status))
     final_accounted = len(pool_keys) - final_unrecorded
-    final_tradable_universe = len(pool_keys) - final_suspended
 
     complete = sum(x["status"] == "complete" for x in stock_audits)
-    partial = sum(x["status"] == "partial" for x in stock_audits)
     errors = sum(x["status"] == "error" for x in stock_audits)
-    no_rows = sum(x["status"] in ("empty", "no_auction_rows_for_trade_date") for x in stock_audits)
-    request_failed = sum(x.get("data_status") == "REQUEST_FAILED" for x in stock_audits)
-    parse_failed = sum(x.get("data_status") == "PARSE_FAILED" for x in stock_audits)
+    report_status = "EMPTY_POOL" if not pool else ("COMPLETE" if final_complete == len(pool) else ("PARTIAL" if final_accounted > 0 else "FAILED"))
     report = {
         "trade_date": trade_date,
         "signal_date": next(iter(prior_dates.values()), None),
         "prior_daily_dates_by_board": prior_dates,
         "source": SOURCE,
         "collection_time_bj": collected_at,
-        "auction_window": "09:15-09:25",
-        "expected_minute_snapshots_per_stock": 11,
-        "supplemental_source_row": "09:26 (may carry the final 09:25 opening-match fields)",
+        "source_record_time": "09:26",
+        "business_signal_time": "09:25",
         "pool_count": len(pool),
         "complete_stock_count": complete,
-        "partial_stock_count": partial,
         "error_stock_count": errors,
-        "request_failed_stock_count": request_failed,
-        "parse_failed_stock_count": parse_failed,
-        "not_attempted_stock_count": final_not_attempted,
-        "no_auction_rows_stock_count": no_rows,
-        "suspended_stock_count": final_suspended,
-        "saved_rows": int(len(new_data)),
         "final_result_data_file": str(final_result_path.relative_to(DATA_ROOT)),
         "final_result_pool_records_saved": final_result_saved,
         "final_result_complete_stock_count": final_complete,
-        "final_result_suspended_stock_count": final_suspended,
-        "final_result_no_trade_record_stock_count": final_no_trade_record,
-        "final_result_request_failed_stock_count": final_request_failed,
-        "final_result_parse_failed_stock_count": final_parse_failed,
-        "final_result_missing_stock_count": final_missing,
+        "final_result_fail_stock_count": final_fail,
         "final_result_anomalous_stock_count": final_anomalous,
         "final_result_not_attempted_stock_count": final_not_attempted,
         "final_result_unrecorded_stock_count": final_unrecorded,
         "final_result_accounted_stock_count": final_accounted,
-        "final_result_source_error_stock_count": status_counts.get("SOURCE_ERROR", 0),
         "final_result_status_counts": dict(status_counts),
-        "raw_snapshot_status_counts": dict(Counter(x.get("status", "UNKNOWN") for x in stock_audits)),
         "final_result_coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
         "final_result_accounted_coverage_rate": round(final_accounted / len(pool), 6) if pool else 1.0,
-        "final_result_tradable_coverage_rate": round(final_complete / final_tradable_universe, 6) if final_tradable_universe > 0 else None,
-        "final_result_status": "EMPTY_POOL" if not pool else ("COMPLETE" if final_complete == len(pool) else ("PARTIAL" if final_accounted > 0 else "FAILED")),
-        "raw_snapshot_status": "EMPTY_POOL" if not pool else ("COMPLETE" if complete == len(pool) else ("PARTIAL" if complete + partial + errors + no_rows > 0 else "FAILED")),
+        "final_result_status": report_status,
         "final_result_basis": "AKShare 09:26 provider row; source timestamp retained; business signal time 09:25",
         "unsupported_fields": ["unmatched_volume", "unmatched_side", "virtual_match_price", "virtual_match_volume"],
-        "coverage_rate": round(complete / len(pool), 6) if pool else 1.0,
-        "status": "COMPLETE" if pool and final_complete == len(pool) and complete == len(pool) else ("EMPTY_POOL" if not pool else ("PARTIAL" if final_accounted > 0 else "FAILED")),
-        "data_file": str(data_path.relative_to(DATA_ROOT)),
+        "coverage_rate": round(final_complete / len(pool), 6) if pool else 1.0,
+        "status": report_status,
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
     }
@@ -461,7 +351,7 @@ def main(trade_date: str | None = None):
     report_path = OUT_DIR / f"{trade_date}_report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "stock_audits"}, ensure_ascii=False, indent=2), flush=True)
-    if report["status"] != "COMPLETE":
+    if report["status"] not in {"COMPLETE", "EMPTY_POOL"}:
         print("WARNING: 09:26 collection is PARTIAL; all per-stock outcomes are retained for analysis and reporting.", flush=True)
     return report
 

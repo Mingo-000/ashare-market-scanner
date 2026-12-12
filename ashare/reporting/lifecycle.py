@@ -24,7 +24,7 @@ def _sha256(path: Path) -> str:
 def _csv_data_rows(path: Path) -> int:
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    return 0 if len(rows) == 1 and "message" in rows[0] else len(rows)
+    return 0 if len(rows) == 1 and ("message" in rows[0] or not any(rows[0].values())) else len(rows)
 
 def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Path,
                     required_files: Sequence[str]) -> dict[str, Any]:
@@ -63,7 +63,7 @@ def validate_report(report_type: str, report: Mapping[str, Any], output_dir: Pat
         for board in report.get("boards", []):
             if board.get("status") not in {"PASS", "PARTIAL", "FAILED"}:
                 errors.append(f"invalid_board_status:{board.get('board')}:{board.get('status')}")
-        candidate_path = root / "候选股票明细.csv"
+        candidate_path = root / "候选股票名单.csv"
         all_path = root / "全市场逐股筛选结果.csv"
         if candidate_path.is_file():
             actual = _csv_data_rows(candidate_path)

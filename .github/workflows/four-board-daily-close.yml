@@ -45,7 +45,7 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
-      code_ref: main
+      code_ref: ${{ github.ref }}
 
 
   universe-refresh:
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_run_receipts -v
+          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts -v
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
         if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
@@ -218,8 +218,8 @@ jobs:
       - name: Compile and run focused 15:30 regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
-          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_run_receipts -v
+          python -m py_compile ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
+          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_universe_mapping tests.unit.test_run_receipts -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         if: ${{ !inputs.validation_only }}
         run: python -m ashare.orchestration.runner --task daily-close-analysis

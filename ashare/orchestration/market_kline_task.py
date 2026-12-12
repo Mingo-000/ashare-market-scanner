@@ -76,20 +76,16 @@ def main(trade_date: str | None = None) -> int:
             universe = len(result["stocks"])
             valid = int(result["valid_target_bars"])
             errors = list(result.get("errors") or [])
-            suspended = list(result.get("suspended") or [])
             failed_count = int(result.get("failed_count", len(errors))) or (1 if universe == 0 else 0)
-            status = result.get("status") or ("PASS" if universe > 0 and valid + len(suspended) == universe and failed_count == 0 else ("PARTIAL" if valid + len(suspended) > 0 else "FAILED"))
+            status = result.get("status") or ("PASS" if universe > 0 and valid == universe and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED"))
             results.append({
                 "board": board, "status": status, "universe_count": universe,
-                "valid_target_bars": valid, "suspended_count": len(suspended),
-                "suspended_codes": list(result.get("suspended_codes") or [item.get("code") for item in suspended]),
+                "valid_target_bars": valid,
                 "failed_count": failed_count, "failure_stage": "collection" if failed_count else None,
                 "missing_target_bars": int(result.get("missing_target_bar_count", len(result.get("missing_target_codes") or []))),
                 "missing_target_codes": list(result.get("missing_target_codes") or []),
                 "target_bar_retry_attempts": dict(result.get("target_bar_retry_attempts") or {}),
                 "coverage": round(float(result.get("coverage", valid/max(universe, 1))), 6),
-                "accounted_coverage": result.get("accounted_coverage", round((valid+len(suspended))/max(universe,1), 6)),
-                "tradable_coverage": result.get("tradable_coverage"),
                 "raw_5m_rows": int(result.get("raw_rows", 0)),
                 "parsed_5m_rows": int(result.get("parsed_rows", 0)),
                 "bad_5m_rows": int(result.get("bad_rows", 0)),

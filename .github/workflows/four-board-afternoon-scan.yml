@@ -7,7 +7,7 @@ on:
         required: false
         type: string
       collect_intraday:
-        description: "Collect and analyze Tencent 5-minute stock bars"
+        description: "Run the 14:40 analysis and report pipeline"
         required: true
         type: boolean
         default: true
@@ -49,7 +49,7 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
-      code_ref: main
+      code_ref: ${{ github.ref }}
 
   pipeline:
     needs: bootstrap
@@ -74,6 +74,7 @@ jobs:
       ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_REUSE_COLLECTION: "false"
       ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
       SMTP_PORT: ${{ secrets.SMTP_PORT }}
@@ -128,8 +129,8 @@ jobs:
       - name: Compile 14:40 pipeline and run focused regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/market_context_sina.py ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/analysis/contracts.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/collection_task.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/orchestration/run_receipts.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
-          python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_market_kline_task tests.unit.test_market_context_sina tests.unit.test_market_context_sina_analysis tests.unit.test_run_receipts -v
+          python -m py_compile ashare/collectors/afternoon_1440.py ashare/analysis/afternoon_1440.py ashare/analysis/contracts.py ashare/analysis/market_context.py ashare/analysis/data_access/intraday_snapshots.py ashare/orchestration/board_selection.py ashare/orchestration/market_kline_task.py ashare/orchestration/afternoon_1440_task.py ashare/orchestration/run_receipts.py ashare/reporting/chart_selection.py ashare/reporting/afternoon_1440.py ashare/reporting/templates/afternoon_1440.py ashare/notifications/afternoon_1440.py ashare/reporting/files.py ashare/reporting/lifecycle.py
+          python -m unittest tests.unit.test_board_selection tests.unit.test_chart_selection tests.unit.test_report_files tests.unit.test_afternoon_1440_collector tests.unit.test_afternoon_1440_analysis tests.unit.test_afternoon_1440_reporting tests.unit.test_reporting_lifecycle tests.unit.test_intraday_snapshot_access tests.unit.test_intraday_snapshots tests.unit.test_afternoon_1440_orchestration tests.unit.test_market_kline_task tests.unit.test_run_receipts -v
       - name: Collect and freeze selected four-board 5-minute K-line snapshots
         if: ${{ !inputs.validation_only && inputs.collect_intraday }}
         run: python -m ashare.orchestration.runner --task market-kline-1440

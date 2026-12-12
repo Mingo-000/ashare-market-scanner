@@ -6,7 +6,9 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
-from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path, load_intraday_board_snapshot
+from ashare.analysis.data_access.intraday_snapshots import (
+    collection_manifest_path, load_intraday_board_snapshot,
+)
 
 class IntradaySnapshotAccessTests(unittest.TestCase):
     def _fixture(self, root):

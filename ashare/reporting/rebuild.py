@@ -32,7 +32,7 @@ def rebuild_report(report_type: str, source_dir: Path, output_dir: Path):
         build_email_draft(report, csv_paths, target)
         quality = _finalize(report_type, report, target, [
             "four_board_afternoon_report.json", "four_board_afternoon_report.md",
-            "全市场逐股筛选结果.csv", "候选股票明细.csv", "email_body.html", "email_body.txt"])
+            "全市场逐股筛选结果.csv", "候选股票名单.csv", "email_body.html", "email_body.txt"])
         return {"status": "REBUILT", "report_type": report_type, "quality": quality}
 
     if report_type == "daily_close":

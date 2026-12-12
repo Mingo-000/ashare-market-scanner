@@ -227,7 +227,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "板块采集情况：",
         *[f"- {row['name']}：{row['status']}；覆盖率 {_ratio(row['coverage'])}；候选 {row['candidates']}；FAIL {row['fail']}" for row in board_rows],
         "候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。",
-        "评分仅用于候选排序，不代表成功概率；全市场逐股CSV保留在报告归档中，邮件仅附候选股票明细CSV。",
+        "评分仅用于候选排序，不代表成功概率；全市场逐股筛选结果保留在报告归档中，邮件仅附候选股票名单CSV。",
         "日线图截至选股日，包含OHLC、成交量及MA5/MA10/MA20/MA60。",
     ]
     plain.append(f"图表股票名单（仅含实际附图，{len(chart_candidates)}只）：")
@@ -310,7 +310,7 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
 
     html.append(
         "<p style='margin:12px 0;color:#64748b;font-size:12px'>候选仅限A/B形态通过者；涨停只作为附加标签，不单独纳入候选。"
-        "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票明细CSV。</p>"
+        "评分仅用于排序，不代表成功概率。全市场逐股筛选结果保留在现有报告归档中；邮件仅附候选股票名单CSV。</p>"
     )
     html.append("<h3 style='font-size:15px;margin:14px 0 5px;color:#294766;border-left:3px solid #4b83b5;padding-left:8px'>三、数据异常</h3>")
     html.append(
@@ -399,27 +399,17 @@ def render_email(report: Mapping[str, Any], out_dir: Path, csv_paths: Sequence[P
         "<p style='margin:18px 0 0;padding-top:10px;border-top:1px solid #e6eaf0;color:#718096;font-size:12px'>"
         "邮件附件：候选股票名单.csv。FAIL股票保留在全市场CSV，不进入策略筛选。</p></body></html>"
     )
-    # Compact four-column CSV attachment: one board per column, stock name + score only.
+    # Compact importable candidate list; omit feature-level screening details.
     attachment_stream = StringIO(newline="")
     attachment_writer = csv.writer(attachment_stream, lineterminator="\n")
-    attachment_writer.writerow([
-        str(board.get("board_name", board.get("board", "未知板块")))
-        for board in report.get("boards", [])
-    ])
-    board_candidates = [
-        list(board.get("candidates", []))
-        for board in report.get("boards", [])
-    ]
-    attachment_row_count = max((len(items) for items in board_candidates), default=0)
-    for row_index in range(attachment_row_count):
-        row = []
-        for items in board_candidates:
-            if row_index < len(items):
-                item = items[row_index]
-                row.append(f"{item.get('name', '')} {item.get('score_total', 'NA')}分")
-            else:
-                row.append("")
-        attachment_writer.writerow(row)
+    attachment_writer.writerow(["板块", "股票代码", "股票名称", "评分"])
+    for board in report.get("boards", []):
+        board_name = str(board.get("board_name", board.get("board", "未知板块")))
+        for item in board.get("candidates", []):
+            attachment_writer.writerow([
+                board_name, item.get("code", ""), item.get("name", ""),
+                item.get("score_total", "NA"),
+            ])
     compact_attachment = attachment_stream.getvalue().encode("utf-8-sig")
     return {
         "subject": f"A股时点筛选｜三个月日线图｜{date}",

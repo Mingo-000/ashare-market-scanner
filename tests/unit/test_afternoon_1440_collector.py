@@ -117,7 +117,6 @@ class Afternoon1440CollectorTests(unittest.TestCase):
             fetch_mock.return_value = (self.stock, [], {"raw": 0, "parsed": 0, "bad": 0})
             result = collect_board("main_sh", "2026-12-04", target_time="11:10", max_workers=1)
         self.assertEqual(result["valid_target_bars"], 0)
-        self.assertEqual(result["suspended_count"], 0)
         self.assertEqual(result["failed_count"], 1)
         self.assertEqual(result["status"], "FAILED")
         self.assertEqual(result["missing_target_codes"], ["600001"])

@@ -19,9 +19,9 @@
 | 位置 | 用途 | 保护规则 |
 |---|---|---|
 | main | 正式业务代码、配置、依赖、文档和Workflow | 唯一正式来源；变更先分支开发、验收后经用户批准合并 |
-| data | 权威原始行情与数据资产 | 未经明确授权不得删除、重置、迁移或覆盖；保留2026-06-01以来有效日线、竞价数据、必要5分钟目标快照、行业/概念行情及成分关系 |
+| data | GitHub数据分支仅保留采集工具和说明 | GitHub原始数据副本及旧清单已按用户授权清理；用户确认原始数据已上传云端，但云端完整性尚未由本次操作核验 |
 | COS / 云端资产库 | 大体量研究与历史归档 | 仅按已确认的资产策略使用；未经明确授权不得清理、迁移、覆盖或改变访问策略 |
-| reports | 正式报告、图表和附件归档 | 不存业务代码、Workflow或临时测试产物 |
+| reports | 报告产物归档分支 | 旧正式报告和测试产物目录已清空；后续由当前main重新生成并按manifest/SHA256验收归档 |
 | 其他分支 | 单项需求的临时开发、测试和审查 | 不作为正式运行来源；任务关闭后清理 |
 
 00—08是ChatGPT项目的长期职责区，不是GitHub永久代码分支。每项需求只建一个专项分支和一份临时任务台账。
@@ -32,7 +32,7 @@
 |---|---|
 | Providers / Collectors | 外部数据适配、采集、标准化、质量校验和保存 |
 | Analysis / Features | 读取A层数据，计算指标、特征和市场环境 |
-| Strategies / Scanners | 策略硬条件、候选筛选、评分排序及业务时点适配 |
+| Strategies / Orchestration | 策略硬条件、候选筛选、评分排序及业务时点任务编排 |
 | Research | 数据集、事件研究、回放、回测、评估、优化和实验治理 |
 | Reporting | 图表、报告、文件、邮件内容和归档产物 |
 | Notifications | 邮件封装、凭据与传输 |
@@ -50,7 +50,7 @@
 3. 分支基于明确main基线；合并前重新审查差异、数据兼容性、生产影响和回滚方式。
 4. 测试使用隔离数据路径、收件人和归档目标；测试范围只覆盖本次变更和明确要求。
 5. 未经用户明确授权，不触发正式采集、正式邮件、历史回补、回测、参数发布、正式归档、数据迁移或云端清理；不擅自修改schedule、外部cron/systemd、Runner服务或凭据。
-6. 单只股票最多读取2次；两次仍失败即标记FAIL，不增加停牌等特殊状态分支。
+6. 单只股票最多读取2次；两次仍失败即标记FAIL，不增加特殊失败分类。
 7. 业务日期和时间统一使用北京时间（UTC+8）。
 8. 不把代码提交、Workflow绿色、Run创建、Runner启动或SMTP接受单独视为完整业务验收；结论对应实际SHA、Run/Attempt和产物。
 9. 分支验收通过后，完整审查diff；只有用户明确批准后才合并main。
@@ -90,11 +90,11 @@
 |---|---|---|
 | 01 四大正式任务 | ledgers/01_FORMAL_TASKS.md | WORKFLOW_INVENTORY.md、AFTERNOON_1440_PIPELINE.md、AUCTION_0925_DATA_CONTRACT.md、AUCTION_0925_STRATEGY_CONTRACT.md |
 | 02 数据工程与数据资产 | ledgers/02_DATA_ENGINEERING.md | market-context-data-design.md、data-dictionary/、SINA_SECTOR_HISTORY_COLLECTOR.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
-| 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | FEATURE_FORMULA_REGISTRY.md、STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md |
+| 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md、AUCTION_0925_STRATEGY_CONTRACT.md |
 | 04 报告与邮件 | ledgers/04_REPORTING_EMAIL.md | REPORTING_LAYER_REFACTOR.md及ashare/reporting/ |
 | 05 测试与验收 | ledgers/05_TEST_ACCEPTANCE.md | tests/与当前验证Workflow |
 | 06 量化研究 | ledgers/06_QUANT_RESEARCH.md | STRATEGY_MEMORY.md、RESEARCH_LAYER_ARCHITECTURE.md、STRATEGY_PERFORMANCE_FEEDBACK.md |
 | 07 交易与风险 | ledgers/07_TRADING_RISK.md | 后续按实际功能建立正式契约 |
-| 08 研发与运维 | ledgers/08_ENGINEERING_OPS.md | RUNTIME_ENVIRONMENT.md、CODE_SNAPSHOT_GIT_METADATA_OPTIMIZATION.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
+| 08 研发与运维 | ledgers/08_ENGINEERING_OPS.md | RUNTIME_ENVIRONMENT.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
 
 对话分工见`PROJECT_CONTEXT_GUIDE.md`；当前状态见`PROJECT_CURRENT_STATE.md`；任务小台账规则见`task-ledgers/README.md`。

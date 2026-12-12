@@ -198,23 +198,18 @@ def collect_board(
                 "failure_stage": "collection", "request_count": 1 + retry_counts[code],
                 "error": error, "data_status": "FAIL"})
     # No suspension classification or exemption: two reads without a target bar = FAIL.
-    suspended, failures = [], raw_failures
+    failures = raw_failures
     errors = failures
     request_errors = failures
     missing_target_codes = [item["code"] for item in failures]
-    suspended_codes = []
     valid = len(results)
-    suspended_count = 0
     failed_count = len(failures)
     coverage = valid / max(len(stocks), 1)
-    accounted_coverage = coverage
-    tradable_universe = len(stocks)
-    tradable_coverage = coverage
     missing_target_bar_count = len(failures)
     raw = sum(stats["raw"] for _, _, stats in results)
     parsed = sum(stats["parsed"] for _, _, stats in results)
     bad = sum(stats["bad"] for _, _, stats in results)
-    status = "PASS" if len(stocks) > 0 and valid + suspended_count == len(stocks) and failed_count == 0 else ("PARTIAL" if valid + suspended_count > 0 else "FAILED")
+    status = "PASS" if len(stocks) > 0 and valid == len(stocks) and failed_count == 0 else ("PARTIAL" if valid > 0 else "FAILED")
 
     artifact_dir = data_root() / "boards" / board / "intraday_5m" / trade_date
     artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -232,15 +227,10 @@ def collect_board(
         "universe_count": len(stocks),
         "valid_target_bars": valid,
         "missing_target_codes": missing_target_codes,
-        "suspended_count": suspended_count,
-        "suspended_codes": suspended_codes,
-        "suspended": suspended,
         "failed_count": failed_count,
         "request_error_count": len(request_errors),
         "missing_target_bar_count": missing_target_bar_count,
         "coverage": round(coverage, 6),
-        "accounted_coverage": round(accounted_coverage, 6),
-        "tradable_coverage": round(tradable_coverage, 6) if tradable_coverage is not None else None,
         "status": status,
         "failures": failures,
         "failed_codes_csv": str(failure_csv),
@@ -293,12 +283,10 @@ def collect_board(
 
     return {
         "stocks": stocks, "results": results, "errors": errors, "failures": failures,
-        "suspended": suspended, "suspended_count": suspended_count, "suspended_codes": suspended_codes,
         "failed_count": failed_count, "request_errors": request_errors,
         "request_error_count": len(request_errors), "missing_target_bar_count": missing_target_bar_count,
         "valid_target_bars": valid, "missing_target_codes": missing_target_codes,
-        "coverage": round(coverage, 6), "accounted_coverage": round(accounted_coverage, 6),
-        "tradable_coverage": round(tradable_coverage, 6) if tradable_coverage is not None else None,
+        "coverage": round(coverage, 6),
         "status": status, "target_bar_retry_attempts": retry_counts, "failed_codes_csv": str(failure_csv), "raw_rows": raw,
         "parsed_rows": parsed, "bad_rows": bad,
         "collection_file": str(artifact),

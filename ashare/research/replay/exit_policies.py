@@ -60,12 +60,6 @@ def simulate_daily_exit(entry_price: float, entry_index: int,
         if not isinstance(bar, Mapping):
             return {"status": "DATA_BLOCKED", "reason": "missing_exit_bar",
                     "policy": asdict(policy), "execution_is_proxy": True}
-        status = str(bar.get("status") or "").strip().upper()
-        def flag(value):
-            return value is True or str(value).strip().lower() in {"1", "true", "yes", "y"}
-        if flag(bar.get("is_suspended")) or status in {"SUSPENDED", "HALTED"}:
-            return {"status": "DATA_BLOCKED", "reason": "suspended_exit_bar",
-                    "policy": asdict(policy), "execution_is_proxy": True}
         if flag(bar.get("is_delisted")) or status == "DELISTED":
             return {"status": "SPECIAL_OUTCOME", "reason": "delisted_during_holding_period",
                     "policy": asdict(policy), "execution_is_proxy": True}

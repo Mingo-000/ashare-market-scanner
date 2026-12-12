@@ -7,7 +7,7 @@ on:
         description: "待测试模板分支或40位SHA"
         required: true
         type: string
-        default: "feat/manual-only-market-off-email-preview-20261211"
+        default: "main"
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     steps:
-      - name: Checkout test harness from the dispatched main commit
+      - name: Checkout test harness from the dispatched workflow commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}

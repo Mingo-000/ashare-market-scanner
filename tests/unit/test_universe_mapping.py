@@ -1,11 +1,32 @@
 import sys
 import types
 import unittest
+from datetime import date
+from unittest.mock import patch
 
 # Board mapping is deterministic and has no live data dependency.
 sys.modules.setdefault("baostock", types.ModuleType("baostock"))
 
+from ashare.collectors.preparation import universe
 from ashare.universe.refresh import board_for
+
+
+class _Query:
+    fields = ["code", "code_name"]
+    error_code = "0"
+    error_msg = ""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.index = -1
+
+    def next(self):
+        self.index += 1
+        return self.index < len(self.rows)
+
+    def get_row_data(self):
+        row = self.rows[self.index]
+        return [row.get(field, "") for field in self.fields]
 
 
 class BoardMappingTests(unittest.TestCase):
@@ -20,6 +41,23 @@ class BoardMappingTests(unittest.TestCase):
         self.assertIsNone(board_for("sh.000001"))
         self.assertIsNone(board_for("sz.600000"))
         self.assertIsNone(board_for("not-a-code"))
+
+    def test_universe_includes_all_valid_board_stocks(self):
+        rows = [
+            {"code": "sh.600001", "code_name": "沪市样本一"},
+            {"code": "sh.600002", "code_name": "沪市样本二"},
+            {"code": "sz.000001", "code_name": "深市样本"},
+            {"code": "sz.300001", "code_name": "创业板样本"},
+            {"code": "sh.688001", "code_name": "科创板样本"},
+        ]
+        minimums = {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1}
+        with patch.object(universe.bs, "query_all_stock", return_value=_Query(rows), create=True), \
+             patch.dict(universe.MINIMUMS, minimums):
+            pools = universe.fetch_all(date(2026, 12, 12))
+        self.assertEqual({item["code"] for item in pools["main_sh"]}, {"sh.600001", "sh.600002"})
+        self.assertEqual(len(pools["main_sz"]), 1)
+        self.assertEqual(len(pools["chinext"]), 1)
+        self.assertEqual(len(pools["star"]), 1)
 
 
 if __name__ == "__main__":

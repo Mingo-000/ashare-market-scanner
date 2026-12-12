@@ -9,7 +9,11 @@ from ashare.storage.paths import results_root
 from ashare.collectors.afternoon_1440 import load_universe
 from ashare.analysis.data_access.daily_bars import load_daily_history_by_code
 from ashare.config import load_strategy_params
-from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path as build_collection_manifest_path, load_intraday_board_snapshot, load_intraday_collection_manifest
+from ashare.analysis.data_access.intraday_snapshots import (
+    collection_manifest_path as build_collection_manifest_path,
+    load_intraday_board_snapshot,
+    load_intraday_collection_manifest,
+)
 from ashare.analysis.afternoon_1440 import extract_intraday_features
 from ashare.analysis.contracts import DataVersion, Intraday1440Input
 from ashare.strategies.engine import execute_strategy
@@ -48,14 +52,14 @@ def scan_board(board,trade_date):
     start=time.monotonic()
     collection_run_id=os.getenv('ASHARE_COLLECTION_RUN_ID') or os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
     if not collection_run_id:
-        raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
-    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id)
+        raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required for the current collection run')
+    collection_attempt=os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or None
+    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id,run_attempt=collection_attempt)
     target_time=collection["target_time"]
     snapshot_version=collection["snapshot_version"]
     stocks=collection["stocks"]
     results=collection["results"]
     errors=collection["errors"]
-    suspended=collection.get("suspended", [])
     daily=load_history(board)
     valid=collection["valid_target_bars"]
     rows=[]; candidates=[]; all_stock_rows=[]; analysis_failures=[]
@@ -142,51 +146,33 @@ def scan_board(board,trade_date):
                 "data_status":"AVAILABLE","strategy_status":"FAIL","failure_stage":"analysis",
                 "failure_reason":failure["error"],"score_total":None,"final_candidate":False,
                 "screening_result":"analysis_error","first_failed_filter":"analysis_error"})
-    # Keep unresolved collection failures and known suspensions as distinct states.
+    # Every unresolved collection failure is a generic FAIL; do not infer stock status.
     for err in errors:
         code=err["code"]
         if code in completed_codes: continue
         stock=next((x for x in stocks if x["code"]==code),{})
-        state=err.get("data_status", "REQUEST_FAILED")
-        reason=state.lower()
+        state="FAIL"
+        reason="fail"
         all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":stock.get("name",""),
             "bar_time":trade_date+" "+target_time,"data_status":state,"strategy_status":"NOT_EVALUATED",
             "failure_stage":"collection","failure_reason":err.get("error",""),
-            "status_source":(err.get("status_lookup") or {}).get("source"),
-            "tradestatus":err.get("tradestatus"),
             "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
             "score_total":None,"final_candidate":False,"screening_result":reason,"first_failed_filter":reason,
-            "request_error":err.get("error") if state == "REQUEST_FAILED" else None})
+            })
         reasons[reason]+=1
-    for item in suspended:
-        code=item.get("code","")
-        if code in completed_codes: continue
-        all_stock_rows.append({"board":board,"board_name":BOARDS[board],"code":code,"name":item.get("name",""),
-            "bar_time":trade_date+" "+target_time,"data_status":"SUSPENDED","strategy_status":"NOT_EVALUATED",
-            "failure_stage":"trading_status","failure_reason":"BaoStock tradestatus=0",
-            "status_source":item.get("status_source","baostock"),"tradestatus":item.get("tradestatus","0"),
-            "score_shape":None,"score_volume":None,"score_ma5":None,"score_candle":None,"score_price":None,
-            "score_total":None,"final_candidate":False,"screening_result":"suspended","first_failed_filter":"suspended"})
-        reasons["suspended"]+=1
     coverage=valid/max(len(stocks),1)
-    suspended_count=len(suspended)
-    accounted_coverage=(valid+suspended_count)/max(len(stocks),1)
-    tradable_universe=len(stocks)-suspended_count
-    tradable_coverage=valid/tradable_universe if tradable_universe>0 else None
     collection_fail_count=len(errors)
     analysis_fail_count=len(analysis_failures)
     if not stocks and collection_fail_count == 0 and analysis_fail_count == 0:
         collection_fail_count = 1
     failed_count=collection_fail_count+analysis_fail_count
-    status="PASS" if len(stocks)>0 and valid+suspended_count==len(stocks) and failed_count==0 else ("PARTIAL" if valid+suspended_count>0 else "FAILED")
+    status="PASS" if len(stocks)>0 and valid==len(stocks) and failed_count==0 else ("PARTIAL" if valid>0 else "FAILED")
     candidates.sort(key=lambda x:(-(x.get("score_total") or 0),
                                   -(x["today_vs_previous_day_volume_multiple"] or 0),x["code"]))
     ordered=[("股票池总数",len(stocks)),("目标K线有效",valid)]
     for k in stage_names[1:]:ordered.append((k,counts[k]))
     return {"board":board,"board_name":BOARDS[board],"universe_count":len(stocks),"valid_target_bars":valid,
-      "suspended_count":suspended_count,"suspended_codes":[item.get("code") for item in suspended],
-      "coverage":round(coverage,6),"accounted_coverage":round(accounted_coverage,6),
-      "tradable_coverage":round(tradable_coverage,6) if tradable_coverage is not None else None,
+      "coverage":round(coverage,6),
       "missing_target_bar_count":collection.get("missing_target_bar_count",0),
       "request_error_count":collection.get("request_error_count",0),
       "raw_5m_rows":raw,"parsed_5m_rows":parsed,"timestamp_parse_errors":bad,
@@ -234,33 +220,53 @@ def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    collection_run_id=run_id
-    if not run_id or not collection_run_id:
+    reuse_collection = os.getenv("ASHARE_REUSE_COLLECTION", "").strip().lower() in {"1", "true", "yes"}
+    collection_run_id = os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
+    if not run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
+    if reuse_collection and not os.getenv("ASHARE_COLLECTION_RUN_ID"):
+        raise RuntimeError("ASHARE_COLLECTION_RUN_ID is required for internal historical-data reuse")
+    collection_run_id = os.getenv("ASHARE_COLLECTION_RUN_ID") if reuse_collection else run_id
     identity = current_run_identity()
-    intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
-    intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+    collection_attempt = (
+        os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or "1"
+        if reuse_collection else str(identity["run_attempt"])
+    )
+    os.environ["ASHARE_COLLECTION_RUN_ATTEMPT"] = str(collection_attempt)
     collection_manifest = {}
     collection_manifest_path = None
-    if intraday_collection_verification == "VERIFIED":
-        try:
-            recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
-            expected_manifest_path = build_collection_manifest_path(trade_date, str(collection_run_id))
-            if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
-                raise ValueError("Receipt manifest path does not match the current run/attempt path")
-            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
-            manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
-            manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
-            if not manifest_attempt_matches or not manifest_commit_matches:
-                intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+    if reuse_collection:
+        collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
+            trade_date, str(collection_run_id), run_attempt=collection_attempt
+        )
+        if collection_attempt and str(collection_manifest.get("run_attempt", "1")) != str(collection_attempt):
+            raise ValueError("Selected collection run attempt does not match its manifest")
+        intraday_collection_verification = "REUSED_VERIFIED"
+        intraday_receipt = {"verification_status": intraday_collection_verification,
+                            "status": collection_manifest.get("status"),
+                            "receipt": {"details": {"snapshot_path": str(collection_manifest_path)}}}
+    else:
+        intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
+        intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+        if intraday_collection_verification == "VERIFIED":
+            try:
+                recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
+                expected_manifest_path = build_collection_manifest_path(trade_date, str(collection_run_id))
+                if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
+                    raise ValueError("Receipt manifest path does not match the current run/attempt path")
+                collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+                manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
+                manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
+                if not manifest_attempt_matches or not manifest_commit_matches:
+                    intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+                    collection_manifest = {}
+                    collection_manifest_path = None
+            except Exception as manifest_error:
+                intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
                 collection_manifest = {}
                 collection_manifest_path = None
-        except Exception as manifest_error:
-            intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
-            collection_manifest = {}
-            collection_manifest_path = None
     intraday_collection_status = (
-        intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED" else "FAIL"
+        intraday_receipt.get("status") if intraday_collection_verification in {"VERIFIED", "REUSED_VERIFIED"} else "FAIL"
     )
     selected_boards = tuple(collection_manifest.get("selected_boards") or parse_board_selection(os.getenv("BOARD_SELECTION", "ALL")))
     if not selected_boards or any(board not in BOARD_CODES for board in selected_boards):
@@ -332,10 +338,10 @@ def main():
           "market_context_version":market_context_version,
           "market_context_snapshot_mode":market_context_summary.get("snapshot_mode"),
           "market_context_collected_at_bj":market_snapshot_time_bj},
-      "data_source":"Sina live industry/concept market snapshot at actual collection time + Tencent Finance 5-minute stock bars at selected bar end time; daily history/universe from repository",
+      "data_source":("Sina live industry/concept market snapshot + Tencent Finance 5-minute stock bars + persisted daily history" if collect_market else "Tencent Finance 5-minute stock bars + persisted daily history and universe"),
       "strategy_parameters":P,"board_selection":collection_manifest.get("board_selection", selection_label(selected_boards)),
       "selected_boards":list(selected_boards),"unselected_boards":list(collection_manifest.get("unselected_boards") or []),"boards":[]}
-    if intraday_collection_verification == "VERIFIED":
+    if intraday_collection_verification in {"VERIFIED", "REUSED_VERIFIED"}:
         with ThreadPoolExecutor(max_workers=len(selected_boards)) as pool:
             futures = {pool.submit(scan_board, board, trade_date): board for board in selected_boards}
             future_items = as_completed(futures)
@@ -484,7 +490,6 @@ def main():
         })
     report["collection_fail_count"] = sum(int(x.get("collection_fail_count", x.get("request_errors", 0))) for x in report["boards"])
     report["analysis_fail_count"] = sum(int(x.get("analysis_fail_count", 0)) for x in report["boards"])
-    report["suspended_total"] = sum(int(x.get("suspended_count", 0)) for x in report["boards"])
     report["failed_total"] = report["collection_fail_count"] + report["analysis_fail_count"]
     report["ab_candidate_total"]=sum(x.get("ab_candidate_count",0) for x in report["boards"])
     report["limit_up_total"]=sum(x.get("limit_up_count",0) for x in report["boards"])
@@ -501,7 +506,7 @@ def main():
     email_draft=build_email_draft(report,csv_paths)
     required_files=[
         "four_board_afternoon_report.json","four_board_afternoon_report.md",
-        "全市场逐股筛选结果.csv","候选股票明细.csv","email_body.html","email_body.txt",
+        "全市场逐股筛选结果.csv","候选股票名单.csv","email_body.html","email_body.txt",
     ]
     quality=finalize_report("intraday",report,OUT,required_files)
     notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
@@ -524,10 +529,9 @@ def main():
         "overall_status":report["overall_status"],"candidate_total":report["candidate_total"],
         "board_selection":report["board_selection"],"collection_fail_count":report["collection_fail_count"],
         "analysis_fail_count":report["analysis_fail_count"],"failed_total":report["failed_total"],
-        "suspended_total":report["suspended_total"],
         "email_status":report["email_status"],"archive_status":report["archive_status"],
         "report_quality_status":quality["status"],"quality_errors":quality.get("errors",[]),
-        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","accounted_coverage","tradable_coverage","suspended_count","suspended_codes","request_error_count","missing_target_bar_count","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
+        "boards":[{k:b.get(k) for k in ("board","board_name","status","error","universe_count","valid_target_bars","coverage","request_error_count","missing_target_bar_count","failed_count","collection_fail_count","analysis_fail_count","candidate_count","strategy_evaluated_count","strategy_excluded_history_count","collection_file","collection_manifest_file","collection_sha256","elapsed_seconds")} for b in report["boards"]],
     }
     write_json_report(OUT/"run_summary.json",summary)
     quality=finalize_report("intraday",report,OUT,required_files)

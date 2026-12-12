@@ -196,11 +196,6 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             model=ExecutionModel(max_participation_rate=.1), quantity=2,
         )
         self.assertEqual(partial["status"], "PARTIAL_FILL")
-        suspended = assess_daily_fill(
-            "d1", "d2", {"open": 10, "high": 11, "low": 9, "close": 10,
-                         "volume": 1000, "status": "SUSPENDED"}, board="main_sh",
-        )
-        self.assertEqual(suspended["reason"], "suspended_or_halted")
 
     def test_exit_policy_respects_t_plus_one_and_incomplete_horizon(self):
         policy = ExitPolicy("stop", stop_loss_pct=5, max_holding_days=3)
@@ -224,14 +219,6 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             policy=policy,
         )
         self.assertEqual(no_trigger["status"], "IN_PROGRESS")
-        suspended_exit = simulate_daily_exit(
-            10, 0,
-            [{"date": "d1", "open": 10, "high": 10, "low": 10, "close": 10},
-             {"date": "d2", "open": 10, "high": 10, "low": 10, "close": 10,
-              "status": "SUSPENDED"}],
-            policy=policy,
-        )
-        self.assertEqual(suspended_exit["status"], "DATA_BLOCKED")
 
     def test_same_day_stop_target_ambiguity_is_not_favorable_first(self):
         policy = ExitPolicy("both", take_profit_pct=5, stop_loss_pct=5,
