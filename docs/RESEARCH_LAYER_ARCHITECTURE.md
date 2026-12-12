@@ -1,10 +1,11 @@
 # Research Layer Architecture Baseline V1.0
 
-- Status: USER-APPROVED DESIGN BASELINE; implementation not yet authorized by this document alone.
+- Status: USER-APPROVED DESIGN BASELINE; partial implementation footprint exists on main; implementation scope and each cross-layer change remain subject to the permissions below.
 - Repository: Mingo-000/ashare-market-scanner
 - Current business-code and workflow source: `main` (sole authoritative branch)
 - Design baseline date: 2026-12-07 (Beijing time)
 - Last documentation status review: 2026-12-12 (Beijing time)
+- Audited source baseline: `11ceb4067a8331055ee5e16cecbcc2e3768b9af4`
 
 `main` remains the sole authoritative source for business code, tests, active documentation and GitHub Actions workflows. Research code, where present, is research-only and does not become a production runtime source by virtue of existing on `main`.
 
@@ -18,7 +19,7 @@ It answers four questions:
 3. Are observed results robust after realistic execution constraints, costs, out-of-sample validation, and regime/board breakdowns?
 4. How can a research finding become a traceable proposal without silently changing production collectors, analysis, or strategy behavior?
 
-The research layer owns research orchestration and evaluation. It must reuse the existing analysis layer for production feature computation and the strategy layer for formal strategy execution wherever possible.
+The research layer owns research orchestration and evaluation. It should reuse the existing analysis layer for production feature computation and the strategy layer for formal strategy execution wherever possible.
 
 ## 2. System-level flow
 
@@ -53,7 +54,7 @@ These are responsibility modules, not a requirement to create twelve independent
 
 ### 3.4 Replay and backtesting (replay, backtest)
 - Replay formal strategies against historical, point-in-time inputs.
-- Build an extensible execution simulation covering signal time, order timing, fillability, limit-up/down, suspensions, T+1, fees, slippage, liquidity, and holding/exit rules.
+- Build an extensible execution simulation covering signal time, order timing, fillability, price limits, T+1, fees, slippage, liquidity, and holding/exit rules.
 - Distinguish signal qualification, theoretical eligibility, executable fills, and realized simulated P&L.
 - The current daily_v3 future-label/next-open proxy is not yet a complete portfolio backtest engine; extend it without misrepresenting current capabilities.
 
@@ -109,86 +110,7 @@ Support reproducibility, comparison, lineage, and immutable experiment artifacts
 
 ## 4. Target package layout
 
-This is the target structure, not a claim that every file already exists. Migrate only after current tree, imports, workflow references, and tests have been inventoried.
-
-    ashare/research/
-    ├── __init__.py
-    ├── datasets/
-    │   ├── __init__.py
-    │   ├── registry.py
-    │   ├── manifest.py
-    │   └── selectors.py
-    ├── diagnostics/
-    │   ├── __init__.py
-    │   ├── data_quality.py
-    │   └── readiness.py
-    ├── events/
-    │   ├── __init__.py
-    │   ├── definitions.py
-    │   └── event_study.py
-    ├── replay/
-    │   ├── __init__.py
-    │   └── daily_v2.py
-    ├── backtest/
-    │   ├── __init__.py
-    │   ├── engine.py
-    │   ├── execution.py
-    │   ├── costs.py
-    │   ├── portfolio.py
-    │   └── daily_v3.py
-    ├── evaluation/
-    │   ├── __init__.py
-    │   ├── metrics.py
-    │   ├── breakdowns.py
-    │   ├── risk.py
-    │   └── robustness.py
-    ├── scoring/
-    │   ├── __init__.py
-    │   ├── factors.py
-    │   ├── profiles.py
-    │   ├── weighting.py
-    │   └── comparison.py
-    ├── optimization/
-    │   ├── __init__.py
-    │   ├── daily_v3.py
-    │   ├── search.py
-    │   ├── parameter_space.py
-    │   ├── objectives.py
-    │   └── walk_forward.py
-    ├── strategy_lab/
-    │   ├── __init__.py
-    │   ├── registry.py
-    │   ├── prototypes/
-    │   └── evaluation.py
-    ├── regime_studies/
-    │   ├── __init__.py
-    │   ├── market_regimes.py
-    │   ├── sector_rotation.py
-    │   └── relative_strength.py
-    ├── portfolio/
-    │   ├── __init__.py
-    │   ├── allocation.py
-    │   └── exposure.py
-    ├── experiments/
-    │   ├── __init__.py
-    │   ├── context.py
-    │   ├── registry.py
-    │   └── artifacts.py
-    ├── governance/
-    │   ├── __init__.py
-    │   ├── promotion_gate.py
-    │   └── change_proposals.py
-    └── monitoring/
-        ├── __init__.py
-        ├── performance_drift.py
-        └── model_drift.py
-
-Existing code mapping (to re-verify against the latest branch before any move):
-- ashare/research/replay/daily_v2.py: retain under replay.
-- ashare/research/backtest/daily_v3.py: retain and incrementally extend; it currently provides forward labels/execution proxies, not a complete portfolio simulator.
-- ashare/research/optimization/daily_v3.py: retain as the current optimization entry, then split stable reusable responsibilities.
-- ashare/research/optimization/scoring.py: assess migration to research/scoring/; update all imports/tests/workflows atomically.
-- ashare/strategies/research_bridge.py: stays in Strategies as an explicit bridge; it delegates to Research and does not own research calculations.
+This is a target responsibility map, not a claim that every target file exists or that every module is complete. Current implementation footprint is recorded in Section 9. Migrate only after current tree, imports, workflow references, and tests have been inventoried.
 
 Do not blindly create all target files in one commit. Create a file only when its responsibility and caller are established.
 
@@ -243,12 +165,12 @@ Dynamic parameters must be evaluated with walk-forward/out-of-sample tests. They
 ## 7. Validation standards
 
 - Separate code/unit/interface tests from strategy profitability evidence.
-- Use realistic execution constraints, transaction costs, slippage, T+1, limit constraints, suspension and liquidity assumptions.
+- Use realistic execution constraints, transaction costs, slippage, T+1, limit constraints, and liquidity assumptions.
 - Use train/validation/out-of-sample partitions and preferably rolling walk-forward tests.
 - Compare candidate models against the static baseline.
 - Report performance by board, time period, regime, sector/concept, liquidity, and score band where data supports it.
 - Run parameter perturbation and stress tests; avoid selecting a fragile single optimum.
-- Explicitly label data limitations. Existing data validation reported historical 0926/1440/1530 market snapshots missing; do not assume auction or intraday context history is available until a fresh read-only readiness check confirms it.
+- Explicitly label data limitations. Historical snapshot availability must be rechecked for each research task; do not assume auction or intraday context history is available until a fresh read-only readiness check confirms it.
 
 ## 8. Six-phase implementation plan
 
@@ -261,14 +183,35 @@ Dynamic parameters must be evaluated with walk-forward/out-of-sample tests. They
 
 Do not start parameter optimization before dataset versioning, point-in-time correctness, execution assumptions, experiment tracking, and out-of-sample validation are established.
 
-## 9. Current implementation status (documentation review: 2026-12-12)
+## 9. Current implementation footprint and status (reviewed 2026-12-12)
 
-- This file remains the user-approved Research architecture/design baseline; it is not blanket authorization to implement every module or change protected production layers.
-- The following Research code files were confirmed to exist on the reviewed main baseline: ashare/research/events/recommendations.py, events/outcomes.py, replay/execution.py, evaluation/performance.py, experiments/tracks.py, and monitoring/drift.py.
-- File existence does not establish complete module coverage, test success, production integration, historical-data readiness, or strategy profitability. This documentation review did not run code tests.
-- The target package layout in Section 4 remains a responsibility map, not a claim that every target file exists or that all phases are complete.
-- Before any Research implementation task, inspect the current main tree, actual callers, tests, workflows, data readiness and storage paths. Work on an isolated branch and obtain the relevant authorization for protected-layer changes.
-- Production recommendation capture, historical snapshot coverage, full execution/backtest validity, and candidate strategy efficacy must be verified from current code and evidence before being described as complete.
+The following package areas and representative files were present in the reviewed main tree:
+- datasets: `manifest.py`
+- diagnostics: `data_quality.py`, `readiness.py`
+- events: `recommendations.py`, `outcomes.py`, `sampling.py`
+- replay: `daily_v2.py`, `execution.py`, `exit_policies.py`
+- backtest: `daily_v3.py`
+- evaluation: `daily_v3.py`, `performance.py`, `attribution.py`, `robustness.py`
+- scoring: `factors.py`; optimization also contains `scoring.py`
+- optimization: `daily_v3.py`, `walk_forward.py`
+- strategy_lab: `prototypes.py`
+- regime_studies: `point_in_time.py`
+- portfolio: `ledger.py`
+- experiments: `artifacts.py`, `registry.py`, `tracks.py`
+- monitoring: `cadence.py`, `drift.py`, `feedback_cycle.py`
+- governance: `promotion_gate.py`
+- strategy integration: `strategies/formal_adapter.py`
+- shared entry/runtime: `runtime.py`
+
+This is a source-tree inventory only. File or package existence does not establish full module coverage, correct callers, complete persistence, production integration, test success, historical-data readiness, backtest validity, or strategy profitability. The inventory does not claim that all twelve responsibility modules or six implementation phases are complete.
+
+Specific status cautions:
+- `daily_v3` backtest and optimization code must be reviewed for actual execution assumptions and point-in-time correctness before results are called portfolio-grade.
+- Both `research/scoring/factors.py` and `research/optimization/scoring.py` exist; do not move or consolidate them without checking imports, responsibilities, tests and callers.
+- Recommendation capture, orchestration integration, historical snapshot coverage and promotion workflow must be verified from current code and evidence before being described as end-to-end complete.
+- This documentation review did not run code tests or research jobs.
+
+Before any Research implementation task, inspect the current main tree, actual callers, tests, workflows, data readiness and storage paths. Work on an isolated branch and obtain the relevant authorization for protected-layer changes.
 
 ## 10. Non-negotiable promotion boundary
 
