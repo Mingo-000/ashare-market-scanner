@@ -48,9 +48,9 @@
 | [market-context-data-design.md](market-context-data-design.md) | 新浪市场板块、概念、成分关系和行情数据底座 | 代码模块存在；正式入口关闭，部分来源能力待真实验收 |
 | [data-dictionary/market-context-1530.md](data-dictionary/market-context-1530.md) | 市场板块快照及成分股基准字段、目录和完整性规则 | 当前数据字典；所述行情版本当前未由正式任务采集 |
 | [SINA_SECTOR_HISTORY_COLLECTOR.md](SINA_SECTOR_HISTORY_COLLECTOR.md) | 新浪行业/概念历史日线采集器接口及失败策略 | 实验性；真实接口覆盖未验收 |
-| [CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md) | 云端资产、filesystem/COS边界、Runner和迁移保护 | 当前运维保护规范；COS尚未接入运行后端 |
 
-### 03｜分析与评分策略
+
+> 存储资产与Runner治理文档由08区域唯一维护：[CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md)。02区域仅在数据资产任务需要时引用。\n\n### 03｜分析与评分策略
 
 **领域台账：** [ledgers/03_ANALYSIS_STRATEGY.md](ledgers/03_ANALYSIS_STRATEGY.md)
 
@@ -99,7 +99,7 @@
 | [CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md) | 云端存储和Runner资产保护 | 与02区域共用同一权威文档，不复制正文 |
 | [WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md) | GitHub Actions清单和触发边界 | 与01区域共用同一权威文档 |
 
-## 4. 专项任务台账
+> GitHub Actions清单由01区域唯一维护：[WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md)。08区域在CI/CD或运维任务中按需引用，不重复维护入口清单。\n\n## 4. 专项任务台账
 
 目录：[task-ledgers/](task-ledgers/)
 
