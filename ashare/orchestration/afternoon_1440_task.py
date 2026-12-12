@@ -49,7 +49,8 @@ def scan_board(board,trade_date):
     collection_run_id=os.getenv('ASHARE_COLLECTION_RUN_ID') or os.getenv('ASHARE_RUN_ID') or os.getenv('GITHUB_RUN_ID')
     if not collection_run_id:
         raise RuntimeError('ASHARE_RUN_ID or GITHUB_RUN_ID is required; refusing live re-collection')
-    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id)
+    collection_attempt=os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or None
+    collection=load_intraday_board_snapshot(board,trade_date,collection_run_id,run_attempt=collection_attempt)
     target_time=collection["target_time"]
     snapshot_version=collection["snapshot_version"]
     stocks=collection["stocks"]
@@ -215,31 +216,44 @@ def main():
     now=datetime.now(BJ); trade_date=os.getenv("TRADE_DATE") or now.strftime("%Y-%m-%d")
     execution_started_at_bj=now.isoformat(timespec="seconds")
     run_id=os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID")
-    collection_run_id=run_id
+    reuse_collection = os.getenv("ASHARE_REUSE_COLLECTION", "").strip().lower() in {"1", "true", "yes"}
+    collection_run_id = os.getenv("ASHARE_COLLECTION_RUN_ID") or run_id
+    collection_attempt = os.getenv("ASHARE_COLLECTION_RUN_ATTEMPT") or None
     if not run_id or not collection_run_id:
         raise RuntimeError("ASHARE_RUN_ID/GITHUB_RUN_ID is required")
     identity = current_run_identity()
-    intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
-    intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
     collection_manifest = {}
     collection_manifest_path = None
-    if intraday_collection_verification == "VERIFIED":
-        try:
-            recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
-            expected_manifest_path = build_collection_manifest_path(trade_date, str(collection_run_id))
-            if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
-                raise ValueError("Receipt manifest path does not match the current run/attempt path")
-            collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
-            manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
-            manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
-            if not manifest_attempt_matches or not manifest_commit_matches:
-                intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+    if reuse_collection:
+        collection_manifest, collection_manifest_path = load_intraday_collection_manifest(
+            trade_date, str(collection_run_id), run_attempt=collection_attempt
+        )
+        if collection_attempt and str(collection_manifest.get("run_attempt", "")) != str(collection_attempt):
+            raise ValueError("Selected collection run attempt does not match its manifest")
+        intraday_collection_verification = "REUSED_VERIFIED"
+        intraday_receipt = {"verification_status": intraday_collection_verification,
+                            "status": collection_manifest.get("status"),
+                            "receipt": {"details": {"snapshot_path": str(collection_manifest_path)}}}
+    else:
+        intraday_receipt = verify_collection_receipt("afternoon_1440", trade_date, "intraday_bars")
+        intraday_collection_verification = intraday_receipt.get("verification_status", "MISSING_RECEIPT")
+        if intraday_collection_verification == "VERIFIED":
+            try:
+                recorded_manifest_path = Path((intraday_receipt.get("receipt") or {}).get("details", {}).get("snapshot_path", ""))
+                expected_manifest_path = build_collection_manifest_path(trade_date, str(collection_run_id))
+                if not recorded_manifest_path or recorded_manifest_path.resolve() != expected_manifest_path.resolve():
+                    raise ValueError("Receipt manifest path does not match the current run/attempt path")
+                collection_manifest, collection_manifest_path = load_intraday_collection_manifest(trade_date, str(collection_run_id))
+                manifest_attempt_matches = str(collection_manifest.get("run_attempt", "")) == identity["run_attempt"]
+                manifest_commit_matches = str(collection_manifest.get("commit_sha") or collection_manifest.get("code_sha") or "") == identity["commit_sha"]
+                if not manifest_attempt_matches or not manifest_commit_matches:
+                    intraday_collection_verification = "RUN_ATTEMPT_OR_COMMIT_MISMATCH"
+                    collection_manifest = {}
+                    collection_manifest_path = None
+            except Exception as manifest_error:
+                intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
                 collection_manifest = {}
                 collection_manifest_path = None
-        except Exception as manifest_error:
-            intraday_collection_verification = "COLLECTION_MANIFEST_INVALID: " + repr(manifest_error)[:200]
-            collection_manifest = {}
-            collection_manifest_path = None
     intraday_collection_status = (
         intraday_receipt.get("status") if intraday_collection_verification == "VERIFIED" else "FAIL"
     )
