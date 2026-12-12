@@ -17,6 +17,6 @@
 
 ## 4. 技术索引
 - 分析输入契约：`analysis/INPUT_CONTRACTS.md`
-- 分析输入契约：`analysis/INPUT_CONTRACTS.md`
 - 当前分析与策略分层：`STRATEGY_LAYER_REFACTOR.md`
+- 09:26竞价策略规则及待确认边界：`AUCTION_0925_STRATEGY_CONTRACT.md`
 - 具体实现以main中的`ashare/analysis/`、`ashare/features/`和`ashare/strategies/`为准。
