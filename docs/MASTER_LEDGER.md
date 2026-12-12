@@ -4,7 +4,7 @@
 仓库：Mingo-000/ashare-market-scanner
 正式代码基线：main
 
-> 全项目唯一全局规则入口。只保存长期有效规则、架构边界、资产保护和文档索引；不保存开发过程、测试流水、已完成小任务或历史方案。
+> 全项目唯一全局规则入口。只保存长期有效规则、架构边界、资产保护和治理规则；不保存开发过程、测试流水、已完成小任务或重复文档目录。
 
 ## 1. 权威来源
 
@@ -19,12 +19,12 @@
 | 位置 | 用途 | 保护规则 |
 |---|---|---|
 | main | 正式业务代码、配置、依赖、文档和Workflow | 唯一正式来源；变更先分支开发、验收后经用户批准合并 |
-| data | GitHub数据分支仅保留采集工具和说明 | GitHub原始数据副本及旧清单已按用户授权清理；用户确认原始数据已上传云端，但云端完整性尚未由本次操作核验 |
-| COS / 云端资产库 | 大体量研究与历史归档 | 仅按已确认的资产策略使用；未经明确授权不得清理、迁移、覆盖或改变访问策略 |
-| reports | 报告产物归档分支 | 旧正式报告和测试产物目录已清空；后续由当前main重新生成并按manifest/SHA256验收归档 |
-| 其他分支 | 单项需求的临时开发、测试和审查 | 不作为正式运行来源；任务关闭后清理 |
+| data | GitHub数据分支仅保留采集工具和说明 | 原始数据副本及旧清单已按用户授权清理；用户确认原始数据已上传云端，但云端完整性须按专项审计核验 |
+| COS / 云端资产库 | 大体量研究与历史归档 | 仅按已确认资产策略使用；未经明确授权不得清理、迁移、覆盖或改变访问策略 |
+| reports | 报告产物归档分支 | 不存业务代码；报告归档按manifest/SHA256验收 |
+| 其他分支 | 单项需求的临时开发、测试和审查 | 不作为正式运行来源；任务关闭后清理临时分支 |
 
-00—08是ChatGPT项目的长期职责区，不是GitHub永久代码分支。每项需求只建一个专项分支和一份临时任务台账。
+00—08是ChatGPT项目的长期职责区，不是GitHub永久代码分支。每项独立需求只建一个专项分支和一份临时任务台账。
 
 ## 3. 当前架构边界
 
@@ -36,7 +36,6 @@
 | Research | 数据集、事件研究、回放、回测、评估、优化和实验治理 |
 | Reporting | 图表、报告、文件、邮件内容和归档产物 |
 | Notifications | 邮件封装、凭据与传输 |
-| Orchestration | 任务入口、参数、调用顺序和状态汇总 |
 | Storage / Config / Schemas | 数据路径、版本、配置、契约和基础设施 |
 
 完整当前目录和业务链路见`docs/REFACTOR_MIGRATION_MAP.md`。
@@ -63,38 +62,24 @@
 状态：NEW → DEV → TEST → MERGED → CLOSED。
 
 - NEW：确认目标、非目标、负责人、基线、验收标准和授权范围。
-- DEV：建立专项分支和临时任务台账，只实施本任务。
+- DEV：建立专项分支和`docs/task-ledgers/active/<task-id>.md`，只实施本任务。`active/`仅在有实际活动任务时创建；无活动任务时不保留空目录或占位文件。
 - TEST：在隔离环境记录真实SHA、Run/Attempt、产物和结果；未执行的测试明确标注。
 - MERGED：测试/审查完成并经用户批准后合并main。
-- CLOSED：最终结论进入对应领域台账，删除临时台账和已完成分支；PR/Commit/Run保留作追溯。
+- CLOSED：最终结论进入对应领域台账，删除临时台账和已完成临时分支；PR/Commit/Run保留作追溯。无长期`archive/`小台账堆积目录。
 - 未合并、未通过验收或仍有阻塞的任务不得提前清理。
 
-## 6. 文档分层与索引
+## 6. 文档体系与总索引
 
-| 层级 | 权威位置 | 内容 |
-|---|---|---|
-| 全局规则 | 本文件 | 全局治理和资产保护 |
-| 当前状态 | PROJECT_CURRENT_STATE.md | 当前业务状态和重要未解决事项 |
-| 当前架构 | REFACTOR_MIGRATION_MAP.md | 当前目录、分层和业务闭环 |
-| 对话协作 | PROJECT_CONTEXT_GUIDE.md | 00—08职责、最小读取和交接 |
-| Workflow | WORKFLOW_INVENTORY.md | 正式入口和触发状态 |
-| 长期领域台账 | ledgers/01—08 | 当前规则、重要阻塞和最终合并结论 |
-| 技术契约 | 各领域专项文件 | 稳定字段、公式、路径和接口规则 |
-| 临时任务台账 | task-ledgers/active/ | 单项任务执行期间的过程记录 |
+文档目录、00—08分区、每份文档的唯一职责、当前状态及读取规范统一维护于`docs/README.md`。本主台账只规定全局文档治理原则，不再复制30份文档的目录清单。
 
-同一事实只设一个权威正文，其余文档使用链接索引。已完成迁移的过程说明、一次性测试、旧审计快照和重复历史台账不进入当前文档体系。
+文档权威层级：
+- 全局规则：本文件。
+- 当前状态：`PROJECT_CURRENT_STATE.md`。
+- 当前架构：`REFACTOR_MIGRATION_MAP.md`。
+- 对话协作：`PROJECT_CONTEXT_GUIDE.md`。
+- Workflow事实：`WORKFLOW_INVENTORY.md`。
+- 长期领域规则与最终结论：`ledgers/01—08`。
+- 稳定技术契约：各区域索引引用的专项文件。
+- 专项执行事实：`task-ledgers/active/<task-id>.md`，任务关闭后删除。
 
-## 7. 长期领域台账索引
-
-| 区域 | 领域台账 | 稳定技术文档 |
-|---|---|---|
-| 01 四大正式任务 | ledgers/01_FORMAL_TASKS.md | WORKFLOW_INVENTORY.md、AFTERNOON_1440_PIPELINE.md、AUCTION_0925_DATA_CONTRACT.md、AUCTION_0925_STRATEGY_CONTRACT.md |
-| 02 数据工程与数据资产 | ledgers/02_DATA_ENGINEERING.md | market-context-data-design.md、data-dictionary/、SINA_SECTOR_HISTORY_COLLECTOR.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
-| 03 分析与评分策略 | ledgers/03_ANALYSIS_STRATEGY.md | STRATEGY_LAYER_REFACTOR.md、analysis/INPUT_CONTRACTS.md、AUCTION_0925_STRATEGY_CONTRACT.md |
-| 04 报告与邮件 | ledgers/04_REPORTING_EMAIL.md | REPORTING_LAYER_REFACTOR.md及ashare/reporting/ |
-| 05 测试与验收 | ledgers/05_TEST_ACCEPTANCE.md | tests/与当前验证Workflow |
-| 06 量化研究 | ledgers/06_QUANT_RESEARCH.md | STRATEGY_MEMORY.md、RESEARCH_LAYER_ARCHITECTURE.md、STRATEGY_PERFORMANCE_FEEDBACK.md |
-| 07 交易与风险 | ledgers/07_TRADING_RISK.md | 后续按实际功能建立正式契约 |
-| 08 研发与运维 | ledgers/08_ENGINEERING_OPS.md | RUNTIME_ENVIRONMENT.md、CLOUD_STORAGE_AND_RUNNER_POLICY.md |
-
-对话分工见`PROJECT_CONTEXT_GUIDE.md`；当前状态见`PROJECT_CURRENT_STATE.md`；任务小台账规则见`task-ledgers/README.md`。
+同一事实只设一个权威正文；其他文档只保留必要摘要和链接。新增、移动或删除文档时同步更新`docs/README.md`。已完成的小任务不进入主台账堆积；过程通过Git、PR和Actions追溯。
