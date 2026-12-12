@@ -58,7 +58,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
     def test_csv_contract_keeps_full_market_and_candidate_outputs_separate(self):
         report = self.sample_report()
         paths = save_screening_csvs(report, self.out)
-        self.assertEqual([p.name for p in paths], ["全市场逐股筛选结果.csv", "候选股票明细.csv"])
+        self.assertEqual([p.name for p in paths], ["全市场逐股筛选结果.csv", "候选股票名单.csv"])
         self.assertIn("600001", paths[0].read_text(encoding="utf-8-sig"))
         self.assertIn("600001", paths[1].read_text(encoding="utf-8-sig"))
         self.assertEqual(report["csv_attachments"]["all_market"]["rows"], 1)
@@ -129,7 +129,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         html = parts[0].get_payload()[0].get_payload()[1].get_content()
         self.assertNotIn("600001 测试股份", html)
         self.assertIn("图表股票名单（0只）", html)
-        self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票明细.csv"])
+        self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
 
@@ -145,7 +145,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertIn("本次没有实际生成并附带的个股图表。", draft["html_text"])
         self.assertNotIn("600001 测试股份", draft["html_text"])
         self.assertIn("cid:overview-1440", draft["html_text"])
-        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
+        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票名单.csv"])
 
     def test_inline_chart_is_downsampled_and_palette_optimized(self):
         image = Image.new("RGB", (1885, 1160), "white")
