@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import tempfile
@@ -58,7 +59,7 @@ class Afternoon1440ReportingTests(unittest.TestCase):
     def test_csv_contract_keeps_full_market_and_candidate_outputs_separate(self):
         report = self.sample_report()
         paths = save_screening_csvs(report, self.out)
-        self.assertEqual([p.name for p in paths], ["全市场逐股筛选结果.csv", "候选股票明细.csv"])
+        self.assertEqual([p.name for p in paths], ["全市场逐股筛选结果.csv", "候选股票名单.csv"])
         self.assertIn("600001", paths[0].read_text(encoding="utf-8-sig"))
         self.assertIn("600001", paths[1].read_text(encoding="utf-8-sig"))
         self.assertEqual(report["csv_attachments"]["all_market"]["rows"], 1)
@@ -131,6 +132,8 @@ class Afternoon1440ReportingTests(unittest.TestCase):
         self.assertIn("图表股票名单（0只）", html)
         self.assertEqual([p.get_filename() for p in parts[1:]], ["候选股票名单.csv"])
         self.assertTrue((self.out / "全市场逐股筛选结果.csv").is_file())
+        candidate_rows = list(csv.DictReader((self.out / "候选股票名单.csv").open(encoding="utf-8-sig")))
+        self.assertEqual(candidate_rows[0]["code"], "600001")
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", html)
 
     def test_candidate_without_selected_chart_is_not_listed_as_chart(self):

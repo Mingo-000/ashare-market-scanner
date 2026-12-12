@@ -1,5 +1,7 @@
+import csv
 import tempfile
 import unittest
+from io import StringIO
 from pathlib import Path
 
 from ashare.reporting.templates.afternoon_1440 import render_email
@@ -11,7 +13,7 @@ class ReportingEmailTemplateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             all_csv = Path(temp) / "全市场逐股筛选结果.csv"
             all_csv.write_text("code\n600001\n", encoding="utf-8")
-            candidate_csv = Path(temp) / "候选股票明细.csv"
+            candidate_csv = Path(temp) / "候选股票名单.csv"
             candidate_csv.write_text("code\n600001\n", encoding="utf-8")
             report = {
                 "trade_date": "2026-12-07",
@@ -59,8 +61,10 @@ class ReportingEmailTemplateTests(unittest.TestCase):
 
         self.assertIn("涨停只作为附加标签", draft["plain_text"])
         self.assertIn("不单独纳入候选", draft["html_text"])
-        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票明细.csv"])
+        self.assertEqual([name for name, _, _ in draft["attachments"]], ["候选股票名单.csv"])
         self.assertIn("全市场逐股筛选结果保留在现有报告归档中", draft["html_text"])
+        attachment_rows = list(csv.DictReader(StringIO(draft["attachments"][0][1].decode("utf-8-sig"))))
+        self.assertEqual(attachment_rows[0]["股票代码"], "600001")
         self.assertIn("cid:overview-1440", draft["html_text"])
         self.assertEqual(draft["inline_images"][0][0], "overview-1440")
         self.assertIn("采集情况", draft["html_text"])

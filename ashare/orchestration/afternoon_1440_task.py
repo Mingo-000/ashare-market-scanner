@@ -506,7 +506,7 @@ def main():
     email_draft=build_email_draft(report,csv_paths)
     required_files=[
         "four_board_afternoon_report.json","four_board_afternoon_report.md",
-        "全市场逐股筛选结果.csv","候选股票明细.csv","email_body.html","email_body.txt",
+        "全市场逐股筛选结果.csv","候选股票名单.csv","email_body.html","email_body.txt",
     ]
     quality=finalize_report("intraday",report,OUT,required_files)
     notifications_disabled=os.getenv("ASHARE_DISABLE_NOTIFICATIONS","").lower() in {"1","true","yes"}
