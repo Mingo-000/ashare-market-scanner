@@ -6,7 +6,10 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
-from ashare.analysis.data_access.intraday_snapshots import collection_manifest_path, load_intraday_board_snapshot
+from ashare.analysis.data_access.intraday_snapshots import (
+    collection_manifest_path, find_latest_intraday_collection_manifest,
+    load_intraday_board_snapshot,
+)
 
 class IntradaySnapshotAccessTests(unittest.TestCase):
     def _fixture(self, root):
@@ -38,6 +41,24 @@ class IntradaySnapshotAccessTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(manifest), encoding="utf-8")
         return trade_date, run_id, artifact, path
+
+    def test_finds_latest_matching_collection_for_reuse(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "market_snapshots" / "intraday_1440" / "2026-12-07"
+            folder.mkdir(parents=True)
+            for run_id, completed in (("older", "2026-12-07T14:42:00+08:00"), ("newer", "2026-12-07T14:45:00+08:00")):
+                (folder / f"{run_id}-attempt-1.json").write_text(json.dumps({
+                    "schema_version": "ashare_intraday_collection_manifest_v1",
+                    "trade_date": "2026-12-07", "run_id": run_id, "target_time": "14:40",
+                    "status": "PASS", "selected_boards": ["main_sh", "main_sz"],
+                    "completed_at_bj": completed,
+                }), encoding="utf-8")
+            manifest, path = find_latest_intraday_collection_manifest(
+                "2026-12-07", "14:40", ("main_sh",), root=root
+            )
+        self.assertEqual(manifest["run_id"], "newer")
+        self.assertEqual(path.name, "newer-attempt-1.json")
 
     def test_collection_manifest_path_isolated_by_run_attempt(self):
         with tempfile.TemporaryDirectory() as temp:
