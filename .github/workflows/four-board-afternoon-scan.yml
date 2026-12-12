@@ -111,6 +111,8 @@ jobs:
 
           raw = os.environ.get("TRADE_DATE", "").strip()
           if not raw:
+              if os.environ.get("ASHARE_REUSE_COLLECTION", "").strip().lower() == "true":
+                  raise SystemExit("TRADE_DATE is required when reusing an existing collection run.")
               print("TRADE_DATE=default-today")
               raise SystemExit(0)
 
