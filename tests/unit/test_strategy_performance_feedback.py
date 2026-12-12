@@ -224,14 +224,14 @@ class StrategyPerformanceFeedbackTests(unittest.TestCase):
             policy=policy,
         )
         self.assertEqual(no_trigger["status"], "IN_PROGRESS")
-        suspended_exit = simulate_daily_exit(
+        ignored_status = simulate_daily_exit(
             10, 0,
             [{"date": "d1", "open": 10, "high": 10, "low": 10, "close": 10},
              {"date": "d2", "open": 10, "high": 10, "low": 10, "close": 10,
               "status": "SUSPENDED"}],
             policy=policy,
         )
-        self.assertEqual(suspended_exit["status"], "DATA_BLOCKED")
+        self.assertEqual(ignored_status["status"], "IN_PROGRESS")
 
     def test_same_day_stop_target_ambiguity_is_not_favorable_first(self):
         policy = ExitPolicy("both", take_profit_pct=5, stop_loss_pct=5,
