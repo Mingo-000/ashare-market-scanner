@@ -160,7 +160,7 @@ jobs:
                   if len(roots) != 1:
                       raise RuntimeError(f"Unexpected archive root entries: {sorted(roots)}")
                   archive_root = next(iter(roots))
-                  if target_sha[:12] not in archive_root:
+                  if not archive_root.endswith(f"-{target_sha[:7]}"):
                       raise RuntimeError(f"Archive root does not match requested SHA: {archive_root}")
                   for member in members:
                       parts = pathlib.PurePosixPath(member.name).parts
