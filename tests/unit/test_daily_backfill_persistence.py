@@ -14,7 +14,9 @@ STOCKS = [
     ("sz.000001", "深市样本"),
     ("sz.300001", "创业板样本"),
     ("sh.688001", "科创板样本"),
+    ("sh.600002", "沪市样本二"),
 ]
+MINIMUMS_FOR_TEST = {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1}
 
 
 class FakeQuery:
@@ -81,20 +83,26 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
     def test_each_date_uses_its_own_historical_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            first = [STOCKS[0]]
-            second = [STOCKS[1]]
+            first = STOCKS
+            second = STOCKS[:-1]
             api = FakeBaoStock(date_pools={"2026-12-07": first, "2026-12-08": second})
-            with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=root), \
+                 patch.dict("ashare.collectors.daily_backfill.MINIMUMS", MINIMUMS_FOR_TEST):
                 result = backfill_stock_history(["2026-12-07", "2026-12-08"], {"stock_daily": {}}, api=api)
             self.assertEqual(api.pool_dates, ["2026-12-07", "2026-12-08"])
             self.assertTrue((root / "boards/main_sh/daily/2026-12-07.csv").is_file())
             self.assertTrue((root / "boards/main_sz/daily/2026-12-08.csv").is_file())
+            first_sh = (root / "boards/main_sh/daily/2026-12-07.csv").read_text(encoding="utf-8-sig")
+            second_sh = (root / "boards/main_sh/daily/2026-12-08.csv").read_text(encoding="utf-8-sig")
+            self.assertIn("sh.600002", first_sh)
+            self.assertNotIn("sh.600002", second_sh)
             self.assertEqual(result["max_requests_observed"], 1)
 
     def test_single_stock_is_requested_at_most_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
             api = FakeBaoStock(fail_codes={"sh.600001"})
-            with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)):
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)), \
+                 patch.dict("ashare.collectors.daily_backfill.MINIMUMS", MINIMUMS_FOR_TEST):
                 result = backfill_stock_history(["2026-12-07"], {"stock_daily": {}}, api=api)
             self.assertEqual(api.calls["sh.600001"], 2)
             self.assertLessEqual(max(api.calls.values()), 2)
@@ -129,10 +137,11 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code_stock = [STOCKS[0]]
             api = FakeBaoStock(date_pools={
-                "2026-12-07": code_stock,
-                "2026-12-08": code_stock,
+                "2026-12-07": STOCKS,
+                "2026-12-08": STOCKS,
             })
-            with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)):
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)), \
+                 patch.dict("ashare.collectors.daily_backfill.MINIMUMS", MINIMUMS_FOR_TEST):
                 result = backfill_stock_history(
                     ["2026-12-07", "2026-12-08"], {"stock_daily": {}}, api=api
                 )
