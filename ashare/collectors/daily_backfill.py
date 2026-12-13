@@ -19,6 +19,7 @@ from pathlib import Path
 
 from ashare.storage.paths import data_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+from ashare.universe.rules import MINIMUMS
 
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 DAILY_FIELDS = "date,code,open,high,low,close,volume,amount"
@@ -274,6 +275,12 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                         raise RuntimeError(f"Duplicate stock {code} in {day} historical pool")
                     pools[board][code] = name
                     names_by_code.setdefault(code, name)
+            for board, minimum in MINIMUMS.items():
+                if len(pools[board]) < minimum:
+                    raise RuntimeError(
+                        f"Historical {board} pool on {day} is unexpectedly small: "
+                        f"{len(pools[board])} < {minimum}"
+                    )
             pools_by_date[day] = pools
 
         # One date-range request per unique stock; one retry is the absolute limit.
