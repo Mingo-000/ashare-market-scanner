@@ -209,98 +209,127 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
                                        "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
                                        "elapsed_seconds":round(one_elapsed,2)})
-                        # A stock is expected only from its first returned session in
-                    # this window (new listings are not expected before listing).
-                    first_returned_date=min(got_dates) if got_dates else dates[0]
-                    expected_dates={d for d in dates if d >= first_returned_date}
-                    normal_dates={r.get("date","") for r in rows
-                                  if (r.get("tradestatus") or "").strip()=="1"
-                                  and r.get("date","") not in duplicate_date_values}
-                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
-                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                                         "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                                        "suspended_dates":[],"unexpected_dates":[],"duplicate_dates":False,
+                                        "duplicate_rows":0})
                         continue
+
                     unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                     if unexpected:
-                        errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
+                        errors.append({"code":stock["code"],"stage":"calendar_validation",
+                                       "unexpected_dates":unexpected[:10]})
                     rows=[r for r in rows if r.get("date","") in date_set]
-                    received+=len(rows); got_dates={r.get("date","") for r in rows}
+                    received+=len(rows)
+                    got_dates={r.get("date","") for r in rows}
                     counts_by_date={}
-                    for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
+                    for rr in rows:
+                        counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                     duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
                     duplicate_rows+=duplicate_for_stock
                     duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
                     stock_invalid=duplicate_for_stock
                     stock_valid=0
                     suspended_dates=[]
+
                     for r in rows:
-                        if r.get("date","") in duplicate_date_values: continue
+                        if r.get("date","") in duplicate_date_values:
+                            continue
                         trade_status=(r.get("tradestatus") or "").strip()
                         if trade_status=="0":
                             suspended_dates.append(r.get("date",""))
                             continue
                         if trade_status!="1":
-                            invalid+=1; stock_invalid+=1
+                            invalid+=1
+                            stock_invalid+=1
                             if len(invalid_examples)<100:
-                                invalid_examples.append({"code":stock["code"],"name":stock["name"],
-                                  "date":r.get("date"),"empty_fields":[],"malformed_fields":["tradestatus"],
-                                  "ohlc_identical":False})
+                                invalid_examples.append({
+                                    "code":stock["code"],"name":stock["name"],"date":r.get("date"),
+                                    "empty_fields":[],"malformed_fields":["tradestatus"],
+                                    "ohlc_identical":False,
+                                })
                             continue
+
                         missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                         malformed=[]
                         nums={}
                         for k in PRICE_FIELDS:
-                            v=r.get(k,"").strip()
-                            if v:
+                            value=r.get(k,"").strip()
+                            if value:
                                 try:
-                                    nums[k]=float(v)
-                                    if not math.isfinite(nums[k]) or nums[k]<=0: malformed.append(k)
-                                except ValueError: malformed.append(k)
+                                    nums[k]=float(value)
+                                    if not math.isfinite(nums[k]) or nums[k]<=0:
+                                        malformed.append(k)
+                                except ValueError:
+                                    malformed.append(k)
                         volume=r.get("volume","").strip()
                         amount=r.get("amount","").strip()
-                        # Missing values remain invalid; do not synthesize zero-fill.
-                        missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
-                        for k,v in (("volume",volume),("amount",amount)):
-                            if v:
+                        missing_fields=missing_prices + [
+                            key for key,value in (("volume",volume),("amount",amount)) if not value
+                        ]
+                        for key,value in (("volume",volume),("amount",amount)):
+                            if value:
                                 try:
-                                    if not math.isfinite(float(v)) or float(v)<0: malformed.append(k)
-                                except ValueError: malformed.append(k)
-                        if not missing_fields and not malformed:
-                            candidate = {
-                                "date": r.get("date", ""), "code": stock["code"], "name": stock["name"],
-                                "open": r.get("open", ""), "high": r.get("high", ""),
-                                "low": r.get("low", ""), "close": r.get("close", ""),
-                                "volume": volume, "amount": amount,
-                            }
-                            if not _valid_daily_row(candidate, r.get("date", ""), stock["code"]):
-                                malformed.append("ohlc_geometry")
+                                    if not math.isfinite(float(value)) or float(value)<0:
+                                        malformed.append(key)
+                                except ValueError:
+                                    malformed.append(key)
+                        candidate={
+                            "date":r.get("date",""),"code":stock["code"],"name":stock["name"],
+                            "open":r.get("open",""),"high":r.get("high",""),
+                            "low":r.get("low",""),"close":r.get("close",""),
+                            "volume":volume,"amount":amount,
+                        }
+                        if not missing_fields and not malformed and not _valid_daily_row(
+                            candidate, r.get("date",""), stock["code"]
+                        ):
+                            malformed.append("ohlc_geometry")
+
                         if missing_fields or malformed:
-                            invalid+=1; stock_invalid+=1
-                            for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
+                            invalid+=1
+                            stock_invalid+=1
+                            for key in set(missing_fields):
+                                empty_fields[key]=empty_fields.get(key,0)+1
                             if len(invalid_examples)<100:
-                                invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
-                                  "empty_fields":sorted(set(missing_fields)),
-                                  "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
+                                invalid_examples.append({
+                                    "code":stock["code"],"name":stock["name"],"date":r.get("date"),
+                                    "empty_fields":sorted(set(missing_fields)),
+                                    "malformed_fields":malformed,
+                                    "ohlc_identical":bool(nums) and len(set(nums.values()))==1,
+                                })
                         else:
                             valid+=1
                             stock_valid+=1
                             valid_expected_keys.add((stock["code"],r["date"]))
-                            valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
-                              "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
-                              "volume":volume,"amount":amount})
-                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                      "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
-                      "first_returned_date":first_returned_date,
-                      "missing_dates":missing,"suspended_dates":sorted(set(suspended_dates)),
-                      "unexpected_dates":unexpected,
-                      "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
-                except Exception as e:
-                    errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
-                    if not any(x["code"]==stock["code"] for x in results):
-                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                                        "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                            valid_rows.append(candidate)
+
+                    # A stock is expected only from its first returned session in
+                    # this window (new listings are not expected before listing).
+                    first_returned_date=min(got_dates) if got_dates else dates[0]
+                    expected_dates={day for day in dates if day>=first_returned_date}
+                    normal_dates={
+                        row.get("date","") for row in rows
+                        if (row.get("tradestatus") or "").strip()=="1"
+                        and row.get("date","") not in duplicate_date_values
+                    }
+                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
+                    results.append({
+                        "code":stock["code"],"name":stock["name"],"board":stock["board"],
+                        "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
+                        "first_returned_date":first_returned_date,"missing_dates":missing,
+                        "suspended_dates":sorted(set(suspended_dates)),
+                        "unexpected_dates":unexpected,"duplicate_dates":bool(duplicate_for_stock),
+                        "duplicate_rows":duplicate_for_stock,
+                    })
+                except Exception as exc:
+                    errors.append({"code":stock["code"],"stage":"processing","error":repr(exc)})
+                    if not any(item["code"]==stock["code"] for item in results):
+                        results.append({
+                            "code":stock["code"],"name":stock["name"],"board":stock["board"],
+                            "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                            "suspended_dates":[],"unexpected_dates":[],
+                            "duplicate_dates":False,"duplicate_rows":0,
+                        })
                 if i%20==0 or i==len(universe):
                     elapsed=time.monotonic()-progress_started
                     avg=elapsed/i
