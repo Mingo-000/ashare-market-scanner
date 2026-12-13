@@ -1,6 +1,6 @@
 """Historical daily-bar backfill using each date's own BaoStock stock pool.
 
-Each stock/date is requested at most twice. Coverage and field completeness are
+Each unique stock is requested at most twice across the entire date range. Coverage and field completeness are
 measured independently; a new snapshot replaces the old one when either metric
 improves. Prior bytes and SHA256 are retained before atomic replacement.
 """
@@ -10,7 +10,6 @@ import csv
 import hashlib
 import json
 import math
-import os
 import shutil
 import tempfile
 import time
@@ -123,7 +122,7 @@ def _read_csv(path: Path) -> list[dict]:
 
 def _atomic_write_daily_snapshot(
     target: Path, rows: list[dict], expected_codes: set[str],
-    board: str, trade_date: str, status_counts: dict | None = None,
+    board: str, trade_date: str,
     source: str = "BaoStock query_all_stock + query_history_k_data_plus",
 ) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -344,6 +343,8 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                 row = history_by_code_date.get(code, {}).get(day)
                 if row is None or (code, day) in duplicate_history:
                     continue
+                row = dict(row)
+                row["name"] = expected[code]
                 output.append(row)
 
             quality = _quality_summary(output, set(expected), day)
