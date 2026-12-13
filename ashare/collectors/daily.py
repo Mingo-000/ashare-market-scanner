@@ -52,7 +52,7 @@ SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-time
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
-FIELDS="date,code,open,high,low,close,volume,amount"
+FIELDS="date,code,open,high,low,close,volume,amount,tradestatus"
 PRICE_FIELDS=("open","high","low","close")
 NUMERIC=PRICE_FIELDS+("volume","amount")
 
@@ -122,6 +122,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
       "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0,
+      "suspended_sessions_total":0,"suspended_stocks":0,
       "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0}
     try:
         login, connection_slot=login_with_slot(bs)
@@ -220,15 +221,30 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     # this window (new listings are not expected before listing).
                     first_returned_date=min(got_dates) if got_dates else dates[0]
                     expected_dates={d for d in dates if d >= first_returned_date}
-                    missing=sorted(expected_dates-got_dates)
+                    normal_dates={r.get("date","") for r in rows
+                                  if (r.get("tradestatus") or "").strip()=="1"
+                                  and r.get("date","") not in duplicate_date_values}
+                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
                     counts_by_date={}
                     for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                     duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
                     duplicate_rows+=duplicate_for_stock
                     duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
                     stock_invalid=duplicate_for_stock
+                    suspended_dates=[]
                     for r in rows:
                         if r.get("date","") in duplicate_date_values: continue
+                        trade_status=(r.get("tradestatus") or "").strip()
+                        if trade_status=="0":
+                            suspended_dates.append(r.get("date",""))
+                            continue
+                        if trade_status!="1":
+                            invalid+=1; stock_invalid+=1
+                            if len(invalid_examples)<100:
+                                invalid_examples.append({"code":stock["code"],"name":stock["name"],
+                                  "date":r.get("date"),"empty_fields":[],"malformed_fields":["tradestatus"],
+                                  "ohlc_identical":False})
+                            continue
                         missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                         malformed=[]
                         nums={}
@@ -264,7 +280,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                       "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
                       "first_returned_date":first_returned_date,
-                      "missing_dates":missing,"unexpected_dates":unexpected,
+                      "missing_dates":missing,"suspended_dates":sorted(set(suspended_dates)),
+                      "unexpected_dates":unexpected,
                       "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
                 except Exception as e:
                     errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
@@ -291,6 +308,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             item=result_by_code.get(stock["code"],{})
             first_day=item.get("first_returned_date") or dates[0]
             expected_dates={d for d in dates if d >= first_day}
+            suspended_dates=set(item.get("suspended_dates", []))
+            expected_dates-=suspended_dates
             expected_by_stock[stock["code"]]=expected_dates
             expected_sessions+=len(expected_dates)
             got={r["date"] for r in valid_rows if r["code"]==stock["code"]}
@@ -349,7 +368,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                 raise
         persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
-        coverage=(valid/expected_sessions) if expected_sessions else 0.0
+        coverage=(valid/expected_sessions) if expected_sessions else 1.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
                 duplicate_rows==0 and not errors and not storage_conflicts)
         failure_rows=[]
@@ -374,6 +393,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
           "empty_fields":empty_fields,"invalid_examples":invalid_examples,
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,"zero_data_stocks":zero_data_stocks,
+          "suspended_sessions_total":sum(len(x.get("suspended_dates", [])) for x in results),
+          "suspended_stocks":sum(1 for x in results if x.get("suspended_dates")),
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
           "persisted_valid_rows":persisted_count,"errors_sample":errors[:100],
           "request_timeouts":timeout_count,"request_retries":retry_count,
