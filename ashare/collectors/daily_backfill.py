@@ -367,6 +367,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             date_results.append({
                 "date": day, "board": board, "expected": len(expected),
                 "received": quality["received"], "valid": quality["valid"],
+                "invalid": quality["invalid"], "duplicates": quality["duplicates"],
                 "coverage_pct": round(quality["coverage"] * 100, 4),
                 "field_completeness_pct": round(quality["field_completeness"] * 100, 4),
                 "failed_requests": len(errors_for_board),
