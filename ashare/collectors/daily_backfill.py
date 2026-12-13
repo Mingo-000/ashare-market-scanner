@@ -233,6 +233,13 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             pool_query = api.query_all_stock(day=day)
             if pool_query.error_code != "0":
                 raise RuntimeError(f"BaoStock historical universe failed for {day}: {pool_query.error_msg}")
+            required_pool_fields = {"code", "code_name"}
+            missing_pool_fields = sorted(required_pool_fields.difference(pool_query.fields))
+            if missing_pool_fields:
+                raise RuntimeError(
+                    f"BaoStock historical pool fields missing for {day}: "
+                    + ",".join(missing_pool_fields)
+                )
             pool_rows = _rows(pool_query)
             pools = {board: {} for board in BOARDS}
             for item in pool_rows:
@@ -324,6 +331,15 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             if item["coverage_pct"] < 100.0 or item["field_completeness_pct"] < 100.0
         ),
         "max_requests_observed": max(requests.values(), default=0),
-        "status": "PASS" if not fetch_errors and not persistence_errors else "PARTIAL",
+        "status": (
+            "PASS"
+            if not fetch_errors and not persistence_errors
+            and all(
+                item["coverage_pct"] == 100.0
+                and item["field_completeness_pct"] == 100.0
+                for item in date_results
+            )
+            else "PARTIAL"
+        ),
     })
     return report
