@@ -90,8 +90,8 @@ jobs:
       - name: Run historical stock-pool backfill by each date
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/daily_backfill.py ashare/orchestration/historical_backfill.py
-          python -m unittest tests.unit.test_daily_backfill_persistence -v
+          python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/orchestration/historical_backfill.py
+          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping -v
           python -m ashare.orchestration.historical_backfill
       - name: Verify test outputs, then remove this run's isolated cloud test folder
         if: ${{ always() && github.ref != 'refs/heads/main' }}
