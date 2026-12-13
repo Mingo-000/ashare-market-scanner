@@ -236,7 +236,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
     report.update({
         "status": "IN_PROGRESS",
         "trade_dates": dates,
-        "max_requests_per_stock": MAX_REQUEST_ATTEMPTS,
+        "max_requests_per_stock_day": MAX_REQUEST_ATTEMPTS,
         "pool_policy": "query_all_stock(day=each requested trade date)",
     })
     board_dirs = {board: data_root() / "boards" / board / "daily" for board in BOARDS}
@@ -392,11 +392,13 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             })
 
     max_requests = max(requests.values(), default=0)
+    unique_codes = {code for pools in pools_by_date.values()
+                    for board in BOARDS for code in pools[board]}
     if max_requests > MAX_REQUEST_ATTEMPTS:
         raise RuntimeError("Internal request limit exceeded for a stock/date pair")
     report.update({
         "date_results": date_results,
-        "unique_stocks_requested": len(codes),
+        "unique_stocks_requested": len(unique_codes),
         "fetch_error_count": len(fetch_errors),
         "fetch_error_sample": fetch_errors[:100],
         "persistence_error_count": len(persistence_errors),
