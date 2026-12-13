@@ -133,6 +133,7 @@ def probe_baostock_daily_status(trade_dates=DEFAULT_DATES, api=None):
                     "result": (
                         "MATCH" if expected_status is not None and observed_status == expected_status
                         else "NO_HISTORY_ROW" if expected_status is not None and observed_status is None
+                        else "MISMATCH" if expected_status is not None
                         else "NOT_COMPARABLE"
                     ),
                 })
