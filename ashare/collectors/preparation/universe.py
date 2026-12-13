@@ -180,7 +180,7 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
             }
             snapshot_manifest_target = snapshot_dir / "manifest.json"
             snapshot_manifest_target.write_text(
-                json.dumps(snapshot_manifest, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(snapshot_manifest, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
             manifest = {
