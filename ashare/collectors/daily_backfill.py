@@ -7,6 +7,7 @@ improves. Prior bytes and SHA256 are retained before atomic replacement.
 from __future__ import annotations
 
 import csv
+import os
 import hashlib
 import json
 import math
