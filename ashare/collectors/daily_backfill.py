@@ -207,7 +207,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                         })
                     except Exception as exc:
                         invalid.append({"code": code, "error": repr(exc)})
-                coverage = len(output) / len(universe) if universe else 0.0
+                coverage = len(output) / len(universe) if universe else 1.0
                 result = {
                     "board": board, "date": date, "expected": len(universe),
                     "received": len(output), "missing_count": len(missing),
@@ -219,7 +219,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                 }
                 date_reports.append(result)
                 target = board_dirs[board] / (date + ".csv")
-                if (universe and not missing and not invalid
+                if (not missing and not invalid
                         and not unknown_by_board_date[board].get(date)
                         and not any(x.get("date") == date for x in universe_errors)
                         and not target.exists()):
