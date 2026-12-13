@@ -7,6 +7,21 @@ on:
         description: "Any completed trading date YYYY-MM-DD, or inclusive date range YYYY-MM-DD..YYYY-MM-DD"
         required: false
         type: string
+      board_selection:
+        description: "Daily-bar boards: ALL or comma-separated SH,SZ,CY,STAR"
+        required: true
+        type: string
+        default: ALL
+      validation_only:
+        description: "Compile and run focused offline unit tests only; no collection, analysis, email or archive"
+        required: true
+        type: boolean
+        default: false
+      send_email:
+        description: "Send the final report email"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -29,9 +44,31 @@ jobs:
 
 
   
+  validation-only:
+    needs: [bootstrap]
+    if: ${{ needs.bootstrap.result == 'success' && inputs.validation_only }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 30
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Compile and run focused offline regression tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/historical_backfill.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py
+          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
+
   historical-backfill:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && inputs.trade_date != '' }}
+    if: ${{ needs.bootstrap.result == 'success' && inputs.trade_date != '' && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
     env:
@@ -124,6 +161,7 @@ jobs:
           PY
   universe-refresh:
     needs: [bootstrap]
+    if: ${{ !inputs.validation_only }}
     # Refresh the current canonical pool only for a current-day run.
     # Historical runs keep the existing pool and must not replace it with today's membership.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
@@ -131,6 +169,7 @@ jobs:
     env:
       REQUIRE_TODAY_TRADE_DAY: "false"
       TRADE_DATE: ${{ inputs.trade_date || '' }}
+      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -146,6 +185,18 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
+      - name: Validate selected board input
+        run: |
+          python - <<'PY'
+          import os
+          raw = os.environ.get("BOARD_SELECTION", "ALL").strip().upper()
+          allowed = {"SH", "SZ", "CY", "STAR"}
+          if raw == "ALL":
+              raise SystemExit(0)
+          selected = [item.strip() for item in raw.split(",") if item.strip()]
+          if not selected or len(selected) != len(set(selected)) or set(selected) - allowed:
+              raise SystemExit("board_selection must be ALL or a comma-separated subset of SH,SZ,CY,STAR")
+          PY
       - name: Verify BaoStock dependency
         run: python -c "import baostock"
       - name: Refresh canonical four-board universe before 15:30 collection
@@ -153,12 +204,13 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, historical-backfill, universe-refresh]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.historical-backfill.result != 'cancelled' && needs.universe-refresh.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only && (inputs.board_selection == 'ALL' || contains(inputs.board_selection, 'SH') || contains(inputs.board_selection, 'SZ') || contains(inputs.board_selection, 'CY') || contains(inputs.board_selection, 'STAR')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
@@ -212,7 +264,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && needs.daily-boards.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.daily-boards.result == 'success' && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -245,15 +297,15 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       COLLECT_MARKET: "false"
       COLLECT_DAILY: "true"
-      BOARD_SELECTION: "ALL"
-      ASHARE_DISABLE_NOTIFICATIONS: "false"
+      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ inputs.send_email == false && 'true' || 'false' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
