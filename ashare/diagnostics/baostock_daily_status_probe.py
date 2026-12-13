@@ -41,6 +41,21 @@ def probe_baostock_daily_status(trade_dates=DEFAULT_DATES, api=None):
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
+        calendar_query = api.query_trade_dates(
+            start_date=min(trade_dates), end_date=max(trade_dates)
+        )
+        if calendar_query.error_code != "0":
+            raise RuntimeError("query_trade_dates failed: " + calendar_query.error_msg)
+        required_calendar = {"calendar_date", "is_trading_day"}
+        missing_calendar = sorted(required_calendar.difference(calendar_query.fields))
+        if missing_calendar:
+            raise RuntimeError("BaoStock trade-calendar schema missing: " + ",".join(missing_calendar))
+        calendar_rows = _read(calendar_query)
+        trading_dates = sorted(
+            row["calendar_date"] for row in calendar_rows
+            if row.get("is_trading_day") == "1"
+        )
+
         basic_query = api.query_stock_basic()
         if basic_query.error_code != "0":
             raise RuntimeError("query_stock_basic failed: " + basic_query.error_msg)
@@ -102,6 +117,8 @@ def probe_baostock_daily_status(trade_dates=DEFAULT_DATES, api=None):
             "source": "BaoStock",
             "queried_at_beijing": datetime.now(BJ).isoformat(),
             "trade_dates": list(trade_dates),
+            "calendar_trading_dates": trading_dates,
+            "all_requested_dates_are_trading_days": set(trade_dates).issubset(set(trading_dates)),
             "stock_basic_fields": list(basic_query.fields),
             "all_stock_fields_by_date": {
                 day: list(next(iter(daily_universes[day].values())).keys())
