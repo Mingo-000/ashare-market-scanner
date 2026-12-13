@@ -208,7 +208,15 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         errors.append({"code":stock["code"],"stage":"query_or_read_after_retries",
                                        "error":fetch_error,"attempts":MAX_REQUEST_ATTEMPTS,
                                        "elapsed_seconds":round(one_elapsed,2)})
-                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
+                        # A stock is expected only from its first returned session in
+                    # this window (new listings are not expected before listing).
+                    first_returned_date=min(got_dates) if got_dates else dates[0]
+                    expected_dates={d for d in dates if d >= first_returned_date}
+                    normal_dates={r.get("date","") for r in rows
+                                  if (r.get("tradestatus") or "").strip()=="1"
+                                  and r.get("date","") not in duplicate_date_values}
+                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
+                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                                         "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
                                         "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
                         continue
@@ -217,14 +225,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
                     rows=[r for r in rows if r.get("date","") in date_set]
                     received+=len(rows); got_dates={r.get("date","") for r in rows}
-                    # A stock is expected only from its first returned session in
-                    # this window (new listings are not expected before listing).
-                    first_returned_date=min(got_dates) if got_dates else dates[0]
-                    expected_dates={d for d in dates if d >= first_returned_date}
-                    normal_dates={r.get("date","") for r in rows
-                                  if (r.get("tradestatus") or "").strip()=="1"
-                                  and r.get("date","") not in duplicate_date_values}
-                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
                     counts_by_date={}
                     for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                     duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
