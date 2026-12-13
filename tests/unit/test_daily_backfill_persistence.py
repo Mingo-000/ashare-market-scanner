@@ -114,7 +114,10 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             self.assertEqual(main_sh["status_counts"]["SUSPENDED"], 1)
             self.assertEqual(main_sh["expected"], 0)
             self.assertFalse(api.history_calls.get("sh.600001"))
-            self.assertFalse((root / "boards" / "main_sh" / "daily" / "2026-12-04.csv").exists())
+            suspended_file = root / "boards" / "main_sh" / "daily" / "2026-12-04.csv"
+            self.assertTrue(suspended_file.is_file())
+            self.assertNotIn("sh.600001", suspended_file.read_text(encoding="utf-8-sig"))
+            self.assertEqual(main_sh["coverage_pct"], 100.0)
 
     def test_unknown_status_blocks_persistence_instead_of_reducing_denominator(self):
         with tempfile.TemporaryDirectory() as tmp:
