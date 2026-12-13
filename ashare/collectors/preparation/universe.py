@@ -148,8 +148,6 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
         try:
             for board in BOARDS:
                 staged[board] = stage_csv(targets[board], pools[board])
-            for board in BOARDS:
-                os.replace(staged[board], targets[board])
             snapshot_dir.mkdir(parents=True, exist_ok=True)
             for board in BOARDS:
                 snapshot_stage = stage_csv(snapshot_targets[board], pools[board])
@@ -179,10 +177,21 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
                 },
             }
             snapshot_manifest_target = snapshot_dir / "manifest.json"
-            snapshot_manifest_target.write_text(
-                json.dumps(snapshot_manifest, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
+            fd_snapshot_manifest, snapshot_manifest_tmp_name = tempfile.mkstemp(
+                prefix=".universe-snapshot-manifest-", suffix=".tmp", dir=snapshot_dir
             )
+            try:
+                with os.fdopen(fd_snapshot_manifest, "w", encoding="utf-8") as stream:
+                    json.dump(snapshot_manifest, stream, ensure_ascii=False, indent=2)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(snapshot_manifest_tmp_name, snapshot_manifest_target)
+            except Exception:
+                Path(snapshot_manifest_tmp_name).unlink(missing_ok=True)
+                raise
+            for board in BOARDS:
+                os.replace(staged[board], targets[board])
             manifest = {
                 "dataset": "four_board_current_universe",
                 "as_of_date": as_of.isoformat(),
