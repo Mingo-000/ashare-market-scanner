@@ -390,10 +390,3 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
     })
     return report
 
-
-if __name__ == "__main__":
-    import os
-    start_date = os.getenv("START_DATE", "")
-    end_date = os.getenv("END_DATE", "")
-    if not start_date or not end_date:
-        raise SystemExit("Set START_DATE and END_DATE via historical_backfill orchestration")
