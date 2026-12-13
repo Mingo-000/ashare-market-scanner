@@ -32,8 +32,10 @@ class FakeQuery:
 
 
 class FakeBaoStock:
-    def __init__(self, missing_codes=()):
+    def __init__(self, missing_codes=(), failing_codes=()):
         self.missing_codes = set(missing_codes)
+        self.failing_codes = set(failing_codes)
+        self.history_calls = {}
         self.logout_count = 0
 
     def login(self):
@@ -50,6 +52,9 @@ class FakeBaoStock:
         return FakeQuery(["code", "code_name"], rows)
 
     def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
+        self.history_calls[code] = self.history_calls.get(code, 0) + 1
+        if code in self.failing_codes:
+            raise RuntimeError("simulated transport failure")
         if code in self.missing_codes:
             rows = []
         else:
@@ -78,6 +83,19 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
                 self.assertIn("2026-12-04", path.read_text(encoding="utf-8-sig"))
             self.assertIn("sh.600001", (root / "boards" / "main_sh" / "daily" / "2026-12-04.csv").read_text(encoding="utf-8-sig"))
             self.assertEqual(api.logout_count, 1)
+
+    def test_each_stock_is_read_at_most_twice_after_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            api = FakeBaoStock(failing_codes={"sh.600001"})
+            audit = {"stock_daily": {}}
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
+                result = backfill_stock_history(["2026-12-04"], audit, api=api)
+
+            self.assertEqual(api.history_calls["sh.600001"], 2)
+            self.assertLessEqual(max(api.history_calls.values()), 2)
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(result["fetch_error_count"], 1)
 
     def test_incomplete_date_is_not_written_and_existing_date_is_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
