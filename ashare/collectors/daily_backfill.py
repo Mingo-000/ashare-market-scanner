@@ -170,6 +170,13 @@ def _atomic_write_daily_snapshot(
             writer.writerows(sorted(rows, key=lambda item: item["code"]))
             stream.flush()
             os.fsync(stream.fileno())
+        with staged_path.open(newline="", encoding="utf-8-sig") as staged_stream:
+            staged_rows = list(csv.DictReader(staged_stream))
+        staged_quality = _quality_summary(staged_rows, expected_codes, trade_date)
+        if staged_quality != new_quality:
+            raise RuntimeError("Staged daily file quality differs from validated in-memory rows")
+        if staged_quality["coverage"] != 1.0 or staged_quality["invalid"] or staged_quality["duplicates"]:
+            raise RuntimeError("Staged daily file failed 100% validation")
         new_sha256 = _file_sha256(staged_path)
         manifest = {
             "dataset": "stock_daily",
