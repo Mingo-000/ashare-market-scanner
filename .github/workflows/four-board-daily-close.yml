@@ -85,8 +85,8 @@ jobs:
           if start > end:
               raise SystemExit("trade_date range start must not exceed end")
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"START_DATE={start.isoformat()}\\n")
-              env.write(f"END_DATE={end.isoformat()}\\n")
+              env.write(f"START_DATE={start.isoformat()}\n")
+              env.write(f"END_DATE={end.isoformat()}\n")
       - name: Run historical stock-pool backfill by each date
         run: |
           set -euo pipefail
