@@ -6,9 +6,15 @@ missing date files and never overwrites an existing daily file.
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
+import os
 import re
+import shutil
+import tempfile
 import time
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ashare.storage.paths import data_root
@@ -52,6 +58,166 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
+
+
+BJ = timezone(timedelta(hours=8))
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _valid_daily_row(row: dict, trade_date: str, code: str) -> bool:
+    if row.get("date") != trade_date or row.get("code") != code:
+        return False
+    try:
+        prices = {key: float(row.get(key, "")) for key in ("open", "high", "low", "close")}
+        volume = float(row.get("volume", ""))
+        amount = float(row.get("amount", ""))
+    except (TypeError, ValueError):
+        return False
+    return (
+        all(value > 0 for value in prices.values())
+        and prices["high"] >= max(prices["open"], prices["close"])
+        and prices["low"] <= min(prices["open"], prices["close"])
+        and prices["high"] >= prices["low"]
+        and volume >= 0 and amount >= 0
+    )
+
+
+def _quality_summary(rows: list[dict], expected_codes: set[str], trade_date: str) -> dict:
+    seen = set()
+    valid = set()
+    invalid = 0
+    duplicates = 0
+    for row in rows:
+        code = (row.get("code") or "").strip()
+        if code not in expected_codes:
+            continue
+        if code in seen:
+            duplicates += 1
+            continue
+        seen.add(code)
+        if _valid_daily_row(row, trade_date, code):
+            valid.add(code)
+        else:
+            invalid += 1
+    expected = len(expected_codes)
+    coverage = len(valid) / expected if expected else 1.0
+    return {
+        "expected": expected, "valid": len(valid), "invalid": invalid,
+        "duplicates": duplicates, "coverage": round(coverage, 6),
+    }
+
+
+def _atomic_write_daily_snapshot(
+    target: Path, rows: list[dict], expected_codes: set[str],
+    board: str, trade_date: str, status_counts: dict,
+) -> dict:
+    """Stage, validate, preserve the prior version, then atomically replace one daily file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    new_quality = _quality_summary(rows, expected_codes, trade_date)
+    if new_quality["coverage"] != 1.0 or new_quality["invalid"] or new_quality["duplicates"]:
+        raise RuntimeError("Refusing to persist a daily snapshot below 100% validated coverage")
+
+    old_rows = []
+    old_quality = None
+    backup_path = None
+    backup_sha256 = None
+    if target.exists():
+        try:
+            with target.open(newline="", encoding="utf-8-sig") as stream:
+                old_rows = list(csv.DictReader(stream))
+        except Exception:
+            old_rows = []
+        old_quality = _quality_summary(old_rows, expected_codes, trade_date)
+        old_score = (
+            old_quality["coverage"], -old_quality["invalid"], -old_quality["duplicates"]
+        )
+        new_score = (
+            new_quality["coverage"], -new_quality["invalid"], -new_quality["duplicates"]
+        )
+        if new_score < old_score:
+            raise RuntimeError("Refusing to replace a higher-quality existing daily file")
+
+    version = datetime.now(BJ).strftime("%Y%m%dT%H%M%S%f%z")
+    if target.exists():
+        versions_dir = target.parent / ".versions"
+        versions_dir.mkdir(parents=True, exist_ok=True)
+        backup_path = versions_dir / f"{trade_date}.{version}.csv"
+        shutil.copy2(target, backup_path)
+        backup_sha256 = _file_sha256(backup_path)
+
+    fd, staged_name = tempfile.mkstemp(prefix=f".{trade_date}.", suffix=".tmp", dir=target.parent)
+    staged_path = Path(staged_name)
+    manifest_dir = target.parent / "manifests"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = manifest_dir / f"{trade_date}.{version}.json"
+    manifest_tmp = None
+    replaced = False
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(sorted(rows, key=lambda item: item["code"]))
+            stream.flush()
+            os.fsync(stream.fileno())
+        new_sha256 = _file_sha256(staged_path)
+        manifest = {
+            "dataset": "stock_daily",
+            "board": board,
+            "business_date": trade_date,
+            "source": "BaoStock query_stock_basic + query_all_stock + query_history_k_data_plus",
+            "collected_at_beijing": datetime.now(BJ).isoformat(),
+            "version": version,
+            "coverage": new_quality["coverage"],
+            "quality": new_quality,
+            "historical_status_counts": status_counts,
+            "sha256": new_sha256,
+            "previous_version": {
+                "backup_path": str(backup_path) if backup_path else None,
+                "sha256": backup_sha256,
+                "quality": old_quality,
+            },
+        }
+        fd_manifest, manifest_name = tempfile.mkstemp(
+            prefix=f".{trade_date}.", suffix=".tmp", dir=manifest_dir
+        )
+        manifest_tmp = Path(manifest_name)
+        with os.fdopen(fd_manifest, "w", encoding="utf-8") as stream:
+            json.dump(manifest, stream, ensure_ascii=False, indent=2)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(staged_path, target)
+        replaced = True
+        os.replace(manifest_tmp, manifest_path)
+        return {
+            "path": str(target), "sha256": new_sha256, "version": version,
+            "backup_path": str(backup_path) if backup_path else None,
+            "backup_sha256": backup_sha256, "old_quality": old_quality,
+            "new_quality": new_quality, "manifest_path": str(manifest_path),
+        }
+    except Exception:
+        if replaced:
+            if backup_path and backup_path.exists():
+                restore_fd, restore_name = tempfile.mkstemp(
+                    prefix=f".{trade_date}.restore.", suffix=".tmp", dir=target.parent
+                )
+                os.close(restore_fd)
+                shutil.copy2(backup_path, restore_name)
+                os.replace(restore_name, target)
+            else:
+                target.unlink(missing_ok=True)
+        raise
+    finally:
+        staged_path.unlink(missing_ok=True)
+        if manifest_tmp is not None:
+            manifest_tmp.unlink(missing_ok=True)
 
 
 def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dict:
