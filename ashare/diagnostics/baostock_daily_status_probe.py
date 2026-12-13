@@ -104,12 +104,46 @@ def probe_baostock_daily_status(trade_dates=DEFAULT_DATES, api=None):
                 continue
             validate_daily_fields(list(query.fields))
             rows = _read(query)
+            sample_rows = {
+                row.get("date"): row for row in rows if row.get("date") in trade_dates
+            }
+            board = board_for(code)
+            crosscheck = []
+            for day in trade_dates:
+                historical_state = classify_historical_status(
+                    day, basic_by_code.get(code), daily_universes[day].get(code)
+                )
+                history_row = sample_rows.get(day)
+                observed_status = (
+                    (history_row.get("tradestatus") or "").strip()
+                    if history_row else None
+                )
+                expected_status = (
+                    "1" if historical_state == NORMAL
+                    else "0" if historical_state == SUSPENDED
+                    else None
+                )
+                crosscheck.append({
+                    "date": day,
+                    "historical_state": historical_state,
+                    "query_all_stock_tradeStatus": (
+                        (daily_universes[day].get(code) or {}).get("tradeStatus")
+                    ),
+                    "query_history_tradestatus": observed_status,
+                    "result": (
+                        "MATCH" if expected_status is not None and observed_status == expected_status
+                        else "NO_HISTORY_ROW" if expected_status is not None and observed_status is None
+                        else "NOT_COMPARABLE"
+                    ),
+                })
             history_samples[code] = {
+                "board": board,
                 "fields": list(query.fields),
                 "rows": [row for row in rows if row.get("date") in trade_dates],
                 "tradestatus_values": sorted({
                     row.get("tradestatus", "") for row in rows if row.get("date") in trade_dates
                 }),
+                "status_crosscheck": crosscheck,
             }
 
         return {
