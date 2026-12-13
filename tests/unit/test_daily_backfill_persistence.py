@@ -59,7 +59,8 @@ class FakeBaoStock:
         )
 
     def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
-        self.calls[code] = self.calls.get(code, 0) + 1
+        call_key = (code, start)
+        self.calls[call_key] = self.calls.get(call_key, 0) + 1
         if code in self.fail_codes:
             raise RuntimeError("simulated transport failure")
         dates = sorted(day for day, stocks in self.date_pools.items()
@@ -104,7 +105,7 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)), \
                  patch.dict("ashare.collectors.daily_backfill.MINIMUMS", MINIMUMS_FOR_TEST):
                 result = backfill_stock_history(["2026-12-07"], {"stock_daily": {}}, api=api)
-            self.assertEqual(api.calls["sh.600001"], 2)
+            self.assertEqual(api.calls[("sh.600001", "2026-12-07")], 2)
             self.assertLessEqual(max(api.calls.values()), 2)
             self.assertEqual(result["status"], "PARTIAL")
 
@@ -133,7 +134,7 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(backup.read_bytes()).hexdigest(), result["backup_sha256"])
             self.assertIn("10500", target.read_text(encoding="utf-8-sig"))
 
-    def test_same_stock_across_multiple_dates_is_requested_once(self):
+    def test_same_stock_is_requested_separately_for_each_date(self):
         with tempfile.TemporaryDirectory() as tmp:
             api = FakeBaoStock(date_pools={
                 "2026-12-07": STOCKS,
@@ -144,7 +145,8 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
                 result = backfill_stock_history(
                     ["2026-12-07", "2026-12-08"], {"stock_daily": {}}, api=api
                 )
-            self.assertEqual(api.calls["sh.600001"], 1)
+            self.assertEqual(api.calls[("sh.600001", "2026-12-07")], 1)
+            self.assertEqual(api.calls[("sh.600001", "2026-12-08")], 1)
             self.assertEqual(result["max_requests_observed"], 1)
             self.assertEqual(result["status"], "PASS")
 
