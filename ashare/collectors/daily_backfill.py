@@ -349,6 +349,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                 print(f"BaoStock history progress {index}/{len(codes)}", flush=True)
 
         date_reports = []
+        persistence_errors = []
         for board in BOARDS:
             for date in trade_dates:
                 universe = expected[board].get(date, {})
@@ -391,13 +392,23 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                 target = board_dirs[board] / (date + ".csv")
                 if (not missing and not invalid
                         and not unknown_by_board_date[board].get(date)
-                        and not any(x.get("date") == date for x in universe_errors)
-                        and not target.exists()):
-                    _write_csv(target, output)
-                    result["persisted"] = True
+                        and not any(x.get("date") == date for x in universe_errors)):
+                    try:
+                        persisted = _atomic_write_daily_snapshot(
+                            target, output, set(universe), board, date,
+                            status_counts[board].get(date, {}),
+                        )
+                        result["persisted"] = True
+                        result["persistence"] = persisted
+                    except Exception as exc:
+                        result["persisted"] = False
+                        result["persistence_error"] = repr(exc)
+                        persistence_errors.append({"board": board, "date": date, "error": repr(exc)})
                 else:
                     result["persisted"] = False
         report["date_results"] = date_reports
+        report["persistence_error_count"] = len(persistence_errors)
+        report["persistence_error_sample"] = persistence_errors[:30]
         report["fetch_error_count"] = len(fetch_errors)
         report["fetch_error_sample"] = fetch_errors[:50]
         report["complete_dates"] = sum(1 for item in date_reports if item["persisted"])
@@ -405,6 +416,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
         report["status"] = (
             "PASS" if not universe_errors and not fetch_errors and not report["incomplete_dates"]
             and not any(codes for dates in unknown_by_board_date.values() for codes in dates.values())
+            and not persistence_errors
             else "PARTIAL"
         )
         return report
