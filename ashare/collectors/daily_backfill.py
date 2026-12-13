@@ -67,14 +67,14 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
         board: [date for date in trade_dates if not (board_dirs[board] / (date + ".csv")).exists()]
         for board in BOARDS
     }
-    all_missing_dates = set(date for dates in missing_by_board.values() for date in dates)
+    all_missing_dates = set(trade_dates)
     report = audit.setdefault("stock_daily", {})
     report["existing_date_files"] = {
         board: len(trade_dates) - len(missing_by_board[board]) for board in BOARDS
     }
     report["missing_dates"] = missing_by_board
     if not all_missing_dates:
-        report["status"] = "NO_MISSING_DATES"
+        report["status"] = "NO_TRADING_DATES"
         return report
 
     expected = {board: defaultdict(dict) for board in BOARDS}
@@ -180,7 +180,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
 
         date_reports = []
         for board in BOARDS:
-            for date in missing_by_board[board]:
+            for date in trade_dates:
                 universe = expected[board].get(date, {})
                 output, missing, invalid = [], [], []
                 for code, name in sorted(universe.items()):
