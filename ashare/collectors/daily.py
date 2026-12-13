@@ -412,7 +412,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"No historical-universe audit. Current active board universe collected; empty results counted as zero. Data persisted immediately after collection. Invalid and duplicate records excluded, never fabricated. Existing stored rows retained on missing fetches; conflicting new rows do not overwrite stored rows."})
+          "note":"Current active board universe only; historical backfill uses date-specific historical universes. Explicit tradestatus=0 sessions are counted as suspended and receive no OHLC row. Unknown status, missing normal bars, invalid fields, duplicates or unresolved conflicts block publication. Complete snapshots are staged, quality-checked, backed up with SHA256 and atomically replaced with a versioned manifest."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
