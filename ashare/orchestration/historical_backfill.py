@@ -33,7 +33,7 @@ def run_historical_backfill(
         "period": {"start": start_date, "end": end_date},
         "task": "historical_stock_daily_backfill",
         "source_policy": "BaoStock stock daily history; market-context collection is independent.",
-        "existing_data_policy": "Never overwrite an existing daily stock file.",
+        "existing_data_policy": "Replace only after 100% validated coverage and non-degrading quality; preserve the previous file and SHA256, then atomically replace with a versioned manifest.",
         "stock_daily": {"status": "NOT_STARTED"},
         "verdict": "IN_PROGRESS",
     }
