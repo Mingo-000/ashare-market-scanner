@@ -69,3 +69,16 @@
 - Actions最近记录中存在其他维护分支的手动运行；未启动本专项Workflow或正式采集。
 - BaoStock实际字段/状态能力：待实测，当前不得宣称已验证。
 - 正式补采与云端覆盖：未执行。
+
+### 2026-12-13｜第一阶段代码实现
+- 新增 `ashare/universe/historical_status.py`：按上市/退市日期及逐日`tradeStatus`严格分类NORMAL、SUSPENDED、NOT_LISTED、DELISTED、UNKNOWN；缺字段、缺元数据或状态矛盾返回UNKNOWN。
+- 新增只读实测工具 `ashare/diagnostics/baostock_daily_status_probe.py`：采集接口字段、逐日状态计数及每只样本股票的日线`tradestatus`，不写入任何资产；尚未运行。
+- `daily_backfill.py`改为读取`query_stock_basic`、逐日`query_all_stock`和日线`tradestatus`；正常交易日才进入日线分母，停牌不写OHLC，未知状态/接口异常阻断持久化；单股最多两次历史行情请求。
+- 历史补采现对全部请求日期做状态审计；有效快照通过字段/数值/OHLC几何校验后，备份旧文件并记录旧SHA256，再暂存、校验、原子替换；版本Manifest记录来源、日期、采集时间、版本、状态统计、覆盖率和新旧SHA256。
+- `universe.py`增加证券基本资料核验，已退市状态/退市日期一致的证券不进入当前股票池；缺元数据、日期无效或状态冲突时拒绝刷新。
+- `daily.py`读取`tradestatus`，停牌日不生成OHLC、不计入应交易分母；字段异常、正常交易缺失、重复或未解决冲突阻断发布；仅100%验收通过后写入，使用版本备份和Manifest。
+- 新增`tests/unit/test_historical_status.py`；扩展`test_daily_backfill_persistence.py`和`test_universe_mapping.py`，覆盖状态边界、两次请求上限、停牌零OHLC、状态不明阻断、退市当前池排除、备份SHA256及低质量拒绝覆盖。
+- 手动运行了9项纯逻辑断言（状态分类及字段质量）；通过。此结果不等同于仓库单元测试/集成测试。
+- 仓库完整测试尚未运行；当前分支Actions Run为0。现有Workflow的validation_only测试路径没有覆盖全部新增历史回补持久化测试；正式采集路径不得用于测试。
+- BaoStock真实接口探测工具已准备，但尚未连接BaoStock执行；真实字段/目标日期返回状态仍未验收。
+- 正式云端数据未读取、未补采、未覆盖、未迁移、未删除；正式数据变更数为0。
