@@ -49,10 +49,12 @@ class BoardMappingTests(unittest.TestCase):
             {"code": "sz.000001", "code_name": "深市样本"},
             {"code": "sz.300001", "code_name": "创业板样本"},
             {"code": "sh.688001", "code_name": "科创板样本"},
+            {"code": "sh.600003", "code_name": "已退市样本"},
         ]
         basic_rows = [
             {"code": row["code"], "code_name": row["code_name"], "ipoDate": "2000-01-01",
-             "outDate": "", "type": "1", "status": "1"}
+             "outDate": "2026-12-01" if row["code"] == "sh.600003" else "",
+             "type": "1", "status": "0" if row["code"] == "sh.600003" else "1"}
             for row in rows
         ]
         minimums = {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1}
@@ -61,6 +63,7 @@ class BoardMappingTests(unittest.TestCase):
              patch.dict(universe.MINIMUMS, minimums):
             pools = universe.fetch_all(date(2026, 12, 12))
         self.assertEqual({item["code"] for item in pools["main_sh"]}, {"sh.600001", "sh.600002"})
+        self.assertNotIn("sh.600003", {item["code"] for item in pools["main_sh"]})
         self.assertEqual(len(pools["main_sz"]), 1)
         self.assertEqual(len(pools["chinext"]), 1)
         self.assertEqual(len(pools["star"]), 1)
