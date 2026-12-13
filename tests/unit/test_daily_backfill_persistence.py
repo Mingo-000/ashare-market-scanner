@@ -135,7 +135,6 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
 
     def test_same_stock_across_multiple_dates_is_requested_once(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code_stock = [STOCKS[0]]
             api = FakeBaoStock(date_pools={
                 "2026-12-07": STOCKS,
                 "2026-12-08": STOCKS,
