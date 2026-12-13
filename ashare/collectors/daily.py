@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
-from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.storage.paths import data_root, results_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
 from ashare.collectors.daily_backfill import _atomic_write_daily_snapshot, _valid_daily_row
 
