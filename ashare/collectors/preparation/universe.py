@@ -82,14 +82,18 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
             raise RuntimeError("Unknown BaoStock listing status for " + code)
         if ipo > as_of:
             raise RuntimeError("Unlisted security appeared in current universe: " + code)
+        # query_all_stock(day=...) is the date-specific membership source.
+        # query_stock_basic.status is the *current* status, so it must not be
+        # used to reject a security that was listed on the historical as-of date.
+        # BaoStock can also expose a stale outDate for a currently-listed code;
+        # status=1 therefore takes precedence over that field.
         if status == "0":
             if out is None:
                 raise RuntimeError("Delisted security lacks outDate: " + code)
             if out <= as_of:
                 continue
-            raise RuntimeError("BaoStock listing status/outDate conflict for " + code)
-        if out is not None and out <= as_of:
-            raise RuntimeError("Listed status conflicts with outDate for " + code)
+            # Delisted today does not mean the stock was delisted on the
+            # historical as-of date. Keep it when its outDate is later.
         if not name:
             raise RuntimeError("Current universe stock name is empty: " + code)
         if "ST" in name.upper() or "退" in name:
