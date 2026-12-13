@@ -190,7 +190,7 @@ def _atomic_write_daily_snapshot(
         manifest_tmp = Path(manifest_name)
         with os.fdopen(fd_manifest, "w", encoding="utf-8") as stream:
             json.dump(manifest, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(staged_path, target)
