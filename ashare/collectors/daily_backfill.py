@@ -126,6 +126,10 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                         expected[board][date][code] = (basic.get("code_name") or "").strip()
                     elif state == UNKNOWN:
                         unknown_by_board_date[board][date].append(code)
+                for code in daily_by_code:
+                    if board_for(code) == board and code not in basic_by_code:
+                        counts[UNKNOWN] += 1
+                        unknown_by_board_date[board][date].append(code)
                 status_counts[board][date] = counts
         report["universe_errors"] = universe_errors
         report["historical_status_counts"] = status_counts
