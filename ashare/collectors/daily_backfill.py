@@ -283,54 +283,68 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                     )
             pools_by_date[day] = pools
 
-        # One date-range request per unique stock; one retry is the absolute limit.
-        codes = sorted(names_by_code)
-        requested_dates = set(dates)
-        start_date, end_date = dates[0], dates[-1]
-        for index, code in enumerate(codes, 1):
-            last_error = None
-            for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
-                requests[code] += 1
-                try:
-                    query = api.query_history_k_data_plus(
-                        code, DAILY_FIELDS, start_date, end_date,
-                        frequency="d", adjustflag="3",
-                    )
-                    if query.error_code != "0":
-                        raise RuntimeError(query.error_msg)
-                    rows = _rows(query)
-                    for raw in rows:
-                        day = (raw.get("date") or "").strip()
-                        returned_code = (raw.get("code") or "").strip()
-                        if day not in requested_dates:
-                            continue
-                        if returned_code != code:
-                            raise RuntimeError(
-                                f"BaoStock returned mismatched stock code {returned_code!r} for {code}"
-                            )
-                        if day in history_by_code_date[code]:
+        # Request one stock for one business date at a time.
+        # The two-attempt ceiling applies to each (stock, date) pair.
+        for date_index, day in enumerate(dates, 1):
+            codes = sorted(
+                code for board in BOARDS for code in pools_by_date[day][board]
+            )
+            for index, code in enumerate(codes, 1):
+                last_error = None
+                for attempt in range(1, MAX_REQUEST_ATTEMPTS + 1):
+                    requests[(code, day)] += 1
+                    try:
+                        query = api.query_history_k_data_plus(
+                            code, DAILY_FIELDS, day, day,
+                            frequency="d", adjustflag="3",
+                        )
+                        if query.error_code != "0":
+                            raise RuntimeError(query.error_msg)
+                        rows = _rows(query)
+                        matched = []
+                        for raw in rows:
+                            returned_day = (raw.get("date") or "").strip()
+                            returned_code = (raw.get("code") or "").strip()
+                            if returned_day != day:
+                                continue
+                            if returned_code != code:
+                                raise RuntimeError(
+                                    f"BaoStock returned mismatched stock code {returned_code!r} for {code}"
+                                )
+                            matched.append(raw)
+                        if len(matched) > 1:
                             duplicate_history.add((code, day))
-                            continue
-                        row = {"date": day, "code": code, "name": names_by_code[code]}
-                        row.update({field: raw.get(field, "") for field in REQUIRED_DATA_FIELDS})
-                        history_by_code_date[code][day] = row
-                    last_error = None
-                    break
-                except Exception as exc:
-                    last_error = repr(exc)
-                    if attempt < MAX_REQUEST_ATTEMPTS:
-                        try:
-                            logout_with_slot(api, slot)
-                        except Exception:
-                            pass
-                        login, slot = login_with_slot(api)
-                        if login.error_code != "0":
-                            last_error += "; relogin failed: " + login.error_msg
-                        time.sleep(1)
-            if last_error:
-                fetch_errors.append({"code": code, "error": last_error, "attempts": requests[code]})
-            if index % 250 == 0:
-                print(f"BaoStock history progress {index}/{len(codes)}", flush=True)
+                        elif matched:
+                            row = {"date": day, "code": code, "name": names_by_code[code]}
+                            row.update({
+                                field: matched[0].get(field, "")
+                                for field in REQUIRED_DATA_FIELDS
+                            })
+                            history_by_code_date[code][day] = row
+                        last_error = None
+                        break
+                    except Exception as exc:
+                        last_error = repr(exc)
+                        if attempt < MAX_REQUEST_ATTEMPTS:
+                            try:
+                                logout_with_slot(api, slot)
+                            except Exception:
+                                pass
+                            login, slot = login_with_slot(api)
+                            if login.error_code != "0":
+                                last_error += "; relogin failed: " + login.error_msg
+                            time.sleep(1)
+                if last_error:
+                    fetch_errors.append({
+                        "code": code, "date": day,
+                        "error": last_error, "attempts": requests[(code, day)],
+                    })
+                if index % 250 == 0:
+                    print(
+                        f"BaoStock history progress date={day} {index}/{len(codes)}",
+                        flush=True,
+                    )
+
     finally:
         try:
             logout_with_slot(api, slot)
@@ -344,7 +358,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             output = []
             errors_for_board = []
             for code in sorted(expected):
-                if code in {item["code"] for item in fetch_errors}:
+                if (code, day) in {(item["code"], item["date"]) for item in fetch_errors}:
                     errors_for_board.append(code)
                     continue
                 row = history_by_code_date.get(code, {}).get(day)
@@ -379,7 +393,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
 
     max_requests = max(requests.values(), default=0)
     if max_requests > MAX_REQUEST_ATTEMPTS:
-        raise RuntimeError("Internal request limit exceeded for a stock")
+        raise RuntimeError("Internal request limit exceeded for a stock/date pair")
     report.update({
         "date_results": date_results,
         "unique_stocks_requested": len(codes),
@@ -398,6 +412,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
             or item["field_completeness_pct"] < 100.0
         ),
         "max_requests_observed": max_requests,
+        "max_requests_per_stock_day": max_requests,
         "status": (
             "PASS"
             if not fetch_errors and not persistence_errors
