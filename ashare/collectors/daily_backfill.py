@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -72,7 +73,7 @@ def _file_sha256(path: Path) -> str:
 
 
 def _valid_daily_row(row: dict, trade_date: str, code: str) -> bool:
-    if row.get("date") != trade_date or row.get("code") != code:
+    if row.get("date") != trade_date or row.get("code") != code or not (row.get("name") or "").strip():
         return False
     try:
         prices = {key: float(row.get(key, "")) for key in ("open", "high", "low", "close")}
@@ -81,7 +82,8 @@ def _valid_daily_row(row: dict, trade_date: str, code: str) -> bool:
     except (TypeError, ValueError):
         return False
     return (
-        all(value > 0 for value in prices.values())
+        all(math.isfinite(value) and value > 0 for value in prices.values())
+        and math.isfinite(volume) and math.isfinite(amount)
         and prices["high"] >= max(prices["open"], prices["close"])
         and prices["low"] <= min(prices["open"], prices["close"])
         and prices["high"] >= prices["low"]
@@ -308,12 +310,9 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
         }
         codes = sorted({code for board in BOARDS for daily in expected[board].values() for code in daily})
         report["unique_stocks_to_fetch"] = len(codes)
-        if not codes:
-            report["status"] = "NO_HISTORICAL_UNIVERSE"
-            return report
-
         start, end = min(all_missing_dates), max(all_missing_dates)
         by_code_date = defaultdict(dict)
+        duplicate_history_keys = set()
         fetch_errors = []
         for index, code in enumerate(codes, 1):
             last_error = None
@@ -328,7 +327,12 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                     for row in _rows(query):
                         date = row.get("date", "")
                         if date in all_missing_dates:
-                            by_code_date[code][date] = row
+                            if (row.get("code") or "").strip() != code:
+                                raise RuntimeError("BaoStock history returned a mismatched stock code")
+                            if date in by_code_date[code]:
+                                duplicate_history_keys.add((code, date))
+                            else:
+                                by_code_date[code][date] = row
                     last_error = None
                     break
                 except Exception as exc:
@@ -360,22 +364,21 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                         missing.append(code)
                         continue
                     try:
+                        if (code, date) in duplicate_history_keys:
+                            raise ValueError("duplicate daily rows for stock/date")
                         if (row.get("tradestatus") or "").strip() != "1":
                             raise ValueError("daily tradestatus conflicts with historical universe NORMAL")
-                        prices = {key: float(row.get(key, "")) for key in ("open", "high", "low", "close")}
-                        if any(value <= 0 for value in prices.values()):
-                            raise ValueError("non-positive OHLC")
-                        volume = float(row.get("volume", ""))
-                        amount = float(row.get("amount", ""))
-                        if volume < 0 or amount < 0:
-                            raise ValueError("invalid volume/amount")
-                        output.append({
+                        candidate = {
                             "date": date, "code": code, "name": name,
-                            "open": row["open"], "high": row["high"], "low": row["low"],
-                            "close": row["close"],
-                            "volume": str(int(volume)) if volume.is_integer() else str(volume),
-                            "amount": str(amount),
-                        })
+                            "open": row.get("open", ""), "high": row.get("high", ""),
+                            "low": row.get("low", ""), "close": row.get("close", ""),
+                            "volume": row.get("volume", ""), "amount": row.get("amount", ""),
+                        }
+                        if not _valid_daily_row(candidate, date, code):
+                            raise ValueError("invalid or incomplete daily fields/OHLC geometry")
+                        volume = float(candidate["volume"])
+                        candidate["volume"] = str(int(volume)) if volume.is_integer() else str(volume)
+                        output.append(candidate)
                     except Exception as exc:
                         invalid.append({"code": code, "error": repr(exc)})
                 coverage = len(output) / len(universe) if universe else 1.0
