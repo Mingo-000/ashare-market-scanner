@@ -1,10 +1,14 @@
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ashare.collectors.daily_backfill import backfill_stock_history
+from ashare.collectors.daily_backfill import (
+    _atomic_write_daily_snapshot, backfill_stock_history,
+)
 
 
 STOCKS = [
@@ -149,6 +153,24 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
                 result = backfill_stock_history(["2026-12-04"], audit, api=api)
             self.assertEqual(result["date_results"][0]["status_counts"]["NOT_LISTED"], 1)
 
+    def test_atomic_snapshot_refuses_incomplete_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "2026-12-04.csv"
+            target.write_text(
+                "date,code,name,open,high,low,close,volume,amount\n"
+                "2026-12-04,sh.600001,样本,10,11,9,10.5,1000,10500\n",
+                encoding="utf-8",
+            )
+            original = target.read_bytes()
+            invalid = [{"date": "2026-12-04", "code": "sh.600001", "name": "样本",
+                        "open": "", "high": "", "low": "", "close": "",
+                        "volume": "", "amount": ""}]
+            with self.assertRaises(RuntimeError):
+                _atomic_write_daily_snapshot(
+                    target, invalid, {"sh.600001"}, "main_sh", "2026-12-04", {}
+                )
+            self.assertEqual(target.read_bytes(), original)
+
     def test_each_stock_is_read_at_most_twice_after_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -162,7 +184,7 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             self.assertEqual(result["status"], "PARTIAL")
             self.assertEqual(result["fetch_error_count"], 1)
 
-    def test_incomplete_date_is_not_written_and_existing_date_is_untouched(self):
+    def test_incomplete_board_is_not_written_and_existing_version_is_backed_up(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             existing = root / "boards" / "main_sh" / "daily" / "2026-12-04.csv"
@@ -174,7 +196,20 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
                 result = backfill_stock_history(["2026-12-04"], audit, api=api)
 
             self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(existing.read_text(encoding="utf-8"), "original-data\n")
+            self.assertIn("sh.600001", existing.read_text(encoding="utf-8-sig"))
+            main_sh_result = next(
+                item for item in result["date_results"] if item["board"] == "main_sh"
+            )
+            backup = Path(main_sh_result["persistence"]["backup_path"])
+            self.assertEqual(backup.read_text(encoding="utf-8"), "original-data\n")
+            self.assertEqual(
+                hashlib.sha256(backup.read_bytes()).hexdigest(),
+                main_sh_result["persistence"]["backup_sha256"],
+            )
+            manifest = json.loads(Path(main_sh_result["persistence"]["manifest_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["source"], "BaoStock query_stock_basic + query_all_stock + query_history_k_data_plus")
+            self.assertEqual(manifest["coverage"], 1.0)
+            self.assertEqual(manifest["sha256"], main_sh_result["persistence"]["sha256"])
             self.assertTrue((root / "boards" / "main_sz" / "daily" / "2026-12-04.csv").is_file())
             self.assertFalse((root / "boards" / "chinext" / "daily" / "2026-12-04.csv").exists())
             self.assertTrue((root / "boards" / "star" / "daily" / "2026-12-04.csv").is_file())
