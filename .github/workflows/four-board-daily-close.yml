@@ -8,7 +8,7 @@ on:
         required: false
         type: string
       board_selection:
-        description: "Daily-bar boards: ALL or comma-separated SH,SZ,CY,STAR"
+        description: "15:30 daily collection boards: ALL or comma-separated SH,SZ,CY,STAR"
         required: true
         type: string
         default: ALL
@@ -162,8 +162,7 @@ jobs:
   universe-refresh:
     needs: [bootstrap]
     if: ${{ !inputs.validation_only }}
-    # Refresh the current canonical pool only for a current-day run.
-    # Historical runs keep the existing pool and must not replace it with today's membership.
+    # Refresh the four-board universe as of the requested date, or the latest completed trading day when no date is supplied.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
