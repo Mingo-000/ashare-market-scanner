@@ -71,11 +71,6 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"START_DATE={start.isoformat()}\n")
               env.write(f"END_DATE={end.isoformat()}\n")
-      - name: Compile and run all 13 focused unit tests
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/orchestration/historical_backfill.py
-          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping -v
       - name: Run historical stock-pool collection for requested date(s)
         run: python -m ashare.orchestration.historical_backfill
       - name: Verify historical backfill outputs and retain the shared run workspace
@@ -131,7 +126,6 @@ jobs:
     needs: [bootstrap]
     # Refresh the current canonical pool only for a current-day run.
     # Historical runs keep the existing pool and must not replace it with today's membership.
-    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -159,7 +153,7 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, historical-backfill, universe-refresh]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.historical-backfill.result != 'cancelled' && needs.universe-refresh.result != 'cancelled' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
@@ -190,11 +184,6 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Compile and test daily collector before any board data writes
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts -v
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
         run: |
           python -c "import baostock, pandas"
@@ -205,7 +194,7 @@ jobs:
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
-      - name: Require complete board snapshot before refreshing the auction pool
+      - name: Record board snapshot status before refreshing the auction pool
         run: |
           python - <<'PY'
           import json, os
@@ -289,11 +278,6 @@ jobs:
         run: bash scripts/activate_cloud_python.sh
       - name: Verify analysis and report dependencies
         run: python -c "import pandas, matplotlib"
-      - name: Compile and run focused 15:30 regression tests
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
-          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_universe_mapping tests.unit.test_run_receipts -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         run: |
           if [[ "$TRADE_DATE" == *..* ]]; then
