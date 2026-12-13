@@ -51,7 +51,7 @@ jobs:
   
   historical-backfill:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only && inputs.trade_date != '' }}
+    if: ${{ needs.bootstrap.result == 'success' && inputs.collect_daily && inputs.trade_date != '' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
     env:
@@ -91,14 +91,16 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"START_DATE={start.isoformat()}\n")
               env.write(f"END_DATE={end.isoformat()}\n")
-      - name: Run historical stock-pool collection for requested date(s)
+      - name: Compile and run all 13 focused unit tests
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/orchestration/historical_backfill.py
           python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping -v
-          python -m ashare.orchestration.historical_backfill
+      - name: Run historical stock-pool collection for requested date(s)
+        if: ${{ !inputs.validation_only }}
+        run: python -m ashare.orchestration.historical_backfill
       - name: Verify test outputs, then remove this run's isolated cloud test folder
-        if: ${{ always() && github.ref != 'refs/heads/main' }}
+        if: ${{ always() && github.ref != 'refs/heads/main' && !inputs.validation_only }}
         run: |
           set -euo pipefail
           TEST_RUN_ROOT="$ASHARE_CLOUD_ASSET_ROOT/test/$GITHUB_REF_NAME/$GITHUB_RUN_ID"
@@ -148,6 +150,11 @@ jobs:
               raise SystemExit("Historical backfill reported API or persistence errors")
           print("Coverage and field-completeness percentages are reported per date/board; PARTIAL is retained as a quality verdict, not hidden.")
           PY
+      - name: Remove isolated cloud test folder after validation-only run
+        if: ${{ always() && github.ref != 'refs/heads/main' && inputs.validation_only }}
+        run: |
+          TEST_RUN_ROOT="$ASHARE_CLOUD_ASSET_ROOT/test/$GITHUB_REF_NAME/$GITHUB_RUN_ID"
+          rm -rf "$TEST_RUN_ROOT"
 
   universe-refresh:
     needs: [bootstrap]
