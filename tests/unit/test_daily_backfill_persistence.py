@@ -128,19 +128,23 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             self.assertEqual(result["date_results"][0]["unknown_status_count"], 1)
             self.assertFalse((root / "boards" / "main_sh" / "daily" / "2026-12-04.csv").exists())
 
-    def test_not_listed_and_delisted_states_are_excluded_by_date_not_name(self):
+    def test_delisted_state_is_excluded_by_out_date_not_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            api = FakeBaoStock(
-                ipo_dates={"sh.600001": "2026-12-05"},
-                out_dates={"sh.600001": "2026-12-03"},
-            )
+            api = FakeBaoStock(out_dates={"sh.600001": "2026-12-03"})
             audit = {"stock_daily": {}}
             with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
                 result = backfill_stock_history(["2026-12-04"], audit, api=api)
-
             self.assertEqual(result["date_results"][0]["status_counts"]["DELISTED"], 1)
-            self.assertEqual(result["date_results"][0]["status_counts"]["NOT_LISTED"], 0)
+
+    def test_not_listed_state_is_excluded_by_ipo_date_not_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            api = FakeBaoStock(ipo_dates={"sh.600001": "2026-12-05"})
+            audit = {"stock_daily": {}}
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=root):
+                result = backfill_stock_history(["2026-12-04"], audit, api=api)
+            self.assertEqual(result["date_results"][0]["status_counts"]["NOT_LISTED"], 1)
 
     def test_each_stock_is_read_at_most_twice_after_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
