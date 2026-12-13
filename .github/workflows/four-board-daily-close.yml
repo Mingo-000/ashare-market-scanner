@@ -262,7 +262,7 @@ jobs:
           print(json.dumps({"board": board, "verdict": verdict,
                             "coverage": report.get("stock_session_coverage"),
                             "failed_codes": report.get("failed_code_count")}, ensure_ascii=False))
-          if verdict not in ("PASS", "PARTIAL"):
+          if verdict != "PASS_100_PERCENT_COVERAGE":
               raise SystemExit(f"{board} collection failed; downstream 15:30 jobs must remain paused: {verdict}")
           print(f"{board} collection result retained for downstream processing: {verdict}")
 
