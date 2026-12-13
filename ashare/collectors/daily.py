@@ -152,8 +152,16 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        # Use the canonical four-board universe refreshed at 10:00 Beijing time.
-        pool_file=data_root()/"universe"/"daily"/TODAY.isoformat()/(BOARD+".csv")
+        # Use the immutable 15:30 universe snapshot for the resolved business date.
+        manifest_path=data_root()/"universe"/"current_manifest.json"
+        universe_date=None
+        if manifest_path.is_file():
+            try:
+                universe_date=json.loads(manifest_path.read_text(encoding="utf-8")).get("as_of_date")
+            except Exception:
+                universe_date=None
+        snapshot_date=TODAY.isoformat() if AS_OF_DATE else (universe_date or TODAY.isoformat())
+        pool_file=data_root()/"universe"/"daily"/snapshot_date/(BOARD+".csv")
         if not pool_file.is_file():
             raise RuntimeError("15:30 date-stamped complete-universe snapshot is missing: "+str(pool_file))
         with pool_file.open(newline="",encoding="utf-8-sig") as f:
@@ -168,13 +176,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     stock_meta[code]={"code":code,"name":name,"board":BOARD}
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
-        manifest_path=data_root()/"universe"/"current_manifest.json"
-        universe_date=None
-        if manifest_path.is_file():
-            try:
-                universe_date=json.loads(manifest_path.read_text(encoding="utf-8")).get("as_of_date")
-            except Exception:
-                universe_date=None
         report.update({"universe_count":len(universe),"board_counts":counts,
                        "collection_universe_date":universe_date})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
