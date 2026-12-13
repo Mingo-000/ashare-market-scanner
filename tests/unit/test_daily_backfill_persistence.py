@@ -125,6 +125,47 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(backup.read_bytes()).hexdigest(), result["backup_sha256"])
             self.assertIn("10500", target.read_text(encoding="utf-8-sig"))
 
+    def test_same_stock_across_multiple_dates_is_requested_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code_stock = [STOCKS[0]]
+            api = FakeBaoStock(date_pools={
+                "2026-12-07": code_stock,
+                "2026-12-08": code_stock,
+            })
+            with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)):
+                result = backfill_stock_history(
+                    ["2026-12-07", "2026-12-08"], {"stock_daily": {}}, api=api
+                )
+            self.assertEqual(api.calls["sh.600001"], 1)
+            self.assertEqual(result["max_requests_observed"], 1)
+            self.assertEqual(result["status"], "PASS")
+
+    def test_coverage_improvement_alone_allows_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "2026-12-07.csv"
+            target.write_text(
+                "date,code,name,open,high,low,close,volume,amount\n"
+                "2026-12-07,sh.600001,样本一,10,11,9,10.5,1000,10500\n",
+                encoding="utf-8",
+            )
+            expected = {"sh.600001", "sh.600002"}
+            new_rows = [
+                {"date": "2026-12-07", "code": "sh.600001", "name": "样本一",
+                 "open": "10", "high": "11", "low": "9", "close": "10.5",
+                 "volume": "1000", "amount": "10500"},
+                {"date": "2026-12-07", "code": "sh.600002", "name": "样本二",
+                 "open": "", "high": "", "low": "", "close": "",
+                 "volume": "", "amount": ""},
+            ]
+            result = _atomic_write_daily_snapshot(
+                target, new_rows, expected, "main_sh", "2026-12-07"
+            )
+            self.assertTrue(result["replaced"])
+            self.assertGreater(
+                result["new_quality"]["coverage"],
+                result["old_quality"]["coverage"],
+            )
+
     def test_no_quality_improvement_keeps_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "2026-12-07.csv"
