@@ -7,6 +7,7 @@ from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
+from ashare.collectors.daily_backfill import _atomic_write_daily_snapshot
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -331,7 +332,12 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount"]
         # The canonical universe is read-only during daily-bar collection.
-        # Persist immediately after collection/validation; no later audit can block saving.
+        # Suspended sessions must not retain stale/fabricated OHLC rows.
+        suspended_keys={
+            (item["code"], day)
+            for item in results
+            for day in item.get("suspended_dates", [])
+        }
         merged_by_key={}
         for d in dates:
             p=daily/(d+".csv")
@@ -340,6 +346,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     for oldrow in csv.DictReader(rf):
                         oldrow={field:oldrow.get(field,"") for field in header}
                         key=(oldrow.get("code",""),oldrow.get("date",""))
+                        if key in suspended_keys:
+                            continue
                         if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
         for row in valid_rows:
             key=(row["code"],row["date"])
@@ -349,30 +357,25 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
                     continue
             else: merged_by_key[key]=row
-        for d in dates:
-            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
-            target=daily/(d+".csv")
-            # Write a complete merged snapshot beside the target, fsync it, then
-            # atomically replace the file. A process interruption cannot leave a
-            # half-written daily CSV; existing valid rows remain in merged_by_key.
-            fd,temp_name=tempfile.mkstemp(prefix="."+d+".",suffix=".tmp",dir=daily)
-            try:
-                with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as wf:
-                    w=csv.DictWriter(wf,fieldnames=header,extrasaction="ignore")
-                    w.writeheader()
-                    w.writerows(sorted(rows,key=lambda x:x["code"]))
-                    wf.flush()
-                    os.fsync(wf.fileno())
-                os.replace(temp_name,target)
-            except Exception:
-                try: os.unlink(temp_name)
-                except FileNotFoundError: pass
-                raise
-        persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
         coverage=(valid/expected_sessions) if expected_sessions else 1.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
                 duplicate_rows==0 and not errors and not storage_conflicts)
+        persisted_count=0
+        if passed:
+            for d in dates:
+                rows=[r for (code,dt),r in merged_by_key.items() if dt==d]
+                expected_codes={
+                    code for code, expected_days in expected_by_stock.items()
+                    if d in expected_days
+                }
+                suspended_count=sum(1 for code, day in suspended_keys if day==d)
+                _atomic_write_daily_snapshot(
+                    daily/(d+".csv"), rows, expected_codes, BOARD, d,
+                    {"NORMAL": len(expected_codes), "SUSPENDED": suspended_count},
+                    source="BaoStock query_history_k_data_plus frequency=d adjustflag=3",
+                )
+                persisted_count+=len(rows)
         failure_rows=[]
         error_by_code={str(x.get("code","")):x for x in errors}
         for item in results:
@@ -417,16 +420,11 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             release_connection_slot(connection_slot)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    # Daily incremental updates persist every valid row and must not block
-    # downstream selection because a small number of symbols are missing.
-    # Historical backfills keep the strict 100% gate unless explicitly opted in.
-    allow_partial = os.getenv("ALLOW_INCOMPLETE_DAILY", "false").lower() == "true"
+    # Incomplete daily datasets are never published or treated as usable inputs.
     if report.get("fatal_error") is not None:
         raise SystemExit("Data collection failed: "+str(report.get("fatal_error")))
-    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE" and not allow_partial:
+    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
         raise SystemExit("Data collection quality gate failed: "+str(report.get("verdict")))
-    if allow_partial and report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
-        print("DAILY_PARTIAL_DATA_PERSISTED: continuing with valid records; see report diagnostics.", flush=True)
     return report
 
 if __name__=="__main__": main()
