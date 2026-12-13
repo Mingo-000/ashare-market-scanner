@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Daily-bar collection business module: fetch, validate, and persist one board."""
-import atexit, csv, json, re, time, os, socket, multiprocessing, tempfile
+import atexit, csv, json, math, re, time, os, socket, multiprocessing, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -255,7 +255,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                             if v:
                                 try:
                                     nums[k]=float(v)
-                                    if nums[k]<=0: malformed.append(k)
+                                    if not math.isfinite(nums[k]) or nums[k]<=0: malformed.append(k)
                                 except ValueError: malformed.append(k)
                         volume=r.get("volume","").strip()
                         amount=r.get("amount","").strip()
@@ -264,8 +264,17 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         for k,v in (("volume",volume),("amount",amount)):
                             if v:
                                 try:
-                                    if float(v)<0: malformed.append(k)
+                                    if not math.isfinite(float(v)) or float(v)<0: malformed.append(k)
                                 except ValueError: malformed.append(k)
+                        if not missing_fields and not malformed:
+                            candidate = {
+                                "date": r.get("date", ""), "code": stock["code"], "name": stock["name"],
+                                "open": r.get("open", ""), "high": r.get("high", ""),
+                                "low": r.get("low", ""), "close": r.get("close", ""),
+                                "volume": volume, "amount": amount,
+                            }
+                            if not _valid_daily_row(candidate, r.get("date", ""), stock["code"]):
+                                malformed.append("ohlc_geometry")
                         if missing_fields or malformed:
                             invalid+=1; stock_invalid+=1
                             for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
