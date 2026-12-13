@@ -3,26 +3,6 @@ name: "15:30 收盘行情采集与分析"
 on:
   workflow_dispatch:
     inputs:
-      collect_daily:
-        description: "Collect daily bars for selected stock boards"
-        required: true
-        type: boolean
-        default: true
-      board_selection:
-        description: "Daily-bar boards: ALL or comma-separated SH,SZ,CY,STAR"
-        required: true
-        type: string
-        default: ALL
-      send_email:
-        description: "Send the final report email (turn off for test runs)"
-        required: true
-        type: boolean
-        default: true
-      validation_only:
-        description: "Compile and run unit tests only; no collection, analysis, email or archive"
-        required: true
-        type: boolean
-        default: false
       trade_date:
         description: "Any completed trading date YYYY-MM-DD, or inclusive date range YYYY-MM-DD..YYYY-MM-DD"
         required: false
@@ -51,7 +31,7 @@ jobs:
   
   historical-backfill:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && inputs.collect_daily && inputs.trade_date != '' }}
+    if: ${{ needs.bootstrap.result == 'success' && inputs.trade_date != '' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
     env:
@@ -97,10 +77,9 @@ jobs:
           python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/orchestration/historical_backfill.py
           python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping -v
       - name: Run historical stock-pool collection for requested date(s)
-        if: ${{ !inputs.validation_only }}
         run: python -m ashare.orchestration.historical_backfill
       - name: Verify historical backfill outputs and retain the shared run workspace
-        if: ${{ always() && github.ref != 'refs/heads/main' && !inputs.validation_only }}
+        if: ${{ always() && github.ref != 'refs/heads/main' }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -148,17 +127,11 @@ jobs:
               raise SystemExit("Historical backfill reported API or persistence errors")
           print("Coverage and field-completeness percentages are reported per date/board; PARTIAL is retained as a quality verdict, not hidden.")
           PY
-      - name: Remove isolated cloud test folder after validation-only run
-        if: ${{ always() && github.ref != 'refs/heads/main' && inputs.validation_only }}
-        run: |
-          TEST_RUN_ROOT="$ASHARE_CLOUD_ASSET_ROOT/test/$GITHUB_REF_NAME/$GITHUB_RUN_ID"
-          rm -rf "$TEST_RUN_ROOT"
-
   universe-refresh:
     needs: [bootstrap]
     # Refresh the current canonical pool only for a current-day run.
     # Historical runs keep the existing pool and must not replace it with today's membership.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collect_daily && !inputs.validation_only }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -186,7 +159,7 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, historical-backfill, universe-refresh]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && inputs.collect_daily && !inputs.validation_only }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
@@ -216,20 +189,16 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Compile and test daily collector before any board data writes
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py ashare/orchestration/runner.py
           python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts -v
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
           python -c "import baostock, pandas"
       - name: Collect one independent board daily-bar dataset
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
@@ -237,7 +206,6 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
       - name: Require complete board snapshot before refreshing the auction pool
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
           python - <<'PY'
           import json, os
@@ -255,7 +223,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && needs.daily-boards.result != 'cancelled' }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && needs.daily-boards.result != 'cancelled' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -288,15 +256,15 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only }}
+    if: ${{ always() && needs.bootstrap.result == 'success' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       COLLECT_MARKET: "false"
-      COLLECT_DAILY: ${{ inputs.collect_daily }}
-      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
+      COLLECT_DAILY: "true"
+      BOARD_SELECTION: "ALL"
+      ASHARE_DISABLE_NOTIFICATIONS: "false"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
@@ -327,7 +295,6 @@ jobs:
           python -m py_compile ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
           python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_universe_mapping tests.unit.test_run_receipts -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
-        if: ${{ !inputs.validation_only }}
         run: |
           if [[ "$TRADE_DATE" == *..* ]]; then
             export TRADE_DATE="${TRADE_DATE##*..}"
