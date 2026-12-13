@@ -1,7 +1,8 @@
-"""Historical stock daily-bar backfill, migrated from the legacy mixed collector.
+"""Historical stock daily-bar backfill with strict status and quality gates.
 
-The collector owns the complete stock-history backfill pipeline. It only creates
-missing date files and never overwrites an existing daily file.
+The collector builds each date's historical stock/state matrix, retrieves daily
+bars only for normal trading sessions, and replaces a daily snapshot only after
+100% validation, prior-version backup, SHA256 capture, and atomic staging.
 """
 from __future__ import annotations
 
@@ -223,10 +224,12 @@ def _atomic_write_daily_snapshot(
 
 
 def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dict:
-    """Backfill missing daily files using each date's historical stock universe.
+    """Backfill requested dates using date-specific listing and trading states.
 
-    Trading dates must be supplied by the caller. This function never invents a
-    calendar, never rewrites an existing file, and only persists fully covered dates.
+    Trading dates must be supplied by the caller. Suspensions are status records,
+    not OHLC bars. Unknown states and incomplete/invalid normal bars block writes.
+    Existing files are replaced only when the new snapshot passes quality gates;
+    the old bytes and SHA256 are retained before atomic replacement.
     """
     if api is None:
         import baostock as api
