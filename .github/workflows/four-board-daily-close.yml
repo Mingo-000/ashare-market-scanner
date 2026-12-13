@@ -114,6 +114,15 @@ jobs:
               "status": stock.get("status"),
               "date_board_results": len(results),
               "max_requests_observed": stock.get("max_requests_observed"),
+              "fetch_error_count": stock.get("fetch_error_count"),
+              "persistence_error_count": stock.get("persistence_error_count"),
+              "date_board_quality": [{
+                  "date": item.get("date"), "board": item.get("board"),
+                  "coverage_pct": item.get("coverage_pct"),
+                  "field_completeness_pct": item.get("field_completeness_pct"),
+                  "invalid": item.get("invalid"), "duplicates": item.get("duplicates"),
+                  "failed_requests": item.get("failed_requests"),
+              } for item in results],
               "test_data_root": os.environ["ASHARE_DATA_ROOT"],
           }, ensure_ascii=False))
           if stock.get("max_requests_observed", 0) > 2:
@@ -122,6 +131,11 @@ jobs:
               raise SystemExit(f"Expected exactly five trading dates, got {stock.get('trade_dates')}")
           if len(results) != 20:
               raise SystemExit(f"Expected 20 date-board results for five dates and four boards, got {len(results)}")
+          expected_pairs = {(day, board) for day in stock["trade_dates"]
+                            for board in ("main_sh", "main_sz", "chinext", "star")}
+          actual_pairs = {(item.get("date"), item.get("board")) for item in results}
+          if actual_pairs != expected_pairs:
+              raise SystemExit("Date/board result matrix is incomplete or contains duplicates")
           if audit.get("verdict") not in ("PASS", "PARTIAL"):
               raise SystemExit("Historical backfill execution failed")
           if stock.get("fetch_error_count", 0) or stock.get("persistence_error_count", 0):
