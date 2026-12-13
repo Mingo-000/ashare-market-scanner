@@ -153,9 +153,9 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
         # Use the canonical four-board universe refreshed at 10:00 Beijing time.
-        pool_file=universe_path(BOARD)
+        pool_file=data_root()/"universe"/"daily"/TODAY.isoformat()/(BOARD+".csv")
         if not pool_file.is_file():
-            raise RuntimeError("Canonical universe file is missing: "+str(pool_file))
+            raise RuntimeError("15:30 date-stamped complete-universe snapshot is missing: "+str(pool_file))
         with pool_file.open(newline="",encoding="utf-8-sig") as f:
             stock_meta={}
             for row in csv.DictReader(f):
