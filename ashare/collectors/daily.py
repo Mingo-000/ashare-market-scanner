@@ -211,7 +211,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                                        "elapsed_seconds":round(one_elapsed,2)})
                         results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                                         "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                        "suspended_dates":[],"unexpected_dates":[],"duplicate_dates":False,
+                                        "unexpected_dates":[],"duplicate_dates":False,
                                         "duplicate_rows":0})
                         continue
 
@@ -230,8 +230,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
                     stock_invalid=duplicate_for_stock
                     stock_valid=0
-                    suspended_dates=[]
-
                     for r in rows:
                         if r.get("date","") in duplicate_date_values:
                             continue
@@ -298,7 +296,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         "code":stock["code"],"name":stock["name"],"board":stock["board"],
                         "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
                         "first_returned_date":first_returned_date,"missing_dates":missing,
-                        "suspended_dates":sorted(set(suspended_dates)),
                         "unexpected_dates":unexpected,"duplicate_dates":bool(duplicate_for_stock),
                         "duplicate_rows":duplicate_for_stock,
                     })
@@ -308,7 +305,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                         results.append({
                             "code":stock["code"],"name":stock["name"],"board":stock["board"],
                             "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                            "suspended_dates":[],"unexpected_dates":[],
+                            "unexpected_dates":[],
                             "duplicate_dates":False,"duplicate_rows":0,
                         })
                 if i%20==0 or i==len(universe):
@@ -350,11 +347,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         header=["date","code","name","open","high","low","close","volume","amount"]
         # The canonical universe is read-only during daily-bar collection.
         # Missing or incomplete rows remain visible; no suspension classification is inferred.
-        suspended_keys={
-            (item["code"], day)
-            for item in results
-            for day in item.get("suspended_dates", [])
-        }
         merged_by_key={}
         for d in dates:
             p=daily/(d+".csv")
