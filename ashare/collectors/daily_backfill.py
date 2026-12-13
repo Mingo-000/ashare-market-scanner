@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_type, datetime, timedelta, timezone
 from pathlib import Path
 
 from ashare.storage.paths import data_root
@@ -234,6 +234,11 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
     """
     if api is None:
         import baostock as api
+    if len(set(trade_dates)) != len(trade_dates):
+        raise ValueError("Duplicate historical trade dates supplied")
+    for day in trade_dates:
+        date_type.fromisoformat(day)
+    trade_dates = sorted(trade_dates)
     board_dirs = {board: data_root() / "boards" / board / "daily" for board in BOARDS}
     missing_by_board = {
         board: [date for date in trade_dates if not (board_dirs[board] / (date + ".csv")).exists()]
@@ -390,7 +395,10 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                     "board": board, "date": date, "expected": len(universe),
                     "received": len(output), "missing_count": len(missing),
                     "invalid_count": len(invalid),
-                    "unknown_status_count": len(unknown_by_board_date[board].get(date, [])),
+                    "unknown_status_count": (
+                        None if any(item.get("date") == date for item in universe_errors)
+                        else len(unknown_by_board_date[board].get(date, []))
+                    ),
                     "status_counts": status_counts[board].get(date, {}),
                     "coverage_pct": round(coverage * 100, 4),
                     "missing_sample": missing[:30], "invalid_sample": invalid[:10],
