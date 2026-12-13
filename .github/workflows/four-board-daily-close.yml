@@ -189,7 +189,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          raw = os.environ.get("BOARD_SELECTION", "ALL").strip().upper()
+          raw = os.environ.get("BOARD_SELECTION", "ALL").strip()
           allowed = {"SH", "SZ", "CY", "STAR"}
           if raw == "ALL":
               raise SystemExit(0)
@@ -204,7 +204,6 @@ jobs:
 
   daily-boards:
     needs: [bootstrap, historical-backfill, universe-refresh]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only && (inputs.board_selection == 'ALL' || contains(inputs.board_selection, 'SH') || contains(inputs.board_selection, 'SZ') || contains(inputs.board_selection, 'CY') || contains(inputs.board_selection, 'STAR')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
