@@ -117,7 +117,8 @@ jobs:
               "verdict": audit.get("verdict"),
               "status": stock.get("status"),
               "date_board_results": len(results),
-              "max_requests_observed": stock.get("max_requests_observed"),
+              "max_requests_observed_per_stock_day": stock.get("max_requests_observed"),
+              "max_requests_per_stock_day": stock.get("max_requests_per_stock_day"),
               "fetch_error_count": stock.get("fetch_error_count"),
               "persistence_error_count": stock.get("persistence_error_count"),
               "date_board_quality": [{
@@ -130,7 +131,7 @@ jobs:
               "test_data_root": os.environ["ASHARE_DATA_ROOT"],
           }, ensure_ascii=False))
           if stock.get("max_requests_observed", 0) > 2:
-              raise SystemExit("Single-stock request cap exceeded")
+              raise SystemExit("Per-stock-per-day request cap exceeded")
           trade_dates = stock.get("trade_dates", [])
           if not trade_dates:
               raise SystemExit("No trading dates were collected for the requested date/range")
@@ -282,7 +283,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_daily) && !contains(inputs.trade_date, '..') }}
+    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_daily) && inputs.trade_date == '' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
