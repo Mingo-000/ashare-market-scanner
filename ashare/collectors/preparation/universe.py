@@ -244,7 +244,7 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
 
 def main() -> int:
     raw_trade_date = os.getenv("TRADE_DATE", "").strip()
-    requested_date = date.fromisoformat(raw_trade_date) if raw_trade_date else None
+    requested_date = date.fromisoformat(raw_trade_date.split("..")[-1]) if raw_trade_date else None
     result = refresh(as_of_date=requested_date)
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0 if result["status"] == "SUCCESS" else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
