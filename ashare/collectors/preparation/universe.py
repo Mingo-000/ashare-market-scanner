@@ -143,18 +143,52 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
         pools = fetch_all(as_of)
         root = data_root()
         targets = {board: universe_path(board) for board in BOARDS}
+        snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
+        snapshot_targets = {board: snapshot_dir / (board + ".csv") for board in BOARDS}
         try:
             for board in BOARDS:
                 staged[board] = stage_csv(targets[board], pools[board])
             for board in BOARDS:
                 os.replace(staged[board], targets[board])
+            snapshot_dir.mkdir(parents=True, exist_ok=True)
+            for board in BOARDS:
+                snapshot_stage = stage_csv(snapshot_targets[board], pools[board])
+                try:
+                    if snapshot_targets[board].exists():
+                        if snapshot_targets[board].read_bytes() != snapshot_stage.read_bytes():
+                            raise RuntimeError(
+                                "Immutable daily universe snapshot already exists with different contents: "
+                                + str(snapshot_targets[board])
+                            )
+                    else:
+                        os.replace(snapshot_stage, snapshot_targets[board])
+                finally:
+                    snapshot_stage.unlink(missing_ok=True)
             manifest_dir = root / "universe"
             manifest_dir.mkdir(parents=True, exist_ok=True)
+            snapshot_manifest = {
+                "dataset": "four_board_daily_universe_snapshot",
+                "as_of_date": as_of.isoformat(),
+                "collected_at_beijing": datetime.now(BJ).isoformat(),
+                "source": "BaoStock query_all_stock",
+                "files": {
+                    board: {
+                        "path": str(snapshot_targets[board].relative_to(root)),
+                        "stock_count": len(pools[board]),
+                    } for board in BOARDS
+                },
+            }
+            snapshot_manifest_target = snapshot_dir / "manifest.json"
+            snapshot_manifest_target.write_text(
+                json.dumps(snapshot_manifest, ensure_ascii=False, indent=2) + "\\n",
+                encoding="utf-8",
+            )
             manifest = {
                 "dataset": "four_board_current_universe",
                 "as_of_date": as_of.isoformat(),
                 "collected_at_beijing": datetime.now(BJ).isoformat(),
                 "source": "BaoStock query_all_stock",
+                "daily_snapshot_manifest": str(snapshot_manifest_target.relative_to(root)),
                 "filters": ["eligible board code", "exclude ST", "exclude 退"],
                 "files": {
                     board: {
@@ -184,6 +218,8 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
             "data_root": str(root),
             "boards": {board: len(pools[board]) for board in BOARDS},
             "files": {board: str(targets[board]) for board in BOARDS},
+            "daily_snapshot": str(snapshot_dir),
+            "daily_snapshot_manifest": str(snapshot_manifest_target),
         }
     finally:
         logout_with_slot(bs, connection_slot)
