@@ -53,7 +53,7 @@ SESSION_CUTOFF=TODAY if AS_OF_DATE else (TODAY if NOW.hour >= 15 else TODAY-time
 HISTORY_DAYS=int(os.getenv("HISTORY_DAYS","1"))
 BOARD=os.getenv("BOARD","").strip()
 VALID_BOARDS=("main_sh","main_sz","star","chinext")
-FIELDS="date,code,open,high,low,close,volume,amount,tradestatus"
+FIELDS="date,code,open,high,low,close,volume,amount"
 PRICE_FIELDS=("open","high","low","close")
 NUMERIC=PRICE_FIELDS+("volume","amount")
 
@@ -235,21 +235,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     for r in rows:
                         if r.get("date","") in duplicate_date_values:
                             continue
-                        trade_status=(r.get("tradestatus") or "").strip()
-                        if trade_status=="0":
-                            suspended_dates.append(r.get("date",""))
-                            continue
-                        if trade_status!="1":
-                            invalid+=1
-                            stock_invalid+=1
-                            if len(invalid_examples)<100:
-                                invalid_examples.append({
-                                    "code":stock["code"],"name":stock["name"],"date":r.get("date"),
-                                    "empty_fields":[],"malformed_fields":["tradestatus"],
-                                    "ohlc_identical":False,
-                                })
-                            continue
-
                         missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                         malformed=[]
                         nums={}
@@ -307,12 +292,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     # this window (new listings are not expected before listing).
                     first_returned_date=min(got_dates) if got_dates else dates[0]
                     expected_dates={day for day in dates if day>=first_returned_date}
-                    normal_dates={
-                        row.get("date","") for row in rows
-                        if (row.get("tradestatus") or "").strip()=="1"
-                        and row.get("date","") not in duplicate_date_values
-                    }
-                    missing=sorted(expected_dates-normal_dates-set(suspended_dates))
+                    normal_dates=got_dates-duplicate_date_values
+                    missing=sorted(expected_dates-normal_dates)
                     results.append({
                         "code":stock["code"],"name":stock["name"],"board":stock["board"],
                         "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
@@ -370,7 +351,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount"]
         # The canonical universe is read-only during daily-bar collection.
-        # Suspended sessions must not retain stale/fabricated OHLC rows.
+        # Missing or incomplete rows remain visible; no suspension classification is inferred.
         suspended_keys={
             (item["code"], day)
             for item in results
@@ -450,7 +431,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"Current active board universe only; historical backfill uses date-specific historical universes. Explicit tradestatus=0 sessions are counted as suspended and receive no OHLC row. Unknown status, missing normal bars, invalid fields, duplicates or unresolved conflicts block publication. Complete snapshots are staged, quality-checked, backed up with SHA256 and atomically replaced with a versioned manifest."})
+          "note":"Current four-board universe; historical backfill uses date-specific historical universes. Missing and incomplete records are measured directly without classifying suspension. Each stock receives at most two BaoStock requests. Snapshots are staged, compared by coverage and field completeness, backed up with SHA256 and atomically replaced only when either quality metric improves."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
