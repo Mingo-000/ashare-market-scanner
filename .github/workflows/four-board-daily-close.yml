@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       trade_date:
-        description: "Single date or inclusive range YYYY-MM-DD..YYYY-MM-DD (example: 2026-12-07..2026-12-11)"
+        description: "Any completed trading date YYYY-MM-DD, or inclusive date range YYYY-MM-DD..YYYY-MM-DD"
         required: false
         type: string
 
@@ -51,7 +51,7 @@ jobs:
   
   historical-backfill:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only && contains(inputs.trade_date, '..') }}
+    if: ${{ needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only && inputs.trade_date != '' }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
     env:
@@ -74,20 +74,24 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Parse and validate five-day date range
+      - name: Parse and validate requested date or date range
         run: |
           python - "$TRADE_DATE_RANGE" <<'PY'
           import datetime, os, sys
-          parts = sys.argv[1].split("..")
-          if len(parts) != 2:
-              raise SystemExit("trade_date range must be YYYY-MM-DD..YYYY-MM-DD")
-          start, end = (datetime.date.fromisoformat(value) for value in parts)
+          raw = sys.argv[1].strip()
+          parts = raw.split("..")
+          if len(parts) == 1:
+              start = end = datetime.date.fromisoformat(parts[0])
+          elif len(parts) == 2:
+              start, end = (datetime.date.fromisoformat(value) for value in parts)
+          else:
+              raise SystemExit("trade_date must be YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD")
           if start > end:
               raise SystemExit("trade_date range start must not exceed end")
           with open(os.environ["GITHUB_ENV"], "a") as env:
               env.write(f"START_DATE={start.isoformat()}\n")
               env.write(f"END_DATE={end.isoformat()}\n")
-      - name: Run historical stock-pool backfill by each date
+      - name: Run historical stock-pool collection for requested date(s)
         run: |
           set -euo pipefail
           python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/orchestration/historical_backfill.py
@@ -127,12 +131,13 @@ jobs:
           }, ensure_ascii=False))
           if stock.get("max_requests_observed", 0) > 2:
               raise SystemExit("Single-stock request cap exceeded")
-          if len(stock.get("trade_dates", [])) != 5:
-              raise SystemExit(f"Expected exactly five trading dates, got {stock.get('trade_dates')}")
-          if len(results) != 20:
-              raise SystemExit(f"Expected 20 date-board results for five dates and four boards, got {len(results)}")
-          expected_pairs = {(day, board) for day in stock["trade_dates"]
+          trade_dates = stock.get("trade_dates", [])
+          if not trade_dates:
+              raise SystemExit("No trading dates were collected for the requested date/range")
+          expected_pairs = {(day, board) for day in trade_dates
                             for board in ("main_sh", "main_sz", "chinext", "star")}
+          if len(results) != len(expected_pairs):
+              raise SystemExit(f"Expected {len(expected_pairs)} date-board results, got {len(results)}")
           actual_pairs = {(item.get("date"), item.get("board")) for item in results}
           if actual_pairs != expected_pairs:
               raise SystemExit("Date/board result matrix is incomplete or contains duplicates")
