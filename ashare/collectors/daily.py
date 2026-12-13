@@ -123,7 +123,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
       "successful_stocks":0,"api_or_processing_errors":0,"rows_received":0,"valid_rows":0,
       "invalid_rows":0,"empty_fields":{},"invalid_examples":[],"errors_sample":[],
       "no_data_stocks":0,"incomplete_stocks":0,"missing_sessions_total":0,
-      "suspended_sessions_total":0,"suspended_stocks":0,
       "request_timeouts":0,"request_retries":0,"slowest_request_seconds":0}
     try:
         login, connection_slot=login_with_slot(bs)
@@ -331,8 +330,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             item=result_by_code.get(stock["code"],{})
             first_day=item.get("first_returned_date") or dates[0]
             expected_dates={d for d in dates if d >= first_day}
-            suspended_dates=set(item.get("suspended_dates", []))
-            expected_dates-=suspended_dates
             expected_by_stock[stock["code"]]=expected_dates
             expected_sessions+=len(expected_dates)
             got={r["date"] for r in valid_rows if r["code"]==stock["code"]}
@@ -366,8 +363,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     for oldrow in csv.DictReader(rf):
                         oldrow={field:oldrow.get(field,"") for field in header}
                         key=(oldrow.get("code",""),oldrow.get("date",""))
-                        if key in suspended_keys:
-                            continue
                         if key[0] and key[1] in date_set: merged_by_key[key]=oldrow
         for row in valid_rows:
             key=(row["code"],row["date"])
@@ -392,10 +387,8 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     code for code, expected_days in expected_by_stock.items()
                     if d in expected_days
                 }
-                suspended_count=sum(1 for code, day in suspended_keys if day==d)
                 _atomic_write_daily_snapshot(
                     daily/(d+".csv"), rows, expected_codes, BOARD, d,
-                    {"NORMAL": len(expected_codes), "SUSPENDED": suspended_count},
                     source="BaoStock query_history_k_data_plus frequency=d adjustflag=3",
                 )
                 persisted_count+=len(rows)
@@ -421,8 +414,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "rows_received":received,"valid_rows":valid,"invalid_rows":invalid,"duplicate_rows":duplicate_rows,"storage_conflicts":storage_conflicts[:100],
           "empty_fields":empty_fields,"invalid_examples":invalid_examples,
           "no_data_stocks":no_data,"incomplete_stocks":incomplete,"missing_sessions_total":missing_total,"zero_data_stocks":zero_data_stocks,
-          "suspended_sessions_total":sum(len(x.get("suspended_dates", [])) for x in results),
-          "suspended_stocks":sum(1 for x in results if x.get("suspended_dates")),
           "duplicate_date_stocks":duplicate,"rows_per_date":{d:len(by_date[d]) for d in dates},
           "persisted_valid_rows":persisted_count,"errors_sample":errors[:100],
           "request_timeouts":timeout_count,"request_retries":retry_count,
