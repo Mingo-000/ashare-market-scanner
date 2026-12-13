@@ -37,6 +37,24 @@ def resolve_as_of(today: date, require_today: bool) -> date | None:
 
 
 def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
+    basic = bs.query_stock_basic()
+    if basic.error_code != "0":
+        raise RuntimeError("BaoStock stock-basic query failed: " + basic.error_msg)
+    required_basic = {"code", "code_name", "ipoDate", "outDate", "type", "status"}
+    missing_basic = sorted(required_basic.difference(basic.fields))
+    if missing_basic:
+        raise RuntimeError("BaoStock stock-basic schema missing: " + ",".join(missing_basic))
+    basic_by_code = {}
+    while basic.next():
+        item = dict(zip(basic.fields, basic.get_row_data()))
+        code = (item.get("code") or "").strip()
+        if code and board_for(code) in BOARDS and item.get("type") == "1":
+            if code in basic_by_code:
+                raise RuntimeError("Duplicate stock-basic code: " + code)
+            basic_by_code[code] = item
+    if basic.error_code != "0":
+        raise RuntimeError("BaoStock stock-basic read failed: " + basic.error_msg)
+
     q = bs.query_all_stock(day=as_of.isoformat())
     if q.error_code != "0":
         raise RuntimeError("BaoStock all-stock query failed: " + q.error_msg)
@@ -47,8 +65,33 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
         code = (row.get("code") or "").strip()
         name = (row.get("code_name") or "").strip()
         board = board_for(code)
-        if board is None or not name:
+        if board is None:
             continue
+        meta = basic_by_code.get(code)
+        if meta is None:
+            raise RuntimeError("Stock in current universe lacks stock-basic metadata: " + code)
+        ipo_text = (meta.get("ipoDate") or "").strip()
+        out_text = (meta.get("outDate") or "").strip()
+        try:
+            ipo = date.fromisoformat(ipo_text)
+            out = date.fromisoformat(out_text) if out_text else None
+        except ValueError as exc:
+            raise RuntimeError("Invalid listing dates for " + code) from exc
+        status = (meta.get("status") or "").strip()
+        if status not in {"0", "1"}:
+            raise RuntimeError("Unknown BaoStock listing status for " + code)
+        if ipo > as_of:
+            raise RuntimeError("Unlisted security appeared in current universe: " + code)
+        if status == "0":
+            if out is None:
+                raise RuntimeError("Delisted security lacks outDate: " + code)
+            if out <= as_of:
+                continue
+            raise RuntimeError("BaoStock listing status/outDate conflict for " + code)
+        if out is not None and out <= as_of:
+            raise RuntimeError("Listed status conflicts with outDate for " + code)
+        if not name:
+            raise RuntimeError("Current universe stock name is empty: " + code)
         if "ST" in name.upper() or "退" in name:
             continue
         if code in seen[board]:
