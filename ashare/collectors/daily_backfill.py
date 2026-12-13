@@ -89,6 +89,7 @@ def _quality_summary(rows: list[dict], expected_codes: set[str], trade_date: str
         "expected": expected,
         "received": received,
         "valid": valid,
+        "invalid": received - valid,
         "coverage": round(received / expected, 6) if expected else 1.0,
         "field_completeness": round(filled / cells, 6) if cells else 1.0,
         "duplicates": duplicates,
@@ -110,7 +111,8 @@ def _read_csv(path: Path) -> list[dict]:
 
 def _atomic_write_daily_snapshot(
     target: Path, rows: list[dict], expected_codes: set[str],
-    board: str, trade_date: str, source: str = "BaoStock query_all_stock + query_history_k_data_plus",
+    board: str, trade_date: str, status_counts: dict | None = None,
+    source: str = "BaoStock query_all_stock + query_history_k_data_plus",
 ) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     new_quality = _quality_summary(rows, expected_codes, trade_date)
