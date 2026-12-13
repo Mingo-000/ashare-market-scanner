@@ -231,6 +231,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     duplicate_rows+=duplicate_for_stock
                     duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
                     stock_invalid=duplicate_for_stock
+                    stock_valid=0
                     suspended_dates=[]
                     for r in rows:
                         if r.get("date","") in duplicate_date_values: continue
@@ -273,12 +274,13 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                                   "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
                         else:
                             valid+=1
+                            stock_valid+=1
                             valid_expected_keys.add((stock["code"],r["date"]))
                             valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
                               "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
                               "volume":volume,"amount":amount})
                     results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                      "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
+                      "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
                       "first_returned_date":first_returned_date,
                       "missing_dates":missing,"suspended_dates":sorted(set(suspended_dates)),
                       "unexpected_dates":unexpected,
