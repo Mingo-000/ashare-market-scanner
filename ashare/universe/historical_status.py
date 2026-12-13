@@ -38,7 +38,7 @@ def classify_historical_status(
     ipo = _iso(basic.get("ipoDate"))
     out = _iso(basic.get("outDate"))
     listing_status = (basic.get("status") or "").strip()
-    if ipo is None or listing_status not in {"0", "1"}:
+    if ipo is None or not (basic.get("code_name") or "").strip() or listing_status not in {"0", "1"}:
         return UNKNOWN
     if listing_status == "0" and out is None:
         return UNKNOWN
