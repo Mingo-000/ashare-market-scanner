@@ -232,7 +232,7 @@ jobs:
         if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
@@ -281,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.runner --task auction-pool --trade-date "${TRADE_DATE##*..}"
           else
             python -m ashare.orchestration.runner --task auction-pool
           fi
@@ -328,5 +328,9 @@ jobs:
           python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_universe_mapping tests.unit.test_run_receipts -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
         if: ${{ !inputs.validation_only }}
-        run: python -m ashare.orchestration.runner --task daily-close-analysis
+        run: |
+          if [[ "$TRADE_DATE" == *..* ]]; then
+            export TRADE_DATE="${TRADE_DATE##*..}"
+          fi
+          python -m ashare.orchestration.runner --task daily-close-analysis
 
