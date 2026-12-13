@@ -66,6 +66,18 @@ def _valid_daily_row(row, trade_date: str, code: str) -> bool:
     )
 
 
+def _field_is_valid(field: str, value) -> bool:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(number):
+        return False
+    if field in ("open", "high", "low", "close"):
+        return number > 0
+    return number >= 0
+
+
 def _quality_summary(rows: list[dict], expected_codes: set[str], trade_date: str) -> dict:
     by_code = {}
     duplicates = 0
@@ -82,7 +94,7 @@ def _quality_summary(rows: list[dict], expected_codes: set[str], trade_date: str
     cells = len(expected_codes) * len(REQUIRED_DATA_FIELDS)
     filled = sum(
         1 for row in by_code.values()
-        for field in REQUIRED_DATA_FIELDS if str(row.get(field, "")).strip()
+        for field in REQUIRED_DATA_FIELDS if _field_is_valid(field, row.get(field, ""))
     )
     valid = sum(1 for code, row in by_code.items() if _valid_daily_row(row, trade_date, code))
     return {
