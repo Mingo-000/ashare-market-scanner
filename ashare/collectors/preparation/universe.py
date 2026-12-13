@@ -128,7 +128,7 @@ def stage_csv(target: Path, rows: list[dict[str, str]]) -> Path:
     return tmp
 
 
-def refresh(require_today: bool | None = None) -> dict[str, object]:
+def refresh(require_today: bool | None = None, as_of_date: date | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
     if require_today is None:
         require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
@@ -137,7 +137,15 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     staged: dict[str, Path] = {}
     try:
-        as_of = resolve_as_of(now.date(), require_today)
+        requested_date = as_of_date or (
+            date.fromisoformat(os.environ["TRADE_DATE"])
+            if os.getenv("TRADE_DATE", "").strip() else None
+        )
+        as_of = (
+            resolve_as_of(requested_date, True)
+            if requested_date is not None
+            else resolve_as_of(now.date(), require_today)
+        )
         if as_of is None:
             return {"status": "SKIPPED", "reason": "not a trading day", "date": now.date().isoformat()}
         pools = fetch_all(as_of)
@@ -235,7 +243,9 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
 
 
 def main() -> int:
-    result = refresh()
+    raw_trade_date = os.getenv("TRADE_DATE", "").strip()
+    requested_date = date.fromisoformat(raw_trade_date) if raw_trade_date else None
+    result = refresh(as_of_date=requested_date)
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0 if result["status"] == "SUCCESS" else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
 
