@@ -12,12 +12,12 @@ from ashare.universe.refresh import board_for
 
 
 class _Query:
-    fields = ["code", "code_name"]
     error_code = "0"
     error_msg = ""
 
     def __init__(self, rows):
         self.rows = rows
+        self.fields = list(rows[0]) if rows else ["code", "code_name"]
         self.index = -1
 
     def next(self):
@@ -50,8 +50,14 @@ class BoardMappingTests(unittest.TestCase):
             {"code": "sz.300001", "code_name": "创业板样本"},
             {"code": "sh.688001", "code_name": "科创板样本"},
         ]
+        basic_rows = [
+            {"code": row["code"], "code_name": row["code_name"], "ipoDate": "2000-01-01",
+             "outDate": "", "type": "1", "status": "1"}
+            for row in rows
+        ]
         minimums = {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1}
         with patch.object(universe.bs, "query_all_stock", return_value=_Query(rows), create=True), \
+             patch.object(universe.bs, "query_stock_basic", return_value=_Query(basic_rows), create=True), \
              patch.dict(universe.MINIMUMS, minimums):
             pools = universe.fetch_all(date(2026, 12, 12))
         self.assertEqual({item["code"] for item in pools["main_sh"]}, {"sh.600001", "sh.600002"})
