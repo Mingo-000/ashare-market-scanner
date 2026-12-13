@@ -44,12 +44,22 @@ class FakeBaoStock:
     def logout(self):
         self.logout_count += 1
 
-    def query_all_stock(self, day):
+    def query_stock_basic(self):
         rows = [
-            {"code": code, "code_name": name}
+            {"code": code, "code_name": name, "ipoDate": "2000-01-01",
+             "outDate": "", "type": "1", "status": "1"}
             for code, name in STOCKS
         ]
-        return FakeQuery(["code", "code_name"], rows)
+        return FakeQuery(
+            ["code", "code_name", "ipoDate", "outDate", "type", "status"], rows
+        )
+
+    def query_all_stock(self, day):
+        rows = [
+            {"code": code, "code_name": name, "tradeStatus": "1"}
+            for code, name in STOCKS
+        ]
+        return FakeQuery(["code", "code_name", "tradeStatus"], rows)
 
     def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
         self.history_calls[code] = self.history_calls.get(code, 0) + 1
@@ -61,7 +71,7 @@ class FakeBaoStock:
             rows = [{
                 "date": start, "code": code,
                 "open": "10", "high": "11", "low": "9", "close": "10.5",
-                "volume": "1000", "amount": "10500", "isST": "0",
+                "volume": "1000", "amount": "10500", "tradestatus": "1",
             }]
         return FakeQuery(fields, rows)
 
