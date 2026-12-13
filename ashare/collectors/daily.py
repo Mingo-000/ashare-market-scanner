@@ -7,7 +7,7 @@ from pathlib import Path
 import baostock as bs
 from ashare.storage.paths import data_root, universe_path, results_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
-from ashare.collectors.daily_backfill import _atomic_write_daily_snapshot
+from ashare.collectors.daily_backfill import _atomic_write_daily_snapshot, _valid_daily_row
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -354,7 +354,10 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             if key in merged_by_key:
                 oldrow=merged_by_key[key]
                 if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount")):
-                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
+                    if _valid_daily_row(oldrow, key[1], key[0]):
+                        storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
+                        continue
+                    merged_by_key[key]=row
                     continue
             else: merged_by_key[key]=row
         success=len(results); rate=success/len(universe)
