@@ -57,16 +57,24 @@ class FakeBaoStock:
         )
 
     def query_history_k_data_plus(self, code, fields, start, end, frequency, adjustflag):
-        self.calls[(start, code)] = self.calls.get((start, code), 0) + 1
+        self.calls[code] = self.calls.get(code, 0) + 1
         if code in self.fail_codes:
             raise RuntimeError("simulated transport failure")
-        row = {
-            "date": start, "code": code, "open": "10", "high": "11",
-            "low": "9", "close": "10.5", "volume": "1000", "amount": "10500",
-        }
-        if code in self.incomplete_codes:
-            row["amount"] = ""
-        return FakeQuery(fields, [row])
+        dates = sorted(day for day, stocks in self.date_pools.items()
+                       if any(stock_code == code for stock_code, _ in stocks))
+        if not dates:
+            dates = [start]
+        rows = []
+        for day in dates:
+            if start <= day <= end:
+                row = {
+                    "date": day, "code": code, "open": "10", "high": "11",
+                    "low": "9", "close": "10.5", "volume": "1000", "amount": "10500",
+                }
+                if code in self.incomplete_codes:
+                    row["amount"] = ""
+                rows.append(row)
+        return FakeQuery(fields, rows)
 
 
 class DailyBackfillPersistenceTests(unittest.TestCase):
@@ -88,7 +96,7 @@ class DailyBackfillPersistenceTests(unittest.TestCase):
             api = FakeBaoStock(fail_codes={"sh.600001"})
             with patch("ashare.collectors.daily_backfill.data_root", return_value=Path(tmp)):
                 result = backfill_stock_history(["2026-12-07"], {"stock_daily": {}}, api=api)
-            self.assertEqual(api.calls[("2026-12-07", "sh.600001")], 2)
+            self.assertEqual(api.calls["sh.600001"], 2)
             self.assertLessEqual(max(api.calls.values()), 2)
             self.assertEqual(result["status"], "PARTIAL")
 
