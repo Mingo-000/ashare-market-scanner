@@ -209,7 +209,7 @@ jobs:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
@@ -234,11 +234,14 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python -c "import baostock, pandas"
       - name: Collect one independent board daily-bar dataset
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
@@ -246,6 +249,7 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
       - name: Record board snapshot status before refreshing the auction pool
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python - <<'PY'
           import json, os
