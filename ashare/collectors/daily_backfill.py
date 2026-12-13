@@ -15,7 +15,7 @@ from ashare.storage.paths import data_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
-STOCK_FIELDS = "date,code,open,high,low,close,volume,amount"
+STOCK_FIELDS = "date,code,open,high,low,close,volume,amount,tradestatus"
 CSV_FIELDS = [
     "date", "code", "name", "open", "high", "low", "close",
     "volume", "amount",
@@ -103,7 +103,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
         fetch_errors = []
         for index, code in enumerate(codes, 1):
             last_error = None
-            for attempt in range(3):
+            for attempt in range(2):
                 try:
                     query = api.query_history_k_data_plus(
                         code, STOCK_FIELDS, start, end, frequency="d", adjustflag="3"
@@ -118,7 +118,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                     break
                 except Exception as exc:
                     last_error = repr(exc)
-                    if attempt < 2:
+                    if attempt < 1:
                         try:
                             logout_with_slot(api, connection_slot)
                         except Exception:
@@ -127,7 +127,7 @@ def backfill_stock_history(trade_dates: list[str], audit: dict, api=None) -> dic
                         relogin, connection_slot = login_with_slot(api)
                         if relogin.error_code != "0":
                             last_error += "; relogin: " + relogin.error_msg
-                        time.sleep(2 * (attempt + 1))
+                        time.sleep(2)
             if last_error:
                 fetch_errors.append({"code": code, "error": last_error})
             if index % 250 == 0:
