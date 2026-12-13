@@ -75,7 +75,15 @@ def main() -> int:
         "stock_status": audit.get("stock_daily", {}).get("status"),
         "period": audit.get("period"),
     }, ensure_ascii=False), flush=True)
-    return 0 if audit["verdict"] == "PASS" else 2
+    stock = audit.get("stock_daily", {})
+    execution_ok = (
+        audit["verdict"] in ("PASS", "PARTIAL")
+        and stock.get("fetch_error_count", 0) == 0
+        and stock.get("persistence_error_count", 0) == 0
+        and len(stock.get("date_results", [])) > 0
+        and stock.get("max_requests_observed", 0) <= 2
+    )
+    return 0 if execution_ok else 2
 
 
 if __name__ == "__main__":
