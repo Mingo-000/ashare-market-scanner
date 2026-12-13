@@ -120,6 +120,7 @@ def _quality_summary(rows: list[dict], expected_codes: set[str], trade_date: str
 def _atomic_write_daily_snapshot(
     target: Path, rows: list[dict], expected_codes: set[str],
     board: str, trade_date: str, status_counts: dict,
+    source: str = "BaoStock query_stock_basic + query_all_stock + query_history_k_data_plus",
 ) -> dict:
     """Stage, validate, preserve the prior version, then atomically replace one daily file."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -174,7 +175,7 @@ def _atomic_write_daily_snapshot(
             "dataset": "stock_daily",
             "board": board,
             "business_date": trade_date,
-            "source": "BaoStock query_stock_basic + query_all_stock + query_history_k_data_plus",
+            "source": source,
             "collected_at_beijing": datetime.now(BJ).isoformat(),
             "version": version,
             "coverage": new_quality["coverage"],
