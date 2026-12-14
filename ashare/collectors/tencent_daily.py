@@ -281,44 +281,43 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
-    """Load the latest immutable universe snapshot not newer than the target session."""
-    root = universe_data_root()
-    daily_root = root / "universe" / "daily"
+    """Load only the exact-date Tencent universe snapshot; never use another date."""
+    if board not in BOARDS:
+        raise ValueError(f"Unsupported board: {board!r}")
     target_day = datetime.strptime(trade_date, "%Y-%m-%d").date()
-    candidates = []
-    for candidate in daily_root.iterdir() if daily_root.is_dir() else []:
-        try:
-            snapshot_day = datetime.strptime(candidate.name, "%Y-%m-%d").date()
-        except ValueError:
-            continue
-        if (candidate / "manifest.json").is_file():
-            candidates.append((snapshot_day, candidate))
-    if not candidates:
-        raise RuntimeError(f"No immutable four-board universe snapshot is available for target session {trade_date}")
-    eligible = [
-        item for item in candidates
-        if 0 <= (target_day - item[0]).days <= 7
-    ]
-    used_fallback = not bool(eligible)
-    snapshot_day, snapshot_dir = max(eligible or candidates, key=lambda item: item[0])
+    root = universe_data_root()
+    snapshot_dir = root / "universe" / "daily" / trade_date
     manifest_path = snapshot_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("as_of_date") != snapshot_day.isoformat():
+    if not manifest_path.is_file():
         raise RuntimeError(
-            f"Universe manifest date mismatch: directory {snapshot_day.isoformat()}, "
+            f"No exact-date universe snapshot for {trade_date}; "
+            "the Tencent universe preparation stage must complete before daily-bar collection"
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("as_of_date") != trade_date:
+        raise RuntimeError(
+            f"Universe manifest date mismatch: directory {trade_date}, "
             f"manifest {manifest.get('as_of_date')!r}"
+        )
+    if manifest.get("source") != "Tencent Finance qt.gtimg.cn batch quotes":
+        raise RuntimeError(
+            f"15:30 daily collector requires a Tencent-sourced universe, got "
+            f"{manifest.get('source')!r}"
         )
     snapshot_path = snapshot_dir / f"{board}.csv"
     if not snapshot_path.is_file():
-        raise RuntimeError(f"Missing immutable {board} universe snapshot: {snapshot_path}")
+        raise RuntimeError(f"Missing exact-date Tencent {board} universe snapshot: {snapshot_path}")
     stocks, seen = [], set()
     with snapshot_path.open(newline="", encoding="utf-8-sig") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        if not {"code", "name", "board"}.issubset(reader.fieldnames or []):
+            raise RuntimeError(f"Tencent {board} universe schema is invalid: {snapshot_path}")
+        for row in reader:
             code = (row.get("code") or "").strip()
             name = (row.get("name") or "").strip()
             row_board = (row.get("board") or "").strip()
             if row_board != board:
-                continue
+                raise RuntimeError(f"Unexpected board value in {board} universe: {row!r}")
             if not code or not name:
                 raise RuntimeError(f"Invalid {board} universe row: {row!r}")
             if code in seen:
@@ -327,20 +326,19 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
             _symbol({"code": code})
             stocks.append({"code": code, "name": name, "board": board})
     stocks.sort(key=lambda item: item["code"])
-    if len(stocks) < MINIMUMS[board]:
+    expected = int((manifest.get("files") or {}).get(board, {}).get("stock_count", -1))
+    if len(stocks) != expected or len(stocks) < MINIMUMS[board]:
         raise RuntimeError(
-            f"{board} universe unexpectedly small: {len(stocks)} (minimum {MINIMUMS[board]})"
+            f"Tencent {board} universe count mismatch or below minimum: "
+            f"actual={len(stocks)}, manifest={expected}, minimum={MINIMUMS[board]}"
         )
     suspension_filter = manifest.get("suspension_filter", {}) or {}
     excluded_suspensions = suspension_filter.get("excluded_by_board", {}).get(board, [])
     return stocks, {
         "as_of_date": manifest["as_of_date"],
-        "age_days": (target_day - snapshot_day).days,
-        "universe_fallback": used_fallback,
-        "universe_relation": (
-            "future_snapshot" if snapshot_day > target_day else
-            ("older_than_7_days" if (target_day - snapshot_day).days > 7 else "dated_snapshot")
-        ),
+        "age_days": 0,
+        "universe_fallback": False,
+        "universe_relation": "dated_snapshot",
         "source_manifest": str(manifest_path),
         "snapshot_path": str(snapshot_path),
         "stock_count": len(stocks),
