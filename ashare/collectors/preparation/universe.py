@@ -96,7 +96,8 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
             # historical as-of date. Keep it when its outDate is later.
         if not name:
             raise RuntimeError("Current universe stock name is empty: " + code)
-        if "ST" in name.upper() or "退" in name:
+        normalized_name = name.strip().upper()
+        if normalized_name.startswith(("ST", "*ST", "S*ST")) or name.strip().startswith("退市"):
             continue
         if code in seen[board]:
             raise RuntimeError(f"Duplicate stock code in {board}: {code}")
