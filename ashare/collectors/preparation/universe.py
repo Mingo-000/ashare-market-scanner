@@ -133,6 +133,113 @@ def stage_csv(target: Path, rows: list[dict[str, str]]) -> Path:
     return tmp
 
 
+
+def _read_verified_snapshot(root: Path, as_of: date) -> tuple[dict[str, list[dict[str, str]]], dict] | None:
+    snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
+    manifest_path = snapshot_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("as_of_date") != as_of.isoformat():
+        raise RuntimeError(f"BaoStock universe manifest date mismatch: {manifest_path}")
+    if manifest.get("source") != "BaoStock query_all_stock":
+        raise RuntimeError(
+            f"Refusing non-BaoStock universe snapshot for {as_of.isoformat()}: "
+            f"{manifest.get('source')!r}"
+        )
+    pools: dict[str, list[dict[str, str]]] = {}
+    for board in BOARDS:
+        path = snapshot_dir / f"{board}.csv"
+        if not path.is_file():
+            raise RuntimeError(f"Existing BaoStock {board} snapshot is missing: {path}")
+        with path.open("r", newline="", encoding="utf-8-sig") as stream:
+            reader = csv.DictReader(stream)
+            if not {"code", "name", "board"}.issubset(reader.fieldnames or []):
+                raise RuntimeError(f"Existing BaoStock {board} snapshot schema is invalid: {path}")
+            rows = list(reader)
+        seen: set[str] = set()
+        normalized = []
+        for row in rows:
+            code = (row.get("code") or "").strip()
+            name = (row.get("name") or "").strip()
+            if not code or not name or row.get("board") != board or board_for(code) != board:
+                raise RuntimeError(f"Invalid BaoStock {board} snapshot row: {row!r}")
+            if code in seen:
+                raise RuntimeError(f"Duplicate BaoStock {board} snapshot code: {code}")
+            seen.add(code)
+            normalized.append({"code": code, "name": name, "board": board})
+        expected = int((manifest.get("files") or {}).get(board, {}).get("stock_count", -1))
+        if expected != len(normalized) or len(normalized) < MINIMUMS[board]:
+            raise RuntimeError(
+                f"Existing BaoStock {board} snapshot count is invalid: "
+                f"actual={len(normalized)}, manifest={expected}, minimum={MINIMUMS[board]}"
+            )
+        pools[board] = sorted(normalized, key=lambda item: item["code"])
+    return pools, manifest
+
+
+def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, str]]],
+                       manifest: dict) -> dict[str, Path]:
+    targets = {board: universe_path(board) for board in BOARDS}
+    staged = {board: stage_csv(targets[board], pools[board]) for board in BOARDS}
+    try:
+        for board in BOARDS:
+            os.replace(staged[board], targets[board])
+    finally:
+        for tmp in staged.values():
+            tmp.unlink(missing_ok=True)
+    current_manifest = {
+        "dataset": "four_board_current_universe",
+        "as_of_date": as_of.isoformat(),
+        "collected_at_beijing": manifest["collected_at_beijing"],
+        "source": manifest["source"],
+        "daily_snapshot_manifest": str(
+            (root / "universe" / "daily" / as_of.isoformat() / "manifest.json").relative_to(root)
+        ),
+        "filters": manifest.get("filters", ["eligible board code", "exclude ST", "exclude 退"]),
+        "files": {
+            board: {
+                "path": str(targets[board].relative_to(root)),
+                "stock_count": len(pools[board]),
+            } for board in BOARDS
+        },
+    }
+    if manifest.get("suspension_filter"):
+        current_manifest["suspension_filter"] = manifest["suspension_filter"]
+    manifest_dir = root / "universe"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".universe-manifest-", suffix=".tmp", dir=manifest_dir)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(current_manifest, stream, ensure_ascii=False, indent=2)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_name, manifest_dir / "current_manifest.json")
+    except Exception:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+    return targets
+
+
+def _reuse_snapshot(root: Path, as_of: date) -> dict[str, object] | None:
+    existing = _read_verified_snapshot(root, as_of)
+    if existing is None:
+        return None
+    pools, manifest = existing
+    targets = _activate_snapshot(root, as_of, pools, manifest)
+    return {
+        "status": "ALREADY_EXISTS",
+        "source": manifest["source"],
+        "as_of_date": as_of.isoformat(),
+        "data_root": str(root),
+        "boards": {board: len(pools[board]) for board in BOARDS},
+        "files": {board: str(targets[board]) for board in BOARDS},
+        "daily_snapshot": str(root / "universe" / "daily" / as_of.isoformat()),
+        "daily_snapshot_manifest": str(root / "universe" / "daily" / as_of.isoformat() / "manifest.json"),
+    }
+
+
 def refresh(require_today: bool | None = None, as_of_date: date | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
     if require_today is None:
