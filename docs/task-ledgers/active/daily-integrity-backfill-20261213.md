@@ -159,3 +159,4 @@
 - Linked the SZ.301611 suspension exclusion directly to its official CNINFO notice PDF (2026-12-11), alongside the SH.603213 CNINFO notice PDF.
 - Corrected the report-source assertion to match the canonical Tencent newfqkline report label; rerunning cloud validation before the final historical integration.
 - Fixed universe staging to apply suspension intervals for the requested trade date while filtering the prior dated snapshot actually staged; rerunning the 49-test suite and stage smoke.
+- Corrected the diagnostic helper so a prior available Tencent bar is never mislabeled as the requested suspension date; added a regression test and explicit requested/returned dates in live logs.
