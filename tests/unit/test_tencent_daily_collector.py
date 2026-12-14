@@ -34,7 +34,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
     def test_historical_newfqkline_parser_extracts_amount_and_normalizes_volume(self):
         class FakeResponse:
-            text = 'kline_day={"data":{"sh600000":{"day":[["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+            text = 'kline_day={"data":{"sh600000":{"day":[["2026-12-10","10","10.2","10.5","9.8","","0","1.2","10200"],["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
 
             def raise_for_status(self):
                 return None
