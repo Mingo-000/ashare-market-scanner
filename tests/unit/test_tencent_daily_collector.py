@@ -164,7 +164,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
         with patch.object(collector, "datetime", FrozenDateTime):
             row = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
             self.assertEqual(row["amount"], "102000000")
-            with self.assertRaisesRegex(ValueError, "current-session only"):
+            with self.assertRaisesRegex(ValueError, "does not provide turnover amount"):
                 collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
         self.assertEqual(len(calls), 1)
 
