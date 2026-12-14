@@ -119,6 +119,21 @@ def filter_staged_universe(
     """Filter only the run-staged universe copy; never mutates the source snapshot."""
     root = Path(universe_root)
     snapshot_date = snapshot_date or trade_date
+    snapshot_manifest_path = root / "universe" / "daily" / snapshot_date / "manifest.json"
+    if snapshot_manifest_path.is_file():
+        existing_manifest = json.loads(snapshot_manifest_path.read_text(encoding="utf-8"))
+        existing_filter = existing_manifest.get("suspension_filter")
+        if existing_filter and existing_filter.get("trade_date") == trade_date:
+            for board in BOARDS:
+                daily_file = root / "universe" / "daily" / snapshot_date / f"{board}.csv"
+                current_file = root / "boards" / board / "universe.csv"
+                daily_codes = {normalize_code(row.get("code", "")) for row in _read_universe_codes(daily_file)}
+                current_codes = {normalize_code(row.get("code", "")) for row in _read_universe_codes(current_file)}
+                if daily_codes != current_codes:
+                    raise RuntimeError(f"Current and dated universe disagree for {board}")
+            output = root / "universe" / "suspension_exclusions.json"
+            output.write_text(json.dumps(existing_filter, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            return existing_filter
     suspended = suspensions_on(trade_date, registry_path)
     snapshot_dir = root / "universe" / "daily" / snapshot_date
     excluded_by_board: dict[str, list[dict]] = {}
