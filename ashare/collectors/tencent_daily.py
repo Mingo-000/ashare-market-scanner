@@ -179,15 +179,12 @@ def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> di
 
 def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
     """Fetch the same-day Tencent closing quote; historical K-lines cannot supply amount."""
-    if trade_date == datetime.now(BJ).date().isoformat():
-        return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
-    historical = fetch_historical_kline(stock, trade_date, http_get=http_get)
-    if not str(historical.get("amount", "")).strip():
+    if trade_date != datetime.now(BJ).date().isoformat():
         raise ValueError(
-            f"Tencent historical daily K-line has no historical turnover amount for "
-            f"{_symbol(stock)} on {trade_date}"
+            "Tencent historical daily K-line does not provide turnover amount; "
+            "the 15:30 full-schema collector only accepts the same-day closing quote"
         )
-    return historical
+    return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
