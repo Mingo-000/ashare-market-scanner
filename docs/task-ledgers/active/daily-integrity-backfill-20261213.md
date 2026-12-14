@@ -160,3 +160,4 @@
 - Corrected the report-source assertion to match the canonical Tencent newfqkline report label; rerunning cloud validation before the final historical integration.
 - Fixed universe staging to apply suspension intervals for the requested trade date while filtering the prior dated snapshot actually staged; rerunning the 49-test suite and stage smoke.
 - Corrected the diagnostic helper so a prior available Tencent bar is never mislabeled as the requested suspension date; added a regression test and explicit requested/returned dates in live logs.
+- Validation checkpoint passed: 50 unit tests, Tencent live seven-session history smoke for SH.600000 and SH.688981, exact no-row diagnostics for the two officially suspended symbols, and successful staged-universe filtering (2 exclusions, all four board CSV views consistent). Starting full historical 15:30 integration on the staged 2026-12-11 universe.
