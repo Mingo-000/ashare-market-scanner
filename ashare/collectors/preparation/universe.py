@@ -10,7 +10,7 @@ from pathlib import Path
 
 import baostock as bs
 
-from ashare.storage.paths import data_root, universe_path
+from ashare.storage.paths import data_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 from ashare.universe.rules import BOARDS, FIELDS, MINIMUMS, board_for
 
@@ -230,18 +230,41 @@ def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, 
     return targets
 
 
+def _reuse_snapshot(root: Path, as_of: date) -> dict[str, object] | None:
+    existing = _read_verified_snapshot(root, as_of)
+    if existing is None:
+        return None
+    pools, snapshot_manifest = existing
+    targets = _activate_snapshot(root, as_of, pools, snapshot_manifest)
+    return {
+        "status": "ALREADY_EXISTS",
+        "as_of_date": as_of.isoformat(),
+        "data_root": str(root),
+        "boards": {board: len(pools[board]) for board in BOARDS},
+        "files": {board: str(targets[board]) for board in BOARDS},
+        "daily_snapshot": str(root / "universe" / "daily" / as_of.isoformat()),
+        "daily_snapshot_manifest": str(root / "universe" / "daily" / as_of.isoformat() / "manifest.json"),
+    }
+
+
 def refresh(require_today: bool | None = None, as_of_date: date | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
     if require_today is None:
         require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
+    requested_date = as_of_date or (
+        date.fromisoformat(os.environ["TRADE_DATE"])
+        if os.getenv("TRADE_DATE", "").strip() else None
+    )
+    root = data_root()
+    if requested_date is not None:
+        reused = _reuse_snapshot(root, requested_date)
+        if reused is not None:
+            return reused
+
     login, connection_slot = login_with_slot(bs)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
-        requested_date = as_of_date or (
-            date.fromisoformat(os.environ["TRADE_DATE"])
-            if os.getenv("TRADE_DATE", "").strip() else None
-        )
         as_of = (
             resolve_as_of(requested_date, True)
             if requested_date is not None
@@ -250,20 +273,9 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
         if as_of is None:
             return {"status": "SKIPPED", "reason": "not a trading day", "date": now.date().isoformat()}
 
-        root = data_root()
-        existing = _read_verified_snapshot(root, as_of)
-        if existing is not None:
-            pools, snapshot_manifest = existing
-            targets = _activate_snapshot(root, as_of, pools, snapshot_manifest)
-            return {
-                "status": "ALREADY_EXISTS",
-                "as_of_date": as_of.isoformat(),
-                "data_root": str(root),
-                "boards": {board: len(pools[board]) for board in BOARDS},
-                "files": {board: str(targets[board]) for board in BOARDS},
-                "daily_snapshot": str(root / "universe" / "daily" / as_of.isoformat()),
-                "daily_snapshot_manifest": str(root / "universe" / "daily" / as_of.isoformat() / "manifest.json"),
-            }
+        reused = _reuse_snapshot(root, as_of)
+        if reused is not None:
+            return reused
 
         pools = fetch_all(as_of)
         snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
