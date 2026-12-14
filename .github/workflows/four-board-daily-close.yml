@@ -155,9 +155,9 @@ jobs:
               raise SystemExit(f"Future trade_date is not allowed: {target.isoformat()}")
           value = target.isoformat()
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
-              stream.write(f"TRADE_DATE={value}\\n")
+              stream.write(f"TRADE_DATE={value}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
-              stream.write(f"trade_date={value}\\n")
+              stream.write(f"trade_date={value}\n")
           print({"trade_date": value, "universe_policy": "same_day_snapshot_or_collect"})
           PY
       - name: Reuse or collect the exact-date four-board universe
