@@ -74,19 +74,25 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          from ashare.collectors.tencent_daily import fetch_historical_kline
+          from ashare.collectors.tencent_daily import fetch_stock_history
           cases = [
               {"code": "sh.600000", "name": "浦发银行"},
               {"code": "sh.688981", "name": "中芯国际"},
           ]
           for stock in cases:
-              row = fetch_historical_kline(stock, "2026-12-11")
+              bundle = fetch_stock_history(stock, "2026-12-11")
+              row = bundle["target_row"]
+              history = bundle["history_rows"]
               if float(row["amount"]) <= 0 or float(row["volume"]) <= 0:
                   raise SystemExit(f"Missing Tencent historical turnover/volume for {stock['code']}")
+              if len(history) < 7 or history[-1]["date"] != "2026-12-11":
+                  raise SystemExit(f"Tencent history window is shorter than seven sessions for {stock['code']}")
               print({
-                  "status": "TENCENT_NEWFKLINE_HISTORY_PASS",
+                  "status": "TENCENT_NEWFKLINE_HISTORY_WINDOW_PASS",
                   "code": stock["code"],
                   "date": row["date"],
+                  "sessions": len(history),
+                  "first_session": history[0]["date"],
                   "volume_shares": row["volume"],
                   "amount_cny": row["amount"],
               })
