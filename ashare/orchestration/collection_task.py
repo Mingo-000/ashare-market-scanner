@@ -6,7 +6,7 @@ import json
 import os
 from datetime import date, datetime, timedelta, timezone
 
-from ashare.storage.paths import data_root, results_root
+from ashare.storage.paths import data_root, results_root, universe_data_root
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
@@ -55,7 +55,7 @@ def main(task: str | None = None) -> int:
     args, _ = parser.parse_known_args()
     raw_trade_date = (args.trade_date or os.getenv("TRADE_DATE", "")).strip()
     if task == "daily-board" and not raw_trade_date:
-        manifest_path = data_root() / "universe" / "current_manifest.json"
+        manifest_path = universe_data_root() / "universe" / "current_manifest.json"
         if not manifest_path.is_file():
             raise SystemExit("No explicit trade_date and no current universe manifest is available")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
