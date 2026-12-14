@@ -148,3 +148,4 @@
 - Corrected the two assertions exposed by the first 45-test cloud run; rerunning the complete offline suite and Tencent historical smoke.
 - Final offline suite passed (45 tests) and both live newfqkline board smoke checks passed; retrying full four-board historical chain after the data-window test correction.
 - Extended the live Tencent read-only smoke to verify the full seven-session history window for both main-board and STAR examples, not only the target-date row.
+- Seven-session Tencent history-window smoke passed for main-board and STAR examples; launching the final full four-board historical integration run on the isolated feature branch.
