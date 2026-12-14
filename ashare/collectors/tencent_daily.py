@@ -174,16 +174,20 @@ def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> di
     parsed = _parse_row(matches[0], trade_date, stock)
     if parsed is None:
         raise ValueError(f"Tencent historical daily row is malformed for {symbol} on {trade_date}")
-    raise ValueError(
-        f"Tencent historical daily K-line has no historical turnover amount for {symbol} on {trade_date}"
-    )
+    return parsed
 
 
 def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
     """Fetch the same-day Tencent closing quote; historical K-lines cannot supply amount."""
     if trade_date == datetime.now(BJ).date().isoformat():
         return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
-    return fetch_historical_kline(stock, trade_date, http_get=http_get)
+    historical = fetch_historical_kline(stock, trade_date, http_get=http_get)
+    if not str(historical.get("amount", "")).strip():
+        raise ValueError(
+            f"Tencent historical daily K-line has no historical turnover amount for "
+            f"{_symbol(stock)} on {trade_date}"
+        )
+    return historical
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
