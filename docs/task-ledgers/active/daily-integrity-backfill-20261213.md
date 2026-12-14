@@ -149,3 +149,4 @@
 - Final offline suite passed (45 tests) and both live newfqkline board smoke checks passed; retrying full four-board historical chain after the data-window test correction.
 - Extended the live Tencent read-only smoke to verify the full seven-session history window for both main-board and STAR examples, not only the target-date row.
 - Seven-session Tencent history-window smoke passed for main-board and STAR examples; launching the final full four-board historical integration run on the isolated feature branch.
+- The first full four-board historical integration reached 100% on STAR but exposed one missing unadjusted target row for SZ.301611; added fallback to Tencent qfqday/hfqday only when the unadjusted series lacks a valid target row, with regression coverage.
