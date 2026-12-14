@@ -137,3 +137,4 @@
 - Historical Tencent K-line provides OHLCV but no turnover amount; current-session quote endpoint is being live-smoke-tested as the only Tencent-native source for same-day amount.
 - Corrected the three regression-test assertions found in the live cloud run; rerunning compile/unit tests and the read-only Tencent quote smoke.
 - The expanded 44-test suite found one stale expected error-message assertion; corrected it and rerunning full offline plus live quote smoke.
+- Offline 44-test suite and live Tencent quote smoke passed; separately verifying current-date universe staging without starting pre-close collection.
