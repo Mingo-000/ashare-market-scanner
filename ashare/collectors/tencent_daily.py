@@ -175,7 +175,7 @@ def fetch_historical_rows(
         DAILY_KLINE_URL,
         params={
             "_var": "kline_day",
-            "param": f"{symbol},day,{year}-01-01,{year + 1}-12-31,640,",
+            "param": f"{symbol},day,,{trade_date},640,",
             "r": "0.8205512681390605",
         },
         headers=HEADERS,
