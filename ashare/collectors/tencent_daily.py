@@ -193,24 +193,38 @@ def fetch_historical_rows(
         raw = raw[marker:]
     payload = json.loads(raw.strip().rstrip(";"))
     node = (payload.get("data", {}).get(symbol, {}) or {})
-    raw_rows = node.get("day", []) or node.get("hfqday", []) or node.get("qfqday", []) or []
     parsed_rows = []
-    for raw_row in raw_rows:
-        if not isinstance(raw_row, (list, tuple)) or not raw_row:
-            continue
-        row_date = str(raw_row[0]).strip()[:10]
-        if row_date > trade_date:
-            continue
-        try:
-            parsed = _parse_row(raw_row, row_date, stock)
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if parsed is not None and _valid_row(parsed, row_date, stock["code"]):
-            parsed_rows.append(parsed)
-    parsed_rows.sort(key=lambda row: row["date"])
-    if not any(row["date"] == trade_date for row in parsed_rows):
+    raw_target_rows = {}
+    for series_name in ("day", "qfqday", "hfqday"):
+        raw_rows = node.get(series_name, []) or []
+        raw_target_rows[series_name] = [
+            row for row in raw_rows
+            if isinstance(row, (list, tuple)) and row
+            and str(row[0]).strip()[:10] == trade_date
+        ]
+        candidate_rows = []
+        for raw_row in raw_rows:
+            if not isinstance(raw_row, (list, tuple)) or not raw_row:
+                continue
+            row_date = str(raw_row[0]).strip()[:10]
+            if row_date > trade_date:
+                continue
+            try:
+                parsed = _parse_row(raw_row, row_date, stock)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if parsed is not None and _valid_row(parsed, row_date, stock["code"]):
+                candidate_rows.append(parsed)
+        candidate_rows.sort(key=lambda row: row["date"])
+        if any(row["date"] == trade_date for row in candidate_rows):
+            # Prefer unadjusted "day" rows, but fall through to qfq/hfq if they
+            # omit or corrupt the requested session for this particular symbol.
+            parsed_rows = candidate_rows
+            break
+    if not parsed_rows:
         raise ValueError(
-            f"Tencent newfqkline returned no valid target daily row for {symbol} on {trade_date}"
+            f"Tencent newfqkline returned no valid target daily row for {symbol} "
+            f"on {trade_date}; raw_target_rows={raw_target_rows!r}"
         )
     if sessions < 1:
         raise ValueError("sessions must be positive")
