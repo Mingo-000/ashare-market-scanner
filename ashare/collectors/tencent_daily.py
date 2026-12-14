@@ -21,7 +21,7 @@ from pathlib import Path
 import requests
 
 from ashare.providers.tencent import DAILY_KLINE_TIMEOUT, DAILY_KLINE_URL, HEADERS
-from ashare.storage.paths import data_root, results_root
+from ashare.storage.paths import data_root, results_root, universe_data_root
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
@@ -119,7 +119,7 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
     """Load the immutable, date-stamped four-board universe; never refresh it here."""
-    root = data_root()
+    root = universe_data_root()
     snapshot_dir = root / "universe" / "daily" / trade_date
     manifest_path = snapshot_dir / "manifest.json"
     if not manifest_path.is_file():
