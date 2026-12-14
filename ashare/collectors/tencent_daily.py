@@ -58,7 +58,7 @@ def _symbol(stock: dict) -> str:
 
 
 def _parse_row(row, trade_date: str, stock: dict) -> dict | None:
-    if not isinstance(row, (list, tuple)) or len(row) < 7:
+    if not isinstance(row, (list, tuple)) or len(row) < 6:
         return None
     if str(row[0]).strip()[:10] != trade_date:
         return None
@@ -70,10 +70,14 @@ def _parse_row(row, trade_date: str, stock: dict) -> dict | None:
         "close": str(row[2]).strip(),
         "high": str(row[3]).strip(),
         "low": str(row[4]).strip(),
-        "volume": str(row[5]).strip(),
-        "amount": str(row[6]).strip(),
+        # Tencent daily K-line volume is in lots; canonical A-share CSV stores shares.
+        "volume": str(int(float(row[5]) * 100)) if float(row[5]) * 100 == int(float(row[5]) * 100)
+                  else str(float(row[5]) * 100),
+        # Tencent's historical daily K-line endpoint does not expose turnover amount.
+        # Never reinterpret an optional seventh column as amount or synthesize it.
+        "amount": "",
     }
-    return candidate if _valid_row(candidate, trade_date, stock["code"]) else None
+    return candidate
 
 
 def _valid_row(row: dict, trade_date: str, code: str) -> bool:
@@ -107,13 +111,18 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
     response.raise_for_status()
     payload = response.json()
     node = (payload.get("data", {}).get(symbol, {}) or {})
-    raw_rows = node.get("day", []) or []
+    raw_rows = node.get("day", []) or node.get("qfqday", []) or node.get("hfqday", []) or []
     matches = [row for row in raw_rows if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date]
     if len(matches) != 1:
         raise ValueError(f"Tencent returned {len(matches)} daily rows for {symbol} on {trade_date}")
     parsed = _parse_row(matches[0], trade_date, stock)
     if parsed is None:
-        raise ValueError(f"Tencent daily row is incomplete or invalid for {symbol} on {trade_date}")
+        raise ValueError(f"Tencent daily row is malformed for {symbol} on {trade_date}")
+    if not _valid_row(parsed, trade_date, stock["code"]):
+        missing = [key for key in NUMERIC_FIELDS if str(parsed.get(key, "")).strip() == ""]
+        raise ValueError(
+            f"Tencent daily row lacks required canonical fields for {symbol} on {trade_date}: {missing}"
+        )
     return parsed
 
 
