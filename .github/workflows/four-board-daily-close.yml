@@ -160,6 +160,8 @@ jobs:
               stream.write(f"trade_date={value}\n")
           print({"trade_date": value, "universe_policy": "same_day_snapshot_or_collect"})
           PY
+      - name: Prepare the selected cloud data directory
+        run: mkdir -p "$ASHARE_DATA_ROOT"
       - name: Reuse or collect the exact-date four-board universe
         run: |
           set -euo pipefail
@@ -274,8 +276,8 @@ jobs:
           PY
   universe-refresh:
     needs: [bootstrap]
-    if: ${{ false }} # Retained for maintenance only; the Tencent 15:30 chain consumes the pre-existing dated universe snapshot.
-    # BaoStock universe refresh is intentionally disabled in the active 15:30 chain.
+    if: ${{ false }} # Standalone maintenance entry remains disabled; prepare-universe now ensures the exact-date snapshot inline.
+    # BaoStock remains the dated stock-universe source; Tencent is the sole active daily-bar source.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
