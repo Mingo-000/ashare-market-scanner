@@ -1,9 +1,6 @@
 name: "15:30 收盘行情采集与分析"
 
 on:
-  push:
-    branches:
-      - feat/daily-integrity-backfill-20261213
   workflow_dispatch:
     inputs:
       trade_date:
@@ -24,7 +21,7 @@ on:
         description: "Send the final report email"
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -49,7 +46,7 @@ jobs:
   
   validation-only:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && (inputs.validation_only || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-1530-integration]'))) }}
+    if: ${{ needs.bootstrap.result == 'success' && inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 30
     env:
@@ -69,37 +66,11 @@ jobs:
           python -m py_compile ashare/collectors/tencent_daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
 
-      - name: Live Tencent quote endpoint smoke test (read-only, one symbol)
-        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-quote-smoke]') }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from datetime import datetime, timedelta, timezone
-          from ashare.collectors.tencent_daily import fetch_current_quote
-          bj = timezone(timedelta(hours=8))
-          trade_date = datetime.now(bj).date().isoformat()
-          row = fetch_current_quote(
-              {"code": "sh.600000", "name": "浦发银行"},
-              trade_date,
-              require_close=False,
-          )
-          if not row.get("amount") or float(row["amount"]) <= 0:
-              raise SystemExit("Tencent quote endpoint did not provide a positive same-day turnover amount")
-          print({
-              "status": "LIVE_TENCENT_QUOTE_SMOKE_PASS",
-              "trade_date": trade_date,
-              "code": row["code"],
-              "close": row["close"],
-              "volume_shares": row["volume"],
-              "amount_cny": row["amount"],
-          })
-          PY
-
   prepare-universe:
     needs: [bootstrap]
     outputs:
       trade_date: ${{ steps.stage.outputs.trade_date }}
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]') || contains(github.event.head_commit.message, '[run-1530-universe-smoke]')) }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 15
     env:
@@ -349,7 +320,7 @@ jobs:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]')) }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && !inputs.validation_only }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
@@ -373,14 +344,14 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.board_selection == 'ALL' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-integration]')) || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
-        if: ${{ inputs.board_selection == 'ALL' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-integration]')) || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python -c "import requests"
       - name: Collect one independent board daily-bar dataset
-        if: ${{ inputs.board_selection == 'ALL' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-integration]')) || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
@@ -388,7 +359,7 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
       - name: Record board snapshot status before refreshing the auction pool
-        if: ${{ inputs.board_selection == 'ALL' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-integration]')) || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python - <<'PY'
           import json, os
@@ -408,7 +379,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, prepare-universe, daily-boards]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (inputs.board_selection == 'ALL' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-integration]')) || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -442,7 +413,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, prepare-universe, daily-boards, auction-pool]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]')) }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
@@ -450,8 +421,8 @@ jobs:
       COLLECT_MARKET: "false"
       COLLECT_DAILY: "true"
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ github.event_name == 'push' || inputs.send_email == false }}
-      ASHARE_DISABLE_ARCHIVE: ${{ github.event_name == 'push' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ github.ref_name != 'main' || inputs.send_email == false }}
+      ASHARE_DISABLE_ARCHIVE: ${{ github.ref_name != 'main' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
