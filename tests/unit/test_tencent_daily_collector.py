@@ -167,6 +167,11 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 "as_of_date": "2026-12-11",
                 "source": "BaoStock query_all_stock",
             }), encoding="utf-8")
+            (root / "universe" / "current_manifest.json").write_text(json.dumps({
+                "as_of_date": "2026-12-11", "requested_trade_date": "2026-12-11",
+                "source": "BaoStock query_all_stock",
+                "files": {"star": {"path": "boards/star/universe.csv", "stock_count": 1}},
+            }), encoding="utf-8")
             with (
                 patch.object(collector, "universe_data_root", return_value=root),
                 patch.dict(collector.MINIMUMS, {"star": 1}),
