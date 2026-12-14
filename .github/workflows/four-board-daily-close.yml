@@ -214,22 +214,17 @@ jobs:
                       shutil.copy2(source_file, target_file)
               history_counts[board] = len(source_files)
 
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"trade_date={target_date}\\n")
           print(json.dumps({
               "status": "STAGED_READ_ONLY_UNIVERSE_AND_HISTORY",
-              "target_trade_date": target_date,
-              "history_source_root": str(history_source),
-              "run_data_root": str(run_data_root),
-              "prior_history_sessions": history_counts,
-          print(json.dumps({
-              "status": "STAGED_READ_ONLY_UNIVERSE",
               "target_trade_date": target_date,
               "universe_as_of_date": as_of,
               "universe_age_days": (target_day - datetime.strptime(as_of, "%Y-%m-%d").date()).days,
               "source_data_root": str(source_root),
               "source_provenance": source_manifest.get("source"),
-              "destination_data_root": str(destination),
+              "destination_universe_root": str(destination),
+              "history_source_root": str(history_source),
+              "run_data_root": str(run_data_root),
+              "prior_history_sessions": history_counts,
               "boards": {b: (destination / "universe" / "daily" / as_of / f"{b}.csv").stat().st_size
                          for b in ("main_sh", "main_sz", "chinext", "star")},
           }, ensure_ascii=False))
