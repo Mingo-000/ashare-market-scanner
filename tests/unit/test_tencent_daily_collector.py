@@ -166,7 +166,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 patch.object(collector, "universe_data_root", return_value=root),
                 patch.dict(collector.MINIMUMS, {"star": 1}),
             ):
-                with self.assertRaisesRegex(RuntimeError, "No exact-date universe snapshot"):
+                with self.assertRaisesRegex(RuntimeError, "target date mismatch"):
                     collector.load_universe("star", "2026-12-14")
 
     def test_load_universe_uses_previous_trading_day_and_reports_fallback(self):
@@ -180,7 +180,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             current_file = root / "boards" / "star" / "universe.csv"
             current_file.parent.mkdir(parents=True)
             current_file.write_text(
-                "code,name,board\\nsh.688001,华兴源创,star\\n", encoding="utf-8-sig"
+                "code,name,board\nsh.688001,华兴源创,star\n", encoding="utf-8-sig"
             )
             (root / "universe" / "current_manifest.json").write_text(json.dumps({
                 "as_of_date": "2026-12-11", "requested_trade_date": "2026-12-14",

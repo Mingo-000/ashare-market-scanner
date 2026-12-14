@@ -182,9 +182,9 @@ jobs:
           if requested != os.environ["TRADE_DATE"] or not as_of or as_of > requested:
               raise SystemExit(f"Prepared universe manifest is inconsistent: {manifest}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
-              stream.write(f"universe_as_of_date={as_of}\\n")
+              stream.write(f"universe_as_of_date={as_of}\n")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
-              stream.write(f"UNIVERSE_AS_OF_DATE={as_of}\\n")
+              stream.write(f"UNIVERSE_AS_OF_DATE={as_of}\n")
           print(json.dumps({"trade_date": requested, "universe_as_of_date": as_of,
                             "universe_fallback": as_of != requested}, ensure_ascii=False))
           PY

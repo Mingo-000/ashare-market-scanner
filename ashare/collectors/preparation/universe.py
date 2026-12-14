@@ -15,6 +15,30 @@ from ashare.providers.baostock_concurrency import login_with_slot, logout_with_s
 from ashare.universe.rules import BOARDS, FIELDS, MINIMUMS, board_for
 
 BJ = timezone(timedelta(hours=8))
+
+
+class UniverseNotPublishedError(RuntimeError):
+    """BaoStock accepted the request but has not published a complete dated universe."""
+
+
+def resolve_previous_trading_day(target: date) -> date:
+    end_day = target - timedelta(days=1)
+    start = end_day - timedelta(days=30)
+    q = bs.query_trade_dates(start_date=start.isoformat(), end_date=end_day.isoformat())
+    if q.error_code != "0":
+        raise RuntimeError("BaoStock prior trade calendar failed: " + q.error_msg)
+    trading_days = []
+    while q.next():
+        row = dict(zip(q.fields, q.get_row_data()))
+        if row.get("is_trading_day") == "1":
+            trading_days.append(date.fromisoformat(row["calendar_date"]))
+    if q.error_code != "0":
+        raise RuntimeError("BaoStock prior trade calendar read failed: " + q.error_msg)
+    if not trading_days:
+        raise RuntimeError(f"No previous trading day found before {target.isoformat()}")
+    return max(trading_days)
+
+
 def resolve_as_of(today: date, require_today: bool) -> date | None:
     start = (today - timedelta(days=14)).isoformat()
     end = today.isoformat()
@@ -60,7 +84,9 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
         raise RuntimeError("BaoStock all-stock query failed: " + q.error_msg)
     pools = {board: [] for board in BOARDS}
     seen = {board: set() for board in BOARDS}
+    total_rows = 0
     while q.next():
+        total_rows += 1
         row = dict(zip(q.fields, q.get_row_data()))
         code = (row.get("code") or "").strip()
         name = (row.get("code_name") or "").strip()
@@ -105,12 +131,16 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
         pools[board].append({"code": code, "name": name, "board": board})
     if q.error_code != "0":
         raise RuntimeError("BaoStock all-stock read failed: " + q.error_msg)
+    if total_rows == 0:
+        raise UniverseNotPublishedError(
+            f"BaoStock has not published query_all_stock for {as_of.isoformat()}"
+        )
     for board in BOARDS:
         pools[board].sort(key=lambda item: item["code"])
         count = len(pools[board])
         if count < MINIMUMS[board]:
-            raise RuntimeError(
-                f"{board} universe unexpectedly small: {count}; "
+            raise UniverseNotPublishedError(
+                f"{board} universe is not complete for {as_of.isoformat()}: {count}; "
                 f"minimum accepted is {MINIMUMS[board]}. No files replaced."
             )
     return pools
@@ -179,7 +209,8 @@ def _read_verified_snapshot(root: Path, as_of: date) -> tuple[dict[str, list[dic
 
 
 def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, str]]],
-                       manifest: dict) -> dict[str, Path]:
+                       manifest: dict, requested_trade_date: date | None = None,
+                       universe_fallback: bool = False) -> dict[str, Path]:
     targets = {board: universe_path(board) for board in BOARDS}
     staged = {board: stage_csv(targets[board], pools[board]) for board in BOARDS}
     try:
@@ -191,6 +222,8 @@ def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, 
     current_manifest = {
         "dataset": "four_board_current_universe",
         "as_of_date": as_of.isoformat(),
+        "requested_trade_date": (requested_trade_date or as_of).isoformat(),
+        "universe_fallback": universe_fallback or as_of != (requested_trade_date or as_of),
         "collected_at_beijing": manifest["collected_at_beijing"],
         "source": manifest["source"],
         "daily_snapshot_manifest": str(
@@ -222,16 +255,25 @@ def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, 
     return targets
 
 
-def _reuse_snapshot(root: Path, as_of: date) -> dict[str, object] | None:
+def _reuse_snapshot(root: Path, as_of: date, requested_trade_date: date | None = None,
+                    universe_fallback: bool = False) -> dict[str, object] | None:
     existing = _read_verified_snapshot(root, as_of)
     if existing is None:
         return None
     pools, manifest = existing
-    targets = _activate_snapshot(root, as_of, pools, manifest)
+    requested = requested_trade_date or as_of
+    fallback = universe_fallback or as_of != requested
+    if fallback and (manifest.get("suspension_filter") or {}).get("excluded_count", 0):
+        # Earlier workflow versions modified dated CSVs in place. Re-collect a
+        # filtered fallback snapshot rather than silently omitting resumed names.
+        return None
+    targets = _activate_snapshot(root, as_of, pools, manifest, requested, fallback)
     return {
         "status": "ALREADY_EXISTS",
         "source": manifest["source"],
         "as_of_date": as_of.isoformat(),
+        "requested_trade_date": requested.isoformat(),
+        "universe_fallback": fallback,
         "data_root": str(root),
         "boards": {board: len(pools[board]) for board in BOARDS},
         "files": {board: str(targets[board]) for board in BOARDS},
@@ -250,7 +292,7 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
     )
     root = data_root()
     if requested_date is not None:
-        reused = _reuse_snapshot(root, requested_date)
+        reused = _reuse_snapshot(root, requested_date, requested_date, False)
         if reused is not None:
             return reused
     login, connection_slot = login_with_slot(bs)
@@ -266,10 +308,20 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
         if as_of is None:
             return {"status": "SKIPPED", "reason": "not a trading day", "date": now.date().isoformat()}
         root = data_root()
-        reused = _reuse_snapshot(root, as_of)
+        reused = _reuse_snapshot(root, as_of, requested_date or as_of, False)
         if reused is not None:
             return reused
-        pools = fetch_all(as_of)
+        try:
+            pools = fetch_all(as_of)
+        except UniverseNotPublishedError:
+            if requested_date is None or as_of != requested_date:
+                raise
+            previous = resolve_previous_trading_day(requested_date)
+            reused = _reuse_snapshot(root, previous, requested_date, True)
+            if reused is not None:
+                return reused
+            as_of = previous
+            pools = fetch_all(as_of)
         targets = {board: universe_path(board) for board in BOARDS}
         snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
         snapshot_targets = {board: snapshot_dir / (board + ".csv") for board in BOARDS}
@@ -332,6 +384,8 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
             manifest = {
                 "dataset": "four_board_current_universe",
                 "as_of_date": as_of.isoformat(),
+                "requested_trade_date": (requested_date or as_of).isoformat(),
+                "universe_fallback": as_of != (requested_date or as_of),
                 "collected_at_beijing": datetime.now(BJ).isoformat(),
                 "source": "BaoStock query_all_stock",
                 "daily_snapshot_manifest": str(snapshot_manifest_target.relative_to(root)),
@@ -361,6 +415,8 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
         return {
             "status": "SUCCESS",
             "as_of_date": as_of.isoformat(),
+            "requested_trade_date": (requested_date or as_of).isoformat(),
+            "universe_fallback": as_of != (requested_date or as_of),
             "data_root": str(root),
             "boards": {board: len(pools[board]) for board in BOARDS},
             "files": {board: str(targets[board]) for board in BOARDS},
@@ -376,7 +432,7 @@ def main() -> int:
     requested_date = date.fromisoformat(raw_trade_date.split("..")[-1]) if raw_trade_date else None
     result = refresh(as_of_date=requested_date)
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
-    return 0 if result["status"] == "SUCCESS" else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
+    return 0 if result["status"] in {"SUCCESS", "ALREADY_EXISTS"} else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
 
 
 if __name__ == "__main__":
