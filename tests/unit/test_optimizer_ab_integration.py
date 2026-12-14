@@ -3,6 +3,7 @@ import unittest
 from ashare.research.optimization.daily_v3 import (
     BOARDS, build_events, select_common_sessions, split_signal_dates,
 )
+from ashare.research.replay.daily_v2 import select_common_dates
 
 
 class OptimizerABIntegrationTests(unittest.TestCase):
@@ -103,6 +104,17 @@ class ResearchWalkForwardOrderTests(unittest.TestCase):
 
 
 class OptimizerWindowTests(unittest.TestCase):
+    def test_daily_v2_replay_window_uses_latest_120_dates(self):
+        dates = [f"session-{i:03d}" for i in range(130)]
+        selected = select_common_dates(dates)
+        self.assertEqual(len(selected), 120)
+        self.assertEqual(selected[0], "session-010")
+        self.assertEqual(selected[-1], "session-129")
+
+    def test_daily_v2_replay_rejects_insufficient_coverage(self):
+        with self.assertRaisesRegex(RuntimeError, "Need 120 common trading-date files"):
+            select_common_dates([f"session-{i:03d}" for i in range(119)])
+
     def test_select_common_sessions_uses_latest_120_dates(self):
         dates = [f"session-{i:03d}" for i in range(130)]
         selected = select_common_sessions(dates)
