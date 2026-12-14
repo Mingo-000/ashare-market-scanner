@@ -60,7 +60,9 @@ class SuspensionCalendarTests(unittest.TestCase):
                 self._write_universe(snapshot / f"{board}.csv", rows)
                 self._write_universe(root / "boards" / board / "universe.csv", rows)
 
-            result = filter_staged_universe(root, "2026-12-11")
+            result = filter_staged_universe(root, "2026-12-14", snapshot_date="2026-12-11")
+            self.assertEqual(result["trade_date"], "2026-12-14")
+            self.assertEqual(result["snapshot_date"], "2026-12-11")
             self.assertEqual(result["excluded_count"], 2)
             self.assertEqual(result["board_counts_after_filter"]["main_sh"], 1)
             self.assertEqual(result["board_counts_after_filter"]["chinext"], 1)
@@ -81,7 +83,7 @@ class SuspensionCalendarTests(unittest.TestCase):
             snapshot_manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
             current_manifest = json.loads((root / "universe" / "current_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(snapshot_manifest["suspension_filter"]["excluded_count"], 2)
-            self.assertEqual(current_manifest["suspension_filter"]["trade_date"], "2026-12-11")
+            self.assertEqual(current_manifest["suspension_filter"]["trade_date"], "2026-12-14")
             self.assertTrue((root / "universe" / "suspension_exclusions.json").is_file())
 
     def test_suspension_filter_is_date_bounded(self):
