@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       trade_date:
-        description: "Any completed trading date YYYY-MM-DD, or inclusive date range YYYY-MM-DD..YYYY-MM-DD"
+        description: "Current session date YYYY-MM-DD only; historical Tencent K-lines do not include turnover amount"
         required: false
         type: string
       board_selection:
@@ -129,7 +129,15 @@ jobs:
           asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
           branch_root = asset_root / "test" / os.environ["GITHUB_REF_NAME"]
           requested = os.environ.get("TRADE_DATE", "").strip()
-          target_date = requested.split("..")[-1] if requested else datetime.now(BJ).date().isoformat()
+          today = datetime.now(BJ).date().isoformat()
+          if ".." in requested:
+              raise SystemExit("Tencent 15:30 collection accepts one current-session date only; historical ranges lack Tencent turnover amount.")
+          target_date = requested or today
+          if target_date != today:
+              raise SystemExit(
+                  "Tencent 15:30 full-schema collection is current-session only: historical daily K-lines "
+                  "do not expose turnover amount. No BaoStock or synthetic amount fallback is allowed."
+              )
           target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
           candidates = []
           for manifest_path in branch_root.glob("*/data/data/universe/current_manifest.json"):
