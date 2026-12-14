@@ -1,0 +1,358 @@
+"""Tencent daily-bar collector used by the 15:30 close workflow.
+
+The active collector deliberately has no BaoStock imports or fallback. It reads
+the immutable board universe snapshot prepared before the run, fetches Tencent
+daily K-lines concurrently, and publishes only a complete validated snapshot.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import csv
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+from ashare.providers.tencent import DAILY_KLINE_TIMEOUT, DAILY_KLINE_URL, HEADERS
+from ashare.storage.paths import data_root, results_root
+
+BJ = timezone(timedelta(hours=8))
+BOARDS = ("main_sh", "main_sz", "chinext", "star")
+MINIMUMS = {"main_sh": 1000, "main_sz": 900, "chinext": 900, "star": 400}
+CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount"]
+PRICE_FIELDS = ("open", "high", "low", "close")
+NUMERIC_FIELDS = PRICE_FIELDS + ("volume", "amount")
+MAX_REQUESTS_PER_STOCK = 2
+DEFAULT_FETCH_WORKERS = 12
+MAX_FETCH_WORKERS = 12
+
+
+def fetch_workers() -> int:
+    raw = os.getenv("DAILY_FETCH_WORKERS", str(DEFAULT_FETCH_WORKERS)).strip()
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError("DAILY_FETCH_WORKERS must be an integer") from exc
+    if not 1 <= value <= MAX_FETCH_WORKERS:
+        raise RuntimeError(f"DAILY_FETCH_WORKERS must be between 1 and {MAX_FETCH_WORKERS}")
+    return value
+
+
+def _symbol(stock: dict) -> str:
+    code = str(stock["code"]).strip()
+    if code.startswith(("sh.", "sz.")):
+        prefix, number = code.split(".", 1)
+    else:
+        number = code
+        prefix = "sh" if number.startswith(("60", "68")) else "sz"
+    if prefix not in ("sh", "sz") or not number.isdigit() or len(number) != 6:
+        raise ValueError(f"Unsupported Tencent security code: {code!r}")
+    return prefix + number
+
+
+def _parse_row(row, trade_date: str, stock: dict) -> dict | None:
+    if not isinstance(row, (list, tuple)) or len(row) < 7:
+        return None
+    if str(row[0]).strip()[:10] != trade_date:
+        return None
+    candidate = {
+        "date": trade_date,
+        "code": str(stock["code"]).strip(),
+        "name": str(stock["name"]).strip(),
+        "open": str(row[1]).strip(),
+        "close": str(row[2]).strip(),
+        "high": str(row[3]).strip(),
+        "low": str(row[4]).strip(),
+        "volume": str(row[5]).strip(),
+        "amount": str(row[6]).strip(),
+    }
+    return candidate if _valid_row(candidate, trade_date, stock["code"]) else None
+
+
+def _valid_row(row: dict, trade_date: str, code: str) -> bool:
+    if row.get("date") != trade_date or row.get("code") != code or not str(row.get("name", "")).strip():
+        return False
+    try:
+        values = {key: float(row.get(key, "")) for key in NUMERIC_FIELDS}
+    except (TypeError, ValueError):
+        return False
+    prices = [values[key] for key in PRICE_FIELDS]
+    return (
+        all(math.isfinite(value) and value > 0 for value in prices)
+        and math.isfinite(values["volume"]) and values["volume"] >= 0
+        and math.isfinite(values["amount"]) and values["amount"] >= 0
+        and prices[1] >= max(prices[0], prices[3])
+        and prices[2] <= min(prices[0], prices[3])
+        and prices[1] >= prices[2]
+    )
+
+
+def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
+    """Fetch exactly one Tencent unadjusted daily K-line for a stock/date."""
+    get = http_get or requests.get
+    symbol = _symbol(stock)
+    response = get(
+        DAILY_KLINE_URL,
+        params={"param": f"{symbol},day,,,640"},
+        headers=HEADERS,
+        timeout=DAILY_KLINE_TIMEOUT,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    node = (payload.get("data", {}).get(symbol, {}) or {})
+    raw_rows = node.get("day", []) or []
+    matches = [row for row in raw_rows if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date]
+    if len(matches) != 1:
+        raise ValueError(f"Tencent returned {len(matches)} daily rows for {symbol} on {trade_date}")
+    parsed = _parse_row(matches[0], trade_date, stock)
+    if parsed is None:
+        raise ValueError(f"Tencent daily row is incomplete or invalid for {symbol} on {trade_date}")
+    return parsed
+
+
+def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
+    """Load the immutable, date-stamped four-board universe; never refresh it here."""
+    root = data_root()
+    snapshot_dir = root / "universe" / "daily" / trade_date
+    manifest_path = snapshot_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise RuntimeError(f"Missing date-stamped universe manifest: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("as_of_date") != trade_date:
+        raise RuntimeError(
+            f"Universe manifest date mismatch: expected {trade_date}, got {manifest.get('as_of_date')!r}"
+        )
+    snapshot_path = snapshot_dir / f"{board}.csv"
+    if not snapshot_path.is_file():
+        raise RuntimeError(f"Missing immutable {board} universe snapshot: {snapshot_path}")
+    stocks, seen = [], set()
+    with snapshot_path.open(newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            code = (row.get("code") or "").strip()
+            name = (row.get("name") or "").strip()
+            row_board = (row.get("board") or "").strip()
+            if row_board != board:
+                continue
+            if not code or not name:
+                raise RuntimeError(f"Invalid {board} universe row: {row!r}")
+            if code in seen:
+                raise RuntimeError(f"Duplicate code in {board} universe: {code}")
+            seen.add(code)
+            _symbol({"code": code})
+            stocks.append({"code": code, "name": name, "board": board})
+    stocks.sort(key=lambda item: item["code"])
+    if len(stocks) < MINIMUMS[board]:
+        raise RuntimeError(
+            f"{board} universe unexpectedly small: {len(stocks)} (minimum {MINIMUMS[board]})"
+        )
+    return stocks, {
+        "as_of_date": manifest["as_of_date"],
+        "source_manifest": str(manifest_path),
+        "snapshot_path": str(snapshot_path),
+        "stock_count": len(stocks),
+        "source_provenance": manifest.get("source"),
+    }
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_rows(path: Path) -> list[dict]:
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        return list(csv.DictReader(stream))
+
+
+def _atomic_publish(target: Path, rows: list[dict], expected_codes: set[str], trade_date: str) -> dict:
+    """Stage, verify, back up and atomically publish a complete Tencent snapshot."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    ordered = sorted(rows, key=lambda item: item["code"])
+    if {row["code"] for row in ordered} != expected_codes or len(ordered) != len(expected_codes):
+        raise RuntimeError("Refusing to publish an incomplete or duplicate Tencent daily snapshot")
+    if any(not _valid_row(row, trade_date, row["code"]) for row in ordered):
+        raise RuntimeError("Refusing to publish invalid Tencent daily rows")
+
+    old_sha = _sha256(target) if target.is_file() else None
+    version = datetime.now(BJ).strftime("%Y%m%dT%H%M%S%f%z")
+    backup_path = None
+    if target.is_file():
+        backup_dir = target.parent / ".versions"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_path = backup_dir / f"{trade_date}.{version}.csv"
+        shutil.copy2(target, backup_path)
+        if _sha256(backup_path) != old_sha:
+            raise RuntimeError("Existing daily snapshot backup SHA256 verification failed")
+
+    fd, temp_name = tempfile.mkstemp(prefix=f".{trade_date}.", suffix=".tmp", dir=target.parent)
+    staged = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(ordered)
+            stream.flush()
+            os.fsync(stream.fileno())
+        staged_rows = _read_rows(staged)
+        if len(staged_rows) != len(expected_codes) or any(
+            not _valid_row(row, trade_date, row["code"]) for row in staged_rows
+        ):
+            raise RuntimeError("Staged Tencent snapshot failed read-back validation")
+        os.replace(staged, target)
+    except Exception:
+        staged.unlink(missing_ok=True)
+        raise
+    return {
+        "snapshot_path": str(target),
+        "snapshot_sha256": _sha256(target),
+        "previous_snapshot_sha256": old_sha,
+        "backup_path": str(backup_path) if backup_path else None,
+        "backup_sha256": _sha256(backup_path) if backup_path else None,
+        "persisted_rows": len(ordered),
+    }
+
+
+def collect_board(board: str, trade_date: str, *, workers: int | None = None, fetcher=None) -> dict:
+    if board not in BOARDS:
+        raise ValueError(f"Unsupported board: {board!r}")
+    datetime.strptime(trade_date, "%Y-%m-%d")
+    started = time.monotonic()
+    report_dir = results_root("board-daily-collection")
+    report_path = report_dir / f"{board}_tencent_report.json"
+    failure_path = report_dir / f"{board}_failed_codes.csv"
+    report = {
+        "source": "Tencent Finance daily K-line",
+        "board": board,
+        "trade_date": trade_date,
+        "run_id": os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local",
+        "tested_at_beijing": datetime.now(BJ).isoformat(),
+        "verdict": "FAILED_BEFORE_COMPLETION",
+        "max_requests_per_stock": MAX_REQUESTS_PER_STOCK,
+    }
+    try:
+        stocks, universe_info = load_universe(board, trade_date)
+        worker_count = workers if workers is not None else fetch_workers()
+        if not 1 <= worker_count <= MAX_FETCH_WORKERS:
+            raise ValueError(f"workers must be between 1 and {MAX_FETCH_WORKERS}")
+        request = fetcher or fetch_stock
+        rows_by_code, errors, attempts = {}, {}, {stock["code"]: 0 for stock in stocks}
+
+        def one(stock):
+            return request(stock, trade_date)
+
+        # First wave is concurrent across the complete board universe.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+            futures = {pool.submit(one, stock): stock for stock in stocks}
+            for future in concurrent.futures.as_completed(futures):
+                stock = futures[future]
+                code = stock["code"]
+                attempts[code] += 1
+                try:
+                    rows_by_code[code] = future.result()
+                except Exception as exc:
+                    errors[code] = repr(exc)[:240]
+
+        # One selective retry only for failed/missing/invalid target rows.
+        retry_stocks = [
+            stock for stock in stocks
+            if stock["code"] not in rows_by_code
+            or not _valid_row(rows_by_code[stock["code"]], trade_date, stock["code"])
+        ]
+        if retry_stocks:
+            time.sleep(0.25)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+                futures = {pool.submit(one, stock): stock for stock in retry_stocks}
+                for future in concurrent.futures.as_completed(futures):
+                    stock = futures[future]
+                    code = stock["code"]
+                    attempts[code] += 1
+                    try:
+                        rows_by_code[code] = future.result()
+                        errors.pop(code, None)
+                    except Exception as exc:
+                        errors[code] = repr(exc)[:240]
+
+        expected_codes = {stock["code"] for stock in stocks}
+        valid_rows = [
+            rows_by_code[code] for code in sorted(expected_codes)
+            if code in rows_by_code and _valid_row(rows_by_code[code], trade_date, code)
+        ]
+        valid_codes = {row["code"] for row in valid_rows}
+        failed = [
+            {
+                "trade_date": trade_date, "board": board, "code": stock["code"],
+                "name": stock["name"], "status": "FAIL",
+                "request_count": attempts[stock["code"]],
+                "error": errors.get(stock["code"], "missing_or_invalid_daily_row_after_two_requests"),
+            }
+            for stock in stocks if stock["code"] not in valid_codes
+        ]
+        with failure_path.open("w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(
+                stream,
+                fieldnames=["trade_date", "board", "code", "name", "status", "request_count", "error"],
+            )
+            writer.writeheader()
+            writer.writerows(failed)
+
+        persistence = None
+        if len(valid_codes) == len(expected_codes) and not failed:
+            target = data_root() / "boards" / board / "daily" / f"{trade_date}.csv"
+            persistence = _atomic_publish(target, valid_rows, expected_codes, trade_date)
+            verdict = "PASS_100_PERCENT_COVERAGE"
+        else:
+            verdict = "NEEDS_REVIEW"
+
+        report.update({
+            "verdict": verdict,
+            "universe": universe_info,
+            "universe_count": len(stocks),
+            "processed_stocks": len(stocks),
+            "successful_stocks": len(valid_codes),
+            "failed_code_count": len(failed),
+            "valid_rows": len(valid_rows),
+            "invalid_rows": len(stocks) - len(valid_rows),
+            "stock_session_coverage": round(len(valid_codes) / max(len(expected_codes), 1), 6),
+            "fetch_workers": worker_count,
+            "max_observed_requests_per_stock": max(attempts.values(), default=0),
+            "request_attempts_total": sum(attempts.values()),
+            "retry_count": sum(max(0, value - 1) for value in attempts.values()),
+            "failed_codes_csv": str(failure_path),
+            "persistence": persistence,
+            "errors_sample": [
+                {"code": code, "error": error} for code, error in list(errors.items())[:100]
+            ],
+        })
+    except Exception as exc:
+        report["fatal_error"] = repr(exc)
+        report["verdict"] = "FAILED_BEFORE_COMPLETION"
+    report["elapsed_seconds"] = round(time.monotonic() - started, 2)
+    report["report_path"] = str(report_path)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
+    if report["verdict"] != "PASS_100_PERCENT_COVERAGE":
+        raise SystemExit(f"Tencent {board} daily collection failed: {report['verdict']}")
+    return report
+
+
+def main(board_name: str | None = None, *, as_of_date: str | None = None) -> dict:
+    board = (board_name or os.getenv("BOARD", "")).strip()
+    trade_date = (as_of_date or os.getenv("TRADE_DATE", "")).strip()
+    if not trade_date:
+        trade_date = datetime.now(BJ).date().isoformat()
+    return collect_board(board, trade_date)
+
+
+if __name__ == "__main__":
+    main()
