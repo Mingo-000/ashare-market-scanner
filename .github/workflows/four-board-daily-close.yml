@@ -96,20 +96,24 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json, os, shutil
+          from datetime import datetime, timedelta, timezone
           from pathlib import Path
+          BJ = timezone(timedelta(hours=8))
 
           asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
           branch_root = asset_root / "test" / os.environ["GITHUB_REF_NAME"]
           requested = os.environ.get("TRADE_DATE", "").strip()
-          if requested:
-              requested = requested.split("..")[-1]
+          target_date = requested.split("..")[-1] if requested else datetime.now(BJ).date().isoformat()
+          target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
           candidates = []
           for manifest_path in branch_root.glob("*/data/data/universe/current_manifest.json"):
               source_root = manifest_path.parents[1]
               try:
                   current = json.loads(manifest_path.read_text(encoding="utf-8"))
                   as_of = str(current.get("as_of_date") or "")
-                  if requested and as_of != requested:
+                  snapshot_day = datetime.strptime(as_of, "%Y-%m-%d").date()
+                  age_days = (target_day - snapshot_day).days
+                  if age_days < 0 or age_days > 7:
                       continue
                   snapshot_rel = current.get("daily_snapshot_manifest")
                   snapshot_manifest = source_root / snapshot_rel if snapshot_rel else (
@@ -151,12 +155,14 @@ jobs:
                       target_dir.mkdir(parents=True, exist_ok=True)
                       shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"TRADE_DATE={as_of}\n")
+              env.write(f"TRADE_DATE={target_date}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"trade_date={as_of}\n")
+              output.write(f"trade_date={target_date}\n")
           print(json.dumps({
               "status": "STAGED_READ_ONLY_UNIVERSE",
-              "as_of_date": as_of,
+              "target_trade_date": target_date,
+              "universe_as_of_date": as_of,
+              "universe_age_days": (target_day - datetime.strptime(as_of, "%Y-%m-%d").date()).days,
               "source_data_root": str(source_root),
               "source_provenance": source_manifest.get("source"),
               "destination_data_root": str(destination),
