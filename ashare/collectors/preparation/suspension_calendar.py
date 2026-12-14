@@ -132,7 +132,7 @@ def filter_staged_universe(
                 if daily_codes != current_codes:
                     raise RuntimeError(f"Current and dated universe disagree for {board}")
             output = root / "universe" / "suspension_exclusions.json"
-            output.write_text(json.dumps(existing_filter, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            output.write_text(json.dumps(existing_filter, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             return existing_filter
     suspended = suspensions_on(trade_date, registry_path)
     snapshot_dir = root / "universe" / "daily" / snapshot_date
