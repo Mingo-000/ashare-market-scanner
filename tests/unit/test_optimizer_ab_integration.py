@@ -91,9 +91,6 @@ class OptimizerABIntegrationTests(unittest.TestCase):
         self.assertFalse(events[0]["pattern_B"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 # Included in the canonical cloud validation command via this research integration module.
 from tests.unit.test_research_foundation import ResearchFoundationTests
 
@@ -126,3 +123,7 @@ class OptimizerWindowTests(unittest.TestCase):
     def test_split_rejects_insufficient_training_window(self):
         with self.assertRaisesRegex(RuntimeError, "at least 35 training signal dates"):
             split_signal_dates([f"signal-{i:03d}" for i in range(54)])
+
+
+if __name__ == "__main__":
+    unittest.main()
