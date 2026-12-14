@@ -72,7 +72,17 @@ def send_email(draft):
 
 
 def main():
-    date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
+    raw_trade_date = os.getenv("TRADE_DATE", "").strip()
+    if raw_trade_date:
+        date = raw_trade_date
+    else:
+        manifest_path = data_root() / "universe" / "current_manifest.json"
+        if not manifest_path.is_file():
+            raise RuntimeError("TRADE_DATE is unset and current universe manifest is unavailable")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        date = str(manifest.get("as_of_date") or "")
+        if not date:
+            raise RuntimeError("Current universe manifest has no as_of_date")
     identity = current_run_identity()
     run_id = identity["run_id"]
     run_attempt = identity["run_attempt"]
