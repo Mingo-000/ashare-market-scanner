@@ -48,7 +48,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
         row = collector.fetch_historical_kline(stock, "2026-12-11", http_get=fake_get)
-        self.assertEqual(seen["params"]["param"], "sh600000,day,2026-01-01,2027-12-31,640,")
+        self.assertEqual(seen["params"]["param"], "sh600000,day,,2026-12-11,640,")
         self.assertEqual(row["volume"], "100000")
         self.assertEqual(row["amount"], "102000000")
         self.assertTrue(collector._valid_row(row, "2026-12-11", "sh.600000"))
