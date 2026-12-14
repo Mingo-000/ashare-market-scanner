@@ -69,6 +69,32 @@ jobs:
           python -m py_compile ashare/collectors/tencent_daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
 
+      - name: Live Tencent quote endpoint smoke test (read-only, one symbol)
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-quote-smoke]') }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          from ashare.collectors.tencent_daily import fetch_current_quote
+          bj = timezone(timedelta(hours=8))
+          trade_date = datetime.now(bj).date().isoformat()
+          row = fetch_current_quote(
+              {"code": "sh.600000", "name": "浦发银行"},
+              trade_date,
+              require_close=False,
+          )
+          if not row.get("amount") or float(row["amount"]) <= 0:
+              raise SystemExit("Tencent quote endpoint did not provide a positive same-day turnover amount")
+          print({
+              "status": "LIVE_TENCENT_QUOTE_SMOKE_PASS",
+              "trade_date": trade_date,
+              "code": row["code"],
+              "close": row["close"],
+              "volume_shares": row["volume"],
+              "amount_cny": row["amount"],
+          })
+          PY
+
   prepare-universe:
     needs: [bootstrap]
     outputs:
