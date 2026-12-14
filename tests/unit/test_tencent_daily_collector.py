@@ -154,7 +154,14 @@ class TencentDailyCollectorTests(unittest.TestCase):
             return FakeResponse()
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
-        with patch.object(collector.datetime, "now", return_value=collector.datetime(2026, 12, 14, 15, 30, tzinfo=collector.BJ)):
+        real_datetime = collector.datetime
+
+        class FrozenDateTime(real_datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return real_datetime(2026, 12, 14, 15, 30, tzinfo=tz)
+
+        with patch.object(collector, "datetime", FrozenDateTime):
             row = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
             self.assertEqual(row["amount"], "102000000")
             with self.assertRaisesRegex(ValueError, "current-session only"):
