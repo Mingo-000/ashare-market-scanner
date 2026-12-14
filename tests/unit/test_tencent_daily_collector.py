@@ -30,6 +30,34 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(parsed["amount"], "10200")
         self.assertTrue(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
 
+    def test_fetch_stock_uses_tencent_daily_endpoint_and_maps_fields(self):
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {
+                    "data": {
+                        "sh600000": {
+                            "day": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "10200"]]
+                        }
+                    }
+                }
+
+        seen = {}
+
+        def fake_get(url, **kwargs):
+            seen["url"] = url
+            seen.update(kwargs)
+            return FakeResponse()
+
+        stock = {"code": "sh.600000", "name": "浦发银行"}
+        row = collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+        self.assertEqual(seen["params"]["param"], "sh600000,day,,,640")
+        self.assertEqual(row["volume"], "1000")
+        self.assertEqual(row["amount"], "10200")
+        self.assertEqual(row["close"], "10.2")
+
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
