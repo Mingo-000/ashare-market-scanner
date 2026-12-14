@@ -138,3 +138,4 @@
 - Corrected the three regression-test assertions found in the live cloud run; rerunning compile/unit tests and the read-only Tencent quote smoke.
 - The expanded 44-test suite found one stale expected error-message assertion; corrected it and rerunning full offline plus live quote smoke.
 - Offline 44-test suite and live Tencent quote smoke passed; separately verifying current-date universe staging without starting pre-close collection.
+- Switched historical Tencent bars to newfqkline, which exposes turnover amount; live historical smoke now checks both a main-board stock and a STAR stock for unit normalization.
