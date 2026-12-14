@@ -234,6 +234,24 @@ def fetch_one(ak, stock, trade_date, collected_at):
     }
 
 
+
+def build_failure_rows(trade_date, stock_audits):
+    """Return only stocks whose standardized final 09:26 record is not complete."""
+    return [
+        {
+            "trade_date": trade_date,
+            "board": row.get("board", ""),
+            "code": str(row.get("code", "")).zfill(6),
+            "name": row.get("name", ""),
+            "status": row.get("data_status", "FAIL"),
+            "attempts": row.get("attempts", 0),
+            "error": row.get("error", row.get("last_request_error", "")),
+        }
+        for row in stock_audits
+        if row.get("data_status", "FAIL") != "COMPLETE"
+    ]
+
+
 def main(trade_date: str | None = None):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     trade_date = trade_date or os.getenv("TRADE_DATE", now_bj().strftime("%Y-%m-%d"))
@@ -340,10 +358,13 @@ def main(trade_date: str | None = None):
         "pool_file": str(pool_path.relative_to(DATA_ROOT)),
         "stock_audits": stock_audits,
     }
-    failure_rows = [{"trade_date": trade_date, "board": x.get("board",""), "code": str(x.get("code","")).zfill(6),
-        "name": x.get("name",""), "status": x.get("data_status",x.get("status","FAIL")),
-        "attempts": x.get("attempts",0), "error": x.get("error",x.get("last_request_error",""))}
-        for x in stock_audits if x.get("data_status") != "COMPLETE"]
+    final_status_by_code = {
+        str(stock.get("code", "")).zfill(6): record.get("row_status", "FAIL")
+        for stock, record in zip(pool, final_result_records)
+    }
+    for audit_row in stock_audits:
+        audit_row["data_status"] = final_status_by_code.get(str(audit_row.get("code", "")).zfill(6), "FAIL")
+    failure_rows = build_failure_rows(trade_date, stock_audits)
     failure_csv_path = OUT_DIR / f"{trade_date}_failed_codes.csv"
     pd.DataFrame(failure_rows, columns=["trade_date","board","code","name","status","attempts","error"]).to_csv(failure_csv_path,index=False,encoding="utf-8-sig")
     report["failed_codes_csv"] = str(failure_csv_path.relative_to(DATA_ROOT))

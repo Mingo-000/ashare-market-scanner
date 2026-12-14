@@ -395,7 +395,8 @@ def run_auction_analysis(trade_date: str | None = None) -> dict:
     result = {
         "trade_date": trade_date, "signal_date": signal_date, "status": overall_status,
         "record_count": len(final_records), "analyzed_count": len(combined),
-        "market_context_status": market_status, "missing_sources": final_missing_sources,
+        "market_context_status": market_status, "data_quality_status": data_quality_status,
+        "missing_sources": final_missing_sources,
         "json_file": str(json_path), "csv_file": str(csv_path), "manifest_file": str(manifest_path),
         "notification": notification_status, "backtest": "NOT_RUN_BY_DESIGN",
         "report_dir": str(report_out), "report_quality": quality_status,
