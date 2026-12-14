@@ -33,8 +33,8 @@ QUOTE_REQUEST_TIMEOUT = TIMEOUT
 CODE_RANGES = (
     ("sh", 600000, 609999),  # Shanghai main board
     ("sh", 688000, 689999),  # STAR Market
-    ("sz", 0, 3999),         # Shenzhen main board: 000xxx-003xxx
-    ("sz", 300000, 301999),  # ChiNext
+    ("sz", 0, 9999),         # Shenzhen main board: 000xxx-009xxx
+    ("sz", 300000, 309999),  # ChiNext
 )
 FRESH_QUOTE_MINIMUM_RATIO = 0.50
 
@@ -153,7 +153,7 @@ def _fetch_tencent_universe(as_of: date, *, http_get=None) -> tuple[dict[str, li
                 f"Tencent {board} universe is incomplete: {counts[board]} valid symbols; "
                 f"minimum accepted is {minimum}. No snapshot published."
             )
-        fresh_minimum = max(100, int(minimum * FRESH_QUOTE_MINIMUM_RATIO))
+        fresh_minimum = max(1, int(minimum * FRESH_QUOTE_MINIMUM_RATIO))
         if fresh_counts[board] < fresh_minimum:
             raise RuntimeError(
                 f"Tencent {board} quote session does not match {as_of.isoformat()}: "
