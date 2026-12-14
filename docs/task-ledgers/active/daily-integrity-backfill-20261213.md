@@ -132,3 +132,4 @@
 ## Tencent 15:30 integration validation
 - Offline compile and focused regression suite passed on the cloud runner (41 tests).
 - Starting isolated end-to-end validation against the previously generated 2026-12-11 four-board universe snapshot; Tencent is the only daily-bar source, email and external archive are disabled.
+- Offline validation re-run after workflow-expression correction passed; launching the isolated four-board Tencent integration chain with email and external archive disabled.
