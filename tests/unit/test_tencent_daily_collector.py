@@ -15,20 +15,21 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(collector._symbol({"code": "sh.600000"}), "sh600000")
         self.assertEqual(collector._symbol({"code": "sz.300001"}), "sz300001")
 
-    def test_row_parser_requires_amount_and_valid_ohlc(self):
+    def test_row_parser_marks_historical_amount_unavailable_without_synthesizing_it(self):
         stock = {"code": "sh.600000", "name": "浦发银行"}
-        self.assertIsNone(
-            collector._parse_row(
-                ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"],
-                "2026-12-11", stock,
-            )
-        )
         parsed = collector._parse_row(
-            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "10200"],
+            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"],
             "2026-12-11", stock,
         )
-        self.assertEqual(parsed["amount"], "10200")
-        self.assertTrue(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
+        self.assertEqual(parsed["volume"], "100000")
+        self.assertEqual(parsed["amount"], "")
+        self.assertFalse(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
+        # An optional seventh Tencent field is not a documented turnover amount.
+        row_with_extra = collector._parse_row(
+            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "7.2"],
+            "2026-12-11", stock,
+        )
+        self.assertEqual(row_with_extra["amount"], "")
 
     def test_fetch_stock_uses_tencent_daily_endpoint_and_maps_fields(self):
         class FakeResponse:
@@ -39,7 +40,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 return {
                     "data": {
                         "sh600000": {
-                            "day": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "10200"]]
+                            "qfqday": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"]]
                         }
                     }
                 }
@@ -54,8 +55,8 @@ class TencentDailyCollectorTests(unittest.TestCase):
         stock = {"code": "sh.600000", "name": "浦发银行"}
         row = collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
         self.assertEqual(seen["params"]["param"], "sh600000,day,,,640")
-        self.assertEqual(row["volume"], "1000")
-        self.assertEqual(row["amount"], "10200")
+        self.assertEqual(row["volume"], "100000")
+        self.assertEqual(row["amount"], "")
         self.assertEqual(row["close"], "10.2")
 
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
