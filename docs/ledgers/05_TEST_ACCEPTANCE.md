@@ -1,6 +1,6 @@
 # 05｜测试与验收｜领域台账
 
-更新日期：2026-12-12（北京时间）
+更新日期：2026-12-14（北京时间）
 
 ## 1. 职责范围
 
@@ -18,7 +18,7 @@
 ## 3. 最近正式结论
 
 - 2026-12-12：PR #51（仓库轻量化及移除过期状态逻辑）已合并main。其14:40 `validation_only=true`验证Run为[48950275471](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/48950275471)，执行编译和专项离线测试；该Run未采集数据、未分析、未发送邮件、未归档。
-- 上述结论只覆盖PR #51对应的代码验证，不代表09:26、09:45、15:30已完成该版本的专项验证，也不代表14:40完整真实业务链路已由该validation-only Run验收。
+- 2026-12-14：PR #57（688130停牌登记补录与日期边界回归）已合并，Merge SHA `9cf476fb52fb56f55b87f82f3e9c11ab5e8b087b`。合并后的15:30 Run #171（Attempt 1，workflow_dispatch）在该SHA上完成且结论为success：[Run #171](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49242284517)。`prepare-universe`日志确认2026-12-14过滤登记停牌的688130；STAR板块607/607、覆盖率100%，四板块日线、竞价池和收盘分析任务均成功。该Run执行的是完整业务链路，`validation-only`分支为skipped，不将其描述为独立离线单测Run。用户另确认代码验证现已通过。
 
 ## 4. 当前重要事项
 
