@@ -116,7 +116,7 @@ def filter_staged_universe(
     snapshot_date: str | None = None,
     registry_path: str | Path | None = None,
 ) -> dict:
-    """Filter only the run-staged universe copy; never mutates the source snapshot."""
+    """Apply official date-effective exclusions to the selected dated universe snapshot."""
     root = Path(universe_root)
     snapshot_date = snapshot_date or trade_date
     snapshot_manifest_path = root / "universe" / "daily" / snapshot_date / "manifest.json"
