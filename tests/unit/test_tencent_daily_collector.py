@@ -53,6 +53,20 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(row["amount"], "102000000")
         self.assertTrue(collector._valid_row(row, "2026-12-11", "sh.600000"))
 
+    def test_historical_parser_falls_back_when_unadjusted_series_omits_target(self):
+        class FakeResponse:
+            text = 'kline_day={"data":{"sz301611":{"day":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"]],"qfqday":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"],["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+
+            def raise_for_status(self):
+                return None
+
+        stock = {"code": "sz.301611", "name": "珂玛科技"}
+        row = collector.fetch_historical_kline(
+            stock, "2026-12-11", http_get=lambda *args, **kwargs: FakeResponse()
+        )
+        self.assertEqual(row["date"], "2026-12-11")
+        self.assertEqual(row["amount"], "102000000")
+
     def test_current_quote_parser_reads_real_amount_and_requires_close_timestamp(self):
         class FakeResponse:
             encoding = None
