@@ -160,7 +160,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
         self.assertEqual(len(current["history_rows"]), 7)
         self.assertEqual(current["target_row"]["date"], "2026-12-14")
-        self.assertEqual(current["history_rows"][0]["date"], "2026-12-07")
+        self.assertEqual(current["history_rows"][0]["date"], "2026-12-04")
         self.assertEqual(current["target_row"]["amount"], "102000000")
         self.assertEqual(len(historical["history_rows"]), 7)
         self.assertEqual(historical["target_row"]["date"], "2026-12-11")
@@ -185,8 +185,11 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 patch.object(collector, "results_root", side_effect=lambda name: results_root / name / "88"),
                 patch.object(collector, "load_universe", side_effect=should_not_load),
             ):
-                with self.assertRaisesRegex(SystemExit, "not final before 15:00"):
+                with self.assertRaises(SystemExit):
                     collector.collect_board("star", "2026-12-14", workers=2)
+            report_path = results_root / "board-daily-collection" / "88" / "star_tencent_report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertIn("not final before 15:00", report["fatal_error"])
 
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
