@@ -10,7 +10,7 @@ class StoragePathsTests(unittest.TestCase):
     def setUp(self):
         self.saved = dict(os.environ)
         for key in ("ASHARE_RUNTIME_MODE", "ASHARE_DATA_ROOT", "ASHARE_RESULTS_ROOT",
-                    "ASHARE_RESEARCH_ROOT", "ASHARE_DIAGNOSTICS_ROOT", "ASHARE_CLOUD_ASSET_ROOT",
+                    "ASHARE_RESEARCH_ROOT", "ASHARE_SIMULATIONS_ROOT", "ASHARE_DIAGNOSTICS_ROOT", "ASHARE_CLOUD_ASSET_ROOT",
                     "ASHARE_STORAGE_BACKEND", "ASHARE_STORAGE_REQUIRE_MOUNT", "ASHARE_TASK",
                     "ASHARE_RUN_ID", "ASHARE_EXPERIMENT_ID", "GITHUB_ACTIONS", "RUNNER_ENVIRONMENT"):
             os.environ.pop(key, None)
@@ -107,6 +107,21 @@ class StoragePathsTests(unittest.TestCase):
     def test_result_namespace_cannot_escape_root(self):
         with self.assertRaises(ValueError):
             paths.results_root("../outside")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+    def test_simulation_path_is_experiment_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["ASHARE_SIMULATIONS_ROOT"] = tmp
+            importlib.reload(paths)
+            self.assertEqual(paths.simulations_root("experiment-123"), Path(tmp) / "experiment-123")
+
+    def test_simulation_identifier_cannot_escape_root(self):
+        with self.assertRaises(ValueError):
+            paths.simulations_root("../outside")
 
 
 if __name__ == "__main__":
