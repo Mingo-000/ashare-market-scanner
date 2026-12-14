@@ -143,3 +143,4 @@
 - The push-triggered full chain was inadvertently started before the closing window and correctly rejected the 11:24 Tencent quote timestamp; the read-only historical newfqkline smoke is being rerun separately.
 - Added read-only staging of prior daily history into the run-scoped data root so close-analysis and auction-pool retain their five-session inputs without invoking BaoStock.
 - Tencent daily collector now persists the target session plus six preceding Tencent newfqkline sessions in the run-isolated data root; this is required by the daily-close feature set and prior-session auction pool. No canonical historical data is copied into the test run.
+- Read-only history staging passed with 130-131 prior sessions per board; launching the full four-board Tencent historical integration chain for the verified 2026-12-11 universe date. Feature-branch email and external archive remain disabled.
