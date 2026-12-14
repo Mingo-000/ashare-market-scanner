@@ -161,7 +161,10 @@ def _read_verified_snapshot(root: Path, as_of: date) -> tuple[dict[str, list[dic
                 if code in seen:
                     raise ValueError(f"duplicate {board} snapshot code: {code}")
                 seen.add(code)
-            expected_count = (manifest.get("files") or {}).get(board, {}).get("stock_count")
+            suspension_counts = (manifest.get("suspension_filter") or {}).get("board_counts_after_filter", {})
+            expected_count = suspension_counts.get(
+                board, (manifest.get("files") or {}).get(board, {}).get("stock_count")
+            )
             if expected_count is not None and int(expected_count) != len(rows):
                 raise ValueError(f"{board} snapshot count does not match its manifest")
             if len(rows) < MINIMUMS[board]:
