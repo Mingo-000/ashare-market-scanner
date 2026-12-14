@@ -34,17 +34,10 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
     def test_historical_newfqkline_parser_extracts_amount_and_normalizes_volume(self):
         class FakeResponse:
+            text = 'kline_day={"data":{"sh600000":{"day":[["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+
             def raise_for_status(self):
                 return None
-
-            def json(self):
-                return {
-                    "data": {
-                        "sh600000": {
-                            "day": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "0", "1.2", "10200"]]
-                        }
-                    }
-                }
 
         seen = {}
 
@@ -127,7 +120,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(info["as_of_date"], "2026-12-11")
             self.assertEqual(info["age_days"], 3)
 
-    def test_fetch_stock_uses_current_quote_and_rejects_historical_amount_gap(self):
+    def test_fetch_stock_routes_current_quote_and_historical_newfqkline(self):
         fields = [""] * 50
         fields[1] = "浦发银行"
         fields[2] = "600000"
@@ -140,9 +133,13 @@ class TencentDailyCollectorTests(unittest.TestCase):
         fields[37] = "10200"
         payload = "v_sh600000=\"" + "~".join(fields) + "\";"
 
+        historical_payload = 'kline_day={"data":{"sh600000":{"day":[["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+
         class FakeResponse:
             encoding = None
-            text = payload
+
+            def __init__(self, text):
+                self.text = text
 
             def raise_for_status(self):
                 return None
@@ -151,7 +148,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
         def fake_get(url, **kwargs):
             calls.append(url)
-            return FakeResponse()
+            return FakeResponse(payload if url.endswith("sh600000") else historical_payload)
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
         real_datetime = collector.datetime
@@ -162,11 +159,11 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 return real_datetime(2026, 12, 14, 15, 30, tzinfo=tz)
 
         with patch.object(collector, "datetime", FrozenDateTime):
-            row = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
-            self.assertEqual(row["amount"], "102000000")
-            with self.assertRaisesRegex(ValueError, "does not provide turnover amount"):
-                collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
-        self.assertEqual(len(calls), 1)
+            current = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
+            historical = collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+        self.assertEqual(current["amount"], "102000000")
+        self.assertEqual(historical["amount"], "102000000")
+        self.assertEqual(len(calls), 2)
 
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
