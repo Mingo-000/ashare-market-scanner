@@ -18,6 +18,10 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
 BOARDS=("main_sh","main_sz","star","chinext")
+COMMON_SESSION_WINDOW=120
+FEATURE_WARMUP_SESSIONS=5
+OOS_SIGNAL_SESSIONS=20
+MIN_TRAIN_SIGNAL_SESSIONS=35
 OUT=None
 WORKER_EVENTS=None
 WORKER_DATES=None
@@ -47,6 +51,22 @@ def n(row,key,default=None):
         return default
 
 
+def select_common_sessions(common_dates,window=COMMON_SESSION_WINDOW):
+    """Keep the most recent common trading sessions required by the research window."""
+    if len(common_dates)<window:
+        raise RuntimeError("Need %d common trading dates, found %d"%(window,len(common_dates)))
+    return list(common_dates[-window:])
+
+
+def split_signal_dates(signal_dates,oos_sessions=OOS_SIGNAL_SESSIONS):
+    """Reserve the latest signal sessions as untouched out-of-sample data."""
+    split=len(signal_dates)-oos_sessions
+    if split<MIN_TRAIN_SIGNAL_SESSIONS:
+        raise RuntimeError("Need at least %d training signal dates plus %d out-of-sample dates; found %d"%
+                           (MIN_TRAIN_SIGNAL_SESSIONS,oos_sessions,len(signal_dates)))
+    return split
+
+
 def load():
     board_data={}; date_sets=[]; source_files={}
     for board in BOARDS:
@@ -72,8 +92,7 @@ def load():
             stocks[code][day]=r
         board_data[board]=stocks
     common=sorted(set.intersection(*date_sets))
-    if len(common)<60: raise RuntimeError("Need 60 common dates, found %d"%len(common))
-    return board_data,common[-60:],fingerprint_source_files(source_files)
+    return board_data,select_common_sessions(common),fingerprint_source_files(source_files)
 
 def build_context(board_data,dates):
     return build_market_context(board_data,dates)
@@ -178,19 +197,22 @@ def eval_config(config):
 
 def main():
     board_data,dates,source_versions=load()
+    signal_dates=dates[FEATURE_WARMUP_SESSIONS:]
+    split=split_signal_dates(signal_dates)
     board_records={board:[row for by_day in board_data[board].values() for row in by_day.values()] for board in BOARDS}
-    prepared=prepare_dataset(dataset_id="hybrid-55day-v3",board_records=board_records,
-        source_versions={**source_versions,"analysis_daily_loader":"ashare.analysis.data_access.daily_bars","window":"60-common-sessions"},
+    prepared=prepare_dataset(dataset_id="hybrid-120session-v3",board_records=board_records,
+        source_versions={**source_versions,"analysis_daily_loader":"ashare.analysis.data_access.daily_bars","window":"120-common-sessions"},
         start_date=dates[0],end_date=dates[-1],data_families=("daily_bars","amount_turnover"),point_in_time_policy="signal-date-only; forward-labels-separated")
     strategy=get_strategy("daily_replay")
     import hashlib
     candidate_space_sha=hashlib.sha256(json.dumps({"profiles":PROFILES,"search_seed":20261202,"parameter_sets_per_path":3000},sort_keys=True).encode()).hexdigest()
-    experiment=start_experiment("hybrid-55day-v3",metadata={
+    experiment=start_experiment("hybrid-120session-v3",metadata={
         "dataset_manifest_sha256":prepared["manifest_sha256"],"strategy_id":"daily_replay",
         "strategy_version":strategy.version,"parameter_version":"research_candidate_space_v1",
         "parameter_sha256":candidate_space_sha,"execution_model_version":"daily_v3_daily_bar_proxy_v1",
         "date_range":[dates[0],dates[-1]],"readiness":prepared["readiness"],"random_seed":20261202,
-        "train_window":"first 35 signal sessions","out_of_sample_window":"remaining signal sessions"})
+        "train_window":"first %d signal sessions"%split,
+        "out_of_sample_window":"last %d signal sessions"%(len(signal_dates)-split)})
     try:
         out=experiment["output_dir"]
         (out/"dataset_manifest.json").write_text(json.dumps({**prepared["manifest"].payload(),"sha256":prepared["manifest_sha256"],"readiness":prepared["readiness"],"diagnostics":prepared["diagnostics"]},ensure_ascii=False,indent=2,default=str),encoding="utf-8")
@@ -199,9 +221,6 @@ def main():
             raise RuntimeError("Research dataset readiness BLOCKED: "+json.dumps(prepared["readiness"],ensure_ascii=False))
         contexts,context_rows=build_context(board_data,dates)
         events=build_events(board_data,dates,contexts)
-        signal_dates=dates[5:]
-        split=35
-        if len(signal_dates)<=split+5: raise RuntimeError("Not enough signal dates for train/test split")
         all_results=[]
         worker_count=max(1,min(4,os.cpu_count() or 2))
         for path in ("same_day_close","limit_up_next_open"):
@@ -234,10 +253,10 @@ def main():
                  "event_count_by_path":{p:sum(e["path"]==p for e in events) for p in ("same_day_close","limit_up_next_open")},
                  "parameter_sets_per_path":3000,"parallel_workers":worker_count,
                  "cost_assumption":"10bps slippage each side; commission 0.03% each side; stamp duty 0.05% sell; transfer 0.001% each side",
-                 "selection_rule":"rank by training-window composite only; final 20 signal dates are untouched out-of-sample",
+                 "selection_rule":"rank by training-window composite only; final %d signal dates are untouched out-of-sample"%(len(signal_dates)-split),
                  "best_by_path":best,
                  "data_limits":["Four-board breadth/median return/volume and amount-turnover changes are cross-sectional proxies, not official index or net fund-flow data.",
-                                "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 60-session stock CSV dataset; no concept-level result is claimed.",
+                                "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 120-session stock CSV dataset; no concept-level result is claimed.",
                                 "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
         write_json_report(out/"v3_summary.json",summary)
         report=render_optimizer_markdown(dates,signal_dates,split,worker_count,best)
