@@ -122,14 +122,14 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 stock, "2026-12-14", require_close=True,
             )
 
-    def test_load_universe_requires_exact_date_tencent_snapshot(self):
+    def test_load_universe_requires_exact_date_baostock_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             snapshot = root / "universe" / "daily" / "2026-12-14"
             snapshot.mkdir(parents=True)
             manifest = {
                 "as_of_date": "2026-12-14",
-                "source": "Tencent Finance qt.gtimg.cn batch quotes",
+                "source": "BaoStock query_all_stock",
                 "files": {"star": {"stock_count": 1}},
             }
             (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -155,7 +155,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             snapshot.mkdir(parents=True)
             (snapshot / "manifest.json").write_text(json.dumps({
                 "as_of_date": "2026-12-11",
-                "source": "Tencent Finance qt.gtimg.cn batch quotes",
+                "source": "BaoStock query_all_stock",
             }), encoding="utf-8")
             with (
                 patch.object(collector, "universe_data_root", return_value=root),
@@ -164,22 +164,23 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "No exact-date universe snapshot"):
                     collector.load_universe("star", "2026-12-14")
 
-    def test_load_universe_rejects_baostock_provenance(self):
+    def test_load_universe_rejects_tencent_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             snapshot = root / "universe" / "daily" / "2026-12-14"
             snapshot.mkdir(parents=True)
             (snapshot / "manifest.json").write_text(json.dumps({
                 "as_of_date": "2026-12-14",
-                "source": "BaoStock query_all_stock",
+                "source": "Tencent Finance qt.gtimg.cn batch quotes",
                 "files": {"star": {"stock_count": 1}},
             }), encoding="utf-8")
             with (
                 patch.object(collector, "universe_data_root", return_value=root),
                 patch.dict(collector.MINIMUMS, {"star": 1}),
             ):
-                with self.assertRaisesRegex(RuntimeError, "requires a Tencent-sourced universe"):
+                with self.assertRaisesRegex(RuntimeError, "requires a BaoStock-sourced universe"):
                     collector.load_universe("star", "2026-12-14")
+
     def test_fetch_stock_history_returns_seven_sessions_for_current_and_historical_dates(self):
         history_dates = [
             "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",
