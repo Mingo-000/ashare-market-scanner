@@ -1,0 +1,120 @@
+name: "06 Quant Research - Strategy Optimization"
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: "Validation only, or run the full isolated research optimization"
+        required: true
+        type: choice
+        options:
+          - validation_only
+          - research
+        default: validation_only
+      confirm_research:
+        description: "Explicitly authorize this run to read historical daily bars and write isolated research/simulation outputs"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strategy-optimization-research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ github.ref }}
+
+  research:
+    needs: [bootstrap]
+    if: ${{ needs.bootstrap.result == 'success' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 180
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESEARCH_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
+      ASHARE_SIMULATIONS_ROOT: ${{ format('{0}/runtime/simulations/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
+      ASHARE_CODE_SHA: ${{ github.sha }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Enforce dedicated branch and storage boundaries
+        env:
+          RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$RUN_REF" = "refs/heads/research/strategy-optimization-runner" || {
+            echo "::error::This research workflow is restricted to research/strategy-optimization-runner"
+            exit 1
+          }
+          test "$ASHARE_STORAGE_BACKEND" = "filesystem" || {
+            echo "::error::Only the approved filesystem backend is supported"
+            exit 1
+          }
+          test -d "$ASHARE_CLOUD_ASSET_ROOT" || {
+            echo "::error::Cloud asset root is unavailable"
+            exit 1
+          }
+          test -d "$ASHARE_DATA_ROOT" || {
+            echo "::error::Canonical historical data root is unavailable"
+            exit 1
+          }
+          case "$ASHARE_RESEARCH_ROOT" in
+            "$ASHARE_CLOUD_ASSET_ROOT"/runtime/research/strategy-optimization-runner/*) ;;
+            *) echo "::error::Research output path escaped its dedicated runtime/research namespace"; exit 1 ;;
+          esac
+          case "$ASHARE_SIMULATIONS_ROOT" in
+            "$ASHARE_CLOUD_ASSET_ROOT"/runtime/simulations/strategy-optimization-runner/*) ;;
+            *) echo "::error::Simulation output path escaped its dedicated runtime/simulations namespace"; exit 1 ;;
+          esac
+          mkdir -p "$ASHARE_RESEARCH_ROOT" "$ASHARE_SIMULATIONS_ROOT"
+          echo "Historical daily data is an input-only path; no collection, backfill, or data-write command is invoked."
+      - name: Activate persistent Tencent Cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Verify runtime and compile research modules
+        run: |
+          set -euo pipefail
+          python --version
+          python -c "import sys; assert sys.version_info[:2] == (3, 11), sys.version"
+          python -m py_compile \
+            ashare/research/optimization/daily_v3.py \
+            ashare/research/backtest/daily_v3.py \
+            ashare/research/replay/execution.py \
+            ashare/research/replay/exit_policies.py \
+            ashare/storage/paths.py
+      - name: Run focused offline research tests
+        run: |
+          set -euo pipefail
+          python -m unittest \
+            tests.unit.test_optimizer_ab_integration \
+            tests.unit.test_optimizer_market_context_features \
+            tests.unit.test_research_reporting \
+            tests.unit.test_storage_paths \
+            tests.unit.test_research_foundation
+      - name: Require explicit authorization for a full research run
+        if: ${{ inputs.run_mode == 'research' }}
+        env:
+          CONFIRM_RESEARCH: ${{ inputs.confirm_research }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_RESEARCH" = "true" || {
+            echo "::error::Select confirm_research=true before starting historical optimization"
+            exit 1
+          }
+      - name: Run isolated 120-session strategy optimization
+        if: ${{ inputs.run_mode == 'research' && inputs.confirm_research }}
+        run: python -m ashare.research.optimization.daily_v3
