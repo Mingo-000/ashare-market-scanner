@@ -135,6 +135,24 @@ def research_root(experiment_id: str | None = None) -> Path:
     return path
 
 
+def simulations_root(simulation_id: str | None = None) -> Path:
+    """Return a unique, persistent root for research backtest/simulation artifacts."""
+    if is_cloud_runtime():
+        cloud_asset_root()
+    configured = _absolute_env_path("ASHARE_SIMULATIONS_ROOT")
+    base = configured or (
+        _cloud_path("runtime", "simulations") if is_cloud_runtime()
+        else REPO_ROOT / "output" / "simulations"
+    )
+    identifier = _safe_identifier(
+        simulation_id or os.getenv("ASHARE_SIMULATION_ID") or os.getenv("GITHUB_RUN_ID") or "local",
+        "simulation identifier",
+    )
+    path = base / identifier
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def diagnostics_root(run_id: str | None = None) -> Path:
     if is_cloud_runtime():
         cloud_asset_root()
@@ -196,6 +214,10 @@ def ensure_storage_ready() -> dict[str, str]:
         _cloud_path("runtime", "diagnostics") if is_cloud_runtime()
         else REPO_ROOT / "output" / "diagnostics"
     )
+    simulations = _absolute_env_path("ASHARE_SIMULATIONS_ROOT") or (
+        _cloud_path("runtime", "simulations") if is_cloud_runtime()
+        else REPO_ROOT / "output" / "simulations"
+    )
     return {
         "runtime": "cloud" if is_cloud_runtime() else "local",
         "backend": storage_backend(),
@@ -204,5 +226,6 @@ def ensure_storage_ready() -> dict[str, str]:
         "data_root": str(data),
         "results_base": str(results),
         "research_base": str(research),
+        "simulations_base": str(simulations),
         "diagnostics_base": str(diagnostics),
     }
