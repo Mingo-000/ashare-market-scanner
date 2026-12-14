@@ -46,15 +46,15 @@
 - Run #24 workflow设置`COLLECT_MARKET=false`；旧编排测试却设置true并断言市场行情缺失导致PARTIAL，与正式入口规则不一致。
 - 采集Job日志进一步确认：交易日2026-12-14，股票池53只，最终结果3只COMPLETE、50只FAIL，覆盖率5.66%，采集状态PARTIAL；三只成功股票为劲旅环境、永顺泰、东信和平。
 - 同一日志显示`failed_code_count=53`，但最终状态统计为50只FAIL；代码检查发现`stock_audits`在`data_status`赋值前已复制审计字典，导致失败清单把成功记录也列入。已将此项作为同一Workflow结果正确性问题纳入专项修复，并补充单测。
-- 2026-12-14：创建本专项分支，基于main HEAD `3aa086dde6ed0537bfe841343f707176f7af76cb`。分支HEAD经GitHub比较为4个提交ahead、0个behind，变更文件仅4项。
+- 2026-12-14：创建本专项分支，基于main HEAD `3aa086dde6ed0537bfe841343f707176f7af76cb`。分支HEAD经GitHub比较为9个提交ahead、0个behind，变更文件共5项。
 - 2026-12-14：已补充分析函数返回字段 `data_quality_status`；编排测试改为符合正式Workflow的 `COLLECT_MARKET=false`，断言市场上下文 `NOT_REQUESTED` 且不影响个股数据质量；读取失败测试断言实际结构化错误码 `missing_0926_source_row`。另修复采集失败清单未同步标准化结果状态的问题，避免将3只COMPLETE股票误列入失败CSV，并增加对应单测。
 
 ## 6. 最终结论
 
 - 最终状态：进行中
 - 合并PR / Merge SHA：无
-- 实际变更：分支已修改 `ashare/orchestration/auction_analysis_task.py`、`tests/unit/test_auction_analysis_orchestration.py`、`tests/unit/test_auction_fetch_retry.py`；本台账记录执行事实。
-- 测试与验收证据：Run #24日志已读取；GitHub compare确认4个文件、4个提交。修复后的编译和单测尚未执行；当前连接没有workflow_dispatch写操作工具，容器无法访问GitHub。
+- 实际变更：分支已修改 `ashare/collectors/auction.py`、`ashare/orchestration/auction_analysis_task.py`、`tests/unit/test_auction_analysis_orchestration.py`、`tests/unit/test_auction_fetch_retry.py`；本台账记录执行事实。
+- 测试与验收证据：Run #24日志已读取；GitHub compare确认5个文件、9个提交，分支0个behind。修复后的编译和单测尚未执行；当前连接没有workflow_dispatch写操作工具，容器无法访问GitHub。
 - 对应领域台账最终更新位置：docs/ledgers/01_FORMAL_TASKS.md（仅最终结论确有长期价值时）
 - 未解决事项及责任区域：分支修复验证；01/03/05
 - 关闭日期（北京时间）：未关闭
