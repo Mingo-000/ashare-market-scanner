@@ -281,32 +281,42 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
-    """Load only the exact-date BaoStock universe snapshot; never use another date."""
+    """Load the selected BaoStock universe for a target date, recording its actual as-of date."""
     if board not in BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
     target_day = datetime.strptime(trade_date, "%Y-%m-%d").date()
     root = universe_data_root()
-    snapshot_dir = root / "universe" / "daily" / trade_date
-    manifest_path = snapshot_dir / "manifest.json"
-    if not manifest_path.is_file():
+    current_manifest_path = root / "universe" / "current_manifest.json"
+    if not current_manifest_path.is_file():
         raise RuntimeError(
-            f"No exact-date universe snapshot for {trade_date}; "
+            f"No prepared current universe for {trade_date}; "
             "the BaoStock universe preparation stage must complete before daily-bar collection"
         )
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("as_of_date") != trade_date:
+    manifest = json.loads(current_manifest_path.read_text(encoding="utf-8"))
+    requested_date = str(manifest.get("requested_trade_date") or manifest.get("as_of_date") or "")
+    as_of_date = str(manifest.get("as_of_date") or "")
+    if requested_date != trade_date:
         raise RuntimeError(
-            f"Universe manifest date mismatch: directory {trade_date}, "
-            f"manifest {manifest.get('as_of_date')!r}"
+            f"Prepared universe target date mismatch: requested {trade_date}, "
+            f"manifest target {requested_date!r}"
         )
+    if not as_of_date or as_of_date > trade_date:
+        raise RuntimeError(f"Prepared universe has invalid as-of date {as_of_date!r} for {trade_date}")
     if manifest.get("source") != "BaoStock query_all_stock":
         raise RuntimeError(
             f"15:30 daily collector requires a BaoStock-sourced universe, got "
             f"{manifest.get('source')!r}"
         )
-    snapshot_path = snapshot_dir / f"{board}.csv"
+    snapshot_manifest_path = root / "universe" / "daily" / as_of_date / "manifest.json"
+    if not snapshot_manifest_path.is_file():
+        raise RuntimeError(f"Missing BaoStock source snapshot manifest: {snapshot_manifest_path}")
+    source_manifest = json.loads(snapshot_manifest_path.read_text(encoding="utf-8"))
+    if source_manifest.get("as_of_date") != as_of_date or source_manifest.get("source") != "BaoStock query_all_stock":
+        raise RuntimeError(f"BaoStock source snapshot manifest is invalid: {snapshot_manifest_path}")
+    relative_path = (manifest.get("files") or {}).get(board, {}).get("path")
+    snapshot_path = root / relative_path if relative_path else root / "boards" / board / "universe.csv"
     if not snapshot_path.is_file():
-        raise RuntimeError(f"Missing exact-date BaoStock {board} universe snapshot: {snapshot_path}")
+        raise RuntimeError(f"Missing selected BaoStock {board} universe: {snapshot_path}")
     stocks, seen = [], set()
     with snapshot_path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
@@ -334,20 +344,21 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
         )
     suspension_filter = manifest.get("suspension_filter", {}) or {}
     excluded_suspensions = suspension_filter.get("excluded_by_board", {}).get(board, [])
+    age_days = (target_day - datetime.strptime(as_of_date, "%Y-%m-%d").date()).days
     return stocks, {
-        "as_of_date": manifest["as_of_date"],
-        "age_days": 0,
-        "universe_fallback": False,
-        "universe_relation": "dated_snapshot",
-        "source_manifest": str(manifest_path),
+        "as_of_date": as_of_date,
+        "requested_trade_date": trade_date,
+        "age_days": age_days,
+        "universe_fallback": as_of_date != trade_date,
+        "universe_relation": "previous_trading_day_fallback" if as_of_date != trade_date else "dated_snapshot",
+        "source_manifest": str(snapshot_manifest_path),
         "snapshot_path": str(snapshot_path),
         "stock_count": len(stocks),
-        "source_provenance": manifest.get("source"),
+        "source_provenance": source_manifest.get("source"),
         "excluded_suspended_codes": [item.get("code") for item in excluded_suspensions],
         "excluded_suspended_count": len(excluded_suspensions),
         "suspension_registry": suspension_filter.get("registry"),
     }
-
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()

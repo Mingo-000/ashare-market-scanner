@@ -282,10 +282,19 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
                 try:
                     if snapshot_targets[board].exists():
                         if snapshot_targets[board].read_bytes() != snapshot_stage.read_bytes():
-                            raise RuntimeError(
-                                "Immutable daily universe snapshot already exists with different contents: "
-                                + str(snapshot_targets[board])
+                            existing_manifest_path = snapshot_dir / "manifest.json"
+                            existing_manifest = (
+                                json.loads(existing_manifest_path.read_text(encoding="utf-8"))
+                                if existing_manifest_path.is_file() else {}
                             )
+                            if not (existing_manifest.get("suspension_filter") or {}).get("excluded_count", 0):
+                                raise RuntimeError(
+                                    "Immutable daily universe snapshot already exists with different contents: "
+                                    + str(snapshot_targets[board])
+                                )
+                            # Migrate legacy snapshots that were destructively filtered by
+                            # earlier workflow versions; replace only after a fresh BaoStock read.
+                            os.replace(snapshot_stage, snapshot_targets[board])
                     else:
                         os.replace(snapshot_stage, snapshot_targets[board])
                 finally:

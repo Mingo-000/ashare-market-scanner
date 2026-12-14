@@ -30,6 +30,28 @@ class _Query:
 
 
 class BoardMappingTests(unittest.TestCase):
+    def test_previous_trading_day_uses_calendar_not_calendar_day_subtraction(self):
+        calendar = _Query([
+            {"calendar_date": "2026-12-11", "is_trading_day": "1"},
+            {"calendar_date": "2026-12-12", "is_trading_day": "0"},
+            {"calendar_date": "2026-12-13", "is_trading_day": "0"},
+        ])
+        with patch.object(universe.bs, "query_trade_dates", return_value=calendar, create=True):
+            self.assertEqual(
+                universe.resolve_previous_trading_day(date(2026, 12, 14)),
+                date(2026, 12, 11),
+            )
+
+    def test_empty_same_day_baostock_result_is_marked_not_published(self):
+        basic = _Query([{
+            "code": "sh.600001", "code_name": "样本", "ipoDate": "2000-01-01",
+            "outDate": "", "type": "1", "status": "1",
+        }])
+        with patch.object(universe.bs, "query_stock_basic", return_value=basic, create=True), \
+             patch.object(universe.bs, "query_all_stock", return_value=_Query([]), create=True):
+            with self.assertRaises(universe.UniverseNotPublishedError):
+                universe.fetch_all(date(2026, 12, 14))
+
     def test_maps_all_four_supported_boards(self):
         self.assertEqual(board_for("sh.600000"), "main_sh")
         self.assertEqual(board_for("sz.000001"), "main_sz")

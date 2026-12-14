@@ -157,12 +157,47 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 "as_of_date": "2026-12-11",
                 "source": "BaoStock query_all_stock",
             }), encoding="utf-8")
+            (root / "universe" / "current_manifest.json").write_text(json.dumps({
+                "as_of_date": "2026-12-11", "requested_trade_date": "2026-12-11",
+                "source": "BaoStock query_all_stock",
+                "files": {"star": {"path": "boards/star/universe.csv", "stock_count": 1}},
+            }), encoding="utf-8")
             with (
                 patch.object(collector, "universe_data_root", return_value=root),
                 patch.dict(collector.MINIMUMS, {"star": 1}),
             ):
                 with self.assertRaisesRegex(RuntimeError, "No exact-date universe snapshot"):
                     collector.load_universe("star", "2026-12-14")
+
+    def test_load_universe_uses_previous_trading_day_and_reports_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / "2026-12-11"
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(json.dumps({
+                "as_of_date": "2026-12-11", "source": "BaoStock query_all_stock",
+            }), encoding="utf-8")
+            current_file = root / "boards" / "star" / "universe.csv"
+            current_file.parent.mkdir(parents=True)
+            current_file.write_text(
+                "code,name,board\\nsh.688001,华兴源创,star\\n", encoding="utf-8-sig"
+            )
+            (root / "universe" / "current_manifest.json").write_text(json.dumps({
+                "as_of_date": "2026-12-11", "requested_trade_date": "2026-12-14",
+                "universe_fallback": True, "source": "BaoStock query_all_stock",
+                "files": {"star": {"path": "boards/star/universe.csv", "stock_count": 1}},
+            }), encoding="utf-8")
+            with (
+                patch.object(collector, "universe_data_root", return_value=root),
+                patch.dict(collector.MINIMUMS, {"star": 1}),
+            ):
+                stocks, info = collector.load_universe("star", "2026-12-14")
+            self.assertEqual(len(stocks), 1)
+            self.assertEqual(info["as_of_date"], "2026-12-11")
+            self.assertEqual(info["requested_trade_date"], "2026-12-14")
+            self.assertEqual(info["age_days"], 3)
+            self.assertTrue(info["universe_fallback"])
+            self.assertEqual(info["universe_relation"], "previous_trading_day_fallback")
 
     def test_load_universe_rejects_tencent_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:

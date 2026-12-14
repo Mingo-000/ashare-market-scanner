@@ -124,6 +124,7 @@ jobs:
     needs: [bootstrap]
     outputs:
       trade_date: ${{ steps.stage.outputs.trade_date }}
+      universe_as_of_date: ${{ steps.universe.outputs.universe_as_of_date }}
     if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]') || contains(github.event.head_commit.message, '[run-1530-universe-smoke]')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 25
@@ -166,10 +167,27 @@ jobs:
           PY
       - name: Prepare the selected cloud data directory
         run: mkdir -p "$ASHARE_DATA_ROOT"
-      - name: Reuse or collect the exact-date four-board universe
+      - name: Reuse or collect target-date universe, falling back to previous trading day if unpublished
+        id: universe
         run: |
           set -euo pipefail
           python -m ashare.orchestration.runner --task universe-refresh --trade-date "$TRADE_DATE"
+          python - <<'PY'
+          import json, os
+          from ashare.storage.paths import data_root
+          manifest_path = data_root() / "universe" / "current_manifest.json"
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          requested = manifest.get("requested_trade_date")
+          as_of = manifest.get("as_of_date")
+          if requested != os.environ["TRADE_DATE"] or not as_of or as_of > requested:
+              raise SystemExit(f"Prepared universe manifest is inconsistent: {manifest}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"universe_as_of_date={as_of}\\n")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"UNIVERSE_AS_OF_DATE={as_of}\\n")
+          print(json.dumps({"trade_date": requested, "universe_as_of_date": as_of,
+                            "universe_fallback": as_of != requested}, ensure_ascii=False))
+          PY
       - name: Apply date-effective official suspension exclusions
         run: |
           set -euo pipefail
@@ -178,9 +196,12 @@ jobs:
           from ashare.collectors.preparation.suspension_calendar import filter_staged_universe
           from ashare.storage.paths import data_root
           root = data_root()
-          result = filter_staged_universe(root, os.environ["TRADE_DATE"], snapshot_date=os.environ["TRADE_DATE"])
+          result = filter_staged_universe(root, os.environ["TRADE_DATE"],
+                                          snapshot_date=os.environ["UNIVERSE_AS_OF_DATE"],
+                                          preserve_snapshot=True)
           print(json.dumps({"status": "UNIVERSE_READY", "data_root": str(root),
                             "trade_date": os.environ["TRADE_DATE"],
+                            "universe_as_of_date": os.environ["UNIVERSE_AS_OF_DATE"],
                             "suspension_filter": result}, ensure_ascii=False), flush=True)
           PY
 
