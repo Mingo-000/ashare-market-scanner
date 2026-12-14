@@ -281,7 +281,7 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
-    """Load only the exact-date Tencent universe snapshot; never use another date."""
+    """Load only the exact-date BaoStock universe snapshot; never use another date."""
     if board not in BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
     target_day = datetime.strptime(trade_date, "%Y-%m-%d").date()
@@ -291,7 +291,7 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
     if not manifest_path.is_file():
         raise RuntimeError(
             f"No exact-date universe snapshot for {trade_date}; "
-            "the Tencent universe preparation stage must complete before daily-bar collection"
+            "the BaoStock universe preparation stage must complete before daily-bar collection"
         )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("as_of_date") != trade_date:
@@ -299,19 +299,19 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
             f"Universe manifest date mismatch: directory {trade_date}, "
             f"manifest {manifest.get('as_of_date')!r}"
         )
-    if manifest.get("source") != "Tencent Finance qt.gtimg.cn batch quotes":
+    if manifest.get("source") != "BaoStock query_all_stock":
         raise RuntimeError(
-            f"15:30 daily collector requires a Tencent-sourced universe, got "
+            f"15:30 daily collector requires a BaoStock-sourced universe, got "
             f"{manifest.get('source')!r}"
         )
     snapshot_path = snapshot_dir / f"{board}.csv"
     if not snapshot_path.is_file():
-        raise RuntimeError(f"Missing exact-date Tencent {board} universe snapshot: {snapshot_path}")
+        raise RuntimeError(f"Missing exact-date BaoStock {board} universe snapshot: {snapshot_path}")
     stocks, seen = [], set()
     with snapshot_path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         if not {"code", "name", "board"}.issubset(reader.fieldnames or []):
-            raise RuntimeError(f"Tencent {board} universe schema is invalid: {snapshot_path}")
+            raise RuntimeError(f"BaoStock {board} universe schema is invalid: {snapshot_path}")
         for row in reader:
             code = (row.get("code") or "").strip()
             name = (row.get("name") or "").strip()
@@ -329,7 +329,7 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
     expected = int((manifest.get("files") or {}).get(board, {}).get("stock_count", -1))
     if len(stocks) != expected or len(stocks) < MINIMUMS[board]:
         raise RuntimeError(
-            f"Tencent {board} universe count mismatch or below minimum: "
+            f"BaoStock {board} universe count mismatch or below minimum: "
             f"actual={len(stocks)}, manifest={expected}, minimum={MINIMUMS[board]}"
         )
     suspension_filter = manifest.get("suspension_filter", {}) or {}
