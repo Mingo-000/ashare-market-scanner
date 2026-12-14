@@ -43,14 +43,15 @@
 - 失败测试1：`test_missing_0926_is_limited_to_two_total_requests`；实际审计错误码为`missing_0926_source_row`，旧测试却要求错误文本包含`09:26`。
 - 失败测试2：`test_reads_persisted_inputs_calls_analysis_and_strategy_and_saves_manifest`；测试读取`result["data_quality_status"]`，但函数返回字典遗漏该字段。
 - Run #24 workflow设置`COLLECT_MARKET=false`；旧编排测试却设置true并断言市场行情缺失导致PARTIAL，与正式入口规则不一致。
-- 2026-12-14：创建本专项分支；当前正在实施测试契约对齐及结果字段补齐。
+- 2026-12-14：创建本专项分支，基于main HEAD `3aa086dde6ed0537bfe841343f707176f7af76cb`。分支HEAD经GitHub比较为4个提交ahead、0个behind，变更文件仅4项。
+- 2026-12-14：已补充分析函数返回字段 `data_quality_status`；编排测试改为符合正式Workflow的 `COLLECT_MARKET=false`，断言市场上下文 `NOT_REQUESTED` 且不影响个股数据质量；读取失败测试断言实际结构化错误码 `missing_0926_source_row`。
 
 ## 6. 最终结论
 
 - 最终状态：进行中
 - 合并PR / Merge SHA：无
-- 实际变更：待验证
-- 测试与验收证据：Run #24日志已读取；专项修复测试待执行
+- 实际变更：分支已修改 `ashare/orchestration/auction_analysis_task.py`、`tests/unit/test_auction_analysis_orchestration.py`、`tests/unit/test_auction_fetch_retry.py`；本台账记录执行事实。
+- 测试与验收证据：Run #24日志已读取；GitHub compare确认4个文件、4个提交。修复后的编译和单测尚未执行；当前连接没有workflow_dispatch写操作工具，容器无法访问GitHub。
 - 对应领域台账最终更新位置：docs/ledgers/01_FORMAL_TASKS.md（仅最终结论确有长期价值时）
 - 未解决事项及责任区域：分支修复验证；01/03/05
 - 关闭日期（北京时间）：未关闭
