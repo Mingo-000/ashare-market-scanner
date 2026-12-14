@@ -31,6 +31,8 @@ env:
   ASHARE_RUN_ATTEMPT: ${{ github.run_attempt }}
   ASHARE_GITHUB_SHA: ${{ github.sha }}
   ASHARE_RECEIPT_WORKFLOW: daily_close
+  # Universe snapshots are read-only shared inputs; all test outputs remain under the run-specific ASHARE_DATA_ROOT.
+  ASHARE_UNIVERSE_DATA_ROOT: ${{ vars.ASHARE_UNIVERSE_DATA_ROOT || vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
 
 concurrency:
   group: four-board-daily-close
