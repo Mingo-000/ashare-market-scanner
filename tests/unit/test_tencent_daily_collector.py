@@ -102,6 +102,65 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 stock, "2026-12-14", require_close=True,
             )
 
+    def test_load_universe_accepts_recent_immutable_snapshot_before_target_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / "2026-12-11"
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(
+                json.dumps({"as_of_date": "2026-12-11", "source": "fixture"}),
+                encoding="utf-8",
+            )
+            with (snapshot / "star.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["code", "name", "board"])
+                writer.writeheader()
+                writer.writerows([
+                    {"code": "sh.688001", "name": "华兴源创", "board": "star"},
+                    {"code": "sh.688002", "name": "睿创微纳", "board": "star"},
+                ])
+            with (
+                patch.object(collector, "universe_data_root", return_value=root),
+                patch.dict(collector.MINIMUMS, {"star": 1}),
+            ):
+                stocks, info = collector.load_universe("star", "2026-12-14")
+            self.assertEqual(len(stocks), 2)
+            self.assertEqual(info["as_of_date"], "2026-12-11")
+            self.assertEqual(info["age_days"], 3)
+
+    def test_fetch_stock_uses_current_quote_and_rejects_historical_amount_gap(self):
+        fields = [""] * 50
+        fields[1] = "浦发银行"
+        fields[2] = "600000"
+        fields[3] = "10.20"
+        fields[5] = "10.00"
+        fields[30] = "20261214150000"
+        fields[33] = "10.50"
+        fields[34] = "9.80"
+        fields[36] = "1000"
+        fields[37] = "10200"
+        payload = "v_sh600000=\"" + "~".join(fields) + "\";"
+
+        class FakeResponse:
+            encoding = None
+            text = payload
+
+            def raise_for_status(self):
+                return None
+
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(url)
+            return FakeResponse()
+
+        stock = {"code": "sh.600000", "name": "浦发银行"}
+        with patch.object(collector.datetime, "now", return_value=collector.datetime(2026, 12, 14, 15, 30, tzinfo=collector.BJ)):
+            row = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
+            self.assertEqual(row["amount"], "102000000")
+            with self.assertRaisesRegex(ValueError, "current-session only"):
+                collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+        self.assertEqual(len(calls), 1)
+
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
