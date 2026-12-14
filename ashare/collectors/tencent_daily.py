@@ -164,8 +164,10 @@ def fetch_current_quote(stock: dict, trade_date: str, *, http_get=None, require_
     return parse_quote_text(response.text, stock, trade_date, require_close=require_close)
 
 
-def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Fetch Tencent historical daily OHLCV, turnover rate and actual turnover amount."""
+def fetch_historical_rows(
+    stock: dict, trade_date: str, *, http_get=None, sessions: int = 7
+) -> list[dict]:
+    """Fetch a recent Tencent daily-bar window, including native turnover amount."""
     get = http_get or requests.get
     symbol = _symbol(stock)
     year = int(trade_date[:4])
@@ -192,25 +194,54 @@ def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> di
     payload = json.loads(raw.strip().rstrip(";"))
     node = (payload.get("data", {}).get(symbol, {}) or {})
     raw_rows = node.get("day", []) or node.get("hfqday", []) or node.get("qfqday", []) or []
-    matches = [
-        row for row in raw_rows
-        if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date
-    ]
-    if len(matches) != 1:
+    parsed_rows = []
+    for raw_row in raw_rows:
+        if not isinstance(raw_row, (list, tuple)) or not raw_row:
+            continue
+        row_date = str(raw_row[0]).strip()[:10]
+        if row_date > trade_date:
+            continue
+        parsed = _parse_row(raw_row, row_date, stock)
+        if parsed is not None and _valid_row(parsed, row_date, stock["code"]):
+            parsed_rows.append(parsed)
+    parsed_rows.sort(key=lambda row: row["date"])
+    if not any(row["date"] == trade_date for row in parsed_rows):
         raise ValueError(
-            f"Tencent newfqkline returned {len(matches)} historical rows for {symbol} on {trade_date}"
+            f"Tencent newfqkline returned no valid target daily row for {symbol} on {trade_date}"
         )
-    parsed = _parse_row(matches[0], trade_date, stock)
-    if parsed is None or not _valid_row(parsed, trade_date, stock["code"]):
-        raise ValueError(f"Tencent newfqkline row is incomplete or invalid for {symbol} on {trade_date}")
-    return parsed
+    if sessions < 1:
+        raise ValueError("sessions must be positive")
+    return parsed_rows[-sessions:]
+
+
+def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> dict:
+    """Fetch one target-date row from Tencent newfqkline."""
+    rows = fetch_historical_rows(stock, trade_date, http_get=http_get, sessions=1)
+    return rows[-1]
+
+
+def fetch_stock_history(stock: dict, trade_date: str, *, http_get=None) -> dict:
+    """Fetch one stock's target row and six preceding daily bars in one Tencent request."""
+    if (
+        trade_date == datetime.now(BJ).date().isoformat()
+        and datetime.now(BJ).strftime("%H%M%S") < "150000"
+    ):
+        raise ValueError(
+            "Tencent same-day daily K-line is not final before 15:00 Beijing time"
+        )
+    rows = fetch_historical_rows(stock, trade_date, http_get=http_get, sessions=7)
+    target_rows = [row for row in rows if row["date"] == trade_date]
+    if len(target_rows) != 1:
+        raise ValueError(
+            f"Tencent history window has {len(target_rows)} target rows for "
+            f"{_symbol(stock)} on {trade_date}"
+        )
+    return {"target_row": target_rows[0], "history_rows": rows}
 
 
 def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Use the final same-day quote for today and newfqkline for historical dates."""
-    if trade_date == datetime.now(BJ).date().isoformat():
-        return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
-    return fetch_historical_kline(stock, trade_date, http_get=http_get)
+    """Compatibility wrapper returning only the target-date Tencent daily bar."""
+    return fetch_stock_history(stock, trade_date, http_get=http_get)["target_row"]
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
@@ -343,7 +374,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
     report_path = report_dir / f"{board}_tencent_report.json"
     failure_path = report_dir / f"{board}_failed_codes.csv"
     report = {
-        "source": "Tencent Finance qt.gtimg.cn current quote / newfqkline historical daily bars",
+        "source": "Tencent Finance newfqkline daily bars; seven-session history window with native turnover amount",
         "board": board,
         "trade_date": trade_date,
         "run_id": os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local",
@@ -363,8 +394,8 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
         worker_count = workers if workers is not None else fetch_workers()
         if not 1 <= worker_count <= MAX_FETCH_WORKERS:
             raise ValueError(f"workers must be between 1 and {MAX_FETCH_WORKERS}")
-        request = fetcher or fetch_stock
-        rows_by_code, errors, attempts = {}, {}, {stock["code"]: 0 for stock in stocks}
+        request = fetcher or fetch_stock_history
+        rows_by_code, history_by_code, errors, attempts = {}, {}, {}, {stock["code"]: 0 for stock in stocks}
 
         def one(stock):
             return request(stock, trade_date)
@@ -377,7 +408,13 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                 code = stock["code"]
                 attempts[code] += 1
                 try:
-                    rows_by_code[code] = future.result()
+                    fetched = future.result()
+                    if isinstance(fetched, dict) and "target_row" in fetched:
+                        rows_by_code[code] = fetched["target_row"]
+                        history_by_code[code] = fetched.get("history_rows") or [fetched["target_row"]]
+                    else:
+                        rows_by_code[code] = fetched
+                        history_by_code[code] = [fetched]
                 except Exception as exc:
                     errors[code] = repr(exc)[:240]
 
@@ -396,7 +433,13 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                     code = stock["code"]
                     attempts[code] += 1
                     try:
-                        rows_by_code[code] = future.result()
+                        fetched = future.result()
+                        if isinstance(fetched, dict) and "target_row" in fetched:
+                            rows_by_code[code] = fetched["target_row"]
+                            history_by_code[code] = fetched.get("history_rows") or [fetched["target_row"]]
+                        else:
+                            rows_by_code[code] = fetched
+                            history_by_code[code] = [fetched]
                         errors.pop(code, None)
                     except Exception as exc:
                         errors[code] = repr(exc)[:240]
@@ -425,9 +468,25 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             writer.writerows(failed)
 
         persistence = None
+        history_persistence = {}
         if len(valid_codes) == len(expected_codes) and not failed:
-            target = data_root() / "boards" / board / "daily" / f"{trade_date}.csv"
+            daily_dir = data_root() / "boards" / board / "daily"
+            target = daily_dir / f"{trade_date}.csv"
             persistence = _atomic_publish(target, valid_rows, expected_codes, trade_date)
+            by_date = {}
+            for code in sorted(valid_codes):
+                for history_row in history_by_code.get(code, []):
+                    row_date = str(history_row.get("date", ""))
+                    if row_date <= trade_date and _valid_row(history_row, row_date, code):
+                        by_date.setdefault(row_date, {})[code] = history_row
+            for history_date, date_rows_by_code in sorted(by_date.items()):
+                if history_date == trade_date:
+                    continue
+                history_rows = list(date_rows_by_code.values())
+                history_target = daily_dir / f"{history_date}.csv"
+                history_persistence[history_date] = _atomic_publish(
+                    history_target, history_rows, set(date_rows_by_code), history_date
+                )
             verdict = "PASS_100_PERCENT_COVERAGE"
         else:
             verdict = "NEEDS_REVIEW"
@@ -448,6 +507,9 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             "retry_count": sum(max(0, value - 1) for value in attempts.values()),
             "failed_codes_csv": str(failure_path),
             "persistence": persistence,
+            "historical_sessions_persisted": sorted(history_persistence),
+            "historical_rows_persisted": sum(item["persisted_rows"] for item in history_persistence.values()),
+            "historical_persistence": history_persistence,
             "errors_sample": [
                 {"code": code, "error": error} for code, error in list(errors.items())[:100]
             ],
