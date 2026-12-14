@@ -22,7 +22,7 @@
 ## 4. 当前重要事项
 完成低成本、稳定的市场行业/概念行情、成分股关系及个股实时行情数据源评估和独立验证；验证前不恢复正式市场行情入口。
 
-## 4. 技术索引
+## 5. 技术索引
 - 市场数据设计：`market-context-data-design.md`
 - 市场数据字典：`data-dictionary/market-context-1530.md`
 - 新浪历史板块采集：`SINA_SECTOR_HISTORY_COLLECTOR.md`
