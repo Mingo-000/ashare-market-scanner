@@ -222,9 +222,15 @@ def fetch_historical_rows(
             parsed_rows = candidate_rows
             break
     if not parsed_rows:
+        available_tail = {
+            series: [str(row[0]).strip()[:10] for row in (node.get(series, []) or [])[-5:]
+                     if isinstance(row, (list, tuple)) and row]
+            for series in ("day", "qfqday", "hfqday")
+        }
         raise ValueError(
             f"Tencent newfqkline returned no valid target daily row for {symbol} "
-            f"on {trade_date}; raw_target_rows={raw_target_rows!r}"
+            f"on {trade_date}; raw_target_rows={raw_target_rows!r}; "
+            f"available_tail={available_tail!r}; node_keys={sorted(node.keys())!r}"
         )
     if sessions < 1:
         raise ValueError("sessions must be positive")
