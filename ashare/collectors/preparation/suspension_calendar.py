@@ -173,6 +173,10 @@ def filter_staged_universe(
     if snapshot_manifest.is_file():
         manifest = json.loads(snapshot_manifest.read_text(encoding="utf-8"))
         manifest["suspension_filter"] = exclusions
+        files = manifest.setdefault("files", {})
+        for board in BOARDS:
+            if board in files:
+                files[board]["stock_count"] = counts_after[board]
         snapshot_manifest.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -181,6 +185,10 @@ def filter_staged_universe(
     if current_manifest.is_file():
         manifest = json.loads(current_manifest.read_text(encoding="utf-8"))
         manifest["suspension_filter"] = exclusions
+        files = manifest.setdefault("files", {})
+        for board in BOARDS:
+            if board in files:
+                files[board]["stock_count"] = counts_after[board]
         current_manifest.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
