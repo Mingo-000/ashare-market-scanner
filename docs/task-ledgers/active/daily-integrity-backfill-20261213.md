@@ -128,3 +128,7 @@
 - 当前Workflow最新提交：`45495803cb08ccf235c39faa107888364a106d2d`；文件Blob：`093425e251a73e4ce11eefaf07ad922e60427f68`。
 - 本轮已完成Workflow内容回读及静态条件核对；未能从当前GitHub连接触发workflow_dispatch，分支最新SHA没有关联的push事件Run。容器环境无法连接github.com，未能下载分支工作树执行本地Python单元测试。
 - 因此本轮只能标记为静态核对完成，不能标记单元测试通过、BaoStock真实采集通过、邮件已发送或归档成功。未合并main，未写入正式数据目录。
+
+## Tencent 15:30 integration validation
+- Offline compile and focused regression suite passed on the cloud runner (41 tests).
+- Starting isolated end-to-end validation against the previously generated 2026-12-11 four-board universe snapshot; Tencent is the only daily-bar source, email and external archive are disabled.
