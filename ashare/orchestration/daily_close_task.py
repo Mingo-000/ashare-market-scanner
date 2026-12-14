@@ -89,6 +89,12 @@ def main():
     collect_market=os.getenv("COLLECT_MARKET","false").strip().lower() in {"1","true","yes","on"}
     collect_daily=os.getenv("COLLECT_DAILY","true").strip().lower() in {"1","true","yes","on"}
     selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
+    suspension_exclusions_path = universe_data_root() / "universe" / "suspension_exclusions.json"
+    suspension_exclusions = (
+        json.loads(suspension_exclusions_path.read_text(encoding="utf-8"))
+        if suspension_exclusions_path.is_file()
+        else {"trade_date": date, "excluded_count": 0, "excluded_by_board": {}}
+    )
 
     market_receipt = (
         verify_market_context_receipt("daily_close", date, "1530")
@@ -290,6 +296,7 @@ def main():
       "commit_sha":identity["commit_sha"],
       "collection_receipts":{"market_context":market_receipt,
           "daily_bars":{k:v.get("collection_verification") for k,v in board_data.items()}},
+      "suspension_exclusions":suspension_exclusions,
       "data_quality_status":data_status,"failure_types":failure_types,
       "collection_selection":{"collect_market":collect_market,"collect_daily":collect_daily,
           "board_selection":selected_boards if collect_daily else []},
