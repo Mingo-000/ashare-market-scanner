@@ -139,7 +139,7 @@ def main():
         board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
         receipt_details = (board_receipt.get("receipt") or {}).get("details") or {}
         expected_snapshot = data_root() / "boards" / board / "daily" / (date + ".csv")
-        expected_report = results_root("board-daily-collection") / (board + "_baostock_report.json")
+        expected_report = results_root("board-daily-collection") / (board + "_tencent_report.json")
         receipt_paths_match = (
             str(receipt_details.get("snapshot_path") or "") == str(expected_snapshot)
             and str(receipt_details.get("report_path") or "") == str(expected_report)
