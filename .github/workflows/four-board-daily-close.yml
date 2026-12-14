@@ -129,6 +129,9 @@ jobs:
           branch_root = asset_root / "test" / os.environ["GITHUB_REF_NAME"]
           requested = os.environ.get("TRADE_DATE", "").strip()
           today = datetime.now(BJ).date().isoformat()
+          event_payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          event_message = str((event_payload.get("head_commit") or {}).get("message") or "")
+          integration_historical_test = "[run-1530-integration]" in event_message
           if ".." in requested:
               raise SystemExit("Use one YYYY-MM-DD trade_date per 15:30 run; date ranges are not accepted.")
           target_date = requested or today
