@@ -113,12 +113,14 @@ def _read_universe_codes(path: Path) -> list[dict]:
 def filter_staged_universe(
     universe_root: str | Path,
     trade_date: str,
+    snapshot_date: str | None = None,
     registry_path: str | Path | None = None,
 ) -> dict:
     """Filter only the run-staged universe copy; never mutates the source snapshot."""
     root = Path(universe_root)
+    snapshot_date = snapshot_date or trade_date
     suspended = suspensions_on(trade_date, registry_path)
-    snapshot_dir = root / "universe" / "daily" / trade_date
+    snapshot_dir = root / "universe" / "daily" / snapshot_date
     excluded_by_board: dict[str, list[dict]] = {}
     counts_after: dict[str, int] = {}
     for board in BOARDS:
@@ -148,6 +150,7 @@ def filter_staged_universe(
 
     exclusions = {
         "trade_date": trade_date,
+        "snapshot_date": snapshot_date,
         "registry": str(Path(registry_path) if registry_path else DEFAULT_REGISTRY),
         "excluded_count": sum(len(items) for items in excluded_by_board.values()),
         "excluded_by_board": {
