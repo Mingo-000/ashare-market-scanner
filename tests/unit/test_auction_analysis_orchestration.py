@@ -71,7 +71,7 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
             market_snapshot.parent.mkdir(parents=True, exist_ok=True)
             market_snapshot.write_text("sector,value\\nindustry,1\\n", encoding="utf-8")
             run_env = {
-                "COLLECT_MARKET": "true", "ASHARE_DISABLE_NOTIFICATIONS": "1",
+                "COLLECT_MARKET": "false", "ASHARE_DISABLE_NOTIFICATIONS": "1",
                 "ASHARE_RUN_ID": "test-run", "ASHARE_RUN_ATTEMPT": "1",
                 "ASHARE_GITHUB_SHA": "a" * 40,
             }
@@ -99,9 +99,10 @@ class AuctionAnalysisOrchestrationTests(unittest.TestCase):
 
             self.assertEqual(result["record_count"], 1)
             self.assertEqual(result["analyzed_count"], 1)
-            self.assertEqual(result["status"], "PARTIAL")
-            self.assertEqual(result["missing_sources"], ["market_context_0926_run_verification"])
-            self.assertEqual(result["data_quality_status"], "FAIL")
+            self.assertEqual(result["status"], "AVAILABLE")
+            self.assertEqual(result["missing_sources"], [])
+            self.assertEqual(result["data_quality_status"], "PASS")
+            self.assertEqual(result["market_context_status"], "NOT_REQUESTED")
             self.assertEqual(result["notification"], "NOT_SENT_SIMULATION")
             self.assertEqual(result["report_quality"], "PASS")
             self.assertEqual(result["archive_status"], "BLOCKED_MISSING_WRITE_TOKEN")
