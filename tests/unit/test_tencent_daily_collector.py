@@ -1,0 +1,92 @@
+"""Offline regression tests for the Tencent-only 15:30 daily collector."""
+import csv
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ashare.collectors import tencent_daily as collector
+
+
+class TencentDailyCollectorTests(unittest.TestCase):
+    def test_symbol_mapping(self):
+        self.assertEqual(collector._symbol({"code": "sh.600000"}), "sh600000")
+        self.assertEqual(collector._symbol({"code": "sz.300001"}), "sz300001")
+
+    def test_row_parser_requires_amount_and_valid_ohlc(self):
+        stock = {"code": "sh.600000", "name": "浦发银行"}
+        self.assertIsNone(
+            collector._parse_row(
+                ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"],
+                "2026-12-11", stock,
+            )
+        )
+        parsed = collector._parse_row(
+            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "10200"],
+            "2026-12-11", stock,
+        )
+        self.assertEqual(parsed["amount"], "10200")
+        self.assertTrue(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
+
+    def test_collector_retries_only_failed_stock_once_and_writes_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "data" / "universe" / "daily" / "2026-12-11"
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(
+                json.dumps({"as_of_date": "2026-12-11", "source": "fixture"}),
+                encoding="utf-8",
+            )
+            with (snapshot / "star.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["code", "name", "board"])
+                writer.writeheader()
+                writer.writerows([
+                    {"code": "sh.688001", "name": "华兴源创", "board": "star"},
+                    {"code": "sh.688002", "name": "睿创微纳", "board": "star"},
+                ])
+            calls = {}
+            lock = threading.Lock()
+
+            def fake_fetch(stock, trade_date):
+                code = stock["code"]
+                with lock:
+                    calls[code] = calls.get(code, 0) + 1
+                    attempt = calls[code]
+                if code == "sh.688001" and attempt == 1:
+                    raise RuntimeError("temporary request failure")
+                return {
+                    "date": trade_date, "code": code, "name": stock["name"],
+                    "open": "10", "high": "11", "low": "9", "close": "10.5",
+                    "volume": "1000", "amount": "10500",
+                }
+
+            results_root = root / "results"
+            with (
+                patch.object(collector, "data_root", return_value=root / "data"),
+                patch.object(collector, "results_root", side_effect=lambda name: results_root / name / "77"),
+                patch.dict(collector.MINIMUMS, {"star": 1}),
+            ):
+                result = collector.collect_board(
+                    "star", "2026-12-11", workers=2, fetcher=fake_fetch
+                )
+
+            self.assertEqual(result["verdict"], "PASS_100_PERCENT_COVERAGE")
+            self.assertEqual(calls["sh.688001"], 2)
+            self.assertEqual(calls["sh.688002"], 1)
+            self.assertEqual(result["max_observed_requests_per_stock"], 2)
+            report_path = results_root / "board-daily-collection" / "77" / "star_tencent_report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["source"], "Tencent Finance daily K-line")
+            target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
+            self.assertEqual(len(list(csv.DictReader(target.open(encoding="utf-8-sig")))), 2)
+
+    def test_active_collector_has_no_baostock_import(self):
+        source = Path(collector.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("import baostock", source)
+        self.assertNotIn("ashare.providers.baostock", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
