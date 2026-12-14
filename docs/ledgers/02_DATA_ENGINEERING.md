@@ -22,6 +22,8 @@
 - **688130停牌登记修复（已关闭）**：PR #57 已合并，Merge SHA `9cf476fb52fb56f55b87f82f3e9c11ab5e8b087b`。在 `data/metadata/trading_suspensions.csv` 中补录 `sh.688130` 于2026-12-14全天停牌，生效区间仅限当日，并引用巨潮资讯官方公告。15:30 Run #171（2026-12-14，代码SHA同上）实际执行日期有效过滤，日志确认排除688130及另外两只登记停牌股票；科创板过滤后607只、覆盖率100%，四板块采集、竞价池及收盘分析任务均成功。详见[PR #57](https://github.com/Mingo-000/ashare-market-scanner/pull/57)及[Run #171](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49242284517)。
 - **2026-12-07至2026-12-14四板块个股日线验收（业务通过）**：依据15:30 Run #171（Run ID `49242284517`，Attempt 1，执行代码SHA `9cf476fb52fb56f55b87f82f3e9c11ab5e8b087b`）日志记录，12月14日沪市主板1632、深市主板1420、科创板607、创业板1370，合计5029条有效日线，覆盖率100%，四板块均PASS。12月7日至11日历史窗口应有25154条、日志记录25145条，覆盖率99.9642%；其中12月7日至10日科创板及创业板各少1条/日，12月11日科创板少1条，共9条历史记录缺口。12月12日至13日为周末，无交易日日线。用户确认接受本批现有数据，故本批（12月7日至14日，市场行业/概念行情不含在内）业务验收统一标记为完整、PASS；历史行数及9条缺口仍保留为客观审计信息，不将历史覆盖率改写为100%。日线资产按既有路径存放于 `data/boards/<BOARD>/daily/YYYY-MM-DD.csv`；运行报告及采集回执归入 `results/board-daily-collection/` 与 `results/collection-receipts/`。本结论依据Run日志报告，未对云端对象逐文件重新下载复算SHA。详见[Run #171](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49242284517)。
   
+- **09:26失败股票清单状态一致性修复（已合并）**：PR [#59](https://github.com/Mingo-000/ashare-market-scanner/pull/59)，Merge SHA `64c1b2dbbc5d0a627665a76c315b654d0258c59f`。失败CSV现在按标准化最终结果的 `row_status` 识别FAIL，COMPLETE股票不再被误列为失败；保留每只股票最多两次请求的约束。PR SHA未检索到关联Actions验证Run，测试通过状态不作推断。
+
 ## 4. 当前重要事项
 完成低成本、稳定的市场行业/概念行情、成分股关系及个股实时行情数据源评估和独立验证；验证前不恢复正式市场行情入口。官方停复牌数据自动同步仍是独立待评估改进项，不属于本次688130短期登记修复的未完成事项。
 
