@@ -86,6 +86,37 @@ class SuspensionCalendarTests(unittest.TestCase):
             self.assertEqual(current_manifest["suspension_filter"]["trade_date"], "2026-12-14")
             self.assertTrue((root / "universe" / "suspension_exclusions.json").is_file())
 
+    def test_same_day_suspension_filter_preserves_existing_exclusion_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / "2026-12-11"
+            snapshot.mkdir(parents=True)
+            previous = {
+                "trade_date": "2026-12-11",
+                "snapshot_date": "2026-12-11",
+                "excluded_count": 1,
+                "excluded_by_board": {"main_sh": [{"code": "sh.603213"}]},
+                "board_counts_after_filter": {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1},
+            }
+            (snapshot / "manifest.json").write_text(
+                json.dumps({"as_of_date": "2026-12-11", "suspension_filter": previous}),
+                encoding="utf-8",
+            )
+            (root / "universe" / "current_manifest.json").parent.mkdir(parents=True, exist_ok=True)
+            rows_by_board = {
+                "main_sh": [{"code": "sh.600000", "name": "浦发银行", "board": "main_sh"}],
+                "main_sz": [{"code": "sz.000001", "name": "平安银行", "board": "main_sz"}],
+                "chinext": [{"code": "sz.300750", "name": "宁德时代", "board": "chinext"}],
+                "star": [{"code": "sh.688981", "name": "中芯国际", "board": "star"}],
+            }
+            for board, rows in rows_by_board.items():
+                self._write_universe(snapshot / f"{board}.csv", rows)
+                self._write_universe(root / "boards" / board / "universe.csv", rows)
+            result = filter_staged_universe(root, "2026-12-11", snapshot_date="2026-12-11")
+            self.assertEqual(result["excluded_count"], 1)
+            saved = json.loads((root / "universe" / "suspension_exclusions.json").read_text())
+            self.assertEqual(saved["excluded_count"], 1)
+
     def test_suspension_filter_is_date_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
