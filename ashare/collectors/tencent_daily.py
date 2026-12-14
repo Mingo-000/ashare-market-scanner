@@ -228,6 +228,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
     datetime.strptime(trade_date, "%Y-%m-%d")
     started = time.monotonic()
     report_dir = results_root("board-daily-collection")
+    report_dir.mkdir(parents=True, exist_ok=True)
     report_path = report_dir / f"{board}_tencent_report.json"
     failure_path = report_dir / f"{board}_failed_codes.csv"
     report = {
