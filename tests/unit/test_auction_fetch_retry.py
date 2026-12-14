@@ -59,7 +59,7 @@ class AuctionFetchRetryTests(unittest.TestCase):
         self.assertEqual(audit["attempts"], 2)
         self.assertEqual(audit["retries"], 1)
         self.assertEqual(audit["status"], "error")
-        self.assertIn("09:26", audit["error"])
+        self.assertEqual(audit["error"], "missing_0926_source_row")
 
     @patch("ashare.collectors.auction.time.sleep", return_value=None)
     def test_request_failure_is_recorded_after_one_retry(self, _sleep):
