@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import re
+import shutil
 import tempfile
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -271,6 +272,26 @@ def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, 
     return targets
 
 
+def _archive_non_tencent_snapshot(root: Path, as_of: date) -> None:
+    """Preserve, but never consume, a same-date snapshot created by another provider."""
+    snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
+    manifest_path = snapshot_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("source") == "Tencent Finance qt.gtimg.cn batch quotes":
+        return
+    source_name = str(manifest.get("source") or "unknown").lower()
+    safe_source = re.sub(r"[^a-z0-9]+", "-", source_name).strip("-") or "unknown"
+    archive_dir = root / "universe" / "legacy" / safe_source / as_of.isoformat()
+    if archive_dir.exists():
+        raise RuntimeError(
+            f"Refusing to overwrite archived non-Tencent universe snapshot: {archive_dir}"
+        )
+    archive_dir.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(snapshot_dir, archive_dir)
+
+
 def _reuse_snapshot(root: Path, as_of: date) -> dict[str, object] | None:
     existing = _read_verified_snapshot(root, as_of)
     if existing is None:
@@ -297,6 +318,7 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
     requested_date = as_of_date or (date.fromisoformat(raw_date) if raw_date else now.date())
     root = data_root()
 
+    _archive_non_tencent_snapshot(root, requested_date)
     reused = _reuse_snapshot(root, requested_date)
     if reused is not None:
         return reused
