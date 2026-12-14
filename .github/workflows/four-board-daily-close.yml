@@ -158,6 +158,7 @@ jobs:
           event_payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           event_message = str((event_payload.get("head_commit") or {}).get("message") or "")
           integration_historical_test = "[run-1530-integration]" in event_message
+          universe_smoke_test = "[run-1530-universe-smoke]" in event_message
           if ".." in requested:
               raise SystemExit("Use one YYYY-MM-DD trade_date per 15:30 run; date ranges are not accepted.")
           target_date = requested or today
@@ -200,7 +201,7 @@ jobs:
           if not candidates:
               raise SystemExit("No reusable source universe remains after excluding the staging destination")
           _, source_root, as_of, source_manifest = max(candidates, key=lambda item: item[0])
-          if integration_historical_test and not requested:
+          if (integration_historical_test or universe_smoke_test) and not requested:
               target_date = as_of
               target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
           destination.mkdir(parents=True, exist_ok=True)
@@ -216,7 +217,7 @@ jobs:
                       target_dir = target / board
                       target_dir.mkdir(parents=True, exist_ok=True)
                       shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
-          suspension_filter = filter_staged_universe(destination, target_date)
+          suspension_filter = filter_staged_universe(destination, target_date, snapshot_date=as_of)
           print(json.dumps({"status": "UNIVERSE_STAGED", "trade_date": target_date,
                             "suspension_filter": suspension_filter}, ensure_ascii=False), flush=True)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
