@@ -243,9 +243,16 @@ def fetch_historical_rows(
 
 
 def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Fetch one target-date row from Tencent newfqkline."""
+    """Fetch exactly one target-date row; never relabel the last prior bar as the target."""
     rows = fetch_historical_rows(stock, trade_date, http_get=http_get, sessions=1)
-    return rows[-1]
+    matches = [row for row in rows if row["date"] == trade_date]
+    if len(matches) != 1:
+        last_available = rows[-1]["date"] if rows else None
+        raise ValueError(
+            f"Tencent has no daily bar for {_symbol(stock)} on {trade_date}; "
+            f"last_available_date={last_available}"
+        )
+    return matches[0]
 
 
 def fetch_stock_history(stock: dict, trade_date: str, *, http_get=None) -> dict:
