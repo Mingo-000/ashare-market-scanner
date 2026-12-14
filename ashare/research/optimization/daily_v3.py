@@ -10,6 +10,8 @@ from ashare.research.backtest.daily_v3 import attach_forward_labels
 from ashare.research.optimization.scoring import score_optimizer_event
 from ashare.research.runtime import prepare_dataset, fingerprint_source_files
 from ashare.research.experiments.registry import start_experiment, finalize_experiment, fail_experiment
+from ashare.research.experiments.artifacts import write_artifact_manifest
+from ashare.storage.paths import simulations_root
 from ashare.strategies.registry import get_strategy
 from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.optimizer import render_optimizer_markdown
@@ -215,6 +217,7 @@ def main():
         "out_of_sample_window":"last %d signal sessions"%(len(signal_dates)-split)})
     try:
         out=experiment["output_dir"]
+        simulation_out=simulations_root(experiment["experiment_id"])
         (out/"dataset_manifest.json").write_text(json.dumps({**prepared["manifest"].payload(),"sha256":prepared["manifest_sha256"],"readiness":prepared["readiness"],"diagnostics":prepared["diagnostics"]},ensure_ascii=False,indent=2,default=str),encoding="utf-8")
         if prepared["readiness"]["status"]=="BLOCKED":
             finalize_experiment(experiment,status="BLOCKED",warnings=["Dataset readiness failed; optimization was not started."])
@@ -246,8 +249,8 @@ def main():
                 daily_rows.append({"path":path,"date":d,"selected_count":len(picks),
                                    "mean_net_1d_pct":round(sum(x["net_1d_pct"] for x in picks)/len(picks),4) if picks else None,
                                    "codes":";".join(x["code"] for x in picks)})
-        write_csv(out/"v3_oos_daily_picks.csv",daily_rows)
-        write_csv(out/"v3_board_market_context.csv",context_rows)
+        write_csv(simulation_out/"v3_oos_daily_picks.csv",daily_rows)
+        write_csv(simulation_out/"v3_board_market_context.csv",context_rows)
         summary={"data_window":[dates[0],dates[-1]],"signal_dates":len(signal_dates),
                  "train_dates":signal_dates[:split],"test_dates":signal_dates[split:],
                  "event_count_by_path":{p:sum(e["path"]==p for e in events) for p in ("same_day_close","limit_up_next_open")},
@@ -259,11 +262,26 @@ def main():
                                 "Historical industry/concept constituent mappings and sector/concept daily bars are not present in the current 120-session stock CSV dataset; no concept-level result is claimed.",
                                 "Daily bars cannot verify intraday opening acceptance or actual executable fills."]}
         write_json_report(out/"v3_summary.json",summary)
+        write_json_report(simulation_out/"v3_summary.json",summary)
+        write_json_report(simulation_out/"simulation_manifest.json",{
+            "schema_version":1,"simulation_id":experiment["experiment_id"],
+            "experiment_id":experiment["experiment_id"],
+            "dataset_manifest_sha256":prepared["manifest_sha256"],
+            "repository_commit_sha":os.getenv("ASHARE_CODE_SHA") or os.getenv("GITHUB_SHA"),
+            "data_window":[dates[0],dates[-1]],"common_trading_sessions":len(dates),
+            "warmup_sessions":FEATURE_WARMUP_SESSIONS,
+            "signal_sessions":len(signal_dates),"training_signal_sessions":split,
+            "out_of_sample_signal_sessions":len(signal_dates)-split,
+            "execution_model_version":"daily_v3_daily_bar_proxy_v1",
+            "execution_is_proxy":True,"source_data_mutated":False
+        })
         report=render_optimizer_markdown(dates,signal_dates,split,worker_count,best)
         (out/"v3_report.md").write_text(report,encoding="utf-8")
         print("\n".join(report),flush=True)
         artifact_paths=[p.name for p in out.iterdir() if p.is_file()]
         write_artifact_manifest(experiment["experiment_id"],out,artifact_paths)
+        simulation_artifacts=[p.name for p in simulation_out.iterdir() if p.is_file()]
+        write_artifact_manifest(experiment["experiment_id"],simulation_out,simulation_artifacts)
         finalize_experiment(experiment,status="SUCCEEDED",metrics={"signal_date_count":len(signal_dates),"event_count":len(events),"candidate_parameter_sets":len(all_results)},warnings=["Daily-bar fills are proxies; board/market breadth and amount changes are cross-sectional proxies, not official index or net fund-flow data.","Historical sector/concept membership is not present; no sector/concept result is claimed."])
 
     except BaseException as exc:
