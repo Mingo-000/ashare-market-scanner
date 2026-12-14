@@ -15,23 +15,24 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(collector._symbol({"code": "sh.600000"}), "sh600000")
         self.assertEqual(collector._symbol({"code": "sz.300001"}), "sz300001")
 
-    def test_row_parser_marks_historical_amount_unavailable_without_synthesizing_it(self):
+    def test_newfqkline_row_parses_amount_and_board_specific_volume_units(self):
         stock = {"code": "sh.600000", "name": "浦发银行"}
         parsed = collector._parse_row(
-            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"],
+            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "0", "1.2", "10200"],
             "2026-12-11", stock,
         )
         self.assertEqual(parsed["volume"], "100000")
-        self.assertEqual(parsed["amount"], "")
-        self.assertFalse(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
-        # An optional seventh Tencent field is not a documented turnover amount.
-        row_with_extra = collector._parse_row(
-            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "7.2"],
-            "2026-12-11", stock,
-        )
-        self.assertEqual(row_with_extra["amount"], "")
+        self.assertEqual(parsed["amount"], "102000000")
+        self.assertTrue(collector._valid_row(parsed, "2026-12-11", "sh.600000"))
 
-    def test_historical_kline_parser_uses_qfqday_and_marks_amount_unavailable(self):
+        star_row = collector._parse_row(
+            ["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "0", "1.2", "10200"],
+            "2026-12-11", {"code": "sh.688001", "name": "华兴源创"},
+        )
+        self.assertEqual(star_row["volume"], "1000")
+        self.assertEqual(star_row["amount"], "102000000")
+
+    def test_historical_newfqkline_parser_extracts_amount_and_normalizes_volume(self):
         class FakeResponse:
             def raise_for_status(self):
                 return None
@@ -40,7 +41,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 return {
                     "data": {
                         "sh600000": {
-                            "qfqday": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000"]]
+                            "day": [["2026-12-11", "10", "10.2", "10.5", "9.8", "1000", "0", "1.2", "10200"]]
                         }
                     }
                 }
@@ -54,11 +55,10 @@ class TencentDailyCollectorTests(unittest.TestCase):
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
         row = collector.fetch_historical_kline(stock, "2026-12-11", http_get=fake_get)
-        self.assertEqual(seen["params"]["param"], "sh600000,day,,,640")
+        self.assertEqual(seen["params"]["param"], "sh600000,day,2026-01-01,2027-12-31,640,")
         self.assertEqual(row["volume"], "100000")
-        self.assertEqual(row["amount"], "")
-        with self.assertRaisesRegex(ValueError, "does not provide turnover amount"):
-            collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+        self.assertEqual(row["amount"], "102000000")
+        self.assertTrue(collector._valid_row(row, "2026-12-11", "sh.600000"))
 
     def test_current_quote_parser_reads_real_amount_and_requires_close_timestamp(self):
         class FakeResponse:
@@ -217,7 +217,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(result["max_observed_requests_per_stock"], 2)
             report_path = results_root / "board-daily-collection" / "77" / "star_tencent_report.json"
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["source"], "Tencent Finance same-day quote snapshot; historical K-line lacks amount")
+            self.assertEqual(report["source"], "Tencent Finance qt.gtimg.cn current quote / newfqkline historical daily bars")
             target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
             with target.open(newline="", encoding="utf-8-sig") as stream:
                 self.assertEqual(len(list(csv.DictReader(stream))), 2)
