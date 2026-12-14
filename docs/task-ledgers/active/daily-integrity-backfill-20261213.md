@@ -157,3 +157,4 @@
 - Confirmed by official notices that SH.603213 was continuously suspended from 2026-12-04 and SZ.301611 was suspended from 2026-12-11; added a date-effective official suspension registry and filtered only the run-staged universe, preserving source snapshots and recording exclusions in reports.
 - Final suspension handling uses the date-effective official suspension registry to exclude suspended securities from both staged current and dated universes. This supersedes the exploratory carry-forward implementation; no synthetic OHLC/volume/amount rows are published. Per-board Tencent reports expose the excluded codes and source registry.
 - Linked the SZ.301611 suspension exclusion directly to its official CNINFO notice PDF (2026-12-11), alongside the SH.603213 CNINFO notice PDF.
+- Corrected the report-source assertion to match the canonical Tencent newfqkline report label; rerunning cloud validation before the final historical integration.
