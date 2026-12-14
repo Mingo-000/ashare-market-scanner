@@ -20,7 +20,7 @@ from pathlib import Path
 
 import requests
 
-from ashare.providers.tencent import DAILY_KLINE_TIMEOUT, DAILY_KLINE_URL, HEADERS
+from ashare.providers.tencent import DAILY_KLINE_TIMEOUT, DAILY_KLINE_URL, HEADERS, QUOTE_URL
 from ashare.storage.paths import data_root, results_root, universe_data_root
 
 BJ = timezone(timedelta(hours=8))
@@ -98,8 +98,64 @@ def _valid_row(row: dict, trade_date: str, code: str) -> bool:
     )
 
 
-def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Fetch exactly one Tencent unadjusted daily K-line for a stock/date."""
+def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: bool = True) -> dict:
+    """Parse Tencent's same-session quote snapshot, including actual turnover amount."""
+    symbol = _symbol(stock)
+    line = next((item.strip() for item in text.splitlines() if item.strip().startswith(f"v_{symbol}=")), "")
+    if not line or '"' not in line:
+        raise ValueError(f"Tencent quote response has no payload for {symbol}")
+    fields = line.split('"', 2)[1].split("~")
+    if len(fields) < 38 or fields[2].strip() != symbol[2:]:
+        raise ValueError(f"Tencent quote payload is incomplete or mismatched for {symbol}")
+    timestamp = fields[30].strip()
+    try:
+        quoted_at = datetime.strptime(timestamp, "%Y%m%d%H%M%S")
+    except ValueError as exc:
+        raise ValueError(f"Tencent quote timestamp is invalid for {symbol}: {timestamp!r}") from exc
+    if quoted_at.strftime("%Y-%m-%d") != trade_date:
+        raise ValueError(
+            f"Tencent quote date mismatch for {symbol}: requested {trade_date}, got {quoted_at:%Y-%m-%d}"
+        )
+    if require_close and quoted_at.strftime("%H%M%S") < "150000":
+        raise ValueError(f"Tencent quote for {symbol} is not a closing snapshot: {timestamp}")
+    try:
+        volume_lots = float(fields[36] or fields[6])
+        amount_10k = float(fields[37])
+        candidate = {
+            "date": trade_date,
+            "code": str(stock["code"]).strip(),
+            "name": str(stock["name"]).strip(),
+            "open": fields[5].strip(),
+            "high": fields[33].strip(),
+            "low": fields[34].strip(),
+            "close": fields[3].strip(),
+            "volume": str(int(volume_lots * 100)) if volume_lots * 100 == int(volume_lots * 100)
+                      else str(volume_lots * 100),
+            "amount": str(amount_10k * 10000),
+        }
+    except (IndexError, TypeError, ValueError) as exc:
+        raise ValueError(f"Tencent quote numeric fields are invalid for {symbol}") from exc
+    if not _valid_row(candidate, trade_date, stock["code"]):
+        raise ValueError(f"Tencent quote fields failed canonical validation for {symbol}")
+    return candidate
+
+
+def fetch_current_quote(stock: dict, trade_date: str, *, http_get=None, require_close: bool = True) -> dict:
+    get = http_get or requests.get
+    symbol = _symbol(stock)
+    response = get(
+        QUOTE_URL + symbol,
+        headers=HEADERS,
+        timeout=DAILY_KLINE_TIMEOUT,
+    )
+    response.raise_for_status()
+    if hasattr(response, "encoding"):
+        response.encoding = "gbk"
+    return parse_quote_text(response.text, stock, trade_date, require_close=require_close)
+
+
+def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> dict:
+    """Read Tencent historical OHLCV; amount is not available in this endpoint."""
     get = http_get or requests.get
     symbol = _symbol(stock)
     response = get(
@@ -114,29 +170,47 @@ def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
     raw_rows = node.get("day", []) or node.get("qfqday", []) or node.get("hfqday", []) or []
     matches = [row for row in raw_rows if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date]
     if len(matches) != 1:
-        raise ValueError(f"Tencent returned {len(matches)} daily rows for {symbol} on {trade_date}")
+        raise ValueError(f"Tencent returned {len(matches)} historical daily rows for {symbol} on {trade_date}")
     parsed = _parse_row(matches[0], trade_date, stock)
     if parsed is None:
-        raise ValueError(f"Tencent daily row is malformed for {symbol} on {trade_date}")
-    if not _valid_row(parsed, trade_date, stock["code"]):
-        missing = [key for key in NUMERIC_FIELDS if str(parsed.get(key, "")).strip() == ""]
-        raise ValueError(
-            f"Tencent daily row lacks required canonical fields for {symbol} on {trade_date}: {missing}"
-        )
-    return parsed
+        raise ValueError(f"Tencent historical daily row is malformed for {symbol} on {trade_date}")
+    raise ValueError(
+        f"Tencent historical daily K-line has no historical turnover amount for {symbol} on {trade_date}"
+    )
+
+
+def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
+    """Fetch the same-day Tencent closing quote; historical K-lines cannot supply amount."""
+    if trade_date == datetime.now(BJ).date().isoformat():
+        return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
+    return fetch_historical_kline(stock, trade_date, http_get=http_get)
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
-    """Load the immutable, date-stamped four-board universe; never refresh it here."""
+    """Load the latest immutable universe snapshot not newer than the target session."""
     root = universe_data_root()
-    snapshot_dir = root / "universe" / "daily" / trade_date
-    manifest_path = snapshot_dir / "manifest.json"
-    if not manifest_path.is_file():
-        raise RuntimeError(f"Missing date-stamped universe manifest: {manifest_path}")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("as_of_date") != trade_date:
+    daily_root = root / "universe" / "daily"
+    target_day = datetime.strptime(trade_date, "%Y-%m-%d").date()
+    candidates = []
+    for candidate in daily_root.iterdir() if daily_root.is_dir() else []:
+        try:
+            snapshot_day = datetime.strptime(candidate.name, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        age_days = (target_day - snapshot_day).days
+        if 0 <= age_days <= 7 and (candidate / "manifest.json").is_file():
+            candidates.append((snapshot_day, candidate))
+    if not candidates:
         raise RuntimeError(
-            f"Universe manifest date mismatch: expected {trade_date}, got {manifest.get('as_of_date')!r}"
+            f"No immutable universe snapshot within 7 days before target session {trade_date}"
+        )
+    snapshot_day, snapshot_dir = max(candidates, key=lambda item: item[0])
+    manifest_path = snapshot_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("as_of_date") != snapshot_day.isoformat():
+        raise RuntimeError(
+            f"Universe manifest date mismatch: directory {snapshot_day.isoformat()}, "
+            f"manifest {manifest.get('as_of_date')!r}"
         )
     snapshot_path = snapshot_dir / f"{board}.csv"
     if not snapshot_path.is_file():
@@ -163,6 +237,7 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
         )
     return stocks, {
         "as_of_date": manifest["as_of_date"],
+        "age_days": (target_day - snapshot_day).days,
         "source_manifest": str(manifest_path),
         "snapshot_path": str(snapshot_path),
         "stock_count": len(stocks),
@@ -241,7 +316,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
     report_path = report_dir / f"{board}_tencent_report.json"
     failure_path = report_dir / f"{board}_failed_codes.csv"
     report = {
-        "source": "Tencent Finance daily K-line",
+        "source": "Tencent Finance same-day quote snapshot; historical K-line lacks amount",
         "board": board,
         "trade_date": trade_date,
         "run_id": os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local",
