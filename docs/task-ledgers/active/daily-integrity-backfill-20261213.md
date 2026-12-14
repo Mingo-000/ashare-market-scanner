@@ -139,3 +139,4 @@
 - The expanded 44-test suite found one stale expected error-message assertion; corrected it and rerunning full offline plus live quote smoke.
 - Offline 44-test suite and live Tencent quote smoke passed; separately verifying current-date universe staging without starting pre-close collection.
 - Switched historical Tencent bars to newfqkline, which exposes turnover amount; live historical smoke now checks both a main-board stock and a STAR stock for unit normalization.
+- Historical Tencent newfqkline now parses the documented amount field and applies board-specific volume multipliers; run a live historical API smoke against main board and STAR.
