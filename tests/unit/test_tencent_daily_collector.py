@@ -147,6 +147,30 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(info["as_of_date"], "2026-12-11")
             self.assertEqual(info["age_days"], 3)
 
+    def test_load_universe_falls_back_to_latest_snapshot_even_if_newer_than_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / "2026-12-11"
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(
+                json.dumps({"as_of_date": "2026-12-11", "source": "fixture"}),
+                encoding="utf-8",
+            )
+            with (snapshot / "star.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["code", "name", "board"])
+                writer.writeheader()
+                writer.writerow({"code": "sh.688001", "name": "华兴源创", "board": "star"})
+            with (
+                patch.object(collector, "universe_data_root", return_value=root),
+                patch.dict(collector.MINIMUMS, {"star": 1}),
+            ):
+                stocks, info = collector.load_universe("star", "2026-12-08")
+            self.assertEqual(len(stocks), 1)
+            self.assertEqual(info["as_of_date"], "2026-12-11")
+            self.assertEqual(info["age_days"], -3)
+            self.assertTrue(info["universe_fallback"])
+            self.assertEqual(info["universe_relation"], "future_snapshot")
+
     def test_fetch_stock_history_returns_seven_sessions_for_current_and_historical_dates(self):
         history_dates = [
             "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",

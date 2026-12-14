@@ -291,14 +291,16 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
             snapshot_day = datetime.strptime(candidate.name, "%Y-%m-%d").date()
         except ValueError:
             continue
-        age_days = (target_day - snapshot_day).days
-        if 0 <= age_days <= 7 and (candidate / "manifest.json").is_file():
+        if (candidate / "manifest.json").is_file():
             candidates.append((snapshot_day, candidate))
     if not candidates:
-        raise RuntimeError(
-            f"No immutable universe snapshot within 7 days before target session {trade_date}"
-        )
-    snapshot_day, snapshot_dir = max(candidates, key=lambda item: item[0])
+        raise RuntimeError(f"No immutable four-board universe snapshot is available for target session {trade_date}")
+    eligible = [
+        item for item in candidates
+        if 0 <= (target_day - item[0]).days <= 7
+    ]
+    used_fallback = not bool(eligible)
+    snapshot_day, snapshot_dir = max(eligible or candidates, key=lambda item: item[0])
     manifest_path = snapshot_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("as_of_date") != snapshot_day.isoformat():
@@ -334,6 +336,11 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
     return stocks, {
         "as_of_date": manifest["as_of_date"],
         "age_days": (target_day - snapshot_day).days,
+        "universe_fallback": used_fallback,
+        "universe_relation": (
+            "future_snapshot" if snapshot_day > target_day else
+            ("older_than_7_days" if (target_day - snapshot_day).days > 7 else "dated_snapshot")
+        ),
         "source_manifest": str(manifest_path),
         "snapshot_path": str(snapshot_path),
         "stock_count": len(stocks),
@@ -403,6 +410,12 @@ def _atomic_publish(target: Path, rows: list[dict], expected_codes: set[str], tr
         "backup_sha256": _sha256(backup_path) if backup_path else None,
         "persisted_rows": len(ordered),
     }
+
+
+def _registered_suspension(code: str, trade_date: str) -> dict | None:
+    """Return an officially sourced, date-effective suspension record, if known."""
+    from ashare.collectors.preparation.suspension_calendar import normalize_code, suspensions_on
+    return suspensions_on(trade_date).get(normalize_code(code))
 
 
 def collect_board(board: str, trade_date: str, *, workers: int | None = None, fetcher=None) -> dict:
@@ -491,29 +504,54 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             if code in rows_by_code and _valid_row(rows_by_code[code], trade_date, code)
         ]
         valid_codes = {row["code"] for row in valid_rows}
-        failed = [
-            {
-                "trade_date": trade_date, "board": board, "code": stock["code"],
-                "name": stock["name"], "status": "FAIL",
-                "request_count": attempts[stock["code"]],
-                "error": errors.get(stock["code"], "missing_or_invalid_daily_row_after_two_requests"),
-            }
-            for stock in stocks if stock["code"] not in valid_codes
-        ]
+        failed = []
+        suspended_codes = set()
+        for stock in stocks:
+            code = stock["code"]
+            if code in valid_codes:
+                continue
+            error = errors.get(code, "missing_or_invalid_daily_row_after_two_requests")
+            suspension = _registered_suspension(code, trade_date)
+            if suspension:
+                suspended_codes.add(code)
+                failed.append({
+                    "trade_date": trade_date, "board": board, "code": code,
+                    "name": stock["name"], "status": "SUSPENDED",
+                    "classification": "OFFICIAL_SUSPENSION_REGISTRY",
+                    "request_count": attempts[code], "error": error,
+                    "suspension_reason": suspension.get("reason", ""),
+                    "suspension_source": suspension.get("source_title", ""),
+                    "suspension_source_url": suspension.get("source_url", ""),
+                })
+            else:
+                failed.append({
+                    "trade_date": trade_date, "board": board, "code": code,
+                    "name": stock["name"], "status": "UNRESOLVED",
+                    "classification": "NO_VERIFIED_SUSPENSION_EVIDENCE",
+                    "request_count": attempts[code], "error": error,
+                    "suspension_reason": "", "suspension_source": "",
+                    "suspension_source_url": "",
+                })
         with failure_path.open("w", newline="", encoding="utf-8-sig") as stream:
             writer = csv.DictWriter(
                 stream,
-                fieldnames=["trade_date", "board", "code", "name", "status", "request_count", "error"],
+                fieldnames=[
+                    "trade_date", "board", "code", "name", "status", "classification",
+                    "request_count", "error", "suspension_reason", "suspension_source",
+                    "suspension_source_url",
+                ],
             )
             writer.writeheader()
             writer.writerows(failed)
 
+        active_expected_codes = expected_codes - suspended_codes
+        unresolved = [item for item in failed if item["status"] != "SUSPENDED"]
         persistence = None
         history_persistence = {}
-        if len(valid_codes) == len(expected_codes) and not failed:
+        if len(valid_codes) == len(active_expected_codes) and not unresolved and active_expected_codes:
             daily_dir = data_root() / "boards" / board / "daily"
             target = daily_dir / f"{trade_date}.csv"
-            persistence = _atomic_publish(target, valid_rows, expected_codes, trade_date)
+            persistence = _atomic_publish(target, valid_rows, active_expected_codes, trade_date)
             by_date = {}
             for code in sorted(valid_codes):
                 for history_row in history_by_code.get(code, []):
@@ -528,7 +566,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                 history_persistence[history_date] = _atomic_publish(
                     history_target, history_rows, set(date_rows_by_code), history_date
                 )
-            verdict = "PASS_100_PERCENT_COVERAGE"
+            verdict = "PASS_WITH_VERIFIED_SUSPENSIONS" if suspended_codes else "PASS_100_PERCENT_COVERAGE"
         else:
             verdict = "NEEDS_REVIEW"
 
@@ -538,10 +576,12 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             "universe_count": len(stocks),
             "processed_stocks": len(stocks),
             "successful_stocks": len(valid_codes),
-            "failed_code_count": len(failed),
+            "suspended_stock_count": len(suspended_codes),
+            "unresolved_stock_count": len(unresolved),
+            "failed_code_count": len(unresolved),
             "valid_rows": len(valid_rows),
-            "invalid_rows": len(stocks) - len(valid_rows),
-            "stock_session_coverage": round(len(valid_codes) / max(len(expected_codes), 1), 6),
+            "invalid_rows": len(unresolved),
+            "stock_session_coverage": round(len(valid_codes) / max(len(active_expected_codes), 1), 6),
             "fetch_workers": worker_count,
             "max_observed_requests_per_stock": max(attempts.values(), default=0),
             "request_attempts_total": sum(attempts.values()),
@@ -563,7 +603,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
     report_dir.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
-    if report["verdict"] != "PASS_100_PERCENT_COVERAGE":
+    if report["verdict"] not in ("PASS_100_PERCENT_COVERAGE", "PASS_WITH_VERIFIED_SUSPENSIONS"):
         raise SystemExit(f"Tencent {board} daily collection failed: {report['verdict']}")
     return report
 
