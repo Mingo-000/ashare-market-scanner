@@ -312,9 +312,8 @@ jobs:
           if not selected or len(selected) != len(set(selected)) or set(selected) - allowed:
               raise SystemExit("board_selection must be ALL or a comma-separated subset of SH,SZ,CY,STAR")
           PY
-      - name: Verify BaoStock dependency
-        run: python -c "import baostock"
-      - name: Refresh canonical four-board universe before 15:30 collection
+      - name: Refresh canonical four-board universe before 15:30 collection (disabled legacy entry)
+        if: ${{ false }}
         run: python -m ashare.collectors.preparation.universe
 
   daily-boards:
