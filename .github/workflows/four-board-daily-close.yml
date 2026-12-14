@@ -148,6 +148,7 @@ jobs:
           import json, os, shutil
           from datetime import datetime, timedelta, timezone
           from pathlib import Path
+          from ashare.collectors.preparation.suspension_calendar import filter_staged_universe
           BJ = timezone(timedelta(hours=8))
 
           asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
@@ -215,6 +216,7 @@ jobs:
                       target_dir = target / board
                       target_dir.mkdir(parents=True, exist_ok=True)
                       shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
+          suspension_filter = filter_staged_universe(destination, target_date)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"TRADE_DATE={target_date}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
