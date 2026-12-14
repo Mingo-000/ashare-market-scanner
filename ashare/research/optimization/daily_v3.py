@@ -217,11 +217,11 @@ def main():
         "out_of_sample_window":"last %d signal sessions"%(len(signal_dates)-split)})
     try:
         out=experiment["output_dir"]
-        simulation_out=simulations_root(experiment["experiment_id"])
         (out/"dataset_manifest.json").write_text(json.dumps({**prepared["manifest"].payload(),"sha256":prepared["manifest_sha256"],"readiness":prepared["readiness"],"diagnostics":prepared["diagnostics"]},ensure_ascii=False,indent=2,default=str),encoding="utf-8")
         if prepared["readiness"]["status"]=="BLOCKED":
             finalize_experiment(experiment,status="BLOCKED",warnings=["Dataset readiness failed; optimization was not started."])
             raise RuntimeError("Research dataset readiness BLOCKED: "+json.dumps(prepared["readiness"],ensure_ascii=False))
+        simulation_out=simulations_root(experiment["experiment_id"])
         contexts,context_rows=build_context(board_data,dates)
         events=build_events(board_data,dates,contexts)
         all_results=[]
