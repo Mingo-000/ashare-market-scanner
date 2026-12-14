@@ -201,7 +201,10 @@ def fetch_historical_rows(
         row_date = str(raw_row[0]).strip()[:10]
         if row_date > trade_date:
             continue
-        parsed = _parse_row(raw_row, row_date, stock)
+        try:
+            parsed = _parse_row(raw_row, row_date, stock)
+        except (TypeError, ValueError, OverflowError):
+            continue
         if parsed is not None and _valid_row(parsed, row_date, stock["code"]):
             parsed_rows.append(parsed)
     parsed_rows.sort(key=lambda row: row["date"])
