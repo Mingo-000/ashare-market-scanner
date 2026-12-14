@@ -20,6 +20,7 @@ from ashare.reporting.files import write_csv_rows, write_json_report
 from ashare.reporting.replay import render_replay_markdown
 
 BOARDS=("main_sh","main_sz","star","chinext")
+COMMON_SESSION_WINDOW=120
 HORIZONS=(1,2,3,5)
 SLIPPAGE_BPS=(0,5,10,20)
 COMMISSION_RATE=0.0003
@@ -67,6 +68,13 @@ def is_limit_up(row,prev_close,board):
 def calc_net(entry,exit_price,slip_bps):
     return net_return_after_costs(entry,exit_price,model=ExecutionModel(slippage_bps=float(slip_bps)))
 
+def select_common_dates(common_dates, window=COMMON_SESSION_WINDOW):
+    """Return the latest required number of four-board common trading dates."""
+    if len(common_dates)<window:
+        raise RuntimeError("Need %d common trading-date files across four boards; found %d"%(window,len(common_dates)))
+    return list(common_dates[-window:])
+
+
 def load_data():
     """Load the already-persisted daily bars through the shared read-only access layer."""
     board_data={}; date_sets=[]; source_audit={}; source_files={}
@@ -89,12 +97,11 @@ def load_data():
                              "rows_loaded":len(frame),"first_file_date":min(date_files),
                              "last_file_date":max(date_files)}
     common=sorted(set.intersection(*date_sets))
-    if len(common)<60:
-        raise RuntimeError("Only %d common trading-date files across four boards; need 60"%len(common))
+    selected_dates=select_common_dates(common)
     source_versions=fingerprint_source_files(source_files)
     for board in BOARDS:
         source_audit[board]["source_files_sha256"]=source_versions[f"daily_source_files_{board}_sha256"]
-    return board_data,common[-60:],source_audit,source_versions
+    return board_data,selected_dates,source_audit,source_versions
 
 def classify_day(row,hist,board):
     decision_date=str(row.get("date",""))[:10]
@@ -116,12 +123,12 @@ def classify_day(row,hist,board):
 def main():
     board_data,dates,source_audit,source_versions=load_data()
     board_records={board:[row for by_day in board_data[board]["stocks"].values() for row in by_day.values()] for board in BOARDS}
-    prepared=prepare_dataset(dataset_id="hybrid-55day-v2-"+uuid.uuid4().hex,board_records=board_records,
+    prepared=prepare_dataset(dataset_id="hybrid-120session-v2-"+uuid.uuid4().hex,board_records=board_records,
         source_versions={**source_versions,"analysis_daily_loader":"ashare.analysis.data_access.daily_bars"},
         start_date=dates[0],end_date=dates[-1],data_families=("daily_bars",),point_in_time_policy="signal-date-only; forward-labels-separated")
     strategy=get_strategy("daily_replay")
     parameter=parameter_metadata("daily_replay")
-    experiment=start_experiment("hybrid-55day-v2",metadata={
+    experiment=start_experiment("hybrid-120session-v2",metadata={
         "dataset_manifest_sha256":prepared["manifest_sha256"],"strategy_id":"daily_replay",
         "strategy_version":strategy.version,"parameter_version":parameter["parameter_version"],
         "parameter_sha256":parameter["parameter_sha256"],"execution_model_version":"daily_close_proxy_v1",
