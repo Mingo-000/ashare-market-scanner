@@ -57,12 +57,24 @@ def _symbol(stock: dict) -> str:
     return prefix + number
 
 
+def _volume_multiplier(symbol: str) -> int:
+    """Tencent reports STAR 688/689 volume in shares; other A-shares in lots."""
+    return 1 if symbol.startswith(("sh688", "sh689")) else 100
+
+
 def _parse_row(row, trade_date: str, stock: dict) -> dict | None:
-    if not isinstance(row, (list, tuple)) or len(row) < 6:
+    """Parse Tencent newfqkline row: date, OHLC, volume, placeholder, turnover, amount."""
+    if not isinstance(row, (list, tuple)) or len(row) < 9:
         return None
     if str(row[0]).strip()[:10] != trade_date:
         return None
-    candidate = {
+    symbol = _symbol(stock)
+    try:
+        volume = float(row[5]) * _volume_multiplier(symbol)
+        amount = float(row[8]) * 10000
+    except (TypeError, ValueError, IndexError):
+        return None
+    return {
         "date": trade_date,
         "code": str(stock["code"]).strip(),
         "name": str(stock["name"]).strip(),
@@ -70,15 +82,9 @@ def _parse_row(row, trade_date: str, stock: dict) -> dict | None:
         "close": str(row[2]).strip(),
         "high": str(row[3]).strip(),
         "low": str(row[4]).strip(),
-        # Tencent daily K-line volume is in lots; canonical A-share CSV stores shares.
-        "volume": str(int(float(row[5]) * 100)) if float(row[5]) * 100 == int(float(row[5]) * 100)
-                  else str(float(row[5]) * 100),
-        # Tencent's historical daily K-line endpoint does not expose turnover amount.
-        # Never reinterpret an optional seventh column as amount or synthesize it.
-        "amount": "",
+        "volume": str(int(volume)) if volume.is_integer() else str(volume),
+        "amount": str(int(amount)) if amount.is_integer() else str(amount),
     }
-    return candidate
-
 
 def _valid_row(row: dict, trade_date: str, code: str) -> bool:
     if row.get("date") != trade_date or row.get("code") != code or not str(row.get("name", "")).strip():
@@ -119,8 +125,9 @@ def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: 
     if require_close and quoted_at.strftime("%H%M%S") < "150000":
         raise ValueError(f"Tencent quote for {symbol} is not a closing snapshot: {timestamp}")
     try:
-        volume_lots = float(fields[36] or fields[6])
+        volume_native = float(fields[36] or fields[6])
         amount_10k = float(fields[37])
+        volume = volume_native * _volume_multiplier(symbol)
         candidate = {
             "date": trade_date,
             "code": str(stock["code"]).strip(),
@@ -129,8 +136,7 @@ def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: 
             "high": fields[33].strip(),
             "low": fields[34].strip(),
             "close": fields[3].strip(),
-            "volume": str(int(volume_lots * 100)) if volume_lots * 100 == int(volume_lots * 100)
-                      else str(volume_lots * 100),
+            "volume": str(int(volume)) if volume.is_integer() else str(volume),
             "amount": (
                 str(int(amount_10k * 10000))
                 if (amount_10k * 10000).is_integer()
@@ -159,36 +165,52 @@ def fetch_current_quote(stock: dict, trade_date: str, *, http_get=None, require_
 
 
 def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Read Tencent historical OHLCV; amount is not available in this endpoint."""
+    """Fetch Tencent historical daily OHLCV, turnover rate and actual turnover amount."""
     get = http_get or requests.get
     symbol = _symbol(stock)
+    year = int(trade_date[:4])
     response = get(
         DAILY_KLINE_URL,
-        params={"param": f"{symbol},day,,,640"},
+        params={
+            "_var": "kline_day",
+            "param": f"{symbol},day,{year}-01-01,{year + 1}-12-31,640,",
+            "r": "0.8205512681390605",
+        },
         headers=HEADERS,
         timeout=DAILY_KLINE_TIMEOUT,
     )
     response.raise_for_status()
-    payload = response.json()
+    raw = response.text
+    marker = raw.find("={")
+    if marker >= 0:
+        raw = raw[marker + 1:]
+    else:
+        marker = raw.find("{")
+        if marker < 0:
+            raise ValueError(f"Tencent newfqkline response is not JSON for {symbol}")
+        raw = raw[marker:]
+    payload = json.loads(raw.strip().rstrip(";"))
     node = (payload.get("data", {}).get(symbol, {}) or {})
-    raw_rows = node.get("day", []) or node.get("qfqday", []) or node.get("hfqday", []) or []
-    matches = [row for row in raw_rows if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date]
+    raw_rows = node.get("day", []) or node.get("hfqday", []) or node.get("qfqday", []) or []
+    matches = [
+        row for row in raw_rows
+        if isinstance(row, (list, tuple)) and str(row[0]).strip()[:10] == trade_date
+    ]
     if len(matches) != 1:
-        raise ValueError(f"Tencent returned {len(matches)} historical daily rows for {symbol} on {trade_date}")
+        raise ValueError(
+            f"Tencent newfqkline returned {len(matches)} historical rows for {symbol} on {trade_date}"
+        )
     parsed = _parse_row(matches[0], trade_date, stock)
-    if parsed is None:
-        raise ValueError(f"Tencent historical daily row is malformed for {symbol} on {trade_date}")
+    if parsed is None or not _valid_row(parsed, trade_date, stock["code"]):
+        raise ValueError(f"Tencent newfqkline row is incomplete or invalid for {symbol} on {trade_date}")
     return parsed
 
 
 def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Fetch the same-day Tencent closing quote; historical K-lines cannot supply amount."""
-    if trade_date != datetime.now(BJ).date().isoformat():
-        raise ValueError(
-            "Tencent historical daily K-line does not provide turnover amount; "
-            "the 15:30 full-schema collector only accepts the same-day closing quote"
-        )
-    return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
+    """Use the final same-day quote for today and newfqkline for historical dates."""
+    if trade_date == datetime.now(BJ).date().isoformat():
+        return fetch_current_quote(stock, trade_date, http_get=http_get, require_close=True)
+    return fetch_historical_kline(stock, trade_date, http_get=http_get)
 
 
 def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
@@ -321,7 +343,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
     report_path = report_dir / f"{board}_tencent_report.json"
     failure_path = report_dir / f"{board}_failed_codes.csv"
     report = {
-        "source": "Tencent Finance same-day quote snapshot; historical K-line lacks amount",
+        "source": "Tencent Finance qt.gtimg.cn current quote / newfqkline historical daily bars",
         "board": board,
         "trade_date": trade_date,
         "run_id": os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local",
