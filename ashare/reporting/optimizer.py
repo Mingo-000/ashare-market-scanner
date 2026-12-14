@@ -20,7 +20,7 @@ def render_optimizer_markdown(dates, signal_dates, split, worker_count, best):
            cfg.get("test_mean_daily_net_pct"),cfg.get("test_profit_factor"),
            cfg.get("test_total_compound_return_pct"),cfg.get("test_max_drawdown_pct")),""])
     report.extend(["## 防止过拟合的说明","",
-      "- 最优参数只根据训练集排序，最后20个信号日作为样本外验证。",
+      "- 最优参数只根据训练集排序，最后%d个信号日作为样本外验证。"%(len(signal_dates)-split),
       "- 6,000组搜索仍可能产生参数选择偏差；不能把样本外一次结果当作稳定收益保证。",
       "- 后续应增加滚动窗口、更多历史市场阶段、行业/概念历史数据和实际成交约束。","",
       "## 文件","",
