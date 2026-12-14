@@ -84,14 +84,14 @@ class SuspensionCalendarTests(unittest.TestCase):
                 ["sh.688130"],
             )
 
-            for board, expected in (("main_sh", "sh.600000"), ("chinext", "sz.300750")):
+            for board, expected in (("main_sh", "sh.600000"), ("chinext", "sz.300750"), ("star", "sh.688981")):
                 for path in (snapshot / f"{board}.csv", root / "boards" / board / "universe.csv"):
                     with path.open("r", newline="", encoding="utf-8-sig") as stream:
                         self.assertEqual([row["code"] for row in csv.DictReader(stream)], [expected])
 
             snapshot_manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
             current_manifest = json.loads((root / "universe" / "current_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(snapshot_manifest["suspension_filter"]["excluded_count"], 2)
+            self.assertEqual(snapshot_manifest["suspension_filter"]["excluded_count"], 3)
             self.assertEqual(current_manifest["suspension_filter"]["trade_date"], "2026-12-14")
             self.assertTrue((root / "universe" / "suspension_exclusions.json").is_file())
 
