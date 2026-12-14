@@ -1,0 +1,99 @@
+{
+  "trade_date": "2026-12-14",
+  "pool_count": 53,
+  "auction_gate_counts": {
+    "UNKNOWN": 53
+  },
+  "ab_pattern_strategy_counts": {
+    "UNKNOWN": 53
+  },
+  "ordinary_limit_up_strategy_counts": {
+    "UNKNOWN": 53
+  },
+  "recommendation_count": 0,
+  "strategy_rules_status": "CONFIGURED_NO_BUY_SIGNAL",
+  "recommendations": [],
+  "full_pool_csv": "/var/lib/ashare-cloud-assets/runtime/results/auction-report/49267333903/2026-12-14/49267333903/auction_full_pool_analysis.csv",
+  "report_body": "/var/lib/ashare-cloud-assets/runtime/results/auction-report/49267333903/2026-12-14/49267333903/auction_report_body.html",
+  "notification_status": "SMTP_ACCEPTED_AUCTION_REPORT",
+  "market_context": {
+    "status": "NOT_REQUESTED",
+    "collection_status": "NOT_REQUESTED",
+    "data_quality_status": "FAIL",
+    "failure_types": [
+      {
+        "type": "auction_inputs",
+        "status": "FAIL",
+        "input_completeness_status": "PARTIAL",
+        "missing_sources": [
+          "auction_final_rows_incomplete",
+          "auction_collection_run_verification"
+        ]
+      }
+    ],
+    "snapshot_version": "0926",
+    "source": "persisted AKShare 09:26 final records + frozen prior-session pool + saved daily bars",
+    "summary": {
+      "status": "NOT_REQUESTED"
+    },
+    "input_completeness_status": "PARTIAL",
+    "missing_sources": [
+      "auction_final_rows_incomplete",
+      "auction_collection_run_verification"
+    ]
+  },
+  "market_collection_status": "NOT_REQUESTED",
+  "data_quality_status": "FAIL",
+  "failure_types": [
+    {
+      "type": "auction_inputs",
+      "status": "FAIL",
+      "input_completeness_status": "PARTIAL",
+      "missing_sources": [
+        "auction_final_rows_incomplete",
+        "auction_collection_run_verification"
+      ]
+    }
+  ],
+  "json_report": "/var/lib/ashare-cloud-assets/runtime/results/auction-report/49267333903/2026-12-14/49267333903/auction_analysis_report.json",
+  "report_quality": {
+    "status": "PASS",
+    "report_type": "auction",
+    "checked_at_bj": "2026-12-14T18:41:53+08:00",
+    "errors": [],
+    "artifact_count": 6,
+    "artifacts": [
+      {
+        "path": "auction_analysis_report.json",
+        "size_bytes": 1779,
+        "sha256": "fb6e5edd14570f1caca9c4b97508e3d0d4cfc2340b44907dec4d3ef4d40d01a1"
+      },
+      {
+        "path": "auction_full_pool_analysis.csv",
+        "size_bytes": 151035,
+        "sha256": "2646a3a53823ce5d04d645fd815c411d63dac2ca23bd2b43114fde2fad379b11"
+      },
+      {
+        "path": "auction_report_body.html",
+        "size_bytes": 2380,
+        "sha256": "dc0b176793d0434137cba47ddbcd1c9e68a8dfe82ec98ac31e8cdb32c685c633"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 2380,
+        "sha256": "dc0b176793d0434137cba47ddbcd1c9e68a8dfe82ec98ac31e8cdb32c685c633"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 131,
+        "sha256": "2832e64f2a08fc9589e72d1967d3ee0c5bf4d50cc8cfebc3fd735d2046bb463d"
+      },
+      {
+        "path": "竞价推荐名单.csv",
+        "size_bytes": 50,
+        "sha256": "189ba454614798cdb07a95fb401f9ad1ceea087551e3776e756e63ac291db8fa"
+      }
+    ]
+  },
+  "archive_status": "DISPATCHED_IN_PARALLEL"
+}
