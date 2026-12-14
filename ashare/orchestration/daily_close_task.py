@@ -339,12 +339,17 @@ def main():
             manifest["notification_status"]=report["email_status"]
             manifest["data_quality_status"]=data_status
             write_json_report(manifest_path,manifest)
-        try:
-            archive=archive_report("daily_close",date,run_id,OUT)
-            report["archive_status"]=archive["status"]
-        except Exception as archive_error:
-            record_archive_status(OUT,"FAILED",repr(archive_error))
-            report["archive_status"]="FAILED"
+        archive_disabled=os.getenv("ASHARE_DISABLE_ARCHIVE","").lower() in {"1","true","yes"}
+        if archive_disabled:
+            report["archive_status"]="NOT_ARCHIVED_SIMULATION"
+            record_archive_status(OUT,"NOT_ARCHIVED_SIMULATION")
+        else:
+            try:
+                archive=archive_report("daily_close",date,run_id,OUT)
+                report["archive_status"]=archive["status"]
+            except Exception as archive_error:
+                record_archive_status(OUT,"FAILED",repr(archive_error))
+                report["archive_status"]="FAILED"
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report,OUT)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{
