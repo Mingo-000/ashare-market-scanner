@@ -190,7 +190,8 @@ class TencentDailyCollectorTests(unittest.TestCase):
             current_file = root / "boards" / "star" / "universe.csv"
             current_file.parent.mkdir(parents=True)
             current_file.write_text(
-                "code,name,board\\nsh.688001,华兴源创,star\\\\n", encoding="utf-8-sig"
+                "code,name,board" + chr(10) + "sh.688001,华兴源创,star" + chr(10),
+                encoding="utf-8-sig",
             )
             (root / "universe" / "current_manifest.json").write_text(json.dumps({
                 "as_of_date": "2026-12-11", "requested_trade_date": "2026-12-14",
