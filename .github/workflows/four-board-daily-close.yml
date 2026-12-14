@@ -217,6 +217,8 @@ jobs:
                       target_dir.mkdir(parents=True, exist_ok=True)
                       shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
           suspension_filter = filter_staged_universe(destination, target_date)
+          print(json.dumps({"status": "UNIVERSE_STAGED", "trade_date": target_date,
+                            "suspension_filter": suspension_filter}, ensure_ascii=False), flush=True)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"TRADE_DATE={target_date}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
