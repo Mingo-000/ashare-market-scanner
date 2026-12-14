@@ -153,3 +153,4 @@
 - Expanded live Tencent history smoke to include the two symbols that failed full-board historical collection (SH.603213 and SZ.301611), so raw provider series/target-row evidence can be distinguished from parser gaps.
 - Tencent newfqkline request now follows the documented end-date pagination form (blank start, requested end date, 640 bars), to investigate why the prior date-range form returned empty series for SH.603213 and SZ.301611.
 - Diagnostic confirmed the two residual board failures have no Tencent target-date row in any adjustment series; probing the previous session to distinguish suspension/no-trade from provider coverage gaps before deciding whether carry-forward is safe.
+- Added date-scoped official suspension overrides for 603213 and 301611; the collector now requires the verified last-trade row and a board trading calendar before carrying OHLC forward with zero volume/amount, and writes a separate audit CSV.
