@@ -93,6 +93,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             results_root = root / "results"
             with (
                 patch.object(collector, "data_root", return_value=root / "data"),
+                patch.object(collector, "universe_data_root", return_value=root / "data"),
                 patch.object(collector, "results_root", side_effect=lambda name: results_root / name / "77"),
                 patch.dict(collector.MINIMUMS, {"star": 1}),
             ):
