@@ -57,7 +57,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(seen["params"]["param"], "sh600000,day,,,640")
         self.assertEqual(row["volume"], "100000")
         self.assertEqual(row["amount"], "")
-        with self.assertRaisesRegex(ValueError, "no historical turnover amount"):
+        with self.assertRaisesRegex(ValueError, "does not provide turnover amount"):
             collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
 
     def test_current_quote_parser_reads_real_amount_and_requires_close_timestamp(self):
@@ -151,7 +151,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(result["max_observed_requests_per_stock"], 2)
             report_path = results_root / "board-daily-collection" / "77" / "star_tencent_report.json"
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["source"], "Tencent Finance daily K-line")
+            self.assertEqual(report["source"], "Tencent Finance same-day quote snapshot; historical K-line lacks amount")
             target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
             with target.open(newline="", encoding="utf-8-sig") as stream:
                 self.assertEqual(len(list(csv.DictReader(stream))), 2)
