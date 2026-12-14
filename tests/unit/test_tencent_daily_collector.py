@@ -120,26 +120,22 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(info["as_of_date"], "2026-12-11")
             self.assertEqual(info["age_days"], 3)
 
-    def test_fetch_stock_routes_current_quote_and_historical_newfqkline(self):
-        fields = [""] * 50
-        fields[1] = "浦发银行"
-        fields[2] = "600000"
-        fields[3] = "10.20"
-        fields[5] = "10.00"
-        fields[30] = "20261214150000"
-        fields[33] = "10.50"
-        fields[34] = "9.80"
-        fields[36] = "1000"
-        fields[37] = "10200"
-        payload = "v_sh600000=\"" + "~".join(fields) + "\";"
-
-        historical_payload = 'kline_day={"data":{"sh600000":{"day":[["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+    def test_fetch_stock_history_returns_seven_sessions_for_current_and_historical_dates(self):
+        history_dates = [
+            "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",
+            "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+            "2026-12-14",
+        ]
+        raw_rows = [
+            [day, "10", "10.2", "10.5", "9.8", "1000", "0", "1.2", "10200"]
+            for day in history_dates
+        ]
+        payload = "kline_day=" + json.dumps({
+            "data": {"sh600000": {"day": raw_rows}}
+        }) + ";"
 
         class FakeResponse:
-            encoding = None
-
-            def __init__(self, text):
-                self.text = text
+            text = payload
 
             def raise_for_status(self):
                 return None
@@ -147,8 +143,8 @@ class TencentDailyCollectorTests(unittest.TestCase):
         calls = []
 
         def fake_get(url, **kwargs):
-            calls.append(url)
-            return FakeResponse(payload if url.endswith("sh600000") else historical_payload)
+            calls.append((url, kwargs))
+            return FakeResponse()
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
         real_datetime = collector.datetime
@@ -159,11 +155,38 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 return real_datetime(2026, 12, 14, 15, 30, tzinfo=tz)
 
         with patch.object(collector, "datetime", FrozenDateTime):
-            current = collector.fetch_stock(stock, "2026-12-14", http_get=fake_get)
-            historical = collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
-        self.assertEqual(current["amount"], "102000000")
-        self.assertEqual(historical["amount"], "102000000")
+            current = collector.fetch_stock_history(stock, "2026-12-14", http_get=fake_get)
+            historical = collector.fetch_stock_history(stock, "2026-12-11", http_get=fake_get)
+
+        self.assertEqual(len(current["history_rows"]), 7)
+        self.assertEqual(current["target_row"]["date"], "2026-12-14")
+        self.assertEqual(current["history_rows"][0]["date"], "2026-12-07")
+        self.assertEqual(current["target_row"]["amount"], "102000000")
+        self.assertEqual(len(historical["history_rows"]), 7)
+        self.assertEqual(historical["target_row"]["date"], "2026-12-11")
+        self.assertEqual(historical["history_rows"][0]["date"], "2026-12-03")
         self.assertEqual(len(calls), 2)
+
+    def test_collect_board_fails_fast_before_close_without_fetching(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_root = Path(tmp) / "results"
+            real_datetime = collector.datetime
+
+            class FrozenDateTime(real_datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return real_datetime(2026, 12, 14, 11, 30, tzinfo=tz)
+
+            def should_not_load(*args, **kwargs):
+                raise AssertionError("universe should not be loaded before close")
+
+            with (
+                patch.object(collector, "datetime", FrozenDateTime),
+                patch.object(collector, "results_root", side_effect=lambda name: results_root / name / "88"),
+                patch.object(collector, "load_universe", side_effect=should_not_load),
+            ):
+                with self.assertRaisesRegex(SystemExit, "not final before 15:00"):
+                    collector.collect_board("star", "2026-12-14", workers=2)
 
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -191,11 +214,18 @@ class TencentDailyCollectorTests(unittest.TestCase):
                     attempt = calls[code]
                 if code == "sh.688001" and attempt == 1:
                     raise RuntimeError("temporary request failure")
-                return {
-                    "date": trade_date, "code": code, "name": stock["name"],
-                    "open": "10", "high": "11", "low": "9", "close": "10.5",
-                    "volume": "1000", "amount": "10500",
-                }
+                history_rows = [
+                    {
+                        "date": day, "code": code, "name": stock["name"],
+                        "open": "10", "high": "11", "low": "9", "close": "10.5",
+                        "volume": "1000", "amount": "10500",
+                    }
+                    for day in (
+                        "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08",
+                        "2026-12-09", "2026-12-10", "2026-12-11",
+                    )
+                ]
+                return {"target_row": history_rows[-1], "history_rows": history_rows}
 
             results_root = root / "results"
             with (
@@ -214,10 +244,15 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(result["max_observed_requests_per_stock"], 2)
             report_path = results_root / "board-daily-collection" / "77" / "star_tencent_report.json"
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["source"], "Tencent Finance qt.gtimg.cn current quote / newfqkline historical daily bars")
+            self.assertEqual(report["source"], "Tencent Finance newfqkline daily bars; seven-session history window with native turnover amount")
             target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
             with target.open(newline="", encoding="utf-8-sig") as stream:
                 self.assertEqual(len(list(csv.DictReader(stream))), 2)
+            for day in ("2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"):
+                prior_path = root / "data" / "boards" / "star" / "daily" / f"{day}.csv"
+                with prior_path.open(newline="", encoding="utf-8-sig") as stream:
+                    self.assertEqual(len(list(csv.DictReader(stream))), 2)
+            self.assertEqual(len(result["historical_sessions_persisted"]), 6)
 
     def test_active_collector_has_no_baostock_import(self):
         source = Path(collector.__file__).read_text(encoding="utf-8")
