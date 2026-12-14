@@ -261,7 +261,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
             self.assertEqual(result["max_observed_requests_per_stock"], 2)
             report_path = results_root / "board-daily-collection" / "77" / "star_tencent_report.json"
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["source"], "Tencent Finance newfqkline daily bars; seven-session history window with native turnover amount")
+            self.assertEqual(report["source"], "Tencent Finance newfqkline daily bars with native turnover amount")
             target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
             with target.open(newline="", encoding="utf-8-sig") as stream:
                 self.assertEqual(len(list(csv.DictReader(stream))), 2)
