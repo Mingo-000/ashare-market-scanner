@@ -21,7 +21,7 @@ on:
         description: "Send the final report email"
         required: true
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
@@ -63,12 +63,12 @@ jobs:
       - name: Compile and run focused offline regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/historical_backfill.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/orchestration/collection_task.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py
           python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
 
   historical-backfill:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && inputs.trade_date != '' && !inputs.validation_only }}
+    if: ${{ false }} # Retained for manual historical-backfill maintenance; BaoStock is not an active 15:30 source.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
     env:
@@ -161,8 +161,8 @@ jobs:
           PY
   universe-refresh:
     needs: [bootstrap]
-    if: ${{ !inputs.validation_only }}
-    # Refresh the four-board universe as of the requested date, or the latest completed trading day when no date is supplied.
+    if: ${{ false }} # Retained for maintenance only; the Tencent 15:30 chain consumes the pre-existing dated universe snapshot.
+    # BaoStock universe refresh is intentionally disabled in the active 15:30 chain.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -202,19 +202,19 @@ jobs:
         run: python -m ashare.collectors.preparation.universe
 
   daily-boards:
-    needs: [bootstrap, historical-backfill, universe-refresh]
+    needs: [bootstrap]
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && (needs.historical-backfill.result == 'success' || needs.historical-backfill.result == 'skipped') && needs.universe-refresh.result == 'success' && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       HISTORY_DAYS: "1"
-      DAILY_FETCH_WORKERS: "1"
+      DAILY_FETCH_WORKERS: "12"
       ALLOW_INCOMPLETE_DAILY: "true"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -238,7 +238,7 @@ jobs:
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
         if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
-          python -c "import baostock, pandas"
+          python -c "import requests"
       - name: Collect one independent board daily-bar dataset
         if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
@@ -254,7 +254,7 @@ jobs:
           import json, os
           from pathlib import Path
           board = os.environ["BOARD"]
-          report_path = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "board-daily-collection" / f"{board}_baostock_report.json"
+          report_path = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "board-daily-collection" / os.environ["ASHARE_RUN_ID"] / f"{board}_tencent_report.json"
           if not report_path.is_file():
               raise SystemExit(f"Missing board collection report: {report_path}")
           report = json.loads(report_path.read_text(encoding="utf-8"))
