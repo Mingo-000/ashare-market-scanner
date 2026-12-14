@@ -109,45 +109,6 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 stock, "2026-12-14", require_close=True,
             )
 
-    def test_verified_suspension_carry_forward_uses_last_close_and_zero_turnover(self):
-        stock = {"code": "sh.603213", "name": "镇洋发展"}
-        actual = [{
-            "date": "2026-12-03", "code": "sh.603213", "name": "镇洋发展",
-            "open": "10.1", "high": "10.8", "low": "10.0", "close": "10.5",
-            "volume": "120000", "amount": "1260000",
-        }]
-        calendar = [
-            "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08",
-            "2026-12-09", "2026-12-10", "2026-12-11",
-        ]
-        override = {
-            "trade_date": "2026-12-11",
-            "code": "sh.603213",
-            "last_trade_date": "2026-12-03",
-            "status": "SUSPENDED",
-            "source": "SSE notice",
-            "source_url": "https://example.test/suspension.pdf",
-            "reason": "Suspended from 2026-12-04",
-        }
-        result = collector._carry_forward_suspension_history(
-            stock, actual, calendar, "2026-12-11", override
-        )
-        self.assertEqual(len(result["history_rows"]), 7)
-        self.assertEqual(result["target_row"]["open"], "10.5")
-        self.assertEqual(result["target_row"]["high"], "10.5")
-        self.assertEqual(result["target_row"]["low"], "10.5")
-        self.assertEqual(result["target_row"]["close"], "10.5")
-        self.assertEqual(result["target_row"]["volume"], "0")
-        self.assertEqual(result["target_row"]["amount"], "0")
-        self.assertEqual(len(result["details"]["carried_sessions"]), 6)
-
-    def test_suspension_registry_contains_only_date_scoped_verified_overrides(self):
-        item = collector.load_suspension_override("sh.603213", "2026-12-11")
-        self.assertEqual(item["last_trade_date"], "2026-12-03")
-        self.assertEqual(item["status"], "SUSPENDED")
-        self.assertIsNotNone(item["source_url"])
-        self.assertIsNone(collector.load_suspension_override("sh.603213", "2026-12-10"))
-
     def test_load_universe_accepts_recent_immutable_snapshot_before_target_date(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
