@@ -78,6 +78,22 @@ class TencentUniverseTests(unittest.TestCase):
         self.assertEqual({key: len(value) for key, value in pools.items()},
                          {"main_sh": 1, "main_sz": 1, "chinext": 1, "star": 1})
 
+    def test_archives_legacy_baostock_snapshot_before_tencent_rebuild(self):
+        day = date(2026, 12, 14)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / day.isoformat()
+            snapshot.mkdir(parents=True)
+            (snapshot / "manifest.json").write_text(json.dumps({
+                "as_of_date": day.isoformat(),
+                "source": "BaoStock query_all_stock",
+            }), encoding="utf-8")
+            (snapshot / "main_sh.csv").write_text("code,name,board\\n", encoding="utf-8")
+            universe._archive_non_tencent_snapshot(root, day)
+            archived = root / "universe" / "legacy" / "baostock-query-all-stock" / day.isoformat()
+            self.assertTrue((archived / "manifest.json").is_file())
+            self.assertFalse(snapshot.exists())
+
     def test_refuses_snapshot_with_non_tencent_provenance(self):
         day = date(2026, 12, 14)
         with tempfile.TemporaryDirectory() as tmp:
