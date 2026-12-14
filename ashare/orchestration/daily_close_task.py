@@ -3,7 +3,7 @@
 import json, os
 from datetime import datetime, timedelta, timezone
 import pandas as pd
-from ashare.storage.paths import data_root, results_root
+from ashare.storage.paths import data_root, results_root, universe_data_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
@@ -76,7 +76,7 @@ def main():
     if raw_trade_date:
         date = raw_trade_date
     else:
-        manifest_path = data_root() / "universe" / "current_manifest.json"
+        manifest_path = universe_data_root() / "universe" / "current_manifest.json"
         if not manifest_path.is_file():
             raise RuntimeError("TRADE_DATE is unset and current universe manifest is unavailable")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
