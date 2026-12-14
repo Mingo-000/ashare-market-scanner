@@ -151,3 +151,4 @@
 - Seven-session Tencent history-window smoke passed for main-board and STAR examples; launching the final full four-board historical integration run on the isolated feature branch.
 - The first full four-board historical integration reached 100% on STAR but exposed one missing unadjusted target row for SZ.301611; added fallback to Tencent qfqday/hfqday only when the unadjusted series lacks a valid target row, with regression coverage.
 - Expanded live Tencent history smoke to include the two symbols that failed full-board historical collection (SH.603213 and SZ.301611), so raw provider series/target-row evidence can be distinguished from parser gaps.
+- Tencent newfqkline request now follows the documented end-date pagination form (blank start, requested end date, 640 bars), to investigate why the prior date-range form returned empty series for SH.603213 and SZ.301611.
