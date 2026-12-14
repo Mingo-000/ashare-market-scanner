@@ -1,32 +1,30 @@
 name: "15:30 收盘行情采集与分析"
 
 on:
+  push:
+    branches:
+      - feat/daily-integrity-backfill-20261213
   workflow_dispatch:
     inputs:
-      collect_daily:
-        description: "Collect daily bars for selected stock boards"
-        required: true
-        type: boolean
-        default: true
+      trade_date:
+        description: "Completed trading date YYYY-MM-DD; historical bars use Tencent newfqkline"
+        required: false
+        type: string
       board_selection:
-        description: "Daily-bar boards: ALL or comma-separated SH,SZ,CY,STAR"
+        description: "15:30 daily collection boards: ALL or comma-separated SH,SZ,CY,STAR"
         required: true
         type: string
         default: ALL
-      send_email:
-        description: "Send the final report email (turn off for test runs)"
-        required: true
-        type: boolean
-        default: true
       validation_only:
-        description: "Compile and run unit tests only; no collection, analysis, email or archive"
+        description: "Compile and run focused offline unit tests only; no collection, analysis, email or archive"
         required: true
         type: boolean
         default: false
-      trade_date:
-        description: "Trading date (Beijing time)"
-        required: false
-        type: string
+      send_email:
+        description: "Send the final report email"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -48,22 +46,213 @@ jobs:
       code_ref: ${{ github.ref }}
 
 
-  universe-refresh:
+  
+  validation-only:
     needs: [bootstrap]
-    # Refresh the current canonical pool only for a current-day run.
-    # Historical runs keep the existing pool and must not replace it with today's membership.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.collect_daily && !inputs.validation_only && inputs.trade_date == '' }}
+    if: ${{ needs.bootstrap.result == 'success' && (inputs.validation_only || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-newfqkline-smoke]'))) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
-      REQUIRE_TODAY_TRADE_DAY: "false"
+      ASHARE_RUNTIME_MODE: cloud
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Compile and run focused offline regression tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/preparation/suspension_calendar.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
+          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_suspension_calendar tests.unit.test_runner tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
+
+      - name: Live Tencent history smoke and no-row diagnostics (read-only)
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-newfqkline-smoke]') }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from ashare.collectors.tencent_daily import fetch_historical_kline, fetch_historical_rows
+
+          references = [
+              {"code": "sh.600000", "name": "浦发银行"},
+              {"code": "sh.688981", "name": "中芯国际"},
+          ]
+          for stock in references:
+              bundle = fetch_historical_rows(stock, "2026-12-11", sessions=7)
+              row = bundle[-1]
+              if row["date"] != "2026-12-11" or float(row["amount"]) <= 0:
+                  raise SystemExit(f"Reference Tencent history row invalid for {stock['code']}")
+              print({
+                  "status": "TENCENT_NEWFKLINE_HISTORY_PASS",
+                  "code": stock["code"],
+                  "date": row["date"],
+                  "sessions": len(bundle),
+                  "volume_shares": row["volume"],
+                  "amount_cny": row["amount"],
+              })
+
+          # Diagnose two codes that had empty BaoStock volume/amount in the prior run.
+          for stock in (
+              {"code": "sh.603213", "name": "镇洋发展"},
+              {"code": "sz.301611", "name": "珂玛科技"},
+          ):
+              for day in ("2026-12-10", "2026-12-11"):
+                  try:
+                      row = fetch_historical_kline(stock, day)
+                      print({
+                          "status": "TENCENT_ROW_PRESENT",
+                          "code": stock["code"],
+                          "date": day,
+                          "volume_shares": row["volume"],
+                          "amount_cny": row["amount"],
+                      })
+                  except Exception as exc:
+                      print({
+                          "status": "TENCENT_ROW_ABSENT",
+                          "code": stock["code"],
+                          "date": day,
+                          "error": repr(exc),
+                      })
+          PY
+
+  prepare-universe:
+    needs: [bootstrap]
+    outputs:
+      trade_date: ${{ steps.stage.outputs.trade_date }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]') || contains(github.event.head_commit.message, '[run-1530-universe-smoke]')) }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 15
+    env:
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_DATA_ROOT: ${{ format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Stage an existing dated universe snapshot as read-only input (no BaoStock calls)
+        id: stage
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, shutil
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from ashare.collectors.preparation.suspension_calendar import filter_staged_universe
+          BJ = timezone(timedelta(hours=8))
+
+          asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
+          branch_root = asset_root / "test" / os.environ["GITHUB_REF_NAME"]
+          requested = os.environ.get("TRADE_DATE", "").strip()
+          today = datetime.now(BJ).date().isoformat()
+          event_payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          event_message = str((event_payload.get("head_commit") or {}).get("message") or "")
+          integration_historical_test = "[run-1530-integration]" in event_message
+          universe_smoke_test = "[run-1530-universe-smoke]" in event_message
+          if ".." in requested:
+              raise SystemExit("Use one YYYY-MM-DD trade_date per 15:30 run; date ranges are not accepted.")
+          target_date = requested or today
+          target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
+          if target_day > datetime.now(BJ).date():
+              raise SystemExit(f"Future trade_date is not allowed: {target_date}")
+          candidates = []
+          for manifest_path in branch_root.glob("*/data/data/universe/current_manifest.json"):
+              source_root = manifest_path.parents[1]
+              try:
+                  current = json.loads(manifest_path.read_text(encoding="utf-8"))
+                  as_of = str(current.get("as_of_date") or "")
+                  snapshot_day = datetime.strptime(as_of, "%Y-%m-%d").date()
+                  age_days = (target_day - snapshot_day).days
+                  snapshot_rel = current.get("daily_snapshot_manifest")
+                  snapshot_manifest = source_root / snapshot_rel if snapshot_rel else (
+                      source_root / "universe" / "daily" / as_of / "manifest.json"
+                  )
+                  snapshot = json.loads(snapshot_manifest.read_text(encoding="utf-8"))
+                  if snapshot.get("as_of_date") != as_of:
+                      continue
+                  board_files = [source_root / "universe" / "daily" / as_of / f"{b}.csv"
+                                 for b in ("main_sh", "main_sz", "chinext", "star")]
+                  current_files = [source_root / "boards" / b / "universe.csv"
+                                   for b in ("main_sh", "main_sz", "chinext", "star")]
+                  if not all(p.is_file() for p in board_files + current_files):
+                      continue
+                  candidates.append((manifest_path.stat().st_mtime, source_root, as_of, current))
+              except (OSError, ValueError, TypeError):
+                  continue
+          if not candidates:
+              raise SystemExit(
+                  "No verified four-board universe snapshot exists in this branch's isolated test runs; "
+                  "15:30 will not call BaoStock to create one."
+              )
+          destination = Path(os.environ["ASHARE_UNIVERSE_DATA_ROOT"])
+          candidates = [item for item in candidates if item[1] != destination]
+          if not candidates:
+              raise SystemExit("No reusable source universe remains after excluding the staging destination")
+          eligible = [item for item in candidates
+                      if 0 <= (target_day - datetime.strptime(item[2], "%Y-%m-%d").date()).days <= 7]
+          used_fallback = not bool(eligible)
+          selection_pool = eligible or candidates
+          _, source_root, as_of, source_manifest = max(
+              selection_pool,
+              key=lambda item: (datetime.strptime(item[2], "%Y-%m-%d").date(), item[0]),
+          )
+          if (integration_historical_test or universe_smoke_test) and not requested:
+              target_date = as_of
+              target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
+          destination.mkdir(parents=True, exist_ok=True)
+          for name in ("universe", "boards"):
+              source = source_root / name
+              target = destination / name
+              if target.exists():
+                  shutil.rmtree(target)
+              if name == "universe":
+                  shutil.copytree(source, target)
+              else:
+                  for board in ("main_sh", "main_sz", "chinext", "star"):
+                      target_dir = target / board
+                      target_dir.mkdir(parents=True, exist_ok=True)
+                      shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
+          suspension_filter = filter_staged_universe(destination, target_date, snapshot_date=as_of)
+          print(json.dumps({"status": "UNIVERSE_STAGED", "trade_date": target_date,
+                            "universe_as_of_date": as_of,
+                            "universe_fallback": used_fallback,
+                            "universe_relation": "future_snapshot" if as_of > target_date else
+                                                 ("older_than_7_days" if (target_day - datetime.strptime(as_of, "%Y-%m-%d").date()).days > 7 else "dated_snapshot"),
+                            "suspension_filter": suspension_filter}, ensure_ascii=False), flush=True)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"TRADE_DATE={target_date}\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"trade_date={target_date}\n")
+          PY
+
+  historical-backfill:
+    needs: [bootstrap]
+    if: ${{ false }} # Retained for manual historical-backfill maintenance; BaoStock is not an active 15:30 source.
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 180
+    env:
+      TRADE_DATE_RANGE: ${{ inputs.trade_date }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
       ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_RESULTS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_RESEARCH_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_RUN_ID: ${{ github.run_id }}
     defaults:
       run:
@@ -72,36 +261,141 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
+      - name: Parse and validate requested date or date range
+        run: |
+          python - "$TRADE_DATE_RANGE" <<'PY'
+          import datetime, os, sys
+          raw = sys.argv[1].strip()
+          parts = raw.split("..")
+          if len(parts) == 1:
+              start = end = datetime.date.fromisoformat(parts[0])
+          elif len(parts) == 2:
+              start, end = (datetime.date.fromisoformat(value) for value in parts)
+          else:
+              raise SystemExit("trade_date must be YYYY-MM-DD or YYYY-MM-DD..YYYY-MM-DD")
+          if start > end:
+              raise SystemExit("trade_date range start must not exceed end")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"START_DATE={start.isoformat()}\n")
+              env.write(f"END_DATE={end.isoformat()}\n")
+      - name: Run historical stock-pool collection for requested date(s)
+        run: python -m ashare.orchestration.historical_backfill
+      - name: Verify historical backfill outputs and retain the shared run workspace
+        if: ${{ always() && github.ref != 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          base = Path(os.environ["ASHARE_DIAGNOSTICS_ROOT"]) / os.environ["ASHARE_RUN_ID"] / "historical-stock-backfill"
+          reports = sorted(base.glob("*.json")) if base.exists() else []
+          if not reports:
+              raise SystemExit("No historical backfill audit report found in the isolated test directory")
+          audit = json.loads(reports[-1].read_text(encoding="utf-8"))
+          stock = audit.get("stock_daily", {})
+          results = stock.get("date_results", [])
+          print(json.dumps({
+              "verdict": audit.get("verdict"),
+              "status": stock.get("status"),
+              "date_board_results": len(results),
+              "max_requests_observed_per_stock_day": stock.get("max_requests_observed"),
+              "max_requests_per_stock_day": stock.get("max_requests_per_stock_day"),
+              "fetch_error_count": stock.get("fetch_error_count"),
+              "persistence_error_count": stock.get("persistence_error_count"),
+              "date_board_quality": [{
+                  "date": item.get("date"), "board": item.get("board"),
+                  "coverage_pct": item.get("coverage_pct"),
+                  "field_completeness_pct": item.get("field_completeness_pct"),
+                  "invalid": item.get("invalid"), "duplicates": item.get("duplicates"),
+                  "failed_requests": item.get("failed_requests"),
+              } for item in results],
+              "test_data_root": os.environ["ASHARE_DATA_ROOT"],
+          }, ensure_ascii=False))
+          if stock.get("max_requests_observed", 0) > 2:
+              raise SystemExit("Per-stock-per-day request cap exceeded")
+          trade_dates = stock.get("trade_dates", [])
+          if not trade_dates:
+              raise SystemExit("No trading dates were collected for the requested date/range")
+          expected_pairs = {(day, board) for day in trade_dates
+                            for board in ("main_sh", "main_sz", "chinext", "star")}
+          if len(results) != len(expected_pairs):
+              raise SystemExit(f"Expected {len(expected_pairs)} date-board results, got {len(results)}")
+          actual_pairs = {(item.get("date"), item.get("board")) for item in results}
+          if actual_pairs != expected_pairs:
+              raise SystemExit("Date/board result matrix is incomplete or contains duplicates")
+          if audit.get("verdict") not in ("PASS", "PARTIAL"):
+              raise SystemExit("Historical backfill execution failed")
+          if stock.get("fetch_error_count", 0) or stock.get("persistence_error_count", 0):
+              raise SystemExit("Historical backfill reported API or persistence errors")
+          print("Coverage and field-completeness percentages are reported per date/board; PARTIAL is retained as a quality verdict, not hidden.")
+          PY
+  universe-refresh:
+    needs: [bootstrap]
+    if: ${{ false }} # Retained for maintenance only; the Tencent 15:30 chain consumes the pre-existing dated universe snapshot.
+    # BaoStock universe refresh is intentionally disabled in the active 15:30 chain.
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 20
+    env:
+      REQUIRE_TODAY_TRADE_DAY: "false"
+      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Validate selected board input
+        run: |
+          python - <<'PY'
+          import os
+          raw = os.environ.get("BOARD_SELECTION", "ALL").strip()
+          allowed = {"SH", "SZ", "CY", "STAR"}
+          if raw == "ALL":
+              raise SystemExit(0)
+          selected = [item.strip() for item in raw.split(",") if item.strip()]
+          if not selected or len(selected) != len(set(selected)) or set(selected) - allowed:
+              raise SystemExit("board_selection must be ALL or a comma-separated subset of SH,SZ,CY,STAR")
+          PY
       - name: Verify BaoStock dependency
         run: python -c "import baostock"
       - name: Refresh canonical four-board universe before 15:30 collection
         run: python -m ashare.collectors.preparation.universe
 
   daily-boards:
-    needs: [bootstrap, universe-refresh]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (needs.universe-refresh.result == 'success' || needs.universe-refresh.result == 'skipped') && inputs.collect_daily && !inputs.validation_only }}
+    needs: [bootstrap, prepare-universe]
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     strategy:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]')) }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
-      HISTORY_DAYS: "1"
-      DAILY_FETCH_WORKERS: "1"
-      ALLOW_INCOMPLETE_DAILY: "true"
+      TRADE_DATE: ${{ inputs.trade_date || needs.prepare-universe.outputs.trade_date }}
+      DAILY_FETCH_WORKERS: "12"
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
       ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESEARCH_ROOT: ${{ vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_DIAGNOSTICS_ROOT: ${{ vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_RESULTS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_RESEARCH_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_DIAGNOSTICS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_RUN_ID: ${{ github.run_id }}
     defaults:
       run:
@@ -109,34 +403,28 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: bash scripts/activate_cloud_python.sh
-      - name: Compile and test daily collector before any board data writes
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily.py ashare/orchestration/collection_task.py ashare/orchestration/run_receipts.py ashare/orchestration/runner.py
-          python -m unittest tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts -v
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
-          python -c "import baostock, pandas"
+          python -c "import requests"
       - name: Collect one independent board daily-bar dataset
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
           else
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
-      - name: Require complete board snapshot before refreshing the auction pool
-        if: ${{ inputs.collect_daily && (inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR'))) }}
+      - name: Record board snapshot status before refreshing the auction pool
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python - <<'PY'
           import json, os
           from pathlib import Path
           board = os.environ["BOARD"]
-          report_path = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "board-daily-collection" / f"{board}_baostock_report.json"
+          report_path = Path(os.environ["ASHARE_RESULTS_ROOT"]) / "board-daily-collection" / os.environ["ASHARE_RUN_ID"] / f"{board}_tencent_report.json"
           if not report_path.is_file():
               raise SystemExit(f"Missing board collection report: {report_path}")
           report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -145,22 +433,24 @@ jobs:
                             "coverage": report.get("stock_session_coverage"),
                             "failed_codes": report.get("failed_code_count")}, ensure_ascii=False))
           if verdict != "PASS_100_PERCENT_COVERAGE":
-              raise SystemExit(f"{board} is incomplete; downstream analysis will still run, but auction pool refresh is blocked.")
+              raise SystemExit(f"{board} collection failed; downstream 15:30 jobs must remain paused: {verdict}")
+          print(f"{board} collection result retained for downstream processing: {verdict}")
 
   auction-pool:
-    needs: [bootstrap, daily-boards]
-    if: ${{ always() && needs.bootstrap.result == 'success' && inputs.collect_daily && !inputs.validation_only && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && needs.daily-boards.result == 'success' }}
+    needs: [bootstrap, prepare-universe, daily-boards]
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      TRADE_DATE: ${{ inputs.trade_date || needs.prepare-universe.outputs.trade_date }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
       ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
       ASHARE_RUN_ID: ${{ github.run_id }}
     defaults:
       run:
@@ -175,30 +465,32 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$TRADE_DATE" ]]; then
-            python -m ashare.orchestration.runner --task auction-pool --trade-date "$TRADE_DATE"
+            python -m ashare.orchestration.runner --task auction-pool --trade-date "${TRADE_DATE##*..}"
           else
             python -m ashare.orchestration.runner --task auction-pool
           fi
 
   close-analysis:
-    needs: [bootstrap, daily-boards, auction-pool]
-    if: ${{ always() && needs.bootstrap.result == 'success' && (inputs.validation_only || inputs.collect_daily) }}
+    needs: [bootstrap, prepare-universe, daily-boards, auction-pool]
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
-      TRADE_DATE: ${{ inputs.trade_date || '' }}
+      TRADE_DATE: ${{ inputs.trade_date || needs.prepare-universe.outputs.trade_date }}
       COLLECT_MARKET: "false"
-      COLLECT_DAILY: ${{ inputs.collect_daily }}
+      COLLECT_DAILY: "true"
       BOARD_SELECTION: ${{ inputs.board_selection || 'ALL' }}
-      ASHARE_DISABLE_NOTIFICATIONS: ${{ (inputs.validation_only || inputs.send_email == false) && 'true' || 'false' }}
+      ASHARE_DISABLE_NOTIFICATIONS: ${{ github.ref_name != 'main' || inputs.send_email == false }}
+      ASHARE_DISABLE_ARCHIVE: ${{ github.ref_name != 'main' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
       ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      ASHARE_RESULTS_ROOT: ${{ vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_RESULTS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_RUN_ID: ${{ github.run_id }}
       ASHARE_GITHUB_ARCHIVE_TOKEN: ${{ github.token }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -215,12 +507,10 @@ jobs:
         run: bash scripts/activate_cloud_python.sh
       - name: Verify analysis and report dependencies
         run: python -c "import pandas, matplotlib"
-      - name: Compile and run focused 15:30 regression tests
-        run: |
-          set -euo pipefail
-          python -m py_compile ashare/collectors/daily_backfill.py ashare/collectors/preparation/universe.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/collectors/daily.py ashare/analysis/market_context.py ashare/analysis/data_access/daily_bars.py ashare/reporting/daily_close.py ashare/reporting/templates/daily_close.py ashare/reporting/lifecycle.py tests/unit/test_daily_close_selection.py tests/unit/test_daily_close_report_delivery.py tests/unit/test_market_context_partial.py
-          python -m unittest tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial tests.unit.test_daily_collector_import tests.unit.test_universe_mapping tests.unit.test_run_receipts -v
       - name: Analyze the just-collected 15:30 snapshots, report, notify and archive
-        if: ${{ !inputs.validation_only }}
-        run: python -m ashare.orchestration.runner --task daily-close-analysis
+        run: |
+          if [[ "$TRADE_DATE" == *..* ]]; then
+            export TRADE_DATE="${TRADE_DATE##*..}"
+          fi
+          python -m ashare.orchestration.runner --task daily-close-analysis
 

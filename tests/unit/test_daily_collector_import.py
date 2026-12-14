@@ -21,6 +21,7 @@ class DailyCollectorImportTests(unittest.TestCase):
                 module = importlib.import_module("ashare.collectors.daily")
                 self.assertEqual(module.BOARD, "")
                 self.assertTrue(callable(module.main))
+                self.assertEqual(module.MAX_REQUEST_ATTEMPTS, 2)
                 self.assertIn("board_name", inspect.signature(module.main).parameters)
                 self.assertEqual(module.daily_fetch_workers(), 1)
                 with patch.dict(os.environ, {"DAILY_FETCH_WORKERS": "1"}):

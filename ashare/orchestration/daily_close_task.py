@@ -3,7 +3,7 @@
 import json, os
 from datetime import datetime, timedelta, timezone
 import pandas as pd
-from ashare.storage.paths import data_root, results_root
+from ashare.storage.paths import data_root, results_root, universe_data_root
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, load_board_universe
 from ashare.config import load_strategy_params
 from ashare.reporting.files import write_json_report
@@ -72,13 +72,29 @@ def send_email(draft):
 
 
 def main():
-    date=os.getenv("TRADE_DATE",datetime.now(BJ).strftime("%Y-%m-%d"))
+    raw_trade_date = os.getenv("TRADE_DATE", "").strip()
+    if raw_trade_date:
+        date = raw_trade_date
+    else:
+        manifest_path = universe_data_root() / "universe" / "current_manifest.json"
+        if not manifest_path.is_file():
+            raise RuntimeError("TRADE_DATE is unset and current universe manifest is unavailable")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        date = str(manifest.get("as_of_date") or "")
+        if not date:
+            raise RuntimeError("Current universe manifest has no as_of_date")
     identity = current_run_identity()
     run_id = identity["run_id"]
     run_attempt = identity["run_attempt"]
     collect_market=os.getenv("COLLECT_MARKET","false").strip().lower() in {"1","true","yes","on"}
     collect_daily=os.getenv("COLLECT_DAILY","true").strip().lower() in {"1","true","yes","on"}
     selected_boards=list(parse_board_selection(os.getenv("BOARD_SELECTION","ALL")))
+    suspension_exclusions_path = universe_data_root() / "universe" / "suspension_exclusions.json"
+    suspension_exclusions = (
+        json.loads(suspension_exclusions_path.read_text(encoding="utf-8"))
+        if suspension_exclusions_path.is_file()
+        else {"trade_date": date, "excluded_count": 0, "excluded_by_board": {}}
+    )
 
     market_receipt = (
         verify_market_context_receipt("daily_close", date, "1530")
@@ -129,7 +145,7 @@ def main():
         board_receipt = verify_collection_receipt("daily_close", date, "daily_bars_" + board)
         receipt_details = (board_receipt.get("receipt") or {}).get("details") or {}
         expected_snapshot = data_root() / "boards" / board / "daily" / (date + ".csv")
-        expected_report = results_root("board-daily-collection") / (board + "_baostock_report.json")
+        expected_report = results_root("board-daily-collection") / (board + "_tencent_report.json")
         receipt_paths_match = (
             str(receipt_details.get("snapshot_path") or "") == str(expected_snapshot)
             and str(receipt_details.get("report_path") or "") == str(expected_report)
@@ -280,6 +296,7 @@ def main():
       "commit_sha":identity["commit_sha"],
       "collection_receipts":{"market_context":market_receipt,
           "daily_bars":{k:v.get("collection_verification") for k,v in board_data.items()}},
+      "suspension_exclusions":suspension_exclusions,
       "data_quality_status":data_status,"failure_types":failure_types,
       "collection_selection":{"collect_market":collect_market,"collect_daily":collect_daily,
           "board_selection":selected_boards if collect_daily else []},
@@ -329,12 +346,17 @@ def main():
             manifest["notification_status"]=report["email_status"]
             manifest["data_quality_status"]=data_status
             write_json_report(manifest_path,manifest)
-        try:
-            archive=archive_report("daily_close",date,run_id,OUT)
-            report["archive_status"]=archive["status"]
-        except Exception as archive_error:
-            record_archive_status(OUT,"FAILED",repr(archive_error))
-            report["archive_status"]="FAILED"
+        archive_disabled=os.getenv("ASHARE_DISABLE_ARCHIVE","").lower() in {"1","true","yes"}
+        if archive_disabled:
+            report["archive_status"]="NOT_ARCHIVED_SIMULATION"
+            record_archive_status(OUT,"NOT_ARCHIVED_SIMULATION")
+        else:
+            try:
+                archive=archive_report("daily_close",date,run_id,OUT)
+                report["archive_status"]=archive["status"]
+            except Exception as archive_error:
+                record_archive_status(OUT,"FAILED",repr(archive_error))
+                report["archive_status"]="FAILED"
     write_json_report(OUT/"four_board_daily_close_report.json",report)
     write_report_markdown(report,OUT)
     print(json.dumps({k:v for k,v in report.items() if k!="candidates"}|{

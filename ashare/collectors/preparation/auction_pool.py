@@ -74,8 +74,13 @@ def load_prior_limit_up_pool(trade_date):
             today, prev = rows.iloc[-1], rows.iloc[-2]
             if today["date"] != latest or pd.isna(prev["close"]) or float(prev["close"]) <= 0:
                 continue
-            name = str(today.get("name", ""))
-            if "ST" in name.upper() or "退" in name:
+            name = str(today.get("name", "")).strip()
+            # ST risk labels are prefixes in Chinese stock names. A broad
+            # substring check incorrectly rejects ordinary names containing
+            # "ST" elsewhere (for example, "数值型非ST标记").
+            normalized_name = name.upper()
+            is_st_name = normalized_name.startswith(("ST", "*ST", "SST", "S*ST"))
+            if is_st_name or "退" in name:
                 continue
             if "isST" in rows.columns:
                 if _is_one(today.get("isST", "")):

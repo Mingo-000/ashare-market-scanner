@@ -35,7 +35,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.task == "auction-pool":
         from ashare.collectors.preparation.auction_pool import build_prior_limit_up_pool_snapshot
-        trade_date = args.trade_date or datetime.now(BJ).strftime("%Y-%m-%d")
+        trade_date = args.trade_date or os.getenv("TRADE_DATE", "").strip()
+        if not trade_date:
+            from ashare.storage.paths import universe_data_root
+            manifest_path = universe_data_root() / "universe" / "current_manifest.json"
+            if not manifest_path.is_file():
+                raise SystemExit("TRADE_DATE is unset and current universe manifest is unavailable")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            trade_date = str(manifest.get("as_of_date") or "")
+            if not trade_date:
+                raise SystemExit("Current universe manifest has no as_of_date")
         result = build_prior_limit_up_pool_snapshot(trade_date)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         return 0 if result.get("status") in ("PASS", "ALREADY_EXISTS") else 2

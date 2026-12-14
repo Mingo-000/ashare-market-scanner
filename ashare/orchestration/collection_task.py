@@ -6,7 +6,7 @@ import json
 import os
 from datetime import date, datetime, timedelta, timezone
 
-from ashare.storage.paths import data_root, results_root
+from ashare.storage.paths import data_root, results_root, universe_data_root
 
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
@@ -53,7 +53,18 @@ def main(task: str | None = None) -> int:
     parser.add_argument("--board", choices=BOARDS, default=os.getenv("BOARD"))
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args, _ = parser.parse_known_args()
-    trade_date = normalize_trade_date(args.trade_date)
+    raw_trade_date = (args.trade_date or os.getenv("TRADE_DATE", "")).strip()
+    if task == "daily-board" and not raw_trade_date:
+        manifest_path = universe_data_root() / "universe" / "current_manifest.json"
+        if not manifest_path.is_file():
+            raise SystemExit("No explicit trade_date and no current universe manifest is available")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        trade_date = normalize_trade_date(str(manifest.get("as_of_date") or ""))
+        if not manifest.get("as_of_date"):
+            raise SystemExit("Current universe manifest has no as_of_date")
+    else:
+        trade_date = normalize_trade_date(raw_trade_date)
+    os.environ["TRADE_DATE"] = trade_date
 
     if task in ("market-constituents-baseline", "market-constituents-weekly"):
         from ashare.collectors.preparation.board_pool import BoardPoolCollector
@@ -114,18 +125,15 @@ def main(task: str | None = None) -> int:
     if task == "daily-board":
         if args.board not in BOARDS:
             raise SystemExit("--board must be one of: " + ", ".join(BOARDS))
-        from ashare.collectors.daily import main as collect_daily_board
-        result = collect_daily_board(
-            args.board, as_of_date=trade_date,
-            history_days=int(os.getenv("HISTORY_DAYS", "1")),
-        )
+        from ashare.collectors.tencent_daily import main as collect_daily_board
+        result = collect_daily_board(args.board, as_of_date=trade_date)
         verdict = result.get("verdict")
         _record_receipt(
             "daily_bars_" + args.board, trade_date,
             "PASS" if verdict == "PASS_100_PERCENT_COVERAGE" else
             "PARTIAL" if int(result.get("valid_rows", 0) or 0) > 0 else "FAIL",
             {"snapshot_path": str(data_root() / "boards" / args.board / "daily" / (trade_date + ".csv")),
-             "report_path": str(results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
+             "report_path": str(results_root("board-daily-collection") / (args.board + "_tencent_report.json")),
              "source_status": verdict, "expected_stocks": result.get("universe_count"),
              "processed_stocks": result.get("processed_stocks"),
              "successful_stocks": result.get("successful_stocks"),

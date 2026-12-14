@@ -164,10 +164,20 @@ def data_path(*parts: str) -> Path:
     return resolved
 
 
+def universe_data_root() -> Path:
+    """Read-only source root for canonical universe files, separate from run-isolated outputs."""
+    configured = _absolute_env_path("ASHARE_UNIVERSE_DATA_ROOT")
+    if configured is None:
+        return data_root()
+    if is_cloud_runtime() and not configured.is_dir():
+        raise RuntimeError(f"Canonical universe data root does not exist: {configured}")
+    return configured
+
+
 def universe_path(board: str) -> Path:
     if board not in VALID_UNIVERSE_BOARDS:
         raise ValueError(f"Unsupported board: {board!r}")
-    return data_path("boards", board, "universe.csv")
+    return universe_data_root() / "boards" / board / "universe.csv"
 
 
 def ensure_storage_ready() -> dict[str, str]:

@@ -37,6 +37,24 @@ def resolve_as_of(today: date, require_today: bool) -> date | None:
 
 
 def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
+    basic = bs.query_stock_basic()
+    if basic.error_code != "0":
+        raise RuntimeError("BaoStock stock-basic query failed: " + basic.error_msg)
+    required_basic = {"code", "code_name", "ipoDate", "outDate", "type", "status"}
+    missing_basic = sorted(required_basic.difference(basic.fields))
+    if missing_basic:
+        raise RuntimeError("BaoStock stock-basic schema missing: " + ",".join(missing_basic))
+    basic_by_code = {}
+    while basic.next():
+        item = dict(zip(basic.fields, basic.get_row_data()))
+        code = (item.get("code") or "").strip()
+        if code and board_for(code) in BOARDS and item.get("type") == "1":
+            if code in basic_by_code:
+                raise RuntimeError("Duplicate stock-basic code: " + code)
+            basic_by_code[code] = item
+    if basic.error_code != "0":
+        raise RuntimeError("BaoStock stock-basic read failed: " + basic.error_msg)
+
     q = bs.query_all_stock(day=as_of.isoformat())
     if q.error_code != "0":
         raise RuntimeError("BaoStock all-stock query failed: " + q.error_msg)
@@ -47,9 +65,39 @@ def fetch_all(as_of: date) -> dict[str, list[dict[str, str]]]:
         code = (row.get("code") or "").strip()
         name = (row.get("code_name") or "").strip()
         board = board_for(code)
-        if board is None or not name:
+        if board is None:
             continue
-        if "ST" in name.upper() or "退" in name:
+        meta = basic_by_code.get(code)
+        if meta is None:
+            raise RuntimeError("Stock in current universe lacks stock-basic metadata: " + code)
+        ipo_text = (meta.get("ipoDate") or "").strip()
+        out_text = (meta.get("outDate") or "").strip()
+        try:
+            ipo = date.fromisoformat(ipo_text)
+            out = date.fromisoformat(out_text) if out_text else None
+        except ValueError as exc:
+            raise RuntimeError("Invalid listing dates for " + code) from exc
+        status = (meta.get("status") or "").strip()
+        if status not in {"0", "1"}:
+            raise RuntimeError("Unknown BaoStock listing status for " + code)
+        if ipo > as_of:
+            raise RuntimeError("Unlisted security appeared in current universe: " + code)
+        # query_all_stock(day=...) is the date-specific membership source.
+        # query_stock_basic.status is the *current* status, so it must not be
+        # used to reject a security that was listed on the historical as-of date.
+        # BaoStock can also expose a stale outDate for a currently-listed code;
+        # status=1 therefore takes precedence over that field.
+        if status == "0":
+            if out is None:
+                raise RuntimeError("Delisted security lacks outDate: " + code)
+            if out <= as_of:
+                continue
+            # Delisted today does not mean the stock was delisted on the
+            # historical as-of date. Keep it when its outDate is later.
+        if not name:
+            raise RuntimeError("Current universe stock name is empty: " + code)
+        normalized_name = name.strip().upper()
+        if normalized_name.startswith(("ST", "*ST", "S*ST")) or name.strip().startswith("退市"):
             continue
         if code in seen[board]:
             raise RuntimeError(f"Duplicate stock code in {board}: {code}")
@@ -85,7 +133,7 @@ def stage_csv(target: Path, rows: list[dict[str, str]]) -> Path:
     return tmp
 
 
-def refresh(require_today: bool | None = None) -> dict[str, object]:
+def refresh(require_today: bool | None = None, as_of_date: date | None = None) -> dict[str, object]:
     now = datetime.now(BJ)
     if require_today is None:
         require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
@@ -94,24 +142,75 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     staged: dict[str, Path] = {}
     try:
-        as_of = resolve_as_of(now.date(), require_today)
+        requested_date = as_of_date or (
+            date.fromisoformat(os.environ["TRADE_DATE"])
+            if os.getenv("TRADE_DATE", "").strip() else None
+        )
+        as_of = (
+            resolve_as_of(requested_date, True)
+            if requested_date is not None
+            else resolve_as_of(now.date(), require_today)
+        )
         if as_of is None:
             return {"status": "SKIPPED", "reason": "not a trading day", "date": now.date().isoformat()}
         pools = fetch_all(as_of)
         root = data_root()
         targets = {board: universe_path(board) for board in BOARDS}
+        snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
+        snapshot_targets = {board: snapshot_dir / (board + ".csv") for board in BOARDS}
         try:
             for board in BOARDS:
                 staged[board] = stage_csv(targets[board], pools[board])
+            snapshot_dir.mkdir(parents=True, exist_ok=True)
             for board in BOARDS:
-                os.replace(staged[board], targets[board])
+                snapshot_stage = stage_csv(snapshot_targets[board], pools[board])
+                try:
+                    if snapshot_targets[board].exists():
+                        if snapshot_targets[board].read_bytes() != snapshot_stage.read_bytes():
+                            raise RuntimeError(
+                                "Immutable daily universe snapshot already exists with different contents: "
+                                + str(snapshot_targets[board])
+                            )
+                    else:
+                        os.replace(snapshot_stage, snapshot_targets[board])
+                finally:
+                    snapshot_stage.unlink(missing_ok=True)
             manifest_dir = root / "universe"
             manifest_dir.mkdir(parents=True, exist_ok=True)
+            snapshot_manifest = {
+                "dataset": "four_board_daily_universe_snapshot",
+                "as_of_date": as_of.isoformat(),
+                "collected_at_beijing": datetime.now(BJ).isoformat(),
+                "source": "BaoStock query_all_stock",
+                "files": {
+                    board: {
+                        "path": str(snapshot_targets[board].relative_to(root)),
+                        "stock_count": len(pools[board]),
+                    } for board in BOARDS
+                },
+            }
+            snapshot_manifest_target = snapshot_dir / "manifest.json"
+            fd_snapshot_manifest, snapshot_manifest_tmp_name = tempfile.mkstemp(
+                prefix=".universe-snapshot-manifest-", suffix=".tmp", dir=snapshot_dir
+            )
+            try:
+                with os.fdopen(fd_snapshot_manifest, "w", encoding="utf-8") as stream:
+                    json.dump(snapshot_manifest, stream, ensure_ascii=False, indent=2)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(snapshot_manifest_tmp_name, snapshot_manifest_target)
+            except Exception:
+                Path(snapshot_manifest_tmp_name).unlink(missing_ok=True)
+                raise
+            for board in BOARDS:
+                os.replace(staged[board], targets[board])
             manifest = {
                 "dataset": "four_board_current_universe",
                 "as_of_date": as_of.isoformat(),
                 "collected_at_beijing": datetime.now(BJ).isoformat(),
                 "source": "BaoStock query_all_stock",
+                "daily_snapshot_manifest": str(snapshot_manifest_target.relative_to(root)),
                 "filters": ["eligible board code", "exclude ST", "exclude 退"],
                 "files": {
                     board: {
@@ -141,13 +240,17 @@ def refresh(require_today: bool | None = None) -> dict[str, object]:
             "data_root": str(root),
             "boards": {board: len(pools[board]) for board in BOARDS},
             "files": {board: str(targets[board]) for board in BOARDS},
+            "daily_snapshot": str(snapshot_dir),
+            "daily_snapshot_manifest": str(snapshot_manifest_target),
         }
     finally:
         logout_with_slot(bs, connection_slot)
 
 
 def main() -> int:
-    result = refresh()
+    raw_trade_date = os.getenv("TRADE_DATE", "").strip()
+    requested_date = date.fromisoformat(raw_trade_date.split("..")[-1]) if raw_trade_date else None
+    result = refresh(as_of_date=requested_date)
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0 if result["status"] == "SUCCESS" else (2 if result["status"] == "SKIPPED" and os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true" else 1)
 

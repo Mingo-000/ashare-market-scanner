@@ -33,7 +33,7 @@ def run_historical_backfill(
         "period": {"start": start_date, "end": end_date},
         "task": "historical_stock_daily_backfill",
         "source_policy": "BaoStock stock daily history; market-context collection is independent.",
-        "existing_data_policy": "Never overwrite an existing daily stock file.",
+        "existing_data_policy": "Compare coverage and required-field completeness independently; replace the existing snapshot when either metric improves, after preserving prior bytes and SHA256 and validating a staged atomic write.",
         "stock_daily": {"status": "NOT_STARTED"},
         "verdict": "IN_PROGRESS",
     }
@@ -75,7 +75,15 @@ def main() -> int:
         "stock_status": audit.get("stock_daily", {}).get("status"),
         "period": audit.get("period"),
     }, ensure_ascii=False), flush=True)
-    return 0 if audit["verdict"] == "PASS" else 2
+    stock = audit.get("stock_daily", {})
+    execution_ok = (
+        audit["verdict"] in ("PASS", "PARTIAL")
+        and stock.get("fetch_error_count", 0) == 0
+        and stock.get("persistence_error_count", 0) == 0
+        and len(stock.get("date_results", [])) > 0
+        and stock.get("max_requests_observed", 0) <= 2
+    )
+    return 0 if execution_ok else 2
 
 
 if __name__ == "__main__":

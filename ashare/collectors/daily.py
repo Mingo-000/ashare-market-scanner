@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Daily-bar collection business module: fetch, validate, and persist one board."""
-import atexit, csv, json, re, time, os, socket, multiprocessing, tempfile
+import atexit, csv, json, math, re, time, os, socket, multiprocessing, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import baostock as bs
-from ashare.storage.paths import data_root, universe_path, results_root
+from ashare.storage.paths import data_root, results_root
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot, release_connection_slot
+from ashare.collectors.daily_backfill import _atomic_write_daily_snapshot, _valid_daily_row
 
 # BaoStock uses blocking sockets; bound waits so a stalled response cannot
 # hold an entire board scan indefinitely.
@@ -150,10 +151,18 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         date_set=set(dates)
         report.update({"trading_dates":dates,"history_start":dates[0],"as_of_date":dates[-1]})
 
-        # Use the canonical four-board universe refreshed at 10:00 Beijing time.
-        pool_file=universe_path(BOARD)
+        # Use the immutable 15:30 universe snapshot for the resolved business date.
+        manifest_path=data_root()/"universe"/"current_manifest.json"
+        universe_date=None
+        if manifest_path.is_file():
+            try:
+                universe_date=json.loads(manifest_path.read_text(encoding="utf-8")).get("as_of_date")
+            except Exception:
+                universe_date=None
+        snapshot_date=TODAY.isoformat() if AS_OF_DATE else (universe_date or TODAY.isoformat())
+        pool_file=data_root()/"universe"/"daily"/snapshot_date/(BOARD+".csv")
         if not pool_file.is_file():
-            raise RuntimeError("Canonical universe file is missing: "+str(pool_file))
+            raise RuntimeError("15:30 date-stamped complete-universe snapshot is missing: "+str(pool_file))
         with pool_file.open(newline="",encoding="utf-8-sig") as f:
             stock_meta={}
             for row in csv.DictReader(f):
@@ -166,13 +175,6 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                     stock_meta[code]={"code":code,"name":name,"board":BOARD}
         universe=sorted(stock_meta.values(),key=lambda x:x["code"])
         counts={b:sum(1 for x in universe if x["board"]==b) for b in ("main_sh","star","main_sz","chinext")}
-        manifest_path=data_root()/"universe"/"current_manifest.json"
-        universe_date=None
-        if manifest_path.is_file():
-            try:
-                universe_date=json.loads(manifest_path.read_text(encoding="utf-8")).get("as_of_date")
-            except Exception:
-                universe_date=None
         report.update({"universe_count":len(universe),"board_counts":counts,
                        "collection_universe_date":universe_date})
         minimums={"main_sh":1000,"main_sz":900,"star":400,"chinext":900}
@@ -209,69 +211,103 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
                                        "elapsed_seconds":round(one_elapsed,2)})
                         results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
                                         "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                                        "unexpected_dates":[],"duplicate_dates":False,
+                                        "duplicate_rows":0})
                         continue
+
                     unexpected=[r.get("date","") for r in rows if r.get("date","") not in date_set]
                     if unexpected:
-                        errors.append({"code":stock["code"],"stage":"calendar_validation","unexpected_dates":unexpected[:10]})
+                        errors.append({"code":stock["code"],"stage":"calendar_validation",
+                                       "unexpected_dates":unexpected[:10]})
                     rows=[r for r in rows if r.get("date","") in date_set]
-                    received+=len(rows); got_dates={r.get("date","") for r in rows}
-                    # A stock is expected only from its first returned session in
-                    # this window (new listings are not expected before listing).
-                    first_returned_date=min(got_dates) if got_dates else dates[0]
-                    expected_dates={d for d in dates if d >= first_returned_date}
-                    missing=sorted(expected_dates-got_dates)
+                    received+=len(rows)
+                    got_dates={r.get("date","") for r in rows}
                     counts_by_date={}
-                    for rr in rows: counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
+                    for rr in rows:
+                        counts_by_date[rr.get("date","")]=counts_by_date.get(rr.get("date",""),0)+1
                     duplicate_for_stock=sum(n-1 for n in counts_by_date.values() if n>1)
                     duplicate_rows+=duplicate_for_stock
                     duplicate_date_values={d for d,n in counts_by_date.items() if n>1}
                     stock_invalid=duplicate_for_stock
+                    stock_valid=0
                     for r in rows:
-                        if r.get("date","") in duplicate_date_values: continue
+                        if r.get("date","") in duplicate_date_values:
+                            continue
                         missing_prices=[k for k in PRICE_FIELDS if not r.get(k,"").strip()]
                         malformed=[]
                         nums={}
                         for k in PRICE_FIELDS:
-                            v=r.get(k,"").strip()
-                            if v:
+                            value=r.get(k,"").strip()
+                            if value:
                                 try:
-                                    nums[k]=float(v)
-                                    if nums[k]<=0: malformed.append(k)
-                                except ValueError: malformed.append(k)
+                                    nums[k]=float(value)
+                                    if not math.isfinite(nums[k]) or nums[k]<=0:
+                                        malformed.append(k)
+                                except ValueError:
+                                    malformed.append(k)
                         volume=r.get("volume","").strip()
                         amount=r.get("amount","").strip()
-                        # Missing values remain invalid; do not synthesize zero-fill.
-                        missing_fields=missing_prices + [k for k,v in (("volume",volume),("amount",amount)) if not v]
-                        for k,v in (("volume",volume),("amount",amount)):
-                            if v:
+                        missing_fields=missing_prices + [
+                            key for key,value in (("volume",volume),("amount",amount)) if not value
+                        ]
+                        for key,value in (("volume",volume),("amount",amount)):
+                            if value:
                                 try:
-                                    if float(v)<0: malformed.append(k)
-                                except ValueError: malformed.append(k)
+                                    if not math.isfinite(float(value)) or float(value)<0:
+                                        malformed.append(key)
+                                except ValueError:
+                                    malformed.append(key)
+                        candidate={
+                            "date":r.get("date",""),"code":stock["code"],"name":stock["name"],
+                            "open":r.get("open",""),"high":r.get("high",""),
+                            "low":r.get("low",""),"close":r.get("close",""),
+                            "volume":volume,"amount":amount,
+                        }
+                        if not missing_fields and not malformed and not _valid_daily_row(
+                            candidate, r.get("date",""), stock["code"]
+                        ):
+                            malformed.append("ohlc_geometry")
+
                         if missing_fields or malformed:
-                            invalid+=1; stock_invalid+=1
-                            for k in set(missing_fields): empty_fields[k]=empty_fields.get(k,0)+1
+                            invalid+=1
+                            stock_invalid+=1
+                            for key in set(missing_fields):
+                                empty_fields[key]=empty_fields.get(key,0)+1
                             if len(invalid_examples)<100:
-                                invalid_examples.append({"code":stock["code"],"name":stock["name"],"date":r.get("date"),
-                                  "empty_fields":sorted(set(missing_fields)),
-                                  "malformed_fields":malformed,"ohlc_identical":bool(nums) and len(set(nums.values()))==1})
+                                invalid_examples.append({
+                                    "code":stock["code"],"name":stock["name"],"date":r.get("date"),
+                                    "empty_fields":sorted(set(missing_fields)),
+                                    "malformed_fields":malformed,
+                                    "ohlc_identical":bool(nums) and len(set(nums.values()))==1,
+                                })
                         else:
                             valid+=1
+                            stock_valid+=1
                             valid_expected_keys.add((stock["code"],r["date"]))
-                            valid_rows.append({"date":r["date"],"code":stock["code"],"name":stock["name"],
-                              "open":r["open"],"high":r["high"],"low":r["low"],"close":r["close"],
-                              "volume":volume,"amount":amount})
-                    results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                      "rows":len(rows),"valid_rows":len(rows)-stock_invalid,"invalid_rows":stock_invalid,
-                      "first_returned_date":first_returned_date,
-                      "missing_dates":missing,"unexpected_dates":unexpected,
-                      "duplicate_dates":bool(duplicate_for_stock),"duplicate_rows":duplicate_for_stock})
-                except Exception as e:
-                    errors.append({"code":stock["code"],"stage":"processing","error":repr(e)})
-                    if not any(x["code"]==stock["code"] for x in results):
-                        results.append({"code":stock["code"],"name":stock["name"],"board":stock["board"],
-                                        "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
-                                        "unexpected_dates":[],"duplicate_dates":False,"duplicate_rows":0})
+                            valid_rows.append(candidate)
+
+                    # A stock is expected only from its first returned session in
+                    # this window (new listings are not expected before listing).
+                    first_returned_date=min(got_dates) if got_dates else dates[0]
+                    expected_dates={day for day in dates if day>=first_returned_date}
+                    normal_dates=got_dates-duplicate_date_values
+                    missing=sorted(expected_dates-normal_dates)
+                    results.append({
+                        "code":stock["code"],"name":stock["name"],"board":stock["board"],
+                        "rows":len(rows),"valid_rows":stock_valid,"invalid_rows":stock_invalid,
+                        "first_returned_date":first_returned_date,"missing_dates":missing,
+                        "unexpected_dates":unexpected,"duplicate_dates":bool(duplicate_for_stock),
+                        "duplicate_rows":duplicate_for_stock,
+                    })
+                except Exception as exc:
+                    errors.append({"code":stock["code"],"stage":"processing","error":repr(exc)})
+                    if not any(item["code"]==stock["code"] for item in results):
+                        results.append({
+                            "code":stock["code"],"name":stock["name"],"board":stock["board"],
+                            "rows":0,"valid_rows":0,"invalid_rows":0,"missing_dates":dates,
+                            "unexpected_dates":[],
+                            "duplicate_dates":False,"duplicate_rows":0,
+                        })
                 if i%20==0 or i==len(universe):
                     elapsed=time.monotonic()-progress_started
                     avg=elapsed/i
@@ -310,7 +346,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
         for r in valid_rows: by_date[r["date"]].append(r)
         header=["date","code","name","open","high","low","close","volume","amount"]
         # The canonical universe is read-only during daily-bar collection.
-        # Persist immediately after collection/validation; no later audit can block saving.
+        # Missing or incomplete rows remain visible; no suspension classification is inferred.
         merged_by_key={}
         for d in dates:
             p=daily/(d+".csv")
@@ -325,33 +361,29 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             if key in merged_by_key:
                 oldrow=merged_by_key[key]
                 if any(str(oldrow.get(k,""))!=str(row.get(k,"")) for k in ("open","high","low","close","volume","amount")):
-                    storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
+                    if _valid_daily_row(oldrow, key[1], key[0]):
+                        storage_conflicts.append({"code":key[0],"date":key[1],"kept":"existing_valid_row"})
+                        continue
+                    merged_by_key[key]=row
                     continue
             else: merged_by_key[key]=row
-        for d in dates:
-            rows=[r for (c,dt),r in merged_by_key.items() if dt==d]
-            target=daily/(d+".csv")
-            # Write a complete merged snapshot beside the target, fsync it, then
-            # atomically replace the file. A process interruption cannot leave a
-            # half-written daily CSV; existing valid rows remain in merged_by_key.
-            fd,temp_name=tempfile.mkstemp(prefix="."+d+".",suffix=".tmp",dir=daily)
-            try:
-                with os.fdopen(fd,"w",newline="",encoding="utf-8-sig") as wf:
-                    w=csv.DictWriter(wf,fieldnames=header,extrasaction="ignore")
-                    w.writeheader()
-                    w.writerows(sorted(rows,key=lambda x:x["code"]))
-                    wf.flush()
-                    os.fsync(wf.fileno())
-                os.replace(temp_name,target)
-            except Exception:
-                try: os.unlink(temp_name)
-                except FileNotFoundError: pass
-                raise
-        persisted_count=len(merged_by_key)
         success=len(results); rate=success/len(universe)
-        coverage=(valid/expected_sessions) if expected_sessions else 0.0
+        coverage=(valid/expected_sessions) if expected_sessions else 1.0
         passed=(coverage==1.0 and missing_total==0 and invalid==0 and
                 duplicate_rows==0 and not errors and not storage_conflicts)
+        persisted_count=0
+        if passed:
+            for d in dates:
+                rows=[r for (code,dt),r in merged_by_key.items() if dt==d]
+                expected_codes={
+                    code for code, expected_days in expected_by_stock.items()
+                    if d in expected_days
+                }
+                _atomic_write_daily_snapshot(
+                    daily/(d+".csv"), rows, expected_codes, BOARD, d,
+                    source="BaoStock query_history_k_data_plus frequency=d adjustflag=3",
+                )
+                persisted_count+=len(rows)
         failure_rows=[]
         error_by_code={str(x.get("code","")):x for x in errors}
         for item in results:
@@ -383,7 +415,7 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
           "estimated_full_universe_minutes":round(req_elapsed/60,1),
           "verdict":"PASS_100_PERCENT_COVERAGE" if passed else "NEEDS_REVIEW",
           "history_days_requested":HISTORY_DAYS,"board":BOARD,
-          "note":"No historical-universe audit. Current active board universe collected; empty results counted as zero. Data persisted immediately after collection. Invalid and duplicate records excluded, never fabricated. Existing stored rows retained on missing fetches; conflicting new rows do not overwrite stored rows."})
+          "note":"Current four-board universe; historical backfill uses date-specific historical universes. Missing and incomplete records are measured directly without classifying suspension. Each stock receives at most two BaoStock requests. Snapshots are staged, compared by coverage and field completeness, backed up with SHA256 and atomically replaced only when either quality metric improves."})
     except Exception as e:
         report["fatal_error"]=repr(e)
     finally:
@@ -394,16 +426,11 @@ def main(board_name=None, *, as_of_date=None, history_days=None):
             release_connection_slot(connection_slot)
         report["elapsed_seconds"]=round(time.monotonic()-t0,1)
         write_report(report)
-    # Daily incremental updates persist every valid row and must not block
-    # downstream selection because a small number of symbols are missing.
-    # Historical backfills keep the strict 100% gate unless explicitly opted in.
-    allow_partial = os.getenv("ALLOW_INCOMPLETE_DAILY", "false").lower() == "true"
+    # Incomplete daily datasets are never published or treated as usable inputs.
     if report.get("fatal_error") is not None:
         raise SystemExit("Data collection failed: "+str(report.get("fatal_error")))
-    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE" and not allow_partial:
+    if report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
         raise SystemExit("Data collection quality gate failed: "+str(report.get("verdict")))
-    if allow_partial and report.get("verdict") != "PASS_100_PERCENT_COVERAGE":
-        print("DAILY_PARTIAL_DATA_PERSISTED: continuing with valid records; see report diagnostics.", flush=True)
     return report
 
 if __name__=="__main__": main()
