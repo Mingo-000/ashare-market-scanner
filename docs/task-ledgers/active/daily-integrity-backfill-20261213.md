@@ -146,3 +146,4 @@
 - Read-only history staging passed with 130-131 prior sessions per board; launching the full four-board Tencent historical integration chain for the verified 2026-12-11 universe date. Feature-branch email and external archive remain disabled.
 - Added a regression check that the 15:30 collector rejects same-day collection before 15:00 without loading the universe or sending any Tencent request.
 - Corrected the two assertions exposed by the first 45-test cloud run; rerunning the complete offline suite and Tencent historical smoke.
+- Final offline suite passed (45 tests) and both live newfqkline board smoke checks passed; retrying full four-board historical chain after the data-window test correction.
