@@ -55,13 +55,7 @@ def _parse_quote_batch(raw: str, trade_date: str) -> tuple[dict[str, list[dict[s
     fresh_quote_count = 0
     seen_symbols: set[str] = set()
 
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        match = re.match(r'^v_(sh|sz)(\d{6})="([^"]*)";?$', line)
-        if not match:
-            continue
+    for match in re.finditer('v_(sh|sz)([0-9]{6})="([^"]*)";?', raw):
         market, digits, payload = match.groups()
         symbol = market + digits
         if symbol in seen_symbols:
