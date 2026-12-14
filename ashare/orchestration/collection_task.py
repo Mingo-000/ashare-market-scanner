@@ -53,7 +53,18 @@ def main(task: str | None = None) -> int:
     parser.add_argument("--board", choices=BOARDS, default=os.getenv("BOARD"))
     parser.add_argument("--trade-date", default=os.getenv("TRADE_DATE"))
     args, _ = parser.parse_known_args()
-    trade_date = normalize_trade_date(args.trade_date)
+    raw_trade_date = (args.trade_date or os.getenv("TRADE_DATE", "")).strip()
+    if task == "daily-board" and not raw_trade_date:
+        manifest_path = data_root() / "universe" / "current_manifest.json"
+        if not manifest_path.is_file():
+            raise SystemExit("No explicit trade_date and no current universe manifest is available")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        trade_date = normalize_trade_date(str(manifest.get("as_of_date") or ""))
+        if not manifest.get("as_of_date"):
+            raise SystemExit("Current universe manifest has no as_of_date")
+    else:
+        trade_date = normalize_trade_date(raw_trade_date)
+    os.environ["TRADE_DATE"] = trade_date
 
     if task in ("market-constituents-baseline", "market-constituents-weekly"):
         from ashare.collectors.preparation.board_pool import BoardPoolCollector
