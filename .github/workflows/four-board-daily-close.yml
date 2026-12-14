@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       trade_date:
-        description: "Current session date YYYY-MM-DD only; historical Tencent K-lines do not include turnover amount"
+        description: "Completed trading date YYYY-MM-DD; historical bars use Tencent newfqkline"
         required: false
         type: string
       board_selection:
@@ -102,14 +102,11 @@ jobs:
           requested = os.environ.get("TRADE_DATE", "").strip()
           today = datetime.now(BJ).date().isoformat()
           if ".." in requested:
-              raise SystemExit("Tencent 15:30 collection accepts one current-session date only; historical ranges lack Tencent turnover amount.")
+              raise SystemExit("Use one YYYY-MM-DD trade_date per 15:30 run; date ranges are not accepted.")
           target_date = requested or today
-          if target_date != today:
-              raise SystemExit(
-                  "Tencent 15:30 full-schema collection is current-session only: historical daily K-lines "
-                  "do not expose turnover amount. No BaoStock or synthetic amount fallback is allowed."
-              )
           target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
+          if target_day > datetime.now(BJ).date():
+              raise SystemExit(f"Future trade_date is not allowed: {target_date}")
           candidates = []
           for manifest_path in branch_root.glob("*/data/data/universe/current_manifest.json"):
               source_root = manifest_path.parents[1]
