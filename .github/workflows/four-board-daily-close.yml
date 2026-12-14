@@ -132,7 +132,6 @@ jobs:
                   "No previously verified four-board universe snapshot found in this branch's isolated test runs; "
                   "15:30 will not call BaoStock to create one."
               )
-          _, source_root, as_of, source_manifest = max(candidates, key=lambda item: item[0])
           destination = Path(os.environ["ASHARE_UNIVERSE_DATA_ROOT"])
           candidates = [item for item in candidates if item[1] != destination]
           if not candidates:
@@ -154,7 +153,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"TRADE_DATE={as_of}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"trade_date={as_of}\\n")
+              output.write(f"trade_date={as_of}\n")
           print(json.dumps({
               "status": "STAGED_READ_ONLY_UNIVERSE",
               "as_of_date": as_of,
