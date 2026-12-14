@@ -37,7 +37,6 @@ def main(argv: list[str] | None = None) -> int:
         from ashare.collectors.preparation.auction_pool import build_prior_limit_up_pool_snapshot
         trade_date = args.trade_date or os.getenv("TRADE_DATE", "").strip()
         if not trade_date:
-            import json
             from ashare.storage.paths import universe_data_root
             manifest_path = universe_data_root() / "universe" / "current_manifest.json"
             if not manifest_path.is_file():
