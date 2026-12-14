@@ -344,14 +344,14 @@ jobs:
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
       - name: Activate persistent cloud Python 3.11
-        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: bash scripts/activate_cloud_python.sh
       - name: Verify persistent cloud dependencies (daily collector dependencies only when unavailable)
-        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python -c "import requests"
       - name: Collect one independent board daily-bar dataset
-        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           if [[ -n "$TRADE_DATE" ]]; then
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD" --trade-date "${TRADE_DATE##*..}"
@@ -359,7 +359,7 @@ jobs:
             python -m ashare.orchestration.runner --task daily-board --board "$BOARD"
           fi
       - name: Record board snapshot status before refreshing the auction pool
-        if: ${{ inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (matrix.board == 'main_sh' && contains(inputs.board_selection, 'SH')) || (matrix.board == 'main_sz' && contains(inputs.board_selection, 'SZ')) || (matrix.board == 'chinext' && contains(inputs.board_selection, 'CY')) || (matrix.board == 'star' && contains(inputs.board_selection, 'STAR')) }}
         run: |
           python - <<'PY'
           import json, os
@@ -379,7 +379,7 @@ jobs:
 
   auction-pool:
     needs: [bootstrap, prepare-universe, daily-boards]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.board_selection == 'ALL' || (contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ'))) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
@@ -413,7 +413,7 @@ jobs:
 
   close-analysis:
     needs: [bootstrap, prepare-universe, daily-boards, auction-pool]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && needs.daily-boards.result == 'success' && (needs.auction-pool.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.board_selection != 'ALL' && !(contains(inputs.board_selection, 'SH') && contains(inputs.board_selection, 'SZ')) && needs.auction-pool.result == 'skipped')) && !inputs.validation_only }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 60
     env:
