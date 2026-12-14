@@ -147,3 +147,4 @@
 - Added a regression check that the 15:30 collector rejects same-day collection before 15:00 without loading the universe or sending any Tencent request.
 - Corrected the two assertions exposed by the first 45-test cloud run; rerunning the complete offline suite and Tencent historical smoke.
 - Final offline suite passed (45 tests) and both live newfqkline board smoke checks passed; retrying full four-board historical chain after the data-window test correction.
+- Extended the live Tencent read-only smoke to verify the full seven-session history window for both main-board and STAR examples, not only the target-date row.
