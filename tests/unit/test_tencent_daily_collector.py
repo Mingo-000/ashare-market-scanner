@@ -80,7 +80,8 @@ class TencentDailyCollectorTests(unittest.TestCase):
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["source"], "Tencent Finance daily K-line")
             target = root / "data" / "boards" / "star" / "daily" / "2026-12-11.csv"
-            self.assertEqual(len(list(csv.DictReader(target.open(encoding="utf-8-sig")))), 2)
+            with target.open(newline="", encoding="utf-8-sig") as stream:
+                self.assertEqual(len(list(csv.DictReader(stream))), 2)
 
     def test_active_collector_has_no_baostock_import(self):
         source = Path(collector.__file__).read_text(encoding="utf-8")
