@@ -1,6 +1,8 @@
 import unittest
 
-from ashare.research.optimization.daily_v3 import BOARDS, build_events
+from ashare.research.optimization.daily_v3 import (
+    BOARDS, build_events, select_common_sessions, split_signal_dates,
+)
 
 
 class OptimizerABIntegrationTests(unittest.TestCase):
@@ -101,3 +103,26 @@ class ResearchWalkForwardOrderTests(unittest.TestCase):
         from ashare.research.evaluation.robustness import walk_forward_windows
         with self.assertRaises(ValueError):
             walk_forward_windows(["d02","d01","d03"],train_size=1,validation_size=1,test_size=1)
+
+
+class OptimizerWindowTests(unittest.TestCase):
+    def test_select_common_sessions_uses_latest_120_dates(self):
+        dates = [f"session-{i:03d}" for i in range(130)]
+        selected = select_common_sessions(dates)
+        self.assertEqual(len(selected), 120)
+        self.assertEqual(selected[0], "session-010")
+        self.assertEqual(selected[-1], "session-129")
+
+    def test_select_common_sessions_rejects_insufficient_coverage(self):
+        with self.assertRaisesRegex(RuntimeError, "Need 120 common trading dates"):
+            select_common_sessions([f"session-{i:03d}" for i in range(119)])
+
+    def test_split_reserves_last_20_signal_sessions_for_oos(self):
+        signal_dates = [f"signal-{i:03d}" for i in range(115)]
+        split = split_signal_dates(signal_dates)
+        self.assertEqual(split, 95)
+        self.assertEqual(signal_dates[split:], [f"signal-{i:03d}" for i in range(95, 115)])
+
+    def test_split_rejects_insufficient_training_window(self):
+        with self.assertRaisesRegex(RuntimeError, "at least 35 training signal dates"):
+            split_signal_dates([f"signal-{i:03d}" for i in range(54)])
