@@ -115,6 +115,7 @@ def filter_staged_universe(
     trade_date: str,
     snapshot_date: str | None = None,
     registry_path: str | Path | None = None,
+    preserve_snapshot: bool = False,
 ) -> dict:
     """Apply official date-effective exclusions to the selected dated universe snapshot."""
     root = Path(universe_root)
@@ -124,13 +125,19 @@ def filter_staged_universe(
         existing_manifest = json.loads(snapshot_manifest_path.read_text(encoding="utf-8"))
         existing_filter = existing_manifest.get("suspension_filter")
         if existing_filter and existing_filter.get("trade_date") == trade_date:
+            current_manifest = json.loads((root / "universe" / "current_manifest.json").read_text(encoding="utf-8"))
             for board in BOARDS:
-                daily_file = root / "universe" / "daily" / snapshot_date / f"{board}.csv"
                 current_file = root / "boards" / board / "universe.csv"
-                daily_codes = {normalize_code(row.get("code", "")) for row in _read_universe_codes(daily_file)}
                 current_codes = {normalize_code(row.get("code", "")) for row in _read_universe_codes(current_file)}
-                if daily_codes != current_codes:
-                    raise RuntimeError(f"Current and dated universe disagree for {board}")
+                if preserve_snapshot:
+                    expected = int((current_manifest.get("files") or {}).get(board, {}).get("stock_count", -1))
+                    if len(current_codes) != expected:
+                        raise RuntimeError(f"Current universe count disagrees with manifest for {board}")
+                else:
+                    daily_file = root / "universe" / "daily" / snapshot_date / f"{board}.csv"
+                    daily_codes = {normalize_code(row.get("code", "")) for row in _read_universe_codes(daily_file)}
+                    if daily_codes != current_codes:
+                        raise RuntimeError(f"Current and dated universe disagree for {board}")
             output = root / "universe" / "suspension_exclusions.json"
             output.write_text(json.dumps(existing_filter, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             return existing_filter
@@ -141,17 +148,27 @@ def filter_staged_universe(
     for board in BOARDS:
         daily_file = snapshot_dir / f"{board}.csv"
         current_file = root / "boards" / board / "universe.csv"
-        daily_count, daily_excluded = _filter_csv(daily_file, suspended)
-        current_count, current_excluded = _filter_csv(current_file, suspended)
-        daily_codes = {
-            normalize_code(row.get("code", ""))
-            for row in _read_universe_codes(daily_file)
-        }
-        current_codes = {
-            normalize_code(row.get("code", ""))
-            for row in _read_universe_codes(current_file)
-        }
-        if daily_count != current_count or daily_codes != current_codes:
+        if preserve_snapshot:
+            current_count, current_excluded = _filter_csv(current_file, suspended)
+            daily_excluded = []
+            daily_count = current_count
+            daily_codes = None
+            current_codes = {
+                normalize_code(row.get("code", ""))
+                for row in _read_universe_codes(current_file)
+            }
+        else:
+            daily_count, daily_excluded = _filter_csv(daily_file, suspended)
+            current_count, current_excluded = _filter_csv(current_file, suspended)
+            daily_codes = {
+                normalize_code(row.get("code", ""))
+                for row in _read_universe_codes(daily_file)
+            }
+            current_codes = {
+                normalize_code(row.get("code", ""))
+                for row in _read_universe_codes(current_file)
+            }
+        if not preserve_snapshot and (daily_count != current_count or daily_codes != current_codes):
             raise RuntimeError(
                 f"Staged universe files disagree after suspension filtering for {board}: "
                 f"daily_count={daily_count}, current_count={current_count}, "
@@ -185,7 +202,7 @@ def filter_staged_universe(
         "board_counts_after_filter": counts_after,
     }
     snapshot_manifest = snapshot_dir / "manifest.json"
-    if snapshot_manifest.is_file():
+    if snapshot_manifest.is_file() and not preserve_snapshot:
         manifest = json.loads(snapshot_manifest.read_text(encoding="utf-8"))
         manifest["suspension_filter"] = exclusions
         files = manifest.setdefault("files", {})
