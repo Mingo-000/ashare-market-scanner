@@ -63,6 +63,8 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
+      - name: Verify BaoStock stock-universe dependency
+        run: python -c "import baostock"
       - name: Compile and run focused offline regression tests
         run: |
           set -euo pipefail
