@@ -105,6 +105,11 @@ def _filter_csv(path: Path, suspended: dict[str, dict]) -> tuple[int, list[dict]
     return len(kept), excluded
 
 
+def _read_universe_codes(path: Path) -> list[dict]:
+    with path.open("r", newline="", encoding="utf-8-sig") as stream:
+        return list(csv.DictReader(stream))
+
+
 def filter_staged_universe(
     universe_root: str | Path,
     trade_date: str,
@@ -121,10 +126,20 @@ def filter_staged_universe(
         current_file = root / "boards" / board / "universe.csv"
         daily_count, daily_excluded = _filter_csv(daily_file, suspended)
         current_count, current_excluded = _filter_csv(current_file, suspended)
-        if daily_count != current_count:
+        daily_codes = {
+            normalize_code(row.get("code", ""))
+            for row in _read_universe_codes(daily_file)
+        }
+        current_codes = {
+            normalize_code(row.get("code", ""))
+            for row in _read_universe_codes(current_file)
+        }
+        if daily_count != current_count or daily_codes != current_codes:
             raise RuntimeError(
                 f"Staged universe files disagree after suspension filtering for {board}: "
-                f"daily={daily_count}, current={current_count}"
+                f"daily_count={daily_count}, current_count={current_count}, "
+                f"daily_only={sorted(daily_codes - current_codes)}, "
+                f"current_only={sorted(current_codes - daily_codes)}"
             )
         # Deduplicate by code because both files represent the same board universe.
         unique = {item["code"]: item for item in daily_excluded + current_excluded}
