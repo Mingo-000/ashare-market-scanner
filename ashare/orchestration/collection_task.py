@@ -114,18 +114,15 @@ def main(task: str | None = None) -> int:
     if task == "daily-board":
         if args.board not in BOARDS:
             raise SystemExit("--board must be one of: " + ", ".join(BOARDS))
-        from ashare.collectors.daily import main as collect_daily_board
-        result = collect_daily_board(
-            args.board, as_of_date=trade_date,
-            history_days=int(os.getenv("HISTORY_DAYS", "1")),
-        )
+        from ashare.collectors.tencent_daily import main as collect_daily_board
+        result = collect_daily_board(args.board, as_of_date=trade_date)
         verdict = result.get("verdict")
         _record_receipt(
             "daily_bars_" + args.board, trade_date,
             "PASS" if verdict == "PASS_100_PERCENT_COVERAGE" else
             "PARTIAL" if int(result.get("valid_rows", 0) or 0) > 0 else "FAIL",
             {"snapshot_path": str(data_root() / "boards" / args.board / "daily" / (trade_date + ".csv")),
-             "report_path": str(results_root("board-daily-collection") / (args.board + "_baostock_report.json")),
+             "report_path": str(results_root("board-daily-collection") / (args.board + "_tencent_report.json")),
              "source_status": verdict, "expected_stocks": result.get("universe_count"),
              "processed_stocks": result.get("processed_stocks"),
              "successful_stocks": result.get("successful_stocks"),
