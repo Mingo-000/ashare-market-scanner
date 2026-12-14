@@ -4,11 +4,11 @@
 - 任务名称：补录688130于2026-12-14的全天停牌记录
 - 负责区域：02 数据工程与数据资产；05 测试与验收
 - 负责人对话：当前专项对话
-- 状态：DEV
+- 状态：TEST
 - 开始时间（北京时间）：2026-12-14
 - main基线SHA：8702374d23aff924f21558a7cd85591d27483eec
 - 开发分支：fix/688130-suspension-registry-20261214
-- PR：待创建
+- PR：https://github.com/Mingo-000/ashare-market-scanner/pull/57
 - 涉及文件/资产：data/metadata/trading_suspensions.csv；tests/unit/test_suspension_calendar.py
 
 ## 1. 目标与非目标
@@ -35,7 +35,10 @@
 
 - 已核验main HEAD为8702374d23aff924f21558a7cd85591d27483eec，当前无开放PR。
 - 已创建专项分支。
-- 已补录官方公告登记项并扩展单元测试；测试尚未执行。
+- 已补录官方公告登记项并扩展单元测试。
+- 已创建PR #57；PR当前open、mergeable=true、mergeable_state=clean，未合并。
+- 分支HEAD：8797e3fd3a882fde9b6180c295230a0b668fe010。
+- 单元测试尚未执行；当前工具未提供workflow_dispatch能力，未触发Actions。
 
 ## 6. 最终结论
 
