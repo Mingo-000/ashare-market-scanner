@@ -1,0 +1,154 @@
+{
+  "trade_date": "2026-12-11",
+  "run_id": "49235243581",
+  "run_attempt": "1",
+  "commit_sha": "8702374d23aff924f21558a7cd85591d27483eec",
+  "collection_receipts": {
+    "market_context": {
+      "verification_status": "NOT_REQUESTED",
+      "status": "NOT_REQUESTED"
+    },
+    "daily_bars": {
+      "main_sh": "VERIFIED",
+      "main_sz": "VERIFIED",
+      "chinext": "VERIFIED",
+      "star": "VERIFIED"
+    }
+  },
+  "suspension_exclusions": {
+    "trade_date": "2026-12-11",
+    "snapshot_date": "2026-12-11",
+    "registry": "/var/lib/ashare-cloud-assets/runtime/code/8702374d23aff924f21558a7cd85591d27483eec/data/metadata/trading_suspensions.csv",
+    "excluded_count": 2,
+    "excluded_by_board": {
+      "main_sh": [
+        {
+          "code": "sh.603213",
+          "effective_from": "2026-12-04",
+          "effective_to": "",
+          "reason": "连续停牌直至终止上市/换股吸收合并",
+          "source_title": "镇洋发展关于公司A股股票连续停牌直至终止上市实施换股吸收合并的提示性公告（2026-12-03）",
+          "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-03/1225702441.PDF"
+        }
+      ],
+      "main_sz": [],
+      "chinext": [
+        {
+          "code": "sz.301611",
+          "effective_from": "2026-12-11",
+          "effective_to": "",
+          "reason": "筹划重大资产重组停牌",
+          "source_title": "珂玛科技关于筹划发行股份可转换公司债券及支付现金购买资产并募集配套资金事项的停牌公告（2026-12-11）",
+          "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-11/1225719328.PDF"
+        }
+      ],
+      "star": []
+    },
+    "board_counts_after_filter": {
+      "main_sh": 1632,
+      "main_sz": 1420,
+      "chinext": 1370,
+      "star": 608
+    }
+  },
+  "data_quality_status": "PASS",
+  "failure_types": [],
+  "collection_selection": {
+    "collect_market": false,
+    "collect_daily": true,
+    "board_selection": [
+      "main_sh",
+      "main_sz",
+      "chinext",
+      "star"
+    ]
+  },
+  "selection_policy": "沪深主板；(A OR B) AND 收盘涨停；仅交集邮件候选；另存全部收盘涨停股供次日09:26竞价分析；不设置日常覆盖率门槛",
+  "candidate_count": 0,
+  "limit_up_pool_count": 50,
+  "main_board_universe_rows": 3052,
+  "daily_bar_coverage": {
+    "expected_stocks": 5030,
+    "covered_stocks": 5030,
+    "coverage_ratio": 1.0
+  },
+  "board_status": {
+    "main_sh": {
+      "universe": 1632,
+      "history_count": 1634,
+      "status": "OK",
+      "collection_status": "PASS",
+      "collection_verification": "VERIFIED",
+      "covered_stocks": 1632,
+      "expected_stocks": 1632,
+      "coverage_ratio": 1.0,
+      "missing_stock_count": 0,
+      "stale_stock_count": 0
+    },
+    "main_sz": {
+      "universe": 1420,
+      "history_count": 1421,
+      "status": "OK",
+      "collection_status": "PASS",
+      "collection_verification": "VERIFIED",
+      "covered_stocks": 1420,
+      "expected_stocks": 1420,
+      "coverage_ratio": 1.0,
+      "missing_stock_count": 0,
+      "stale_stock_count": 0
+    },
+    "chinext": {
+      "universe": 1370,
+      "history_count": 1371,
+      "status": "OK",
+      "collection_status": "PASS",
+      "collection_verification": "VERIFIED",
+      "covered_stocks": 1370,
+      "expected_stocks": 1370,
+      "coverage_ratio": 1.0,
+      "missing_stock_count": 0,
+      "stale_stock_count": 0
+    },
+    "star": {
+      "universe": 608,
+      "history_count": 608,
+      "status": "OK",
+      "collection_status": "PASS",
+      "collection_verification": "VERIFIED",
+      "covered_stocks": 608,
+      "expected_stocks": 608,
+      "coverage_ratio": 1.0,
+      "missing_stock_count": 0,
+      "stale_stock_count": 0
+    }
+  },
+  "market_context": {
+    "status": "NOT_REQUESTED",
+    "collection_status": "NOT_REQUESTED",
+    "snapshot_version": "1530",
+    "summary": {
+      "status": "NOT_REQUESTED"
+    },
+    "missing_files": [],
+    "collection_verification": {
+      "verification_status": "NOT_REQUESTED",
+      "status": "NOT_REQUESTED"
+    }
+  },
+  "collection_policy": "Analysis follows the explicitly selected collection scope; failed market or board data is reported and does not block analysis of available daily bars.",
+  "email_status": "PENDING_QUALITY_GATE",
+  "archive_status": "PENDING_QUALITY_GATE",
+  "strategy_parameters": {
+    "yesterday_volume_ratio_max": 0.85,
+    "ma5_deviation_min": 0,
+    "ma5_deviation_max": 6,
+    "close_position_a_min": 0.6,
+    "close_position_b_min": 0.7,
+    "upper_shadow_ratio_max": 0.45,
+    "b_range_max_pct": 12,
+    "lower_shadow_ratio_min": 0,
+    "today_vs_prevday_min": 1.1,
+    "today_vs_prevday_max": 3.5
+  },
+  "candidates": []
+}
