@@ -352,6 +352,13 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
         "max_requests_per_stock": MAX_REQUESTS_PER_STOCK,
     }
     try:
+        if (
+            trade_date == datetime.now(BJ).date().isoformat()
+            and datetime.now(BJ).strftime("%H%M%S") < "150000"
+        ):
+            raise RuntimeError(
+                "Tencent same-day quote is not a closing snapshot yet; start the 15:30 collection after 15:00 Beijing time"
+            )
         stocks, universe_info = load_universe(board, trade_date)
         worker_count = workers if workers is not None else fetch_workers()
         if not 1 <= worker_count <= MAX_FETCH_WORKERS:
