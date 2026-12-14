@@ -42,6 +42,43 @@ class BoardMappingTests(unittest.TestCase):
         self.assertIsNone(board_for("sz.600000"))
         self.assertIsNone(board_for("not-a-code"))
 
+    def test_reuses_verified_same_day_baostock_snapshot(self):
+        import csv
+        import json
+        import tempfile
+        from pathlib import Path
+
+        boards = {
+            "main_sh": ("sh.600001", "沪市样本"),
+            "main_sz": ("sz.000001", "深市样本"),
+            "chinext": ("sz.300001", "创业板样本"),
+            "star": ("sh.688001", "科创板样本"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "universe" / "daily" / "2026-12-14"
+            snapshot.mkdir(parents=True)
+            for board, (code, name) in boards.items():
+                with (snapshot / f"{board}.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=["code", "name", "board"])
+                    writer.writeheader()
+                    writer.writerow({"code": code, "name": name, "board": board})
+            manifest = {
+                "as_of_date": "2026-12-14",
+                "collected_at_beijing": "2026-12-14T15:30:00+08:00",
+                "source": "BaoStock query_all_stock",
+                "files": {board: {"stock_count": 1} for board in boards},
+            }
+            (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            minimums = {board: 1 for board in boards}
+            with patch.dict(universe.MINIMUMS, minimums), \
+                 patch.object(universe, "universe_path", side_effect=lambda board: root / "boards" / board / "universe.csv"):
+                result = universe._reuse_snapshot(root, date(2026, 12, 14))
+            self.assertEqual(result["status"], "ALREADY_EXISTS")
+            self.assertEqual(result["source"], "BaoStock query_all_stock")
+            self.assertEqual(result["boards"], {board: 1 for board in boards})
+            self.assertTrue((root / "universe" / "current_manifest.json").is_file())
+
     def test_universe_includes_all_valid_board_stocks(self):
         rows = [
             {"code": "sh.600001", "code_name": "沪市样本一"},
