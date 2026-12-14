@@ -96,7 +96,7 @@ jobs:
     needs: [bootstrap]
     outputs:
       trade_date: ${{ steps.stage.outputs.trade_date }}
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]') || contains(github.event.head_commit.message, '[run-1530-universe-smoke]')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 15
     env:
@@ -343,7 +343,7 @@ jobs:
       fail-fast: false
       matrix:
         board: [main_sh, main_sz, chinext, star]
-    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && !inputs.validation_only }}
+    if: ${{ !cancelled() && needs.bootstrap.result == 'success' && needs.prepare-universe.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]')) }}
     timeout-minutes: 90
     env:
       BOARD: ${{ matrix.board }}
