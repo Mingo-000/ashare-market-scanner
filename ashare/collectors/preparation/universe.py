@@ -244,15 +244,20 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
     now = datetime.now(BJ)
     if require_today is None:
         require_today = os.getenv("REQUIRE_TODAY_TRADE_DAY", "false").lower() == "true"
+    requested_date = as_of_date or (
+        date.fromisoformat(os.environ["TRADE_DATE"])
+        if os.getenv("TRADE_DATE", "").strip() else None
+    )
+    root = data_root()
+    if requested_date is not None:
+        reused = _reuse_snapshot(root, requested_date)
+        if reused is not None:
+            return reused
     login, connection_slot = login_with_slot(bs)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     staged: dict[str, Path] = {}
     try:
-        requested_date = as_of_date or (
-            date.fromisoformat(os.environ["TRADE_DATE"])
-            if os.getenv("TRADE_DATE", "").strip() else None
-        )
         as_of = (
             resolve_as_of(requested_date, True)
             if requested_date is not None
