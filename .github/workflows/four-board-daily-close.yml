@@ -66,8 +66,8 @@ jobs:
       - name: Compile and run focused offline regression tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/tencent_daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
-          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/preparation/suspension_calendar.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
+          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_suspension_calendar tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
 
       - name: Live Tencent history smoke and no-row diagnostics (read-only)
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-newfqkline-smoke]') }}
