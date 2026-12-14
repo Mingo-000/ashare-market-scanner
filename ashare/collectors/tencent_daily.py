@@ -131,7 +131,11 @@ def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: 
             "close": fields[3].strip(),
             "volume": str(int(volume_lots * 100)) if volume_lots * 100 == int(volume_lots * 100)
                       else str(volume_lots * 100),
-            "amount": str(amount_10k * 10000),
+            "amount": (
+                str(int(amount_10k * 10000))
+                if (amount_10k * 10000).is_integer()
+                else str(amount_10k * 10000)
+            ),
         }
     except (IndexError, TypeError, ValueError) as exc:
         raise ValueError(f"Tencent quote numeric fields are invalid for {symbol}") from exc
