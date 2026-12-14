@@ -109,9 +109,6 @@ class StoragePathsTests(unittest.TestCase):
             paths.results_root("../outside")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_simulation_path_is_experiment_isolated(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -122,6 +119,10 @@ if __name__ == "__main__":
     def test_simulation_identifier_cannot_escape_root(self):
         with self.assertRaises(ValueError):
             paths.simulations_root("../outside")
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 
 if __name__ == "__main__":
