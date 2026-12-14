@@ -1,0 +1,318 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "daily_close",
+  "status": "FORMAL",
+  "trade_date": "2026-12-08",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "SMTP_ACCEPTED_INLINE_CHARTS:19",
+  "generated_at_bj": "2026-12-14T15:47:18+08:00",
+  "run_id": "49237540499",
+  "code_sha": "8702374d23aff924f21558a7cd85591d27483eec",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": "1530",
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": "3a762a1aa71aaa07ab43005bd73a613649dbe5d1c67553d51fef6a75e3fa82e0",
+  "quality": {
+    "status": "PASS",
+    "report_type": "daily_close",
+    "checked_at_bj": "2026-12-14T15:47:18+08:00",
+    "errors": [],
+    "artifact_count": 28,
+    "artifacts": [
+      {
+        "path": "close_candidates.csv",
+        "size_bytes": 6033,
+        "sha256": "cd2386f1ac1b78dc368fe3ba8ee8784c7866459dd7507569143b7239dbef5636"
+      },
+      {
+        "path": "close_main_sh_600343.png",
+        "size_bytes": 56919,
+        "sha256": "ae8b55ac3d429cec2e7f3ac0e3094af5716ca25bc2003aeaa8aeaf1e25deebd4"
+      },
+      {
+        "path": "close_main_sh_600360.png",
+        "size_bytes": 57967,
+        "sha256": "32cf2426c7eb5a01eea36e227ee05e74b150b060a0fdb666b83d89fe0c72b0ad"
+      },
+      {
+        "path": "close_main_sh_600664.png",
+        "size_bytes": 55532,
+        "sha256": "dfa0979af49d20022e992214ed5a72a35c073001c0573401e6de6a080b7a3d5b"
+      },
+      {
+        "path": "close_main_sh_600712.png",
+        "size_bytes": 57428,
+        "sha256": "585a6ecb2e0ba6a6be4a5ed1d7994606686154bc8d0a06e9c3ee2e1699a24ae0"
+      },
+      {
+        "path": "close_main_sh_603068.png",
+        "size_bytes": 60294,
+        "sha256": "453dc34b1cee913bc42e621956883bebf3bfe98e4092eba9562450c5743aee74"
+      },
+      {
+        "path": "close_main_sh_603178.png",
+        "size_bytes": 59741,
+        "sha256": "ddb7914abd6f899dbcd0c03214c6e93436f0e052638a3fbda60fea904eee57b0"
+      },
+      {
+        "path": "close_main_sh_603396.png",
+        "size_bytes": 65171,
+        "sha256": "421e046806b6f80e945d2b508f36a67614dba3506d0ac4b29976445a86af9372"
+      },
+      {
+        "path": "close_main_sh_603466.png",
+        "size_bytes": 62460,
+        "sha256": "a0f8da014994d8efb44b371d776fd078861641b149b454c20c0aba4b3039bff2"
+      },
+      {
+        "path": "close_main_sh_603663.png",
+        "size_bytes": 56458,
+        "sha256": "87df920f08ea146c83facd7ff77924d92004cad2fc82291eef44977c302377de"
+      },
+      {
+        "path": "close_main_sh_603978.png",
+        "size_bytes": 62459,
+        "sha256": "fdf78ba59f524eea9d3b5c558bea774fe688f6fcb2a8187cb36d80494c2b5d53"
+      },
+      {
+        "path": "close_main_sh_605179.png",
+        "size_bytes": 61487,
+        "sha256": "9c51efd419075bcc42446b1bbd084c032ceb5a118591bb3b41901016ff1a6ea3"
+      },
+      {
+        "path": "close_main_sz_000547.png",
+        "size_bytes": 58506,
+        "sha256": "f9ba93d6ed85e83f8cc172abf8368c93c686e34281749e69f63914af9773361c"
+      },
+      {
+        "path": "close_main_sz_000573.png",
+        "size_bytes": 64762,
+        "sha256": "4a837a688ea49d00afc0a836f9d0485cf36fa1fd83bb419894fda6e378900942"
+      },
+      {
+        "path": "close_main_sz_001280.png",
+        "size_bytes": 55189,
+        "sha256": "113e318fbb232114fbd8862ec45755d12bffc785ac70cef5ae471066525e6a28"
+      },
+      {
+        "path": "close_main_sz_002045.png",
+        "size_bytes": 63598,
+        "sha256": "ca65cd9e4e5b89453ef8576043c273b5cba93589170dda6ac62cddae10dd28f7"
+      },
+      {
+        "path": "close_main_sz_002123.png",
+        "size_bytes": 58842,
+        "sha256": "881da2f43d2480e8e600fb0e20637cfb6f568c20d5ba6dd115f702a2907b3835"
+      },
+      {
+        "path": "close_main_sz_002149.png",
+        "size_bytes": 66576,
+        "sha256": "ee85707761c251e3c983b7e6a40ec203640c67751741450c4c3e2246ad2ee1cf"
+      },
+      {
+        "path": "close_main_sz_002164.png",
+        "size_bytes": 60485,
+        "sha256": "8a9bf098a326709f68cf71614d09ffcc8b74e9afcfe5be98d137972dd8b0d866"
+      },
+      {
+        "path": "close_main_sz_002897.png",
+        "size_bytes": 61546,
+        "sha256": "662b236c35c70f8335fab3ea77796d47207e61984e7b852ff896ae33ac11deaa"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 12976,
+        "sha256": "853bcd2d30bd5ddfaf9eff541a1964a4527036231a593e363e727996f8e86cfb"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 947,
+        "sha256": "03ef994cedf2e88260d32897283980246df9ba0c5059733ea75721ef479015b2"
+      },
+      {
+        "path": "four_board_daily_close_report.json",
+        "size_bytes": 29979,
+        "sha256": "8c407c24fbfdc6bb0d429526e8ec47f74fdc28b43c2416cb6cba74beb07dd1d2"
+      },
+      {
+        "path": "limit_up_candidates.csv",
+        "size_bytes": 24384,
+        "sha256": "375c07b19b51e84c5e119a648f763d2325328b96e69fd77936b8261a787e3b99"
+      },
+      {
+        "path": "report.md",
+        "size_bytes": 3233,
+        "sha256": "49e4b9a571d16bc5695b25427b3d07f42e3f8f21c1de2001c6bb78eaa635f5f0"
+      },
+      {
+        "path": "图表股票名单.csv",
+        "size_bytes": 499,
+        "sha256": "ce1769737df06486f035c63c0f86e98f6502a2d92fd65001f1f66e9f69331cdc"
+      },
+      {
+        "path": "沪深主板AB与收盘涨停交集.csv",
+        "size_bytes": 6033,
+        "sha256": "cd2386f1ac1b78dc368fe3ba8ee8784c7866459dd7507569143b7239dbef5636"
+      },
+      {
+        "path": "沪深主板全市场逐股筛选结果.csv",
+        "size_bytes": 336968,
+        "sha256": "50ac1fb4e22fdfd6c081e1102d417092be929e89955e5e71e570fb08db62e224"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "close_candidates.csv",
+      "size_bytes": 6033,
+      "sha256": "cd2386f1ac1b78dc368fe3ba8ee8784c7866459dd7507569143b7239dbef5636"
+    },
+    {
+      "path": "close_main_sh_600343.png",
+      "size_bytes": 56919,
+      "sha256": "ae8b55ac3d429cec2e7f3ac0e3094af5716ca25bc2003aeaa8aeaf1e25deebd4"
+    },
+    {
+      "path": "close_main_sh_600360.png",
+      "size_bytes": 57967,
+      "sha256": "32cf2426c7eb5a01eea36e227ee05e74b150b060a0fdb666b83d89fe0c72b0ad"
+    },
+    {
+      "path": "close_main_sh_600664.png",
+      "size_bytes": 55532,
+      "sha256": "dfa0979af49d20022e992214ed5a72a35c073001c0573401e6de6a080b7a3d5b"
+    },
+    {
+      "path": "close_main_sh_600712.png",
+      "size_bytes": 57428,
+      "sha256": "585a6ecb2e0ba6a6be4a5ed1d7994606686154bc8d0a06e9c3ee2e1699a24ae0"
+    },
+    {
+      "path": "close_main_sh_603068.png",
+      "size_bytes": 60294,
+      "sha256": "453dc34b1cee913bc42e621956883bebf3bfe98e4092eba9562450c5743aee74"
+    },
+    {
+      "path": "close_main_sh_603178.png",
+      "size_bytes": 59741,
+      "sha256": "ddb7914abd6f899dbcd0c03214c6e93436f0e052638a3fbda60fea904eee57b0"
+    },
+    {
+      "path": "close_main_sh_603396.png",
+      "size_bytes": 65171,
+      "sha256": "421e046806b6f80e945d2b508f36a67614dba3506d0ac4b29976445a86af9372"
+    },
+    {
+      "path": "close_main_sh_603466.png",
+      "size_bytes": 62460,
+      "sha256": "a0f8da014994d8efb44b371d776fd078861641b149b454c20c0aba4b3039bff2"
+    },
+    {
+      "path": "close_main_sh_603663.png",
+      "size_bytes": 56458,
+      "sha256": "87df920f08ea146c83facd7ff77924d92004cad2fc82291eef44977c302377de"
+    },
+    {
+      "path": "close_main_sh_603978.png",
+      "size_bytes": 62459,
+      "sha256": "fdf78ba59f524eea9d3b5c558bea774fe688f6fcb2a8187cb36d80494c2b5d53"
+    },
+    {
+      "path": "close_main_sh_605179.png",
+      "size_bytes": 61487,
+      "sha256": "9c51efd419075bcc42446b1bbd084c032ceb5a118591bb3b41901016ff1a6ea3"
+    },
+    {
+      "path": "close_main_sz_000547.png",
+      "size_bytes": 58506,
+      "sha256": "f9ba93d6ed85e83f8cc172abf8368c93c686e34281749e69f63914af9773361c"
+    },
+    {
+      "path": "close_main_sz_000573.png",
+      "size_bytes": 64762,
+      "sha256": "4a837a688ea49d00afc0a836f9d0485cf36fa1fd83bb419894fda6e378900942"
+    },
+    {
+      "path": "close_main_sz_001280.png",
+      "size_bytes": 55189,
+      "sha256": "113e318fbb232114fbd8862ec45755d12bffc785ac70cef5ae471066525e6a28"
+    },
+    {
+      "path": "close_main_sz_002045.png",
+      "size_bytes": 63598,
+      "sha256": "ca65cd9e4e5b89453ef8576043c273b5cba93589170dda6ac62cddae10dd28f7"
+    },
+    {
+      "path": "close_main_sz_002123.png",
+      "size_bytes": 58842,
+      "sha256": "881da2f43d2480e8e600fb0e20637cfb6f568c20d5ba6dd115f702a2907b3835"
+    },
+    {
+      "path": "close_main_sz_002149.png",
+      "size_bytes": 66576,
+      "sha256": "ee85707761c251e3c983b7e6a40ec203640c67751741450c4c3e2246ad2ee1cf"
+    },
+    {
+      "path": "close_main_sz_002164.png",
+      "size_bytes": 60485,
+      "sha256": "8a9bf098a326709f68cf71614d09ffcc8b74e9afcfe5be98d137972dd8b0d866"
+    },
+    {
+      "path": "close_main_sz_002897.png",
+      "size_bytes": 61546,
+      "sha256": "662b236c35c70f8335fab3ea77796d47207e61984e7b852ff896ae33ac11deaa"
+    },
+    {
+      "path": "email_body.html",
+      "size_bytes": 12976,
+      "sha256": "853bcd2d30bd5ddfaf9eff541a1964a4527036231a593e363e727996f8e86cfb"
+    },
+    {
+      "path": "email_body.txt",
+      "size_bytes": 947,
+      "sha256": "03ef994cedf2e88260d32897283980246df9ba0c5059733ea75721ef479015b2"
+    },
+    {
+      "path": "four_board_daily_close_report.json",
+      "size_bytes": 29979,
+      "sha256": "8c407c24fbfdc6bb0d429526e8ec47f74fdc28b43c2416cb6cba74beb07dd1d2"
+    },
+    {
+      "path": "limit_up_candidates.csv",
+      "size_bytes": 24384,
+      "sha256": "375c07b19b51e84c5e119a648f763d2325328b96e69fd77936b8261a787e3b99"
+    },
+    {
+      "path": "report.md",
+      "size_bytes": 3233,
+      "sha256": "49e4b9a571d16bc5695b25427b3d07f42e3f8f21c1de2001c6bb78eaa635f5f0"
+    },
+    {
+      "path": "图表股票名单.csv",
+      "size_bytes": 499,
+      "sha256": "ce1769737df06486f035c63c0f86e98f6502a2d92fd65001f1f66e9f69331cdc"
+    },
+    {
+      "path": "沪深主板AB与收盘涨停交集.csv",
+      "size_bytes": 6033,
+      "sha256": "cd2386f1ac1b78dc368fe3ba8ee8784c7866459dd7507569143b7239dbef5636"
+    },
+    {
+      "path": "沪深主板全市场逐股筛选结果.csv",
+      "size_bytes": 336968,
+      "sha256": "50ac1fb4e22fdfd6c081e1102d417092be929e89955e5e71e570fb08db62e224"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  },
+  "data_quality_status": "PASS"
+}
