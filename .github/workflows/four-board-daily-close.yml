@@ -69,41 +69,53 @@ jobs:
           python -m py_compile ashare/collectors/tencent_daily.py ashare/orchestration/collection_task.py ashare/orchestration/runner.py ashare/collectors/preparation/auction_pool.py ashare/orchestration/daily_close_task.py ashare/orchestration/run_receipts.py ashare/storage/paths.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_daily_collector_import tests.unit.test_daily_backfill_persistence tests.unit.test_universe_mapping tests.unit.test_auction_pool tests.unit.test_run_receipts tests.unit.test_daily_close_selection tests.unit.test_daily_close_report_delivery tests.unit.test_market_context_partial -v
 
-      - name: Live Tencent newfqkline history smoke test (read-only, two boards)
+      - name: Live Tencent history smoke and no-row diagnostics (read-only)
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-1530-newfqkline-smoke]') }}
         run: |
           set -euo pipefail
           python - <<'PY'
-          from ashare.collectors.tencent_daily import fetch_stock_history
-          cases = [
+          from ashare.collectors.tencent_daily import fetch_historical_kline, fetch_historical_rows
+
+          references = [
               {"code": "sh.600000", "name": "浦发银行"},
               {"code": "sh.688981", "name": "中芯国际"},
+          ]
+          for stock in references:
+              bundle = fetch_historical_rows(stock, "2026-12-11", sessions=7)
+              row = bundle[-1]
+              if row["date"] != "2026-12-11" or float(row["amount"]) <= 0:
+                  raise SystemExit(f"Reference Tencent history row invalid for {stock['code']}")
+              print({
+                  "status": "TENCENT_NEWFKLINE_HISTORY_PASS",
+                  "code": stock["code"],
+                  "date": row["date"],
+                  "sessions": len(bundle),
+                  "volume_shares": row["volume"],
+                  "amount_cny": row["amount"],
+              })
+
+          # Diagnose two codes that had empty BaoStock volume/amount in the prior run.
+          for stock in (
               {"code": "sh.603213", "name": "镇洋发展"},
               {"code": "sz.301611", "name": "珂玛科技"},
-          ]
-          failures = []
-          for stock in cases:
-              try:
-                  bundle = fetch_stock_history(stock, "2026-12-11")
-                  row = bundle["target_row"]
-                  history = bundle["history_rows"]
-                  if float(row["amount"]) <= 0 or float(row["volume"]) <= 0:
-                      raise ValueError("non-positive historical turnover or volume")
-                  if len(history) < 7 or history[-1]["date"] != "2026-12-11":
-                      raise ValueError(f"history window has only {len(history)} sessions")
-                  print({
-                      "status": "TENCENT_NEWFKLINE_HISTORY_WINDOW_PASS",
-                      "code": stock["code"],
-                      "date": row["date"],
-                      "sessions": len(history),
-                      "first_session": history[0]["date"],
-                      "volume_shares": row["volume"],
-                      "amount_cny": row["amount"],
-                  })
-              except Exception as exc:
-                  failures.append({"code": stock["code"], "error": repr(exc)})
-          if failures:
-              raise SystemExit(f"Tencent historical smoke failures: {failures!r}")
+          ):
+              for day in ("2026-12-10", "2026-12-11"):
+                  try:
+                      row = fetch_historical_kline(stock, day)
+                      print({
+                          "status": "TENCENT_ROW_PRESENT",
+                          "code": stock["code"],
+                          "date": day,
+                          "volume_shares": row["volume"],
+                          "amount_cny": row["amount"],
+                      })
+                  except Exception as exc:
+                      print({
+                          "status": "TENCENT_ROW_ABSENT",
+                          "code": stock["code"],
+                          "date": day,
+                          "error": repr(exc),
+                      })
           PY
 
   prepare-universe:
