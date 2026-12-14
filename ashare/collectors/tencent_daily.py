@@ -343,6 +343,8 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
         raise RuntimeError(
             f"{board} universe unexpectedly small: {len(stocks)} (minimum {MINIMUMS[board]})"
         )
+    suspension_filter = manifest.get("suspension_filter", {}) or {}
+    excluded_suspensions = suspension_filter.get("excluded_by_board", {}).get(board, [])
     return stocks, {
         "as_of_date": manifest["as_of_date"],
         "age_days": (target_day - snapshot_day).days,
@@ -350,6 +352,9 @@ def load_universe(board: str, trade_date: str) -> tuple[list[dict], dict]:
         "snapshot_path": str(snapshot_path),
         "stock_count": len(stocks),
         "source_provenance": manifest.get("source"),
+        "excluded_suspended_codes": [item.get("code") for item in excluded_suspensions],
+        "excluded_suspended_count": len(excluded_suspensions),
+        "suspension_registry": suspension_filter.get("registry"),
     }
 
 
