@@ -212,7 +212,7 @@ def _activate_snapshot(root: Path, as_of: date, pools: dict[str, list[dict[str, 
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(current_manifest, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(tmp_name, manifest_dir / "current_manifest.json")
@@ -260,8 +260,11 @@ def refresh(require_today: bool | None = None, as_of_date: date | None = None) -
         )
         if as_of is None:
             return {"status": "SKIPPED", "reason": "not a trading day", "date": now.date().isoformat()}
-        pools = fetch_all(as_of)
         root = data_root()
+        reused = _reuse_snapshot(root, as_of)
+        if reused is not None:
+            return reused
+        pools = fetch_all(as_of)
         targets = {board: universe_path(board) for board in BOARDS}
         snapshot_dir = root / "universe" / "daily" / as_of.isoformat()
         snapshot_targets = {board: snapshot_dir / (board + ".csv") for board in BOARDS}
