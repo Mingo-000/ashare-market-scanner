@@ -7,7 +7,7 @@
 15:30正式链路的股票池和日线行情统一使用腾讯数据源。股票池按采集日当天获取、校验并保存；只允许复用采集日完全匹配、来源标记为腾讯的完整快照。不得调用BaoStock股票池，也不得跨日期回退。
 
 ## 实施范围
-- `ashare/collectors/preparation/universe.py`：移除BaoStock导入、登录、交易日历和股票池查询；通过腾讯 `qt.gtimg.cn` 批量行情接口扫描四板块代码区间，解析股票代码、名称和行情日期，按板块验证数量及当日行情覆盖率，再保存四板块日快照、Manifest和当前股票池视图。
+- `ashare/collectors/preparation/universe.py`：移除BaoStock导入、登录、交易日历和股票池查询；同日若已有非腾讯来源快照，先归档到 `universe/legacy/<source>/YYYY-MM-DD/`，保留原始文件但不再作为输入；通过腾讯 `qt.gtimg.cn` 批量行情接口扫描四板块代码区间，解析股票代码、名称和行情日期，按板块验证数量及当日行情覆盖率，再保存四板块日快照、Manifest和当前股票池视图。
 - `ashare/collectors/tencent_daily.py`：日线采集只读取采集日精确日期、腾讯来源的股票池快照；缺失或来源不符即停止，不再接受旧快照、未来快照或其他来源。
 - `tests/unit/test_universe_mapping.py`：改为覆盖腾讯四板块解析、ST过滤、当日行情覆盖检查及拒绝BaoStock快照。
 - `tests/unit/test_tencent_daily_collector.py`：覆盖精确日期腾讯快照读取及跨日期/非腾讯来源拒绝。
@@ -21,5 +21,5 @@
 - 不调用BaoStock股票池，不使用其他日期或其他来源的股票池。
 - 快照只有在四板块最低数量和当日行情覆盖率校验通过后才提交Manifest。
 - 当前分支未执行真实腾讯全市场扫描、云端正式采集、正式邮件、外部归档或生产数据写入。
-- 单元测试已更新，尚未执行。
+- 单元测试已更新，覆盖旧BaoStock快照隔离，尚未执行。
 - 合并main须另行取得用户明确批准。
