@@ -141,3 +141,4 @@
 - Switched historical Tencent bars to newfqkline, which exposes turnover amount; live historical smoke now checks both a main-board stock and a STAR stock for unit normalization.
 - Historical Tencent newfqkline now parses the documented amount field and applies board-specific volume multipliers; run a live historical API smoke against main board and STAR.
 - The push-triggered full chain was inadvertently started before the closing window and correctly rejected the 11:24 Tencent quote timestamp; the read-only historical newfqkline smoke is being rerun separately.
+- Added read-only staging of prior daily history into the run-scoped data root so close-analysis and auction-pool retain their five-session inputs without invoking BaoStock.
