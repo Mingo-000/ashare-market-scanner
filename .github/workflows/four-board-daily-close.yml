@@ -103,6 +103,8 @@ jobs:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_DATA_ROOT: ${{ format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_HISTORY_SOURCE_ROOT: ${{ vars.ASHARE_HISTORY_DATA_ROOT || vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
@@ -186,6 +188,40 @@ jobs:
               env.write(f"TRADE_DATE={target_date}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"trade_date={target_date}\n")
+          # Stage historical daily bars into this run's isolated data root.
+          # The canonical source is read-only; only the test/run directory is written.
+          history_source = Path(os.environ["ASHARE_HISTORY_SOURCE_ROOT"])
+          run_data_root = Path(os.environ["ASHARE_DATA_ROOT"])
+          run_data_root.mkdir(parents=True, exist_ok=True)
+          history_counts = {}
+          for board in ("main_sh", "main_sz", "chinext", "star"):
+              source_dir = history_source / "boards" / board / "daily"
+              source_files = sorted(
+                  p for p in source_dir.glob("*.csv")
+                  if p.stem < target_date
+              ) if source_dir.is_dir() else []
+              source_files = source_files[-260:]
+              if len(source_files) < 5:
+                  raise SystemExit(
+                      f"Insufficient read-only daily history for {board}: "
+                      f"{len(source_files)} prior sessions found; at least 5 are required."
+                  )
+              target_dir = run_data_root / "boards" / board / "daily"
+              target_dir.mkdir(parents=True, exist_ok=True)
+              for source_file in source_files:
+                  target_file = target_dir / source_file.name
+                  if not target_file.exists():
+                      shutil.copy2(source_file, target_file)
+              history_counts[board] = len(source_files)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"trade_date={target_date}\\n")
+          print(json.dumps({
+              "status": "STAGED_READ_ONLY_UNIVERSE_AND_HISTORY",
+              "target_trade_date": target_date,
+              "history_source_root": str(history_source),
+              "run_data_root": str(run_data_root),
+              "prior_history_sessions": history_counts,
           print(json.dumps({
               "status": "STAGED_READ_ONLY_UNIVERSE",
               "target_trade_date": target_date,
