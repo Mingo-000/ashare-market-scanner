@@ -391,7 +391,7 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             and datetime.now(BJ).strftime("%H%M%S") < "150000"
         ):
             raise RuntimeError(
-                "Tencent same-day quote is not a closing snapshot yet; start the 15:30 collection after 15:00 Beijing time"
+                "Tencent same-day daily K-line is not final before 15:00 Beijing time; start the 15:30 collection after 15:00"
             )
         stocks, universe_info = load_universe(board, trade_date)
         worker_count = workers if workers is not None else fetch_workers()
