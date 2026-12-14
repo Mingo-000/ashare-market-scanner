@@ -124,13 +124,13 @@ jobs:
       trade_date: ${{ steps.stage.outputs.trade_date }}
     if: ${{ !cancelled() && needs.bootstrap.result == 'success' && !inputs.validation_only && (github.event_name != 'push' || contains(github.event.head_commit.message, '[run-1530-integration]') || contains(github.event.head_commit.message, '[run-1530-universe-smoke]')) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       TRADE_DATE: ${{ inputs.trade_date || '' }}
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
-      ASHARE_DATA_ROOT: ${{ format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
-      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
@@ -140,99 +140,42 @@ jobs:
     steps:
       - name: Activate persistent cloud Python 3.11
         run: bash scripts/activate_cloud_python.sh
-      - name: Stage an existing dated universe snapshot as read-only input (no BaoStock calls)
+      - name: Validate the requested Beijing trading date
         id: stage
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json, os, shutil
-          from datetime import datetime, timedelta, timezone
-          from pathlib import Path
-          from ashare.collectors.preparation.suspension_calendar import filter_staged_universe
+          import os
+          from datetime import date, datetime, timedelta, timezone
           BJ = timezone(timedelta(hours=8))
-
-          asset_root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
-          branch_root = asset_root / "test" / os.environ["GITHUB_REF_NAME"]
-          requested = os.environ.get("TRADE_DATE", "").strip()
-          today = datetime.now(BJ).date().isoformat()
-          event_payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-          event_message = str((event_payload.get("head_commit") or {}).get("message") or "")
-          integration_historical_test = "[run-1530-integration]" in event_message
-          universe_smoke_test = "[run-1530-universe-smoke]" in event_message
-          if ".." in requested:
-              raise SystemExit("Use one YYYY-MM-DD trade_date per 15:30 run; date ranges are not accepted.")
-          target_date = requested or today
-          target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
-          if target_day > datetime.now(BJ).date():
-              raise SystemExit(f"Future trade_date is not allowed: {target_date}")
-          candidates = []
-          for manifest_path in branch_root.glob("*/data/data/universe/current_manifest.json"):
-              source_root = manifest_path.parents[1]
-              try:
-                  current = json.loads(manifest_path.read_text(encoding="utf-8"))
-                  as_of = str(current.get("as_of_date") or "")
-                  snapshot_day = datetime.strptime(as_of, "%Y-%m-%d").date()
-                  age_days = (target_day - snapshot_day).days
-                  snapshot_rel = current.get("daily_snapshot_manifest")
-                  snapshot_manifest = source_root / snapshot_rel if snapshot_rel else (
-                      source_root / "universe" / "daily" / as_of / "manifest.json"
-                  )
-                  snapshot = json.loads(snapshot_manifest.read_text(encoding="utf-8"))
-                  if snapshot.get("as_of_date") != as_of:
-                      continue
-                  board_files = [source_root / "universe" / "daily" / as_of / f"{b}.csv"
-                                 for b in ("main_sh", "main_sz", "chinext", "star")]
-                  current_files = [source_root / "boards" / b / "universe.csv"
-                                   for b in ("main_sh", "main_sz", "chinext", "star")]
-                  if not all(p.is_file() for p in board_files + current_files):
-                      continue
-                  candidates.append((manifest_path.stat().st_mtime, source_root, as_of, current))
-              except (OSError, ValueError, TypeError):
-                  continue
-          if not candidates:
-              raise SystemExit(
-                  "No verified four-board universe snapshot exists in this branch's isolated test runs; "
-                  "15:30 will not call BaoStock to create one."
-              )
-          destination = Path(os.environ["ASHARE_UNIVERSE_DATA_ROOT"])
-          candidates = [item for item in candidates if item[1] != destination]
-          if not candidates:
-              raise SystemExit("No reusable source universe remains after excluding the staging destination")
-          eligible = [item for item in candidates
-                      if 0 <= (target_day - datetime.strptime(item[2], "%Y-%m-%d").date()).days <= 7]
-          used_fallback = not bool(eligible)
-          selection_pool = eligible or candidates
-          _, source_root, as_of, source_manifest = max(
-              selection_pool,
-              key=lambda item: (datetime.strptime(item[2], "%Y-%m-%d").date(), item[0]),
-          )
-          if (integration_historical_test or universe_smoke_test) and not requested:
-              target_date = as_of
-              target_day = datetime.strptime(target_date, "%Y-%m-%d").date()
-          destination.mkdir(parents=True, exist_ok=True)
-          for name in ("universe", "boards"):
-              source = source_root / name
-              target = destination / name
-              if target.exists():
-                  shutil.rmtree(target)
-              if name == "universe":
-                  shutil.copytree(source, target)
-              else:
-                  for board in ("main_sh", "main_sz", "chinext", "star"):
-                      target_dir = target / board
-                      target_dir.mkdir(parents=True, exist_ok=True)
-                      shutil.copy2(source / board / "universe.csv", target_dir / "universe.csv")
-          suspension_filter = filter_staged_universe(destination, target_date, snapshot_date=as_of)
-          print(json.dumps({"status": "UNIVERSE_STAGED", "trade_date": target_date,
-                            "universe_as_of_date": as_of,
-                            "universe_fallback": used_fallback,
-                            "universe_relation": "future_snapshot" if as_of > target_date else
-                                                 ("older_than_7_days" if (target_day - datetime.strptime(as_of, "%Y-%m-%d").date()).days > 7 else "dated_snapshot"),
-                            "suspension_filter": suspension_filter}, ensure_ascii=False), flush=True)
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"TRADE_DATE={target_date}\n")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"trade_date={target_date}\n")
+          raw = os.environ.get("TRADE_DATE", "").strip()
+          target = date.fromisoformat(raw) if raw else datetime.now(BJ).date()
+          today = datetime.now(BJ).date()
+          if target > today:
+              raise SystemExit(f"Future trade_date is not allowed: {target.isoformat()}")
+          value = target.isoformat()
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"TRADE_DATE={value}\\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"trade_date={value}\\n")
+          print({"trade_date": value, "universe_policy": "same_day_snapshot_or_collect"})
+          PY
+      - name: Reuse or collect the exact-date four-board universe
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.runner --task universe-refresh --trade-date "$TRADE_DATE"
+      - name: Apply date-effective official suspension exclusions
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from ashare.collectors.preparation.suspension_calendar import filter_staged_universe
+          from ashare.storage.paths import data_root
+          root = data_root()
+          result = filter_staged_universe(root, os.environ["TRADE_DATE"], snapshot_date=os.environ["TRADE_DATE"])
+          print(json.dumps({"status": "UNIVERSE_READY", "data_root": str(root),
+                            "trade_date": os.environ["TRADE_DATE"],
+                            "suspension_filter": result}, ensure_ascii=False), flush=True)
           PY
 
   historical-backfill:
@@ -249,7 +192,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
       ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
-      ASHARE_UNIVERSE_DATA_ROOT: ${{ format('{0}/test/{1}/universe-input/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_RESULTS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_RESEARCH_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
       ASHARE_DIAGNOSTICS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DIAGNOSTICS_ROOT || format('{0}/runtime/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/diagnostics', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
