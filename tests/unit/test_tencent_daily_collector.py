@@ -31,7 +31,7 @@ class TencentDailyCollectorTests(unittest.TestCase):
         )
         self.assertEqual(row_with_extra["amount"], "")
 
-    def test_fetch_stock_uses_tencent_daily_endpoint_and_maps_fields(self):
+    def test_historical_kline_parser_uses_qfqday_and_marks_amount_unavailable(self):
         class FakeResponse:
             def raise_for_status(self):
                 return None
@@ -53,11 +53,54 @@ class TencentDailyCollectorTests(unittest.TestCase):
             return FakeResponse()
 
         stock = {"code": "sh.600000", "name": "浦发银行"}
-        row = collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+        row = collector.fetch_historical_kline(stock, "2026-12-11", http_get=fake_get)
         self.assertEqual(seen["params"]["param"], "sh600000,day,,,640")
         self.assertEqual(row["volume"], "100000")
         self.assertEqual(row["amount"], "")
-        self.assertEqual(row["close"], "10.2")
+        with self.assertRaisesRegex(ValueError, "no historical turnover amount"):
+            collector.fetch_stock(stock, "2026-12-11", http_get=fake_get)
+
+    def test_current_quote_parser_reads_real_amount_and_requires_close_timestamp(self):
+        class FakeResponse:
+            encoding = None
+
+            def __init__(self, text):
+                self.text = text
+
+            def raise_for_status(self):
+                return None
+
+        fields = [""] * 50
+        fields[1] = "浦发银行"
+        fields[2] = "600000"
+        fields[3] = "10.20"
+        fields[5] = "10.00"
+        fields[6] = "1000"
+        fields[30] = "20261214150000"
+        fields[33] = "10.50"
+        fields[34] = "9.80"
+        fields[36] = "1000"
+        fields[37] = "10200"
+        payload = "v_sh600000=\"" + "~".join(fields) + "\";"
+
+        def fake_get(url, **kwargs):
+            self.assertTrue(url.endswith("sh600000"))
+            return FakeResponse(payload)
+
+        stock = {"code": "sh.600000", "name": "浦发银行"}
+        row = collector.fetch_current_quote(
+            stock, "2026-12-14", http_get=fake_get, require_close=True
+        )
+        self.assertEqual(row["volume"], "100000")
+        self.assertEqual(row["amount"], "102000000")
+        self.assertEqual(row["close"], "10.20")
+
+        fields[30] = "20261214145959"
+        with self.assertRaisesRegex(ValueError, "not a closing snapshot"):
+            collector.parse_quote_text(
+                "v_sh600000=\"" + "~".join(fields) + "\";",
+                stock, "2026-12-14", require_close=True,
+            )
 
     def test_collector_retries_only_failed_stock_once_and_writes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
