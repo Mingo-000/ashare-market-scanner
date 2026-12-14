@@ -3,14 +3,15 @@
 > 本文件是 `docs/` 的唯一文档目录入口。按区域、职责和状态查找；各文档正文只维护自己负责的事实，不在本索引复制规则正文。
 
 - 仓库：`Mingo-000/ashare-market-scanner`
-- 本次逐份核对基线：`main` @ `11ceb4067a8331055ee5e16cecbcc2e3768b9af4`
-- 核对日期：2026-12-12（北京时间）
+- 本次治理规则更新基线：`main` @ `85489dc3f3335024af9883e938b61551c6012d67`
+- 更新日期：2026-12-14（UTC）
 - 正式文档数量：31份Markdown（含本索引；不含任务期间的active临时台账）
 - 00—08是ChatGPT项目长期职责分区，不是GitHub分支。
 
 ## 1. 如何读取和维护
 
 1. 所有工作先读 `MASTER_LEDGER.md` 与 `PROJECT_CURRENT_STATE.md`。
+2. 分支创建权限：00总控及01—08八个区域对话均无权创建Git分支。所有分支只能由独立、专门的「新建分支」对话执行创建；区域或总控需要分支时，须提供明确可转交的创建请求话术。详见主台账与协作规范。
 2. 按任务只读对应的 `ledgers/0X_*.md`；跨区域任务才扩展读取范围。
 3. 从领域台账进入所需技术契约、字段字典、架构文档或Workflow清单。
 4. 代码、Workflow和文档的实现状态以当前main及可复核运行证据为准；设计文档不代表实现授权或业务验收。
@@ -50,7 +51,9 @@
 | [SINA_SECTOR_HISTORY_COLLECTOR.md](SINA_SECTOR_HISTORY_COLLECTOR.md) | 新浪行业/概念历史日线采集器接口及失败策略 | 实验性；真实接口覆盖未验收 |
 
 
-> 存储资产与Runner治理文档由08区域唯一维护：[CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md)。02区域仅在数据资产任务需要时引用。\n\n### 03｜分析与评分策略
+> 存储资产与Runner治理文档由08区域唯一维护：[CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md)。02区域仅在数据资产任务需要时引用。
+
+### 03｜分析与评分策略
 
 **领域台账：** [ledgers/03_ANALYSIS_STRATEGY.md](ledgers/03_ANALYSIS_STRATEGY.md)
 
@@ -99,7 +102,9 @@
 | [CLOUD_STORAGE_AND_RUNNER_POLICY.md](CLOUD_STORAGE_AND_RUNNER_POLICY.md) | 云端存储和Runner资产保护 | 与02区域共用同一权威文档，不复制正文 |
 | [WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md) | GitHub Actions清单和触发边界 | 与01区域共用同一权威文档 |
 
-> GitHub Actions清单由01区域唯一维护：[WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md)。08区域在CI/CD或运维任务中按需引用，不重复维护入口清单。\n\n## 4. 专项任务台账
+> GitHub Actions清单由01区域唯一维护：[WORKFLOW_INVENTORY.md](WORKFLOW_INVENTORY.md)。08区域在CI/CD或运维任务中按需引用，不重复维护入口清单。
+
+## 4. 专项任务台账
 
 目录：[task-ledgers/](task-ledgers/)
 
