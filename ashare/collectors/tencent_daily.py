@@ -194,6 +194,7 @@ def fetch_historical_rows(
     payload = json.loads(raw.strip().rstrip(";"))
     node = (payload.get("data", {}).get(symbol, {}) or {})
     parsed_rows = []
+    fallback_rows = []
     raw_target_rows = {}
     for series_name in ("day", "qfqday", "hfqday"):
         raw_rows = node.get(series_name, []) or []
@@ -216,11 +217,15 @@ def fetch_historical_rows(
             if parsed is not None and _valid_row(parsed, row_date, stock["code"]):
                 candidate_rows.append(parsed)
         candidate_rows.sort(key=lambda row: row["date"])
+        if candidate_rows and not fallback_rows:
+            fallback_rows = candidate_rows
         if any(row["date"] == trade_date for row in candidate_rows):
             # Prefer unadjusted "day" rows, but fall through to qfq/hfq if they
             # omit or corrupt the requested session for this particular symbol.
             parsed_rows = candidate_rows
             break
+    if not parsed_rows:
+        parsed_rows = fallback_rows
     if not parsed_rows:
         available_tail = {
             series: [str(row[0]).strip()[:10] for row in (node.get(series, []) or [])[-5:]
@@ -228,8 +233,8 @@ def fetch_historical_rows(
             for series in ("day", "qfqday", "hfqday")
         }
         raise ValueError(
-            f"Tencent newfqkline returned no valid target daily row for {symbol} "
-            f"on {trade_date}; raw_target_rows={raw_target_rows!r}; "
+            f"Tencent newfqkline returned no usable history for {symbol} "
+            f"through {trade_date}; raw_target_rows={raw_target_rows!r}; "
             f"available_tail={available_tail!r}; node_keys={sorted(node.keys())!r}"
         )
     if sessions < 1:
@@ -243,8 +248,23 @@ def fetch_historical_kline(stock: dict, trade_date: str, *, http_get=None) -> di
     return rows[-1]
 
 
+def load_suspension_override(code: str, trade_date: str) -> dict | None:
+    registry_path = Path(__file__).resolve().parents[1] / "data" / "suspension_overrides.json"
+    if not registry_path.is_file():
+        return None
+    entries = json.loads(registry_path.read_text(encoding="utf-8"))
+    matches = [
+        item for item in entries
+        if item.get("code") == code and item.get("trade_date") == trade_date
+        and item.get("status") == "SUSPENDED"
+    ]
+    if len(matches) > 1:
+        raise RuntimeError(f"Duplicate suspension override for {code} on {trade_date}")
+    return matches[0] if matches else None
+
+
 def fetch_stock_history(stock: dict, trade_date: str, *, http_get=None) -> dict:
-    """Fetch one stock's target row and six preceding daily bars in one Tencent request."""
+    """Fetch target and six prior Tencent bars, or an audited suspension marker."""
     if (
         trade_date == datetime.now(BJ).date().isoformat()
         and datetime.now(BJ).strftime("%H%M%S") < "150000"
@@ -254,12 +274,19 @@ def fetch_stock_history(stock: dict, trade_date: str, *, http_get=None) -> dict:
         )
     rows = fetch_historical_rows(stock, trade_date, http_get=http_get, sessions=7)
     target_rows = [row for row in rows if row["date"] == trade_date]
-    if len(target_rows) != 1:
-        raise ValueError(
-            f"Tencent history window has {len(target_rows)} target rows for "
-            f"{_symbol(stock)} on {trade_date}"
-        )
-    return {"target_row": target_rows[0], "history_rows": rows}
+    if len(target_rows) == 1:
+        return {"target_row": target_rows[0], "history_rows": rows}
+    override = load_suspension_override(str(stock["code"]).strip(), trade_date)
+    if override:
+        return {
+            "target_row": None,
+            "history_rows": rows,
+            "suspension": override,
+        }
+    raise ValueError(
+        f"Tencent history window has {len(target_rows)} target rows for "
+        f"{_symbol(stock)} on {trade_date}; no verified suspension override"
+    )
 
 
 def fetch_stock(stock: dict, trade_date: str, *, http_get=None) -> dict:
