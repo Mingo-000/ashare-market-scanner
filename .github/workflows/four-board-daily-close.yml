@@ -277,7 +277,7 @@ jobs:
   universe-refresh:
     needs: [bootstrap]
     if: ${{ false }} # Standalone maintenance entry remains disabled; prepare-universe now ensures the exact-date snapshot inline.
-    # BaoStock remains the dated stock-universe source; Tencent is the sole active daily-bar source.
+    # The 15:30 active path uses Tencent for both the dated stock universe and daily bars; no BaoStock stock-pool calls.
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 20
     env:
