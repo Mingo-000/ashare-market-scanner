@@ -156,30 +156,32 @@ def _candidate_pool(model, count, seed):
     rng = random.Random(seed + {"A":11,"B":23,"AB":37}[model])
     out, seen = [], set()
     for _ in range(count*4):
+        # Expanded ranges deliberately cover looser and stricter structures;
+        # B state dimensions remain within the precomputed cache's supported grid.
         a = {
-            "anchor_age_max": rng.choice([8,12,16,20,25]),
-            "pullback_min_days": rng.choice([2,3,4,5]),
-            "pullback_max_days": rng.choice([6,8,10,12]),
-            "drawdown_min_pct": rng.choice([2,4,6,8]),
-            "drawdown_max_pct": rng.choice([12,16,20,25,30]),
-            "volume_decay_max": rng.choice([.45,.55,.65,.75,.85]),
-            "stop_volume_max": rng.choice([.25,.35,.45,.55,.65]),
-            "stop_range_max_pct": rng.choice([1.5,2.5,3.5,5.0]),
-            "stop_close_pos_min": rng.choice([.30,.40,.50,.60]),
-            "confirm_volume_min": rng.choice([1.2,1.4,1.6,1.8,2.0,2.3]),
-            "confirm_close_pos_min": rng.choice([.60,.68,.75,.82]),
-            "confirm_body_min_pct": rng.choice([.5,1.0,1.5,2.0]),
+            "anchor_age_max": rng.choice([10,15,20,25,30,35]),
+            "pullback_min_days": rng.choice([1,2,3,4,5,6]),
+            "pullback_max_days": rng.choice([5,7,9,12,15,18]),
+            "drawdown_min_pct": rng.choice([0,2,4,6,8]),
+            "drawdown_max_pct": rng.choice([8,12,16,20,25,35,45]),
+            "volume_decay_max": rng.choice([.50,.65,.80,1.00,1.20]),
+            "stop_volume_max": rng.choice([.30,.45,.60,.80,1.00]),
+            "stop_range_max_pct": rng.choice([2.0,3.5,5.0,7.0,10.0]),
+            "stop_close_pos_min": rng.choice([.20,.35,.50,.65]),
+            "confirm_volume_min": rng.choice([1.0,1.1,1.3,1.5,1.8,2.2]),
+            "confirm_close_pos_min": rng.choice([.45,.55,.65,.75,.85]),
+            "confirm_body_min_pct": rng.choice([.2,.5,1.0,1.5,2.5,3.0]),
         }
         b = {
             "decline_days": rng.choice([3,4,5,6,7,8]),
-            "decline_min_pct": rng.choice([3,5,7,9,12]),
+            "decline_min_pct": rng.choice([1,2,3,5,7,10,15]),
             "retest_days": rng.choice([1,2,3]),
-            "retest_break_max_pct": rng.choice([0,1,2,3]),
-            "retest_volume_max": rng.choice([.55,.7,.85,1.0]),
-            "stop_close_pos_min": rng.choice([.35,.45,.55]),
-            "confirm_volume_min": rng.choice([1.2,1.4,1.6,1.8,2.0,2.3]),
-            "confirm_close_pos_min": rng.choice([.60,.68,.75,.82]),
-            "confirm_body_min_pct": rng.choice([.5,1.0,1.5,2.0]),
+            "retest_break_max_pct": rng.choice([0,1,2,4,6]),
+            "retest_volume_max": rng.choice([.50,.70,.90,1.10,1.30]),
+            "stop_close_pos_min": rng.choice([.20,.35,.50,.65]),
+            "confirm_volume_min": rng.choice([1.0,1.1,1.3,1.5,1.8,2.2]),
+            "confirm_close_pos_min": rng.choice([.45,.55,.65,.75,.85]),
+            "confirm_body_min_pct": rng.choice([.2,.5,1.0,1.5,2.5,3.0]),
         }
         a["pullback_max_days"] = max(a["pullback_max_days"], a["pullback_min_days"])
         a["drawdown_max_pct"] = max(a["drawdown_max_pct"], a["drawdown_min_pct"]+2)
