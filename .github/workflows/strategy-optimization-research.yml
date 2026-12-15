@@ -1,6 +1,18 @@
 name: "06 量化研究｜策略优化"
 
 on:
+  push:
+    branches:
+      - research/strategy-optimization-runner
+    paths:
+      - ".github/workflows/strategy-optimization-research.yml"
+      - "ashare/research/optimization/**"
+      - "ashare/research/replay/**"
+      - "ashare/storage/paths.py"
+      - "tests/unit/test_ab_dynamic_dataset.py"
+      - "tests/unit/test_ab_dynamic_v1.py"
+      - "tests/unit/test_optimizer_ab_integration.py"
+      - "tests/unit/test_storage_paths.py"
   workflow_dispatch:
     inputs:
       run_mode:
