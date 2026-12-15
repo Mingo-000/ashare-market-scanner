@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from ashare.research.optimization.prepare_ab_dynamic_dataset import _json_event
@@ -13,6 +14,8 @@ class PrepareDynamicDatasetTests(unittest.TestCase):
         feature, label = _json_event(event)
         self.assertNotIn("forward", feature)
         self.assertEqual(feature["b_states"], {"5:2": {"decline_pct": 6.0}})
+        json.dumps(feature, ensure_ascii=False)
+        json.dumps(label, ensure_ascii=False)
         self.assertEqual(label["forward"], {"1": 1.0, "5": 3.0})
         self.assertEqual(label["date"], feature["date"])
         self.assertEqual(label["code"], feature["code"])
