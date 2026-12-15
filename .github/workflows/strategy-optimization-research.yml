@@ -58,9 +58,9 @@ jobs:
       ASHARE_SIMULATIONS_ROOT: ${{ format('{0}/runtime/simulations/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
       ASHARE_CODE_SHA: ${{ github.sha }}
       ASHARE_RUN_ID: ${{ github.run_id }}
-      ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/{1}/prepared_dataset_v2', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
+      ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/{1}/prepared_dataset_v3', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
       ASHARE_R001_OUTPUT_ROOT: ${{ format('{0}/optimization', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id)) }}
-      ASHARE_PARAMETER_SETS: "12000"
+      ASHARE_PARAMETER_SETS: "24000"
       ASHARE_SEARCH_SEED: "20261216"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
@@ -174,7 +174,7 @@ jobs:
           from ashare.research.optimization.prepare_ab_dynamic_dataset import prepare
           root = Path(os.environ["ASHARE_PREPARED_DATASET_ROOT"])
           manifest = prepare(root)
-          assert manifest["feature_schema_version"] == 2
+          assert manifest["feature_schema_version"] == 3
           assert manifest["forward_label_horizons"] == [1, 2, 3, 5, 8, 10]
           assert len(manifest["boards"]) == 4
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$ASHARE_PREPARED_DATASET_ROOT/manifest.json"
-          python -m ashare.research.optimization.strategy_discovery --stage optimize --count 12000
+          python -m ashare.research.optimization.strategy_discovery --stage optimize --count 24000
 
       - name: 冻结入场规则后评估样本外与持有期敏感性
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
@@ -247,14 +247,14 @@ jobs:
               '| 工作流运行记录 | [查看本次运行](' + process.env.RUN_LINK + ') |',
               '| 代码版本 | ' + process.env.SOURCE_SHA + ' |',
               '| 更新时间（UTC） | ' + new Date().toISOString() + ' |',
-              '| 当前搜索设置 | 5类入场形态；1/2/3/5/8/10日持有期；12,000组候选 |',
+              '| 当前搜索设置 | 7类入场形态；1/2/3/5/8/10日持有期；24,000组候选 |',
               '| 候选结果保存 | 每种执行路径保存完整候选CSV |',
               '| 正式参数 | 不修改 |', '',
               '## 二、通用日线策略发现进度', '',
               '| 研究方向 | 定义 | 状态 |', '|---|---|---|',
-              '| 趋势回踩 | 均线多头结构中的短期回落与企稳 | 已实现候选规则 |',
+              '| 趋势回踩/缩量修复/支撑收复 | 增加前日量比、缩量结构和关键低点 | 已实现候选规则 |',
               '| 平台突破/超跌反转/二次启动/趋势动量 | 不以涨停为锚点 | 已实现候选规则 |',
-              '| 通用策略发现 | 全历史日线；12,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
+              '| 通用策略发现 | 全历史日线；24,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
               '| 时间顺序训练、验证及样本外测试 | 60%/20%/20%时间切分 | 已接入；待云端执行 |',
               '| 市场环境参数 | 本轮按用户要求不纳入 | 不执行 |',
               '| 多持有期评估 | 1/2/3/5/8/10日；扣除往返成本 | ' + status + ' |', '',
