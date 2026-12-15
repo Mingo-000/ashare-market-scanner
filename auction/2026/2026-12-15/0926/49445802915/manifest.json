@@ -1,0 +1,97 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "auction",
+  "status": "DIAGNOSTIC_NOT_FORMAL",
+  "trade_date": "2026-12-15",
+  "data_window": null,
+  "decision_time": null,
+  "notification_status": "SMTP_ACCEPTED_AUCTION_REPORT",
+  "generated_at_bj": "2026-12-15T10:21:25+08:00",
+  "run_id": "49445802915",
+  "code_sha": "a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": "0926",
+    "source": null
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": null,
+  "quality": {
+    "status": "PASS",
+    "report_type": "auction",
+    "checked_at_bj": "2026-12-15T10:21:25+08:00",
+    "errors": [],
+    "artifact_count": 6,
+    "artifacts": [
+      {
+        "path": "auction_analysis_report.json",
+        "size_bytes": 1779,
+        "sha256": "b6898c461eb7d579064631aa340d98ae3f1c348c155e9a7f79ad67f215e90c7f"
+      },
+      {
+        "path": "auction_full_pool_analysis.csv",
+        "size_bytes": 140337,
+        "sha256": "538aa3fdfa5c0cbde14dab7ac2028217f28e21c313bc651406bd1b6e390c82c2"
+      },
+      {
+        "path": "auction_report_body.html",
+        "size_bytes": 2380,
+        "sha256": "4e8c81029d69633bb1d667fd61cd82216a7032f886c779063c58301c1317abac"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 2380,
+        "sha256": "4e8c81029d69633bb1d667fd61cd82216a7032f886c779063c58301c1317abac"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 131,
+        "sha256": "3aaf42a3836090458731e3b61c154950db38e097334ae452642800561ffe9ec3"
+      },
+      {
+        "path": "竞价推荐名单.csv",
+        "size_bytes": 50,
+        "sha256": "189ba454614798cdb07a95fb401f9ad1ceea087551e3776e756e63ac291db8fa"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "auction_analysis_report.json",
+      "size_bytes": 1779,
+      "sha256": "b6898c461eb7d579064631aa340d98ae3f1c348c155e9a7f79ad67f215e90c7f"
+    },
+    {
+      "path": "auction_full_pool_analysis.csv",
+      "size_bytes": 140337,
+      "sha256": "538aa3fdfa5c0cbde14dab7ac2028217f28e21c313bc651406bd1b6e390c82c2"
+    },
+    {
+      "path": "auction_report_body.html",
+      "size_bytes": 2380,
+      "sha256": "4e8c81029d69633bb1d667fd61cd82216a7032f886c779063c58301c1317abac"
+    },
+    {
+      "path": "email_body.html",
+      "size_bytes": 2380,
+      "sha256": "4e8c81029d69633bb1d667fd61cd82216a7032f886c779063c58301c1317abac"
+    },
+    {
+      "path": "email_body.txt",
+      "size_bytes": 131,
+      "sha256": "3aaf42a3836090458731e3b61c154950db38e097334ae452642800561ffe9ec3"
+    },
+    {
+      "path": "竞价推荐名单.csv",
+      "size_bytes": 50,
+      "sha256": "189ba454614798cdb07a95fb401f9ad1ceea087551e3776e756e63ac291db8fa"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  }
+}
