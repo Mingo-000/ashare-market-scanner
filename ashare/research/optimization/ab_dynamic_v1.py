@@ -55,6 +55,10 @@ def _candle(row):
     }
 
 
+def _mean(values):
+    return sum(values) / len(values)
+
+
 def _iter_events(board_data, dates, boards=None):
     """Yield precomputed state facts; callers may process one board at a time."""
     for board in (boards or BOARDS):
@@ -145,21 +149,19 @@ def _iter_events(board_data, dates, boards=None):
                 hist_volumes = [_num(x, "volume") if x else None for x in hist]
                 if any(x is None or x <= 0 for x in hist_closes + hist_highs + hist_lows + hist_volumes):
                     continue
-                def mean(values):
-                    return sum(values) / len(values)
-                ma5, ma10, ma20 = (mean(hist_closes[-n:]) for n in (5, 10, 20))
-                vol5, vol10 = mean(hist_volumes[-5:]), mean(hist_volumes[-10:])
+                ma5, ma10, ma20 = (_mean(hist_closes[-n:]) for n in (5, 10, 20))
+                vol5, vol10 = _mean(hist_volumes[-5:]), _mean(hist_volumes[-10:])
                 prior_high10 = max(hist_highs[-11:-1])
-                prior_high20 = max(hist_highs[-20:-1])
+                prior_high20 = max(hist_highs[:-1])
                 prior_low10 = min(hist_lows[-11:-1])
-                prior_low20 = min(hist_lows[-20:-1])
+                prior_low20 = min(hist_lows[:-1])
                 daily_returns = [
                     (hist_closes[j] / hist_closes[j-1] - 1.0) * 100
                     for j in range(1, len(hist_closes))
                 ]
                 recent_returns = daily_returns[-10:]
-                mean_r = mean(recent_returns)
-                volatility10 = math.sqrt(mean((x - mean_r) ** 2 for x in recent_returns))
+                mean_r = _mean(recent_returns)
+                volatility10 = math.sqrt(_mean((x - mean_r) ** 2 for x in recent_returns))
                 features = {
                     "return_1d_pct": (close / pc - 1) * 100,
                     "return_3d_pct": (close / hist_closes[-4] - 1) * 100,
