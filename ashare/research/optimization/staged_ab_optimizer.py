@@ -117,14 +117,18 @@ def run(model):
             "train_objective":_objective(mt),"validation_objective":_objective(mv)})
         if i%10==0: print(f"{model} progress {i}/{count}",flush=True)
     rows.sort(key=lambda x:(x["train_objective"],x["validation_objective"]),reverse=True)
-    viable=[x for x in rows if x["train_objective"]>-900]
-    shortlist=sorted(viable[:50],key=lambda x:x["validation_objective"],reverse=True)
+    train_viable=[x for x in rows if x["train_objective"]>-900]
+    # A candidate is selectable only if it also clears the minimum validation
+    # sample requirement; otherwise a tiny validation sample can win by rank.
+    viable=[x for x in train_viable if x["validation_objective"]>-900]
+    shortlist=sorted(train_viable[:50],key=lambda x:x["validation_objective"],reverse=True)
+    shortlist=[x for x in shortlist if x["validation_objective"]>-900]
     chosen=shortlist[0] if shortlist else None
     path=out/f"{model}_candidates.csv"
     with path.open("w",newline="",encoding="utf-8-sig") as f:
         w=csv.DictWriter(f,fieldnames=("candidate","config","train","validation","train_objective","validation_objective"));w.writeheader()
         for row in rows: w.writerow({k:json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v for k,v in row.items()})
-    result={"model":model,"candidate_count":len(rows),"viable_count":len(viable),
+    result={"model":model,"candidate_count":len(rows),"train_viable_count":len(train_viable),"validation_viable_count":len(viable),
         "shortlist_size":len(shortlist),"selected":chosen,"elapsed_seconds":round(time.time()-started,2)}
     (out/f"{model}_selected.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({"model":model,"viable":len(viable),"selected_validation":chosen["validation"] if chosen else None,
