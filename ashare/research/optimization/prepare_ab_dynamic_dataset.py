@@ -17,7 +17,7 @@ from ashare.research.optimization.ab_dynamic_v1 import BOARDS, HORIZONS, _iter_e
 from ashare.research.runtime import fingerprint_source_files
 from ashare.storage.paths import research_root
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 WARMUP_SESSIONS = 22
 FORWARD_SESSIONS = 10
 TRAIN_RATIO = 0.60
