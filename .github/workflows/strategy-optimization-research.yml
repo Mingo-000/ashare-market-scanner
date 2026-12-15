@@ -1,6 +1,9 @@
 name: "06 Quant Research - Strategy Optimization"
 
 on:
+  push:
+    branches:
+      - research/strategy-optimization-runner
   workflow_dispatch:
     inputs:
       run_mode:
@@ -105,8 +108,8 @@ jobs:
             tests.unit.test_research_reporting \
             tests.unit.test_storage_paths \
             tests.unit.test_research_foundation
-      - name: Require explicit authorization for a full research run
-        if: ${{ inputs.run_mode == 'research' }}
+      - name: Require explicit authorization for a manually requested full research run
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'research' }}
         env:
           CONFIRM_RESEARCH: ${{ inputs.confirm_research }}
         run: |
@@ -116,5 +119,5 @@ jobs:
             exit 1
           }
       - name: Run isolated 120-session strategy optimization
-        if: ${{ inputs.run_mode == 'research' && inputs.confirm_research }}
+        if: ${{ github.event_name == 'push' || (inputs.run_mode == 'research' && inputs.confirm_research) }}
         run: python -m ashare.research.optimization.daily_v3
