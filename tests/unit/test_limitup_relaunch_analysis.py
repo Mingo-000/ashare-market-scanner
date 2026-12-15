@@ -1,5 +1,7 @@
 import unittest
 
+from ashare.research.strategy_lab.limitup_relaunch import build_model_readiness_matrix
+
 from scripts.research.analyze_limitup_events import (
     bucket_ma10_distance,
     bucket_volume_ratio,
@@ -100,6 +102,36 @@ class LimitupRelaunchAnalysisTests(unittest.TestCase):
         self.assertEqual(result["t0_market_regime"], "BREADTH_STRONG_UP")
         self.assertEqual(result["t2_market_regime"], "BREADTH_WEAK_DOWN")
         self.assertEqual(result["t2_limit_up_count"], 5)
+
+
+    def test_six_model_matrix_is_complete_and_blocked_by_missing_intraday_data(self):
+        coverage = {
+            "available_target_times": ["14:10", "14:20", "14:40"],
+            "intraday_session_count": 7,
+            "historical_5m_continuity_verified": False,
+            "point_in_time_security_status_verified": False,
+            "corporate_actions_verified": False,
+        }
+        matrix = build_model_readiness_matrix(coverage)
+        self.assertEqual({row["model_id"] for row in matrix}, {"A1", "A2", "B1", "B2", "C1", "C2"})
+        self.assertTrue(all(row["status"] == "BLOCKED_DATA" for row in matrix))
+        tail = next(row for row in matrix if row["model_id"] == "A1")
+        next_day = next(row for row in matrix if row["model_id"] == "A2")
+        self.assertEqual(tail["missing_entry_times"], ["14:30", "14:50"])
+        self.assertEqual(next_day["missing_entry_times"], ["09:45", "09:50", "10:00"])
+        self.assertTrue(all(not row["production_eligible"] for row in matrix))
+
+    def test_model_matrix_becomes_pilot_ready_only_when_all_data_gates_pass(self):
+        coverage = {
+            "available_target_times": ["14:30", "14:40", "14:50", "09:45", "09:50", "10:00"],
+            "intraday_session_count": 60,
+            "historical_5m_continuity_verified": True,
+            "point_in_time_security_status_verified": True,
+            "corporate_actions_verified": True,
+        }
+        matrix = build_model_readiness_matrix(coverage)
+        self.assertTrue(all(row["status"] == "READY_FOR_PILOT" for row in matrix))
+        self.assertTrue(all(not row["robust_sample_gate_met"] for row in matrix))
 
 
 if __name__ == "__main__":
