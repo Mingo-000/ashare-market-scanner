@@ -156,7 +156,9 @@
 - GitHub compare_commits（main...research/limitup-consolidation-relaunch）确认main基线及merge-base均为a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e；专项分支相对main ahead 1、behind 0，唯一提交为本任务台账创建提交1d4fce987edb89d516f0b947c69ca54c9b7d78e0。
 - 2026-12-16：R0云端只读审计Actions Run #2（49593873718，head SHA efc133d6a480a9fff7d30866c4e94272e4a2c72e）成功；专项审计单测3/3通过。Run #3（49593935467，head SHA 58a7f6d05e2829fa804f186923774f5b0064c8d3）再次成功。两次审计均只读主板正式日线目录，研究输出位于runtime/research独立路径。
 - R0数据发现：沪市主板日线134个交易日文件、214030行、1634个代码，日期2026-06-01至2026-12-14；深市主板134个交易日文件、188860行、1421个代码，同一日期范围。两板均无缺失必需列、空代码/日期、非法日期、非法OHLC、重复键或文件名日期错配；但沪市有258条、深市有274条负成交量记录，须抽样判定是否为合法上市前占位值。日线字段另含amount、name、tradestatus。扫描发现当前universe.csv、suspension_exclusions.json和分钟目录候选；分钟目录尚未验证是否有嵌套文件或真实记录。日线历史长度约半年，暂不足以支持长期稳健性结论。
-- R0详细日志扩展及二次核查代码已提交（a462046de52eb8fac841e2b63f540155f039d1ae、ac88e6091ceafdc99f9800a114a0b9317c79c63c），后续Run将输出分钟目录递归文件数、负成交量样本和数据根目录清单。
+- 日线文件可选列为amount、name、tradestatus；缺少previous_close、isST、listing_date、delist_date、adjustment_factor等字段。当前主板universe.csv仅为现行股票池；与日线历史代码集合比较，沪市历史多出2个非现行代码（603213、603778），深市多出1个（000877），但不足以证明已完整纳入历史退市股。当前代码库Tencent日线采集器输出契约不含tradestatus，与实际历史CSV字段存在版本/来源差异；必须在Manifest中将历史数据来源标记为待确认。未发现独立公司行为/复权因子文件，涨停价前收基准在除权除息日存在误判风险。
+- R0分钟数据最终审计：14:40 collection manifest共18份，覆盖2026-12-07、08、09、10、11、14、15共7个日期；目标时点只有14:10、14:20、14:40。未发现14:30、14:50、09:45、09:50、10:00的完整历史快照覆盖。intraday_5m JSON数量：main_sh 192、main_sz 21、chinext 20、star 21；main_sh旧版intraday目录另有2份2026-12-03全日5分钟数据文件。部分文件存在非ISO日期标记或仅单一目标bar，不能据此推定形成连续、全市场、可回测的分钟历史库。当前分钟数据最多支持小范围数据结构验证，不能支持六模型所需的历史盘中入场回测。
+- 数据根目录含auction_daily、market_context、market_snapshots等目录；市场环境/行业数据的实际日期覆盖、点时成分和字段契约仍待单独审计。
 - 代码审查额外发现：ashare/research/replay/execution.py与exit_policies.py在成交/退出路径引用了文件内未定义的flag和status名称，相关路径可能触发NameError；须补充针对性测试并修复后，才能把现有执行/退出模型用于本研究。daily_bars读取器当前只提供当前universe读取入口，不能单独证明历史股票池点时完整。
 - 当前状态：R0基础审计成功；完整数据适用性仍为REVIEW_REQUIRED。未建立事件样本库、未执行回测、无收益或胜率结论。
 
