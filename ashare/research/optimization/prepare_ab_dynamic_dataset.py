@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
+from ashare.analysis.data_access.daily_bars import list_board_daily_files
 from ashare.research.optimization.ab_dynamic_v1 import BOARDS, _iter_events
 from ashare.research.runtime import fingerprint_source_files
 from ashare.storage.paths import research_root
@@ -80,24 +80,44 @@ def _json_event(event: dict) -> tuple[dict, dict]:
                      "code": event["code"], "forward": labels}
 
 
-def _write_board(board: str, dates: list[str], output: Path, started: float, memory_budget_mb: float) -> dict:
-    frame = load_board_daily_bars(board)
-    if frame.empty:
-        raise RuntimeError("No daily rows for " + board)
+def _load_board_stock_rows(files: dict[str, Path], dates: list[str]) -> tuple[dict, int, int]:
+    """Read one session CSV at a time; never concatenate a whole board into a DataFrame."""
     required = {"date", "code", "open", "high", "low", "close", "volume"}
-    missing = required - set(frame.columns)
-    if missing:
-        raise RuntimeError("%s missing columns: %s" % (board, sorted(missing)))
-
+    wanted = set(dates)
     stocks: dict[str, dict[str, dict]] = {}
-    columns = list(frame.columns)
-    for values in frame.itertuples(index=False, name=None):
-        row = dict(zip(columns, values))
-        code = str(row.get("code", "")).strip()
-        day = pd.Timestamp(row.get("date")).strftime("%Y-%m-%d")
-        if not code or not day:
+    source_rows = 0
+    for session, path in sorted(files.items()):
+        day_from_name = pd.Timestamp(session).strftime("%Y-%m-%d")
+        if day_from_name not in wanted:
             continue
-        stocks.setdefault(code, {})[day] = row
+        frame = pd.read_csv(path, dtype={"code": str}, encoding="utf-8-sig")
+        missing = required - set(frame.columns)
+        if missing:
+            raise RuntimeError("%s missing columns: %s" % (path, sorted(missing)))
+        frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+        for column in ("open", "high", "low", "close", "volume"):
+            frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        frame["code"] = frame["code"].astype(str).str.strip()
+        frame = frame.dropna(subset=list(required))
+        frame = frame[frame["code"] != ""]
+        frame = frame.sort_values(["code", "date"]).drop_duplicates(
+            ["code", "date"], keep="last"
+        )
+        source_rows += len(frame)
+        for values in frame.itertuples(index=False, name=None):
+            row = dict(zip(frame.columns, values))
+            code = row["code"]
+            day = pd.Timestamp(row["date"]).strftime("%Y-%m-%d")
+            stocks.setdefault(code, {})[day] = row
+        del frame
+    return stocks, source_rows, len(stocks)
+
+
+def _write_board(board: str, dates: list[str], files: dict[str, Path],
+                 output: Path, started: float, memory_budget_mb: float) -> dict:
+    stocks, rows, stock_count = _load_board_stock_rows(files, dates)
+    if not stocks:
+        raise RuntimeError("No daily rows for " + board)
 
     feature_path = output / (board + ".features.jsonl.gz")
     label_path = output / (board + ".labels.jsonl.gz")
@@ -122,9 +142,7 @@ def _write_board(board: str, dates: list[str], output: Path, started: float, mem
         feature_tmp.unlink(missing_ok=True)
         label_tmp.unlink(missing_ok=True)
         raise
-    rows = len(frame)
-    stock_count = frame["code"].nunique()
-    del stocks, frame
+    del stocks
     return {
         "board": board, "source_rows": int(rows), "stock_count": int(stock_count),
         "event_count": count,
@@ -134,7 +152,6 @@ def _write_board(board: str, dates: list[str], output: Path, started: float, mem
                    "bytes": label_path.stat().st_size},
         "peak_rss_mb_after_board": _rss_peak_mb(),
     }
-
 
 def prepare(output_dir: str | Path | None = None) -> dict:
     started = time.time()
@@ -210,7 +227,7 @@ def prepare(output_dir: str | Path | None = None) -> dict:
             continue
 
         _guard_resources(started, memory_budget_mb)
-        board_result = _write_board(board, dates, output, started, memory_budget_mb)
+        board_result = _write_board(board, dates, files_by_board[board], output, started, memory_budget_mb)
         _guard_resources(started, memory_budget_mb)
         checkpoint = {"identity_sha256": identity_sha, "board": board_result}
         temporary_checkpoint = checkpoint_path.with_suffix(".json.tmp")
