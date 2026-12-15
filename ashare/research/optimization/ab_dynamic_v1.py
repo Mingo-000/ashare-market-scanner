@@ -25,7 +25,7 @@ from ashare.research.backtest.daily_v3 import net_return, limit_pct
 from ashare.research.experiments.registry import start_experiment, finalize_experiment, fail_experiment
 from ashare.storage.paths import simulations_root
 
-HORIZONS = (1, 3, 5, 10)
+HORIZONS = (1, 2, 3, 5, 8, 10)
 MODEL_NAMES = ("A", "B", "AB")
 
 
@@ -136,10 +136,54 @@ def _iter_events(board_data, dates, boards=None):
                                 "retest_volume_ratio": (sum(retest_vols)/len(retest_vols))/stop_vol if retest_vols else 999,
                                 "stop_close_pos": (_candle(stop) or {}).get("close_pos",0),
                             }
+                # General-purpose, strictly point-in-time daily features. Every
+                # window ends on the signal day; no future bar enters a feature.
+                hist = rows[i-20:i+1]
+                hist_closes = [_num(x, "close") if x else None for x in hist]
+                hist_highs = [_num(x, "high") if x else None for x in hist]
+                hist_lows = [_num(x, "low") if x else None for x in hist]
+                hist_volumes = [_num(x, "volume") if x else None for x in hist]
+                if any(x is None or x <= 0 for x in hist_closes + hist_highs + hist_lows + hist_volumes):
+                    continue
+                def mean(values):
+                    return sum(values) / len(values)
+                ma5, ma10, ma20 = (mean(hist_closes[-n:]) for n in (5, 10, 20))
+                vol5, vol10 = mean(hist_volumes[-5:]), mean(hist_volumes[-10:])
+                prior_high10 = max(hist_highs[-11:-1])
+                prior_high20 = max(hist_highs[-20:-1])
+                prior_low10 = min(hist_lows[-11:-1])
+                prior_low20 = min(hist_lows[-20:-1])
+                daily_returns = [
+                    (hist_closes[j] / hist_closes[j-1] - 1.0) * 100
+                    for j in range(1, len(hist_closes))
+                ]
+                recent_returns = daily_returns[-10:]
+                mean_r = mean(recent_returns)
+                volatility10 = math.sqrt(mean((x - mean_r) ** 2 for x in recent_returns))
+                features = {
+                    "return_1d_pct": (close / pc - 1) * 100,
+                    "return_3d_pct": (close / hist_closes[-4] - 1) * 100,
+                    "return_5d_pct": (close / hist_closes[-6] - 1) * 100,
+                    "return_10d_pct": (close / hist_closes[-11] - 1) * 100,
+                    "return_20d_pct": (close / hist_closes[0] - 1) * 100,
+                    "ma5_dev_pct": (close / ma5 - 1) * 100,
+                    "ma10_dev_pct": (close / ma10 - 1) * 100,
+                    "ma20_dev_pct": (close / ma20 - 1) * 100,
+                    "ma5_gt_ma10": ma5 > ma10,
+                    "ma10_gt_ma20": ma10 > ma20,
+                    "volume_to_ma5": volume / vol5,
+                    "volume_to_ma10": volume / vol10,
+                    "breakout10_pct": (close / prior_high10 - 1) * 100,
+                    "breakout20_pct": (close / prior_high20 - 1) * 100,
+                    "rebound_from_low10_pct": (close / prior_low10 - 1) * 100,
+                    "rebound_from_low20_pct": (close / prior_low20 - 1) * 100,
+                    "volatility10_pct": volatility10,
+                    "gap_pct": (op / pc - 1) * 100,
+                }
                 yield {
                     "date": dates[i], "index": i, "board": board, "code": code, "name": name,
                     "close": close, "previous_close": pc, "volume_ratio": volume/pv,
-                    "candle": candle, "a": a_pullback, "b_states": b_states,
+                    "candle": candle, "features": features, "a": a_pullback, "b_states": b_states,
                     "forward": {
                         str(h): (100*net_return(close, _num(rows[i+h],"close"))) if rows[i+h] and _num(rows[i+h],"close") else None
                         for h in HORIZONS
