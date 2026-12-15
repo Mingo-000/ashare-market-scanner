@@ -152,11 +152,12 @@ def signal_mask(d: dict, cfg: dict) -> np.ndarray:
 
 
 def _net_returns(gross: np.ndarray) -> np.ndarray:
-    result = np.full(gross.shape, np.nan, dtype=float)
-    valid = np.isfinite(gross)
-    for index in np.flatnonzero(valid):
-        result[index] = 100 * net_return_after_costs(1.0, 1.0 + gross[index] / 100, model=COST_MODEL)
-    return result
+    # Vectorized equivalent of net_return_after_costs for a unit entry price.
+    slip = COST_MODEL.slippage_bps / 10000.0
+    buy = (1.0 + slip) * (1.0 + COST_MODEL.commission_rate + COST_MODEL.transfer_rate)
+    sell_factor = (1.0 - slip) * (1.0 - COST_MODEL.commission_rate
+                                   - COST_MODEL.transfer_rate - COST_MODEL.stamp_duty_rate)
+    return ((1.0 + gross / 100.0) * sell_factor / buy - 1.0) * 100.0
 
 
 def metrics(d: dict, mask: np.ndarray, horizon: int) -> dict:
@@ -252,11 +253,16 @@ def evaluate_oos(root: Path, output: Path) -> dict:
     else:
         oos = load_partition(root, "oos")
         cfg = chosen["config"]
-        result = metrics(oos, signal_mask(oos, cfg), cfg["holding_days"])
-        report = {"status": "EVALUATED", "selected_config": cfg, "oos": result,
+        mask = signal_mask(oos, cfg)
+        result = metrics(oos, mask, cfg["holding_days"])
+        horizon_sensitivity = {
+            str(h): metrics(oos, mask, h) for h in HORIZONS
+        }
+        report = {"status": "EVALUATED", "selected_config": cfg, "selected_horizon_oos": result,
+                  "same_entry_rule_horizon_sensitivity_oos": horizon_sensitivity,
                   "selection_source": "train plus validation only",
                   "execution_cost_model": COST_MODEL.__dict__,
-                  "warning": "Event metrics are not account-level portfolio NAV or drawdown."}
+                  "warning": "Event metrics are not account-level portfolio NAV or drawdown; horizon sensitivity is diagnostic and does not change the selected rule."}
     (output / "strategy_discovery_oos.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False), flush=True)
