@@ -132,7 +132,7 @@ jobs:
             exit 1
           }
       - name: 执行独立数据与特征缓存准备阶段
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'prepare_data' }}
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-prepare-data]')) || (github.event_name == 'workflow_dispatch' && inputs.run_mode == 'prepare_data') }}
         run: |
           set -euo pipefail
           python -m ashare.research.optimization.prepare_ab_dynamic_dataset
@@ -143,8 +143,15 @@ jobs:
           root = Path(os.environ["ASHARE_RESEARCH_ROOT"]) / "prepared_dataset"
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert len(manifest["boards"]) == 4
-          assert all(x["event_count"] >= 0 for x in manifest["boards"])
-          assert all((root / x[k]["path"]).is_file() for x in manifest["boards"] for k in ("features", "labels"))
+          assert set(manifest["identity"]["splits"]) == {"train", "validation", "oos"}
+          for board in manifest["boards"]:
+              assert board["event_count"] >= 0
+              assert set(board["partitions"]) == {"train", "validation", "oos"}
+              for split in ("train", "validation", "oos"):
+                  for kind in ("features", "labels"):
+                      item = board["partitions"][split][kind]
+                      path = root / item["path"]
+                      assert path.is_file() and path.stat().st_size == item["bytes"]
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
           PY
 
