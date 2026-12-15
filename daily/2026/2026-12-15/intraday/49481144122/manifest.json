@@ -1,0 +1,507 @@
+{
+  "schema_version": "report_manifest_v1",
+  "report_type": "intraday",
+  "status": "FORMAL",
+  "trade_date": "2026-12-15",
+  "data_window": null,
+  "decision_time": "14:40",
+  "notification_status": "DISPATCHED_IN_PARALLEL",
+  "generated_at_bj": "2026-12-15T14:56:58+08:00",
+  "run_id": "49481144122",
+  "code_sha": "a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e",
+  "input_versions": {
+    "data_version": null,
+    "snapshot_version": "1440",
+    "source": "Tencent Finance 5-minute stock bars + persisted daily history and universe"
+  },
+  "strategy_version": null,
+  "parameter_version": null,
+  "strategy_parameters_sha256": "3a762a1aa71aaa07ab43005bd73a613649dbe5d1c67553d51fef6a75e3fa82e0",
+  "quality": {
+    "status": "PASS",
+    "report_type": "intraday",
+    "checked_at_bj": "2026-12-15T14:56:58+08:00",
+    "errors": [],
+    "artifact_count": 47,
+    "artifacts": [
+      {
+        "path": "charts/chinext_300083_daily_3m.png",
+        "size_bytes": 124137,
+        "sha256": "1bb7bc5688c86e1df177d34ebab7245d97732b90ffe91092a180ac47f8a8e35b"
+      },
+      {
+        "path": "charts/chinext_300127_daily_3m.png",
+        "size_bytes": 125006,
+        "sha256": "f7453218cce94dfb47309a81f2c1504aca7f380f51437dbac863a430099592bb"
+      },
+      {
+        "path": "charts/chinext_300409_daily_3m.png",
+        "size_bytes": 123408,
+        "sha256": "3181ea516543c461e4fbdbb7813e9178b17f527b33c6eb5df9665f853b3a6213"
+      },
+      {
+        "path": "charts/chinext_300458_daily_3m.png",
+        "size_bytes": 131531,
+        "sha256": "ee9f1e90bd04ffa98142b6e240c9f9f692721b3ba3fe2af279d834540b549d9d"
+      },
+      {
+        "path": "charts/chinext_300667_daily_3m.png",
+        "size_bytes": 119633,
+        "sha256": "edb82eb1e2e746a7e2e1fbfb3c6a188e82599aa1f49b33fbe42d7f187b323e13"
+      },
+      {
+        "path": "charts/chinext_300689_daily_3m.png",
+        "size_bytes": 127815,
+        "sha256": "f82252a02243bd414dcaf18092417f288805ecaf93196aaff16234e29620c6da"
+      },
+      {
+        "path": "charts/chinext_301235_daily_3m.png",
+        "size_bytes": 122332,
+        "sha256": "33e71cf14d106c0d097d49ac2554a213350577f3cbc16b4e5cc1ca6ad42e29e4"
+      },
+      {
+        "path": "charts/chinext_301314_daily_3m.png",
+        "size_bytes": 122861,
+        "sha256": "48a4b8a38e90eb47367a6d99cdb5d32f91aac33abb60b68b929fc414fe2d7bc7"
+      },
+      {
+        "path": "charts/main_sh_600259_daily_3m.png",
+        "size_bytes": 129276,
+        "sha256": "3091f00439c88e383778b2982d4d597b1ea4692abe623cf7d0ec220538f3d05e"
+      },
+      {
+        "path": "charts/main_sh_600331_daily_3m.png",
+        "size_bytes": 122604,
+        "sha256": "832c5e3f1fc110188c5b2e6c0941874f4ac1d4fc37e1172553d0180333be5c06"
+      },
+      {
+        "path": "charts/main_sh_600389_daily_3m.png",
+        "size_bytes": 122022,
+        "sha256": "c5376556aaa90ba3af996dbe372ee5dabeee3f347e8ab0d3f663fb65f3ba1765"
+      },
+      {
+        "path": "charts/main_sh_600810_daily_3m.png",
+        "size_bytes": 117921,
+        "sha256": "5b24aea32dae897c8e3a7807ac9057c513b11403bfa5ef3ab75b7c5cefdb01bb"
+      },
+      {
+        "path": "charts/main_sh_601985_daily_3m.png",
+        "size_bytes": 122700,
+        "sha256": "658e9fd430d2a8d3a36ccdd59538a3f433685f901a2f4b1daa3aad29a1e49632"
+      },
+      {
+        "path": "charts/main_sh_603072_daily_3m.png",
+        "size_bytes": 123803,
+        "sha256": "fa3be42e79324ea86ce8c838077545b0a7ad05c4a97e3dc45cf878152873f417"
+      },
+      {
+        "path": "charts/main_sh_603283_daily_3m.png",
+        "size_bytes": 136039,
+        "sha256": "2a2a74e4cb8273d95d5ff6448ea6547d40c862351b662c84740e29cf3fdcad40"
+      },
+      {
+        "path": "charts/main_sh_603396_daily_3m.png",
+        "size_bytes": 125148,
+        "sha256": "ed8479d8acbcb4cf270f8d4c97ba8da7b459f23f530b729905abc5296699e5cf"
+      },
+      {
+        "path": "charts/main_sh_603583_daily_3m.png",
+        "size_bytes": 123482,
+        "sha256": "62c020250904a162eff55176a52a98b56e0fb94c6483165d3d44caff21350959"
+      },
+      {
+        "path": "charts/main_sh_603663_daily_3m.png",
+        "size_bytes": 115373,
+        "sha256": "7cd0c7a52ee53834f91b1ced951568adcaa8d5874107d00ee4e575dc1177e367"
+      },
+      {
+        "path": "charts/main_sh_603690_daily_3m.png",
+        "size_bytes": 118419,
+        "sha256": "fa3a427838799b20e54f555096efce3c78730f220fa268cea02e493e877a2460"
+      },
+      {
+        "path": "charts/main_sh_603893_daily_3m.png",
+        "size_bytes": 128522,
+        "sha256": "2d3b43a0d0d2cef44b49be28b1496fd2d3a1e9fedb6ad04fad53c75d9f4d545a"
+      },
+      {
+        "path": "charts/main_sz_000007_daily_3m.png",
+        "size_bytes": 121569,
+        "sha256": "b747d5664fd63d73a58466e7698b79a4ef7c54e572ded4fc64ac75758829f27d"
+      },
+      {
+        "path": "charts/main_sz_000719_daily_3m.png",
+        "size_bytes": 139131,
+        "sha256": "ca9ebdc3923a6996c3233320f8ce516a1257e79a27af4cbd83353abcea4d50fa"
+      },
+      {
+        "path": "charts/main_sz_001280_daily_3m.png",
+        "size_bytes": 119840,
+        "sha256": "348bbe4d18577ca3de60e527a33058355c640ffe7bd6f24d322b7ac02232c953"
+      },
+      {
+        "path": "charts/main_sz_001965_daily_3m.png",
+        "size_bytes": 123665,
+        "sha256": "8e964c8d716ff5c9775b6ca1ec3a9665feec601958c0898dcd09c63e43d22609"
+      },
+      {
+        "path": "charts/main_sz_002077_daily_3m.png",
+        "size_bytes": 135086,
+        "sha256": "74f4f2c72805be6807a0adc2e83fea4460574787532168b39d500b5580d3b953"
+      },
+      {
+        "path": "charts/main_sz_002167_daily_3m.png",
+        "size_bytes": 122297,
+        "sha256": "c884c78d445bfda68da1581918c5052b350aae4d6a0ce76ce7fe3386a09cd028"
+      },
+      {
+        "path": "charts/main_sz_002281_daily_3m.png",
+        "size_bytes": 129237,
+        "sha256": "5aba8b366557db218388fbb23bd36eeb50557237a671fddb291603060d57a133"
+      },
+      {
+        "path": "charts/main_sz_002353_daily_3m.png",
+        "size_bytes": 125280,
+        "sha256": "6405ce718b204461c41d65c6bb8d15dfb8a6073c4cd11e648a167e17e57603e6"
+      },
+      {
+        "path": "charts/main_sz_002371_daily_3m.png",
+        "size_bytes": 125539,
+        "sha256": "afdee6706db25808213c3b58f48553c3c0e061f35d63fe66c9b88ce6c61e302d"
+      },
+      {
+        "path": "charts/main_sz_002980_daily_3m.png",
+        "size_bytes": 128853,
+        "sha256": "4b49f5879b762c5eac56fa3923965a9381fde9cbb31bec662e5b9934f99634a8"
+      },
+      {
+        "path": "charts/main_sz_002988_daily_3m.png",
+        "size_bytes": 128280,
+        "sha256": "545bcaaf5dc30d452b19defc3dbd9fdbabecbeaa58f473b47cdb2f5bf4c05056"
+      },
+      {
+        "path": "charts/main_sz_003043_daily_3m.png",
+        "size_bytes": 122858,
+        "sha256": "1535bbf2781f7a60d29a5b50ad5aca54fcf11610b7729ec01e981d217a7ca569"
+      },
+      {
+        "path": "charts/star_688049_daily_3m.png",
+        "size_bytes": 135282,
+        "sha256": "f558dcbacae88c567a6a54f116324d922ca637e227356d7e278240564956d4b1"
+      },
+      {
+        "path": "charts/star_688181_daily_3m.png",
+        "size_bytes": 119063,
+        "sha256": "1f057cf68fde2acdcab51548516a84b98a30fa54774548865ac0097db11586c4"
+      },
+      {
+        "path": "charts/star_688195_daily_3m.png",
+        "size_bytes": 128296,
+        "sha256": "5eef8d6be3452fef3cd42b804e425d2620d3d8d9a26ab23c09d9b651bb7448e4"
+      },
+      {
+        "path": "charts/star_688325_daily_3m.png",
+        "size_bytes": 118975,
+        "sha256": "1caa220ac39c36ea292e0c81803ebd9a5e6b06ed9605ad31ba975cd783b19df5"
+      },
+      {
+        "path": "charts/star_688328_daily_3m.png",
+        "size_bytes": 121396,
+        "sha256": "7dfc8f67f71b777421becc48606c47ac54a29cc45e8229efdf0194b941a147d4"
+      },
+      {
+        "path": "charts/star_688378_daily_3m.png",
+        "size_bytes": 126008,
+        "sha256": "c66a52ea7c73d1e39a2ab72fb8cf9047594148156abdb48ef197b35ee3dd3bd4"
+      },
+      {
+        "path": "charts/star_688591_daily_3m.png",
+        "size_bytes": 134402,
+        "sha256": "253f300413ce0f393e79a2cbf8b51fd4c2d514e651afd0d46ff0de968bbe2582"
+      },
+      {
+        "path": "charts/star_688628_daily_3m.png",
+        "size_bytes": 116243,
+        "sha256": "d761abf6d14bafb1e6f1f16fbdf028c537b0e36e84c808833cd9a89e053d3289"
+      },
+      {
+        "path": "email_body.html",
+        "size_bytes": 33977,
+        "sha256": "d2f68fa7e55c2e92fa82fed7c47394a06024d62214541c6d09c061cb3e5e2397"
+      },
+      {
+        "path": "email_body.txt",
+        "size_bytes": 1898,
+        "sha256": "b6bc99ab2e0d3c3e265629dd8d402c3c9e0de65807059382a1b148d5e933a1ab"
+      },
+      {
+        "path": "four_board_afternoon_report.json",
+        "size_bytes": 60189986,
+        "sha256": "94d409d1911e74af76ac6dff532921e2368c3f7bda128c3e744b69b3c110c0a5"
+      },
+      {
+        "path": "four_board_afternoon_report.md",
+        "size_bytes": 40727,
+        "sha256": "1dd719220c6ffa0d525f2d17cf6de176be397b26b59f0822b2622d946c24a64d"
+      },
+      {
+        "path": "run_summary.json",
+        "size_bytes": 4696,
+        "sha256": "fc5ef7dd925b2e1f67c898f06e404c29f5d2245f2ae165170a026bf7d40041ee"
+      },
+      {
+        "path": "候选股票名单.csv",
+        "size_bytes": 3185,
+        "sha256": "0c991a4124782bd91a3501c2ca7218607ee04a116ae698417edcdc1faef4ebb8"
+      },
+      {
+        "path": "全市场逐股筛选结果.csv",
+        "size_bytes": 2725492,
+        "sha256": "1fe3e8f4b3fba1a2d62a383780ced413b04e6b9f41edccfc9315fe77c3898101"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "charts/chinext_300083_daily_3m.png",
+      "size_bytes": 124137,
+      "sha256": "1bb7bc5688c86e1df177d34ebab7245d97732b90ffe91092a180ac47f8a8e35b"
+    },
+    {
+      "path": "charts/chinext_300127_daily_3m.png",
+      "size_bytes": 125006,
+      "sha256": "f7453218cce94dfb47309a81f2c1504aca7f380f51437dbac863a430099592bb"
+    },
+    {
+      "path": "charts/chinext_300409_daily_3m.png",
+      "size_bytes": 123408,
+      "sha256": "3181ea516543c461e4fbdbb7813e9178b17f527b33c6eb5df9665f853b3a6213"
+    },
+    {
+      "path": "charts/chinext_300458_daily_3m.png",
+      "size_bytes": 131531,
+      "sha256": "ee9f1e90bd04ffa98142b6e240c9f9f692721b3ba3fe2af279d834540b549d9d"
+    },
+    {
+      "path": "charts/chinext_300667_daily_3m.png",
+      "size_bytes": 119633,
+      "sha256": "edb82eb1e2e746a7e2e1fbfb3c6a188e82599aa1f49b33fbe42d7f187b323e13"
+    },
+    {
+      "path": "charts/chinext_300689_daily_3m.png",
+      "size_bytes": 127815,
+      "sha256": "f82252a02243bd414dcaf18092417f288805ecaf93196aaff16234e29620c6da"
+    },
+    {
+      "path": "charts/chinext_301235_daily_3m.png",
+      "size_bytes": 122332,
+      "sha256": "33e71cf14d106c0d097d49ac2554a213350577f3cbc16b4e5cc1ca6ad42e29e4"
+    },
+    {
+      "path": "charts/chinext_301314_daily_3m.png",
+      "size_bytes": 122861,
+      "sha256": "48a4b8a38e90eb47367a6d99cdb5d32f91aac33abb60b68b929fc414fe2d7bc7"
+    },
+    {
+      "path": "charts/main_sh_600259_daily_3m.png",
+      "size_bytes": 129276,
+      "sha256": "3091f00439c88e383778b2982d4d597b1ea4692abe623cf7d0ec220538f3d05e"
+    },
+    {
+      "path": "charts/main_sh_600331_daily_3m.png",
+      "size_bytes": 122604,
+      "sha256": "832c5e3f1fc110188c5b2e6c0941874f4ac1d4fc37e1172553d0180333be5c06"
+    },
+    {
+      "path": "charts/main_sh_600389_daily_3m.png",
+      "size_bytes": 122022,
+      "sha256": "c5376556aaa90ba3af996dbe372ee5dabeee3f347e8ab0d3f663fb65f3ba1765"
+    },
+    {
+      "path": "charts/main_sh_600810_daily_3m.png",
+      "size_bytes": 117921,
+      "sha256": "5b24aea32dae897c8e3a7807ac9057c513b11403bfa5ef3ab75b7c5cefdb01bb"
+    },
+    {
+      "path": "charts/main_sh_601985_daily_3m.png",
+      "size_bytes": 122700,
+      "sha256": "658e9fd430d2a8d3a36ccdd59538a3f433685f901a2f4b1daa3aad29a1e49632"
+    },
+    {
+      "path": "charts/main_sh_603072_daily_3m.png",
+      "size_bytes": 123803,
+      "sha256": "fa3be42e79324ea86ce8c838077545b0a7ad05c4a97e3dc45cf878152873f417"
+    },
+    {
+      "path": "charts/main_sh_603283_daily_3m.png",
+      "size_bytes": 136039,
+      "sha256": "2a2a74e4cb8273d95d5ff6448ea6547d40c862351b662c84740e29cf3fdcad40"
+    },
+    {
+      "path": "charts/main_sh_603396_daily_3m.png",
+      "size_bytes": 125148,
+      "sha256": "ed8479d8acbcb4cf270f8d4c97ba8da7b459f23f530b729905abc5296699e5cf"
+    },
+    {
+      "path": "charts/main_sh_603583_daily_3m.png",
+      "size_bytes": 123482,
+      "sha256": "62c020250904a162eff55176a52a98b56e0fb94c6483165d3d44caff21350959"
+    },
+    {
+      "path": "charts/main_sh_603663_daily_3m.png",
+      "size_bytes": 115373,
+      "sha256": "7cd0c7a52ee53834f91b1ced951568adcaa8d5874107d00ee4e575dc1177e367"
+    },
+    {
+      "path": "charts/main_sh_603690_daily_3m.png",
+      "size_bytes": 118419,
+      "sha256": "fa3a427838799b20e54f555096efce3c78730f220fa268cea02e493e877a2460"
+    },
+    {
+      "path": "charts/main_sh_603893_daily_3m.png",
+      "size_bytes": 128522,
+      "sha256": "2d3b43a0d0d2cef44b49be28b1496fd2d3a1e9fedb6ad04fad53c75d9f4d545a"
+    },
+    {
+      "path": "charts/main_sz_000007_daily_3m.png",
+      "size_bytes": 121569,
+      "sha256": "b747d5664fd63d73a58466e7698b79a4ef7c54e572ded4fc64ac75758829f27d"
+    },
+    {
+      "path": "charts/main_sz_000719_daily_3m.png",
+      "size_bytes": 139131,
+      "sha256": "ca9ebdc3923a6996c3233320f8ce516a1257e79a27af4cbd83353abcea4d50fa"
+    },
+    {
+      "path": "charts/main_sz_001280_daily_3m.png",
+      "size_bytes": 119840,
+      "sha256": "348bbe4d18577ca3de60e527a33058355c640ffe7bd6f24d322b7ac02232c953"
+    },
+    {
+      "path": "charts/main_sz_001965_daily_3m.png",
+      "size_bytes": 123665,
+      "sha256": "8e964c8d716ff5c9775b6ca1ec3a9665feec601958c0898dcd09c63e43d22609"
+    },
+    {
+      "path": "charts/main_sz_002077_daily_3m.png",
+      "size_bytes": 135086,
+      "sha256": "74f4f2c72805be6807a0adc2e83fea4460574787532168b39d500b5580d3b953"
+    },
+    {
+      "path": "charts/main_sz_002167_daily_3m.png",
+      "size_bytes": 122297,
+      "sha256": "c884c78d445bfda68da1581918c5052b350aae4d6a0ce76ce7fe3386a09cd028"
+    },
+    {
+      "path": "charts/main_sz_002281_daily_3m.png",
+      "size_bytes": 129237,
+      "sha256": "5aba8b366557db218388fbb23bd36eeb50557237a671fddb291603060d57a133"
+    },
+    {
+      "path": "charts/main_sz_002353_daily_3m.png",
+      "size_bytes": 125280,
+      "sha256": "6405ce718b204461c41d65c6bb8d15dfb8a6073c4cd11e648a167e17e57603e6"
+    },
+    {
+      "path": "charts/main_sz_002371_daily_3m.png",
+      "size_bytes": 125539,
+      "sha256": "afdee6706db25808213c3b58f48553c3c0e061f35d63fe66c9b88ce6c61e302d"
+    },
+    {
+      "path": "charts/main_sz_002980_daily_3m.png",
+      "size_bytes": 128853,
+      "sha256": "4b49f5879b762c5eac56fa3923965a9381fde9cbb31bec662e5b9934f99634a8"
+    },
+    {
+      "path": "charts/main_sz_002988_daily_3m.png",
+      "size_bytes": 128280,
+      "sha256": "545bcaaf5dc30d452b19defc3dbd9fdbabecbeaa58f473b47cdb2f5bf4c05056"
+    },
+    {
+      "path": "charts/main_sz_003043_daily_3m.png",
+      "size_bytes": 122858,
+      "sha256": "1535bbf2781f7a60d29a5b50ad5aca54fcf11610b7729ec01e981d217a7ca569"
+    },
+    {
+      "path": "charts/star_688049_daily_3m.png",
+      "size_bytes": 135282,
+      "sha256": "f558dcbacae88c567a6a54f116324d922ca637e227356d7e278240564956d4b1"
+    },
+    {
+      "path": "charts/star_688181_daily_3m.png",
+      "size_bytes": 119063,
+      "sha256": "1f057cf68fde2acdcab51548516a84b98a30fa54774548865ac0097db11586c4"
+    },
+    {
+      "path": "charts/star_688195_daily_3m.png",
+      "size_bytes": 128296,
+      "sha256": "5eef8d6be3452fef3cd42b804e425d2620d3d8d9a26ab23c09d9b651bb7448e4"
+    },
+    {
+      "path": "charts/star_688325_daily_3m.png",
+      "size_bytes": 118975,
+      "sha256": "1caa220ac39c36ea292e0c81803ebd9a5e6b06ed9605ad31ba975cd783b19df5"
+    },
+    {
+      "path": "charts/star_688328_daily_3m.png",
+      "size_bytes": 121396,
+      "sha256": "7dfc8f67f71b777421becc48606c47ac54a29cc45e8229efdf0194b941a147d4"
+    },
+    {
+      "path": "charts/star_688378_daily_3m.png",
+      "size_bytes": 126008,
+      "sha256": "c66a52ea7c73d1e39a2ab72fb8cf9047594148156abdb48ef197b35ee3dd3bd4"
+    },
+    {
+      "path": "charts/star_688591_daily_3m.png",
+      "size_bytes": 134402,
+      "sha256": "253f300413ce0f393e79a2cbf8b51fd4c2d514e651afd0d46ff0de968bbe2582"
+    },
+    {
+      "path": "charts/star_688628_daily_3m.png",
+      "size_bytes": 116243,
+      "sha256": "d761abf6d14bafb1e6f1f16fbdf028c537b0e36e84c808833cd9a89e053d3289"
+    },
+    {
+      "path": "email_body.html",
+      "size_bytes": 33977,
+      "sha256": "d2f68fa7e55c2e92fa82fed7c47394a06024d62214541c6d09c061cb3e5e2397"
+    },
+    {
+      "path": "email_body.txt",
+      "size_bytes": 1898,
+      "sha256": "b6bc99ab2e0d3c3e265629dd8d402c3c9e0de65807059382a1b148d5e933a1ab"
+    },
+    {
+      "path": "four_board_afternoon_report.json",
+      "size_bytes": 60189986,
+      "sha256": "94d409d1911e74af76ac6dff532921e2368c3f7bda128c3e744b69b3c110c0a5"
+    },
+    {
+      "path": "four_board_afternoon_report.md",
+      "size_bytes": 40727,
+      "sha256": "1dd719220c6ffa0d525f2d17cf6de176be397b26b59f0822b2622d946c24a64d"
+    },
+    {
+      "path": "run_summary.json",
+      "size_bytes": 4696,
+      "sha256": "fc5ef7dd925b2e1f67c898f06e404c29f5d2245f2ae165170a026bf7d40041ee"
+    },
+    {
+      "path": "候选股票名单.csv",
+      "size_bytes": 3185,
+      "sha256": "0c991a4124782bd91a3501c2ca7218607ee04a116ae698417edcdc1faef4ebb8"
+    },
+    {
+      "path": "全市场逐股筛选结果.csv",
+      "size_bytes": 2725492,
+      "sha256": "1fe3e8f4b3fba1a2d62a383780ced413b04e6b9f41edccfc9315fe77c3898101"
+    }
+  ],
+  "archive": {
+    "branch": "reports",
+    "commit_sha": null,
+    "path": null,
+    "status": "PENDING"
+  }
+}
