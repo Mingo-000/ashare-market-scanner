@@ -55,11 +55,9 @@ def _candle(row):
     }
 
 
-def _make_events(board_data, dates):
-    """Precompute daily state facts once; candidates only evaluate these facts."""
-    events = []
-    date_index = {d: i for i, d in enumerate(dates)}
-    for board in BOARDS:
+def _iter_events(board_data, dates, boards=None):
+    """Yield precomputed state facts; callers may process one board at a time."""
+    for board in (boards or BOARDS):
         for code, byday in board_data[board].items():
             rows = [byday.get(d) for d in dates]
             for i in range(22, len(dates)-10):
@@ -138,7 +136,7 @@ def _make_events(board_data, dates):
                                 "retest_volume_ratio": (sum(retest_vols)/len(retest_vols))/stop_vol if retest_vols else 999,
                                 "stop_close_pos": (_candle(stop) or {}).get("close_pos",0),
                             }
-                events.append({
+                yield {
                     "date": dates[i], "index": i, "board": board, "code": code, "name": name,
                     "close": close, "previous_close": pc, "volume_ratio": volume/pv,
                     "candle": candle, "a": a_pullback, "b_states": b_states,
@@ -146,8 +144,12 @@ def _make_events(board_data, dates):
                         str(h): (100*net_return(close, _num(rows[i+h],"close"))) if rows[i+h] and _num(rows[i+h],"close") else None
                         for h in HORIZONS
                     }
-                })
-    return events
+                }
+
+
+def _make_events(board_data, dates):
+    """Compatibility wrapper for legacy callers; staged preparation uses the iterator."""
+    return list(_iter_events(board_data, dates))
 
 
 def _candidate_pool(model, count, seed):
