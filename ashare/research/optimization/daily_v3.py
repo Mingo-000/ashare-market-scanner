@@ -109,7 +109,8 @@ def build_events(board_data,dates,contexts):
     return build_event_cohorts(labeled,event_type='daily_v3')['events']
 
 def config_pool(path,count=3000):
-    rng=random.Random(20261202+(0 if path=="same_day_close" else 100))
+    seed=int(os.getenv("ASHARE_SEARCH_SEED","20261202"))
+    rng=random.Random(seed+(0 if path=="same_day_close" else 100))
     out=[]; seen=set()
     vals={
       "vol_min":[1.0,1.15,1.3,1.5],"vol_max":[2.5,3.5,4.5,5.5],
@@ -207,12 +208,14 @@ def main():
         start_date=dates[0],end_date=dates[-1],data_families=("daily_bars","amount_turnover"),point_in_time_policy="signal-date-only; forward-labels-separated")
     strategy=get_strategy("daily_replay")
     import hashlib
-    candidate_space_sha=hashlib.sha256(json.dumps({"profiles":PROFILES,"search_seed":20261202,"parameter_sets_per_path":3000},sort_keys=True).encode()).hexdigest()
+    search_seed=int(os.getenv("ASHARE_SEARCH_SEED","20261202"))
+    parameter_sets=int(os.getenv("ASHARE_PARAMETER_SETS","3000"))
+    candidate_space_sha=hashlib.sha256(json.dumps({"profiles":PROFILES,"search_seed":search_seed,"parameter_sets_per_path":parameter_sets},sort_keys=True).encode()).hexdigest()
     experiment=start_experiment("hybrid-120session-v3",metadata={
         "dataset_manifest_sha256":prepared["manifest_sha256"],"strategy_id":"daily_replay",
         "strategy_version":strategy.version,"parameter_version":"research_candidate_space_v1",
         "parameter_sha256":candidate_space_sha,"execution_model_version":"daily_v3_daily_bar_proxy_v1",
-        "date_range":[dates[0],dates[-1]],"readiness":prepared["readiness"],"random_seed":20261202,
+        "date_range":[dates[0],dates[-1]],"readiness":prepared["readiness"],"random_seed":search_seed,
         "train_window":"first %d signal sessions"%split,
         "out_of_sample_window":"last %d signal sessions"%(len(signal_dates)-split)})
     try:
@@ -227,7 +230,7 @@ def main():
         all_results=[]
         worker_count=max(1,min(4,os.cpu_count() or 2))
         for path in ("same_day_close","limit_up_next_open"):
-            configs=config_pool(path,3000)
+            configs=config_pool(path,parameter_sets)
             for c in configs: c["path"]=path
             print("Evaluating %s: %d parameter sets with %d workers"%(path,len(configs),worker_count),flush=True)
             with ProcessPoolExecutor(max_workers=worker_count,initializer=init_worker,
@@ -235,7 +238,7 @@ def main():
                 results=list(pool.map(eval_config,configs,chunksize=8))
             results.sort(key=lambda x:x["train_objective"],reverse=True)
             all_results.extend(results)
-            write_csv(out/("v3_"+path+"_top_results.csv"),results[:500])
+            write_csv(out/("v3_"+path+"_all_results.csv"),results)
         best={}
         for path in ("same_day_close","limit_up_next_open"):
             candidates=[x for x in all_results if x["path"]==path and x["train_objective"]>-900]
@@ -254,7 +257,7 @@ def main():
         summary={"data_window":[dates[0],dates[-1]],"signal_dates":len(signal_dates),
                  "train_dates":signal_dates[:split],"test_dates":signal_dates[split:],
                  "event_count_by_path":{p:sum(e["path"]==p for e in events) for p in ("same_day_close","limit_up_next_open")},
-                 "parameter_sets_per_path":3000,"parallel_workers":worker_count,
+                 "parameter_sets_per_path":parameter_sets, "search_seed":search_seed,"parallel_workers":worker_count,
                  "cost_assumption":"10bps slippage each side; commission 0.03% each side; stamp duty 0.05% sell; transfer 0.001% each side",
                  "selection_rule":"rank by training-window composite only; final %d signal dates are untouched out-of-sample"%(len(signal_dates)-split),
                  "best_by_path":best,
