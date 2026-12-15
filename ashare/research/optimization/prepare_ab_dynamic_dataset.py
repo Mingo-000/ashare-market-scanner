@@ -7,6 +7,7 @@ import json
 import os
 import resource
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import pandas as pd
@@ -113,43 +114,77 @@ def _load_board_stock_rows(files: dict[str, Path], dates: list[str]) -> tuple[di
     return stocks, source_rows, len(stocks)
 
 
+def _artifact_info(path: Path) -> dict:
+    return {"path": path.name, "sha256": _sha256(path), "bytes": path.stat().st_size}
+
+
+def _verify_board_artifacts(board_result: dict, output: Path) -> None:
+    for split in ("train", "validation", "oos"):
+        partition = board_result["partitions"][split]
+        for kind in ("features", "labels"):
+            item = partition[kind]
+            path = output / item["path"]
+            if not path.is_file() or _sha256(path) != item["sha256"]:
+                raise RuntimeError("Cache integrity failure: " + str(path))
+
+
 def _write_board(board: str, dates: list[str], files: dict[str, Path],
-                 output: Path, started: float, memory_budget_mb: float) -> dict:
+                 splits: dict[str, list[str]], output: Path, started: float,
+                 memory_budget_mb: float) -> dict:
     stocks, rows, stock_count = _load_board_stock_rows(files, dates)
     if not stocks:
         raise RuntimeError("No daily rows for " + board)
 
-    feature_path = output / (board + ".features.jsonl.gz")
-    label_path = output / (board + ".labels.jsonl.gz")
-    feature_tmp = feature_path.with_suffix(feature_path.suffix + ".tmp")
-    label_tmp = label_path.with_suffix(label_path.suffix + ".tmp")
-    count = 0
+    split_by_date = {day: name for name, days in splits.items() for day in days}
+    paths = {
+        (split, kind): output / ("%s.%s.%s.jsonl.gz" % (board, split, kind))
+        for split in ("train", "validation", "oos")
+        for kind in ("features", "labels")
+    }
+    temporary = {key: path.with_suffix(path.suffix + ".tmp") for key, path in paths.items()}
+    counts = {split: 0 for split in ("train", "validation", "oos")}
     try:
-        with gzip.open(feature_tmp, "wt", encoding="utf-8", newline="\n") as features, \
-             gzip.open(label_tmp, "wt", encoding="utf-8", newline="\n") as labels:
+        with ExitStack() as stack:
+            streams = {
+                key: stack.enter_context(gzip.open(tmp, "wt", encoding="utf-8", newline="\n"))
+                for key, tmp in temporary.items()
+            }
             for event in _iter_events({board: stocks}, dates, boards=(board,)):
+                split = split_by_date.get(event["date"])
+                if split is None:
+                    raise RuntimeError("Event date is outside declared time partitions: " + str(event["date"]))
                 feature, label = _json_event(event)
-                features.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
-                labels.write(json.dumps(label, ensure_ascii=False, separators=(",", ":")) + "\n")
-                count += 1
-                if count % 10000 == 0:
+                streams[(split, "features")].write(
+                    json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n"
+                )
+                streams[(split, "labels")].write(
+                    json.dumps(label, ensure_ascii=False, separators=(",", ":")) + "\n"
+                )
+                counts[split] += 1
+                total = sum(counts.values())
+                if total % 10000 == 0:
                     _guard_resources(started, memory_budget_mb)
                     print("心跳 board=%s events=%d peak_rss_mb=%.2f" %
-                          (board, count, _rss_peak_mb()), flush=True)
-        feature_tmp.replace(feature_path)
-        label_tmp.replace(label_path)
+                          (board, total, _rss_peak_mb()), flush=True)
+        for key, tmp in temporary.items():
+            tmp.replace(paths[key])
     except BaseException:
-        feature_tmp.unlink(missing_ok=True)
-        label_tmp.unlink(missing_ok=True)
+        for tmp in temporary.values():
+            tmp.unlink(missing_ok=True)
         raise
+
+    partitions = {
+        split: {
+            "event_count": counts[split],
+            "features": _artifact_info(paths[(split, "features")]),
+            "labels": _artifact_info(paths[(split, "labels")]),
+        }
+        for split in ("train", "validation", "oos")
+    }
     del stocks
     return {
         "board": board, "source_rows": int(rows), "stock_count": int(stock_count),
-        "event_count": count,
-        "features": {"path": feature_path.name, "sha256": _sha256(feature_path),
-                     "bytes": feature_path.stat().st_size},
-        "labels": {"path": label_path.name, "sha256": _sha256(label_path),
-                   "bytes": label_path.stat().st_size},
+        "event_count": sum(counts.values()), "partitions": partitions,
         "peak_rss_mb_after_board": _rss_peak_mb(),
     }
 
@@ -196,11 +231,7 @@ def prepare(output_dir: str | Path | None = None) -> dict:
         if existing.get("identity") != identity:
             raise RuntimeError("Existing prepared cache identity differs; refusing overwrite")
         for board_info in existing.get("boards", []):
-            for kind in ("features", "labels"):
-                item = board_info[kind]
-                path = output / item["path"]
-                if not path.is_file() or _sha256(path) != item["sha256"]:
-                    raise RuntimeError("Existing cache integrity failure: " + str(path))
+            _verify_board_artifacts(board_info, output)
         return existing
 
     identity_sha = hashlib.sha256(
@@ -216,18 +247,14 @@ def prepare(output_dir: str | Path | None = None) -> dict:
             if checkpoint.get("identity_sha256") != identity_sha:
                 raise RuntimeError("Board checkpoint identity mismatch: " + board)
             board_result = checkpoint["board"]
-            for kind in ("features", "labels"):
-                item = board_result[kind]
-                path = output / item["path"]
-                if not path.is_file() or _sha256(path) != item["sha256"]:
-                    raise RuntimeError("Board checkpoint cache integrity failure: " + str(path))
+            _verify_board_artifacts(board_result, output)
             board_results.append(board_result)
             print("恢复已完成板块 board=%s events=%d" %
                   (board, board_result["event_count"]), flush=True)
             continue
 
         _guard_resources(started, memory_budget_mb)
-        board_result = _write_board(board, dates, files_by_board[board], output, started, memory_budget_mb)
+        board_result = _write_board(board, dates, files_by_board[board], splits, output, started, memory_budget_mb)
         _guard_resources(started, memory_budget_mb)
         checkpoint = {"identity_sha256": identity_sha, "board": board_result}
         temporary_checkpoint = checkpoint_path.with_suffix(".json.tmp")
@@ -242,7 +269,7 @@ def prepare(output_dir: str | Path | None = None) -> dict:
     finished = time.time()
     manifest = {
         "identity": identity, "boards": board_results,
-        "cache_format": "gzip-jsonl; features and forward labels are separate files",
+        "cache_format": "gzip-jsonl; board and train/validation/oos partitioned; features and forward labels separate",
         "feature_schema_version": SCHEMA_VERSION,
         "entry_convention": "signal-day-close",
         "forward_label_horizons": [1, 3, 5, 10],
