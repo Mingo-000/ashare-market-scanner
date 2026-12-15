@@ -10,7 +10,7 @@
 - 开发分支：research/strategy-optimization-runner
 - PR：暂无
 - 涉及文件/资产：ashare/research/optimization/ab_dynamic_v1.py；新增分阶段研究模块；.github/workflows/strategy-optimization-research.yml；tests/unit；docs/R001_RESEARCH_DASHBOARD.md
-- 当前分支SHA：66ba7ae2cc48c7e0d1d6fb75c9599e3c399f274b
+- 当前分支SHA：待本轮最终核验
 
 ## 1. 目标与非目标
 
@@ -42,7 +42,12 @@
 - 2026-12-15：核验main HEAD为a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e；专项分支为66ba7ae2cc48c7e0d1d6fb75c9599e3c399f274b；分支ahead 35、behind 0；无开放PR。
 - 2026-12-15：Run #10（49479625089）已completed/failure；无Actions artifact；不再占用该次Job。完整日志接口返回BlobNotFound，根因仍未确认。
 - 2026-12-15：确认旧ab_dynamic_v1.py在单一进程中保留load()返回的全板块原始数据和全量事件列表；每个候选重复扫描事件两次；A/B/AB串行但未释放原始数据/事件对象。此实现不满足本任务的内存隔离要求。
-- 2026-12-15：开始先关闭push自动触发及旧单体优化入口；后续分阶段实现尚未执行。
+- 2026-12-15：阶段0完成。Workflow关闭push触发，手动入口仅允许validation_only；旧单体A/B/AB参数搜索步骤已暂停。
+- 2026-12-15：阶段1代码初版已提交：新增prepare_ab_dynamic_dataset.py，按板块顺序读取，逐股票构建事件特征并流式写入gzip JSONL；特征与1/3/5/10日未来收益标签分文件保存；manifest记录数据指纹、代码SHA、时间切分、分区文件SHA/大小、运行时间和峰值RSS。
+- 2026-12-15：动态事件生成器新增_iter_events单板块迭代入口；旧_make_events保留兼容包装，未改变A/B/AB状态判定逻辑。
+- 2026-12-15：新增阶段1序列化单测；Workflow增加prepare_data手动阶段，并保留confirm_research=true授权门禁。该阶段与参数搜索分离，参数搜索入口仍未开放。
+- 2026-12-15：加入cgroup/系统内存预算检测、RSS硬阈值及3小时准备阶段运行时上限；修正研究输出路径与Workflow隔离目录对齐。
+- 当前阶段1尚未通过实际测试：尚未执行py_compile、离线单测或云端validation_only；也未读取云端历史数据、未运行数据准备。
 
 ## 6. 最终结论
 
