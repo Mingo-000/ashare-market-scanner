@@ -26,6 +26,8 @@ VALIDATION_RATIO = 0.20
 
 
 def _make_time_splits(signal_dates: list[str]) -> dict[str, list[str]]:
+    if len(signal_dates) < 60:
+        raise RuntimeError("Insufficient matured signal sessions for train/validation/OOS")
     splits = _make_time_splits(signal_dates)
     flattened = splits["train"] + splits["validation"] + splits["oos"]
     if flattened != signal_dates or any(not splits[key] for key in splits):
