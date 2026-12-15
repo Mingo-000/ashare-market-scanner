@@ -469,7 +469,7 @@ def main() -> int:
         fields = ["model_id", "target_id", "entry_method", "entry_time_points", "status",
                   "available_intraday_sessions", "missing_entry_times", "reasons",
                   "robust_sample_gate_met", "production_eligible"]
-        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for row in model_readiness:
             writer.writerow({**row,
