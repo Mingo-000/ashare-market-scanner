@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "Validation only, or run the full isolated research optimization"
+        description: "Validation only, or prepare the isolated R001 feature cache"
         required: true
         type: choice
         options:
           - validation_only
+          - prepare_data
         default: validation_only
       confirm_research:
         description: "Explicitly authorize this run to read historical daily bars and write isolated research/simulation outputs"
@@ -92,6 +93,7 @@ jobs:
           python -m py_compile \
             ashare/research/optimization/daily_v3.py \
             ashare/research/optimization/ab_dynamic_v1.py \
+            ashare/research/optimization/prepare_ab_dynamic_dataset.py \
             ashare/research/backtest/daily_v3.py \
             ashare/research/replay/execution.py \
             ashare/research/replay/exit_policies.py \
@@ -102,20 +104,38 @@ jobs:
           python -m unittest \
             tests.unit.test_optimizer_ab_integration \
             tests.unit.test_ab_dynamic_v1 \
+            tests.unit.test_prepare_ab_dynamic_dataset \
             tests.unit.test_optimizer_market_context_features \
             tests.unit.test_research_reporting \
             tests.unit.test_storage_paths \
             tests.unit.test_research_foundation
       - name: 核验完整历史研究的人工授权
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'research' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'prepare_data' }}
         env:
           CONFIRM_RESEARCH: ${{ inputs.confirm_research }}
         run: |
           set -euo pipefail
           test "$CONFIRM_RESEARCH" = "true" || {
-            echo "::error::Select confirm_research=true before starting historical optimization"
+            echo "::error::Select confirm_research=true before preparing the historical research cache"
             exit 1
           }
+      - name: 执行独立数据与特征缓存准备阶段
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'prepare_data' }}
+        run: |
+          set -euo pipefail
+          python -m ashare.research.optimization.prepare_ab_dynamic_dataset
+          test -s "$ASHARE_RESEARCH_ROOT/prepared_dataset/manifest.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["ASHARE_RESEARCH_ROOT"]) / "prepared_dataset"
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert len(manifest["boards"]) == 4
+          assert all(x["event_count"] >= 0 for x in manifest["boards"])
+          assert all((root / x[k]["path"]).is_file() for x in manifest["boards"] for k in ("features", "labels"))
+          print(json.dumps(manifest["runtime"], ensure_ascii=False))
+          PY
+
       - name: 暂停旧版单体优化入口
         if: ${{ always() }}
         run: |
