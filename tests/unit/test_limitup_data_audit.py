@@ -60,5 +60,31 @@ class LimitupDataAuditTests(unittest.TestCase):
             self.assertTrue(result["auxiliary_assets"]["historical_state_candidate_files"])
 
 
+    def test_intraday_snapshot_metadata_is_read_without_mutating_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            intraday = root / "boards" / "main_sh" / "intraday_5m" / "2026-01-02" / "snapshot.json"
+            intraday.parent.mkdir(parents=True)
+            payload = {
+                "board": "main_sh", "trade_date": "2026-01-02", "target_time": "14:40",
+                "target_interval": "14:35-14:40", "source": "fixture",
+                "universe_count": 1, "valid_target_bars": 1, "status": "PASS",
+                "stocks": [{"bars": [{"dt": "2026-01-02T14:35:00"}, {"dt": "2026-01-02T14:40:00"}]}],
+            }
+            intraday.write_text(__import__("json").dumps(payload), encoding="utf-8")
+            manifest = root / "market_snapshots" / "intraday_1440" / "2026-01-02" / "run-attempt-1.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(__import__("json").dumps({
+                "trade_date": "2026-01-02", "target_time": "14:40",
+                "target_interval": "14:35-14:40", "run_id": "run",
+                "boards": [{"board": "main_sh", "status": "PASS", "valid_target_bars": 1}],
+            }), encoding="utf-8")
+            before = intraday.read_bytes()
+            result = run_audit(root)
+            self.assertEqual(result["intraday_inspection"]["intraday_1440_manifest_dates"], ["2026-01-02"])
+            self.assertEqual(result["intraday_inspection"]["intraday_1440_manifest_target_times"], ["14:40"])
+            self.assertEqual(intraday.read_bytes(), before)
+
+
 if __name__ == "__main__":
     unittest.main()
