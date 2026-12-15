@@ -49,7 +49,7 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
         "quality": {"blank_code_or_date": 0, "invalid_dates": 0, "invalid_numeric": Counter(),
                     "invalid_ohlc": 0, "negative_volume": 0, "duplicate_code_date_within_file": 0,
                     "filename_date_mismatch": 0},
-        "status_columns": [], "errors": [],
+        "status_columns": [], "negative_volume_samples": [], "errors": [],
     }
     codes: set[str] = set()
     dates: set[str] = set()
@@ -91,6 +91,14 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
                             result["quality"]["invalid_numeric"][name] += 1
                     if values["volume"] is not None and values["volume"] < 0:
                         result["quality"]["negative_volume"] += 1
+                        if len(result["negative_volume_samples"]) < 10:
+                            result["negative_volume_samples"].append({
+                                "date": raw_day, "code": code, "name": row.get("name"),
+                                "open": row.get("open"), "high": row.get("high"),
+                                "low": row.get("low"), "close": row.get("close"),
+                                "volume": row.get("volume"), "amount": row.get("amount"),
+                                "tradestatus": row.get("tradestatus"),
+                            })
                     if all(values[name] is not None for name in ("open", "high", "low", "close")):
                         op, hi, lo, cl = (values[name] for name in ("open", "high", "low", "close"))
                         if hi < max(op, cl, lo) or lo > min(op, cl, hi):
@@ -126,8 +134,18 @@ def discover_auxiliary_assets(root: Path) -> dict[str, Any]:
                 state_files.append(str(current_path / name))
         if current_path != root and any(t in current_path.name.lower() for t in MINUTE_TOKENS):
             try:
-                count = sum(1 for p in current_path.iterdir() if p.is_file())
-                minute_dirs.append({"path": str(current_path), "direct_file_count": count})
+                nested_files = []
+                nested_dirs = []
+                for nested_root, nested_names, nested_names_files in os.walk(current_path):
+                    nested_dirs.extend(str(Path(nested_root) / name) for name in nested_names)
+                    nested_files.extend(str(Path(nested_root) / name) for name in nested_names_files)
+                minute_dirs.append({
+                    "path": str(current_path),
+                    "direct_file_count": sum(1 for p in current_path.iterdir() if p.is_file()),
+                    "recursive_file_count": len(nested_files),
+                    "subdirectory_count": len(nested_dirs),
+                    "sample_files": sorted(nested_files)[:5],
+                })
             except OSError as exc:
                 walk_errors.append(f"{current_path}: {exc}")
     universe_files = []
@@ -215,12 +233,14 @@ def main() -> int:
                 "optional_columns": item["optional_columns"],
                 "status_columns": item["status_columns"],
                 "quality": item["quality"],
+                "negative_volume_samples": item["negative_volume_samples"],
                 "missing_required_columns": item["missing_required_columns"],
                 "errors": item["errors"],
             }
             for board, item in report["daily_bars"].items()
         },
         "auxiliary_assets": report["auxiliary_assets"],
+        "data_root_top_level_entries": report["data_root_top_level_entries"],
     }
     print("R0_DETAIL_BEGIN")
     print(json.dumps(detail, ensure_ascii=False, indent=2))
