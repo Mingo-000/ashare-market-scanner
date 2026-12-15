@@ -1,6 +1,14 @@
 name: "06 量化研究｜策略优化"
 
 on:
+  push:
+    branches:
+      - research/strategy-optimization-runner
+    paths:
+      - ashare/research/optimization/ab_dynamic_v1.py
+      - ashare/research/optimization/daily_v3.py
+      - tests/unit/test_ab_dynamic_v1.py
+      - .github/workflows/strategy-optimization-research.yml
   workflow_dispatch:
     inputs:
       run_mode:
@@ -119,7 +127,7 @@ jobs:
           }
       - name: 执行隔离式策略迭代优化
         id: optimize
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'research' && inputs.confirm_research }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_mode == 'research' && inputs.confirm_research) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-r001]')) }}
         env:
           ASHARE_PARAMETER_SETS: "3000"
         run: |
