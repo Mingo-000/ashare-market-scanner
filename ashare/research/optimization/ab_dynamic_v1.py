@@ -318,11 +318,11 @@ def main():
         for model in MODEL_NAMES:
             print("阶段2/5：%s型基准与%d组参数搜索..."%(model,count),flush=True)
             base=_baseline_config(model)
+            model_events=[e for e in events if (e["a"] is not None if model=="A" else bool(e["b_states"]) if model=="B" else e["a"] is not None and bool(e["b_states"]))]
             baseline_train=[e for e in model_events if e["date"] in train_dates and _matches(e,base)]
             baseline_validation=[e for e in model_events if e["date"] in val_dates and _matches(e,base)]
             baseline_oos=[e for e in model_events if e["date"] in oos_dates and _matches(e,base)]
             pool=_candidate_pool(model,count,seed)
-            model_events=[e for e in events if (e["a"] is not None if model=="A" else bool(e["b_states"]) if model=="B" else e["a"] is not None and bool(e["b_states"]))]
             results=[]
             for ix,cfg in enumerate(pool,1):
                 matched=[e for e in model_events if e["date"] in train_dates and _matches(e,cfg)]
