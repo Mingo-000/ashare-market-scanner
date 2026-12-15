@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ashare.research.replay.execution import ExecutionModel, net_return_after_costs
+from ashare.research.replay.execution import ExecutionModel
 
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
 HORIZONS = (1, 2, 3, 5, 8, 10)
@@ -100,6 +100,7 @@ def candidate_pool(count: int, seed: int) -> list[dict]:
             "ret20_min": rng.choice([-5, 0, 3, 5, 8, 12, 18, 25]),
             "ma20_dev_min": rng.choice([-12, -8, -5, -2, 0, 2]),
             "ma20_dev_max": rng.choice([3, 6, 10, 15, 20, 30]),
+            "breakout_window": rng.choice([10, 20]),
             "breakout_min": rng.choice([-1, 0, 0.5, 1, 2, 3, 5]),
             "rebound_min": rng.choice([0, 1, 2, 3, 5, 8]),
             "volatility_max": rng.choice([2, 3, 4, 6, 8, 12]),
@@ -135,7 +136,8 @@ def signal_mask(d: dict, cfg: dict) -> np.ndarray:
         m &= (d["return_3d_pct"] >= cfg["ret3_min"]) & (d["return_3d_pct"] <= cfg["ret3_max"])
         m &= d["return_10d_pct"] >= cfg["ret10_min"]
     elif family == "breakout":
-        m = base & (d["breakout10_pct"] >= cfg["breakout_min"])
+        breakout_key = "breakout20_pct" if cfg["breakout_window"] == 20 else "breakout10_pct"
+        m = base & (d[breakout_key] >= cfg["breakout_min"])
         m &= d["return_1d_pct"] <= cfg["gap_max"] + 2
     elif family == "oversold_reversal":
         m = base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
