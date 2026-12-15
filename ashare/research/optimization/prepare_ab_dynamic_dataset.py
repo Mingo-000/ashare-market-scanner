@@ -28,7 +28,13 @@ VALIDATION_RATIO = 0.20
 def _make_time_splits(signal_dates: list[str]) -> dict[str, list[str]]:
     if len(signal_dates) < 60:
         raise RuntimeError("Insufficient matured signal sessions for train/validation/OOS")
-    splits = _make_time_splits(signal_dates)
+    train_end = int(len(signal_dates) * TRAIN_RATIO)
+    validation_end = int(len(signal_dates) * (TRAIN_RATIO + VALIDATION_RATIO))
+    splits = {
+        "train": signal_dates[:train_end],
+        "validation": signal_dates[train_end:validation_end],
+        "oos": signal_dates[validation_end:],
+    }
     flattened = splits["train"] + splits["validation"] + splits["oos"]
     if flattened != signal_dates or any(not splits[key] for key in splits):
         raise RuntimeError("Time partitions are empty, overlapping, or out of order")
@@ -220,13 +226,7 @@ def prepare(output_dir: str | Path | None = None) -> dict:
     signal_dates = dates[WARMUP_SESSIONS:-FORWARD_SESSIONS]
     if len(signal_dates) < 60:
         raise RuntimeError("Insufficient matured signal sessions for train/validation/OOS")
-    train_end = int(len(signal_dates) * TRAIN_RATIO)
-    validation_end = int(len(signal_dates) * (TRAIN_RATIO + VALIDATION_RATIO))
-    splits = {
-        "train": signal_dates[:train_end],
-        "validation": signal_dates[train_end:validation_end],
-        "oos": signal_dates[validation_end:],
-    }
+    splits = _make_time_splits(signal_dates)
     source_fingerprints = fingerprint_source_files(files_by_board)
     code_sha = os.getenv("ASHARE_CODE_SHA") or os.getenv("GITHUB_SHA") or "unknown"
     identity = {
