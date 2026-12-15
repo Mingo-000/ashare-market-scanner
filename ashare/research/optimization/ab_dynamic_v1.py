@@ -103,7 +103,8 @@ def _make_events(board_data, dates):
                             "days": len(post),
                             "drawdown_pct": (anchor_close-min(lows))/anchor_close*100,
                             "volume_decay": late/early if early else 999,
-                            "stop_volume_ratio": volume / (sum(post_vols)/len(post_vols)),
+                            "stop_volume_ratio": (_num(rows[i-1],"volume") or 0) / (sum(post_vols)/len(post_vols)),
+                            "stop_candle": _candle(rows[i-1]) or {},
                             "anchor_age": i-anchor_idx,
                         }
                 # B state facts for each possible stop/retest duration.
@@ -161,6 +162,8 @@ def _candidate_pool(model, count, seed):
             "drawdown_max_pct": rng.choice([12,16,20,25,30]),
             "volume_decay_max": rng.choice([.45,.55,.65,.75,.85]),
             "stop_volume_max": rng.choice([.25,.35,.45,.55,.65]),
+            "stop_range_max_pct": rng.choice([1.5,2.5,3.5,5.0]),
+            "stop_close_pos_min": rng.choice([.30,.40,.50,.60]),
             "confirm_volume_min": rng.choice([1.2,1.4,1.6,1.8,2.0,2.3]),
             "confirm_close_pos_min": rng.choice([.60,.68,.75,.82]),
             "confirm_body_min_pct": rng.choice([.5,1.0,1.5,2.0]),
@@ -196,7 +199,10 @@ def _matches(event, cfg):
     if event["volume_ratio"] < (cfg["A"] or cfg["B"])["confirm_volume_min"]:
         return False
     p = cfg["A"] or cfg["B"]
-    if c["close_pos"] < p["confirm_close_pos_min"] or c["body_pct"] < p["confirm_body_min_pct"]:
+    confirm_volume = max(cfg["A"].get("confirm_volume_min",0), cfg["B"].get("confirm_volume_min",0))
+    confirm_close = max(cfg["A"].get("confirm_close_pos_min",0), cfg["B"].get("confirm_close_pos_min",0))
+    confirm_body = max(cfg["A"].get("confirm_body_min_pct",0), cfg["B"].get("confirm_body_min_pct",0))
+    if event["volume_ratio"] < confirm_volume or c["close_pos"] < confirm_close or c["body_pct"] < confirm_body:
         return False
     if cfg["model"] in ("A","AB"):
         a, x = event["a"], cfg["A"]
@@ -206,7 +212,9 @@ def _matches(event, cfg):
                 a["anchor_age"] <= x["anchor_age_max"] and
                 x["drawdown_min_pct"] <= a["drawdown_pct"] <= x["drawdown_max_pct"] and
                 a["volume_decay"] <= x["volume_decay_max"] and
-                a["stop_volume_ratio"] <= x["stop_volume_max"]):
+                a["stop_volume_ratio"] <= x["stop_volume_max"] and
+                a["stop_candle"].get("range_pct",999) <= x["stop_range_max_pct"] and
+                a["stop_candle"].get("close_pos",0) >= x["stop_close_pos_min"]):
             return False
     if cfg["model"] in ("B","AB"):
         x = cfg["B"]
@@ -219,6 +227,12 @@ def _matches(event, cfg):
                 b["stop_close_pos"] >= x["stop_close_pos_min"]):
             return False
     return True
+
+
+def _baseline_config(model):
+    a={"anchor_age_max":25,"pullback_min_days":2,"pullback_max_days":10,"drawdown_min_pct":2,"drawdown_max_pct":30,"volume_decay_max":.85,"stop_volume_max":.65,"stop_range_max_pct":5.0,"stop_close_pos_min":.30,"confirm_volume_min":1.2,"confirm_close_pos_min":.60,"confirm_body_min_pct":.5}
+    b={"decline_days":5,"decline_min_pct":3,"retest_days":2,"retest_break_max_pct":3,"retest_volume_max":1.0,"stop_close_pos_min":.35,"confirm_volume_min":1.2,"confirm_close_pos_min":.60,"confirm_body_min_pct":.5}
+    return {"model":model,"A":a if model in ("A","AB") else {},"B":b if model in ("B","AB") else {}}
 
 
 def _metrics(events, dates):
@@ -303,8 +317,8 @@ def main():
                  "Portfolio capital allocation and overlapping positions are not represented by fixed-horizon event returns."]}
         for model in MODEL_NAMES:
             print("阶段2/5：%s型基准与%d组参数搜索..."%(model,count),flush=True)
-            base={"model":model,"A":{},"B":{}}
-            eligible=[e for e in events if e["date"] in train_dates and _matches(e,base)] if False else []
+            base=_baseline_config(model)
+            baseline_train=[e for e in events if e["date"] in train_dates and _matches(e,base)]
             pool=_candidate_pool(model,count,seed)
             results=[]
             for ix,cfg in enumerate(pool,1):
@@ -324,7 +338,7 @@ def main():
                 cfg={"model":model,"A":chosen["A"],"B":chosen["B"]}
                 oos=[e for e in events if e["date"] in oos_dates and _matches(e,cfg)]
                 mo=_metrics(oos,oos_dates)
-                summary["models"][model]={"baseline_train":_metrics([e for e in events if e["date"] in train_dates and _matches(e,base)],train_dates),
+                summary["models"][model]={"baseline_train":_metrics(baseline_train,train_dates),
                     "selected_parameters":cfg,"train":chosen["train"],"validation":chosen["validation"],"oos":mo,
                     "oos_objective":_objective(mo),"shortlist_size":len(shortlist)}
                 chosen_events=[e for e in events if _matches(e,cfg)]
