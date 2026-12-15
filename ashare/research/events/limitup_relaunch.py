@@ -221,7 +221,7 @@ def build_limitup_relaunch_events(
             is_st = _is_st(name)
             limit_price = _limit_price(previous_close, is_st) if previous_close else None
             is_limit_up = bool(
-                valid_session_count > 5 and limit_price is not None and round(close, 2) >= limit_price
+                valid_session_count > 5 and limit_price is not None and round(close, 2) == limit_price
             )
             closes.append(close)
             ma5 = sum(closes[-5:]) / 5 if len(closes) >= 5 else None
