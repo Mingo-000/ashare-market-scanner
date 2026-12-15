@@ -9,6 +9,7 @@ on:
       - "scripts/research/**"
       - "tests/unit/test_limitup_data_audit.py"
       - "tests/unit/test_research_foundation.py"
+      - "tests/unit/test_research_execution_safety.py"
       - "ashare/research/**"
       - "docs/task-ledgers/active/06-20261216-limitup-relaunch.md"
 
@@ -65,7 +66,7 @@ jobs:
         run: python -m unittest tests.unit.test_limitup_data_audit -v
 
       - name: Run existing research foundation regression tests
-        run: python -m unittest tests.unit.test_research_foundation -v
+        run: python -m unittest tests.unit.test_research_foundation tests.unit.test_research_execution_safety -v
 
       - name: Run read-only R0 historical data inventory
         run: python scripts/research/audit_limitup_data.py
