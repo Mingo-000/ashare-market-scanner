@@ -1,0 +1,176 @@
+"""Memory-bounded, board-at-a-time preparation for R001 dynamic A/B/AB research."""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import resource
+import time
+from pathlib import Path
+
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
+from ashare.research.optimization.ab_dynamic_v1 import BOARDS, _iter_events
+from ashare.research.runtime import fingerprint_source_files
+from ashare.storage.paths import research_root
+
+SCHEMA_VERSION = 1
+WARMUP_SESSIONS = 22
+FORWARD_SESSIONS = 10
+TRAIN_RATIO = 0.60
+VALIDATION_RATIO = 0.20
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _rss_peak_mb() -> float:
+    # Linux reports ru_maxrss in KiB; macOS reports bytes.
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(value / (1024 if os.name == "posix" else 1024 * 1024), 2)
+
+
+def _json_event(event: dict) -> tuple[dict, dict]:
+    feature = dict(event)
+    labels = feature.pop("forward")
+    states = feature.get("b_states", {})
+    feature["b_states"] = {
+        "%d:%d" % key: value for key, value in states.items()
+    }
+    return feature, {"date": event["date"], "board": event["board"],
+                     "code": event["code"], "forward": labels}
+
+
+def _write_board(board: str, dates: list[str], output: Path) -> dict:
+    frame = load_board_daily_bars(board)
+    if frame.empty:
+        raise RuntimeError("No daily rows for " + board)
+    required = {"date", "code", "open", "high", "low", "close", "volume"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise RuntimeError("%s missing columns: %s" % (board, sorted(missing)))
+
+    stocks: dict[str, dict[str, dict]] = {}
+    for row in frame.to_dict("records"):
+        code = str(row.get("code", "")).strip()
+        day = str(row.get("date", ""))[:10]
+        if not code or not day:
+            continue
+        stocks.setdefault(code, {})[day] = row
+
+    feature_path = output / (board + ".features.jsonl.gz")
+    label_path = output / (board + ".labels.jsonl.gz")
+    feature_tmp = feature_path.with_suffix(feature_path.suffix + ".tmp")
+    label_tmp = label_path.with_suffix(label_path.suffix + ".tmp")
+    count = 0
+    try:
+        with gzip.open(feature_tmp, "wt", encoding="utf-8", newline="\n") as features, \
+             gzip.open(label_tmp, "wt", encoding="utf-8", newline="\n") as labels:
+            for event in _iter_events({board: stocks}, dates, boards=(board,)):
+                feature, label = _json_event(event)
+                features.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+                labels.write(json.dumps(label, ensure_ascii=False, separators=(",", ":")) + "\n")
+                count += 1
+                if count % 10000 == 0:
+                    print("心跳 board=%s events=%d peak_rss_mb=%.2f" %
+                          (board, count, _rss_peak_mb()), flush=True)
+        feature_tmp.replace(feature_path)
+        label_tmp.replace(label_path)
+    except BaseException:
+        feature_tmp.unlink(missing_ok=True)
+        label_tmp.unlink(missing_ok=True)
+        raise
+    rows = len(frame)
+    stock_count = frame["code"].nunique()
+    del stocks, frame
+    return {
+        "board": board, "source_rows": int(rows), "stock_count": int(stock_count),
+        "event_count": count,
+        "features": {"path": feature_path.name, "sha256": _sha256(feature_path),
+                     "bytes": feature_path.stat().st_size},
+        "labels": {"path": label_path.name, "sha256": _sha256(label_path),
+                   "bytes": label_path.stat().st_size},
+        "peak_rss_mb_after_board": _rss_peak_mb(),
+    }
+
+
+def prepare(output_dir: str | Path | None = None) -> dict:
+    started = time.time()
+    start_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started))
+    output = Path(output_dir) if output_dir else research_root() / "prepared_dataset"
+    output.mkdir(parents=True, exist_ok=True)
+    manifest_path = output / "manifest.json"
+
+    files_by_board = {board: list_board_daily_files(board) for board in BOARDS}
+    date_sets = [set(files) for files in files_by_board.values()]
+    dates = sorted(set.intersection(*date_sets))
+    if len(dates) < 100:
+        raise RuntimeError("Need at least 100 common daily sessions; found %d" % len(dates))
+    signal_dates = dates[WARMUP_SESSIONS:-FORWARD_SESSIONS]
+    if len(signal_dates) < 60:
+        raise RuntimeError("Insufficient matured signal sessions for train/validation/OOS")
+    train_end = int(len(signal_dates) * TRAIN_RATIO)
+    validation_end = int(len(signal_dates) * (TRAIN_RATIO + VALIDATION_RATIO))
+    splits = {
+        "train": signal_dates[:train_end],
+        "validation": signal_dates[train_end:validation_end],
+        "oos": signal_dates[validation_end:],
+    }
+    source_fingerprints = fingerprint_source_files(files_by_board)
+    code_sha = os.getenv("ASHARE_CODE_SHA") or os.getenv("GITHUB_SHA") or "unknown"
+    identity = {
+        "schema_version": SCHEMA_VERSION, "code_sha": code_sha,
+        "source_fingerprints": source_fingerprints,
+        "date_range": [dates[0], dates[-1]],
+        "common_sessions": len(dates), "signal_sessions": len(signal_dates),
+        "splits": {key: [value[0], value[-1], len(value)] for key, value in splits.items()},
+    }
+    if manifest_path.exists():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if existing.get("identity") != identity:
+            raise RuntimeError("Existing prepared cache identity differs; refusing overwrite")
+        for board_info in existing.get("boards", []):
+            for kind in ("features", "labels"):
+                item = board_info[kind]
+                path = output / item["path"]
+                if not path.is_file() or _sha256(path) != item["sha256"]:
+                    raise RuntimeError("Existing cache integrity failure: " + str(path))
+        return existing
+
+    board_results = []
+    for index, board in enumerate(BOARDS, 1):
+        print("准备进度 board=%s (%d/%d) peak_rss_mb=%.2f" %
+              (board, index, len(BOARDS), _rss_peak_mb()), flush=True)
+        board_results.append(_write_board(board, dates, output))
+        print("板块完成 board=%s events=%d peak_rss_mb=%.2f" %
+              (board, board_results[-1]["event_count"], _rss_peak_mb()), flush=True)
+
+    finished = time.time()
+    manifest = {
+        "identity": identity, "boards": board_results,
+        "cache_format": "gzip-jsonl; features and forward labels are separate files",
+        "feature_schema_version": SCHEMA_VERSION,
+        "entry_convention": "signal-day-close",
+        "forward_label_horizons": [1, 3, 5, 10],
+        "runtime": {
+            "started_at_utc": start_iso,
+            "finished_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(finished)),
+            "elapsed_seconds": round(finished - started, 3),
+            "peak_rss_mb": _rss_peak_mb(), "exit_code": 0,
+        },
+    }
+    temporary = manifest_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(manifest_path)
+    print("数据准备完成 elapsed_seconds=%.2f peak_rss_mb=%.2f manifest=%s" %
+          (finished - started, _rss_peak_mb(), manifest_path), flush=True)
+    return manifest
+
+
+if __name__ == "__main__":
+    prepare()
