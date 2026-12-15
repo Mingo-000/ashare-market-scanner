@@ -318,16 +318,20 @@ def main():
         for model in MODEL_NAMES:
             print("阶段2/5：%s型基准与%d组参数搜索..."%(model,count),flush=True)
             base=_baseline_config(model)
-            baseline_train=[e for e in events if e["date"] in train_dates and _matches(e,base)]
+            baseline_train=[e for e in model_events if e["date"] in train_dates and _matches(e,base)]
+            baseline_validation=[e for e in model_events if e["date"] in val_dates and _matches(e,base)]
+            baseline_oos=[e for e in model_events if e["date"] in oos_dates and _matches(e,base)]
             pool=_candidate_pool(model,count,seed)
+            model_events=[e for e in events if (e["a"] is not None if model=="A" else bool(e["b_states"]) if model=="B" else e["a"] is not None and bool(e["b_states"]))]
             results=[]
             for ix,cfg in enumerate(pool,1):
-                matched=[e for e in events if e["date"] in train_dates and _matches(e,cfg)]
+                matched=[e for e in model_events if e["date"] in train_dates and _matches(e,cfg)]
                 mt=_metrics(matched,train_dates)
-                val=[e for e in events if e["date"] in val_dates and _matches(e,cfg)]
+                val=[e for e in model_events if e["date"] in val_dates and _matches(e,cfg)]
                 mv=_metrics(val,val_dates)
                 results.append({**cfg,"train":mt,"validation":mv,"train_objective":_objective(mt),"validation_objective":_objective(mv)})
                 if ix%100==0:
+                    _write_csv(out/(model+"_checkpoint.csv"),results)
                     print("%s型参数进度：%d/%d"%(model,ix,len(pool)),flush=True)
             results.sort(key=lambda x:(x["train_objective"],x["validation_objective"]),reverse=True)
             _write_csv(out/(model+"_all_candidates.csv"),results)
@@ -336,12 +340,14 @@ def main():
             chosen=shortlist[0] if shortlist else None
             if chosen:
                 cfg={"model":model,"A":chosen["A"],"B":chosen["B"]}
-                oos=[e for e in events if e["date"] in oos_dates and _matches(e,cfg)]
+                oos=[e for e in model_events if e["date"] in oos_dates and _matches(e,cfg)]
                 mo=_metrics(oos,oos_dates)
                 summary["models"][model]={"baseline_train":_metrics(baseline_train,train_dates),
+                    "baseline_validation":_metrics(baseline_validation,val_dates),
+                    "baseline_oos":_metrics(baseline_oos,oos_dates),
                     "selected_parameters":cfg,"train":chosen["train"],"validation":chosen["validation"],"oos":mo,
                     "oos_objective":_objective(mo),"shortlist_size":len(shortlist)}
-                chosen_events=[e for e in events if _matches(e,cfg)]
+                chosen_events=[e for e in model_events if _matches(e,cfg)]
                 _write_csv(sim/(model+"_selected_signal_events.csv"),[
                     {"date":e["date"],"board":e["board"],"code":e["code"],"name":e["name"],"entry_close":e["close"],**e["forward"]}
                     for e in chosen_events])
