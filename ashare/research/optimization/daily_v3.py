@@ -94,7 +94,10 @@ def load():
             stocks[code][day]=r
         board_data[board]=stocks
     common=sorted(set.intersection(*date_sets))
-    return board_data,select_common_sessions(common),fingerprint_source_files(source_files)
+    if len(common)<120:
+        raise RuntimeError("Need at least 120 common trading dates, found %d"%len(common))
+    # R001 uses the complete available common daily-bar history, not a 120-session cap.
+    return board_data,common,fingerprint_source_files(source_files)
 
 def build_context(board_data,dates):
     return build_market_context(board_data,dates)
