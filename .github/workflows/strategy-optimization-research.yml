@@ -91,7 +91,8 @@ jobs:
           python --version
           python -c "import sys; assert sys.version_info[:2] == (3, 11), sys.version"
           python -m py_compile \
-            ashare/research/optimization/daily_v3.py \
+            ashare/research/optimization/daily_v3.py \\
+            ashare/research/optimization/ab_dynamic_v1.py \\
             ashare/research/backtest/daily_v3.py \
             ashare/research/replay/execution.py \
             ashare/research/replay/exit_policies.py \
@@ -122,18 +123,15 @@ jobs:
           ASHARE_PARAMETER_SETS: "3000"
         run: |
           set -uo pipefail
-          for iteration in 1 2; do
-            export ASHARE_SEARCH_SEED="$((GITHUB_RUN_ID * 10 + iteration))"
-            echo "## R001 第 ${iteration}/2 轮迭代" >> "$GITHUB_STEP_SUMMARY"
-            echo "搜索种子：${ASHARE_SEARCH_SEED}；每种执行路径搜索 3,000 组候选参数。" >> "$GITHUB_STEP_SUMMARY"
-            python -m ashare.research.optimization.daily_v3 2>&1 | tee "$ASHARE_RESEARCH_ROOT/iteration_${iteration}.log"
-            status=${PIPESTATUS[0]}
-            if [ "$status" -ne 0 ]; then
-              echo "第 ${iteration} 轮优化失败，退出代码：${status}。" >> "$GITHUB_STEP_SUMMARY"
-              exit "$status"
-            fi
-          done
-          echo "两轮策略优化均已完成。" >> "$GITHUB_STEP_SUMMARY"
+          export ASHARE_SEARCH_SEED="$((GITHUB_RUN_ID * 10 + 1))"
+          echo "R001动态A/B/AB模型；每个模型搜索 ${ASHARE_PARAMETER_SETS:-3000} 组候选参数。" >> "$GITHUB_STEP_SUMMARY"
+          python -m ashare.research.optimization.ab_dynamic_v1 2>&1 | tee "$ASHARE_RESEARCH_ROOT/r001_dynamic_ab.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "R001动态模型研究失败，退出代码：${status}。" >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          echo "R001动态A/B/AB研究完成。" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 保存研究诊断日志
         if: ${{ always() }}
