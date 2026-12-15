@@ -6,7 +6,8 @@ from pathlib import Path
 import pandas as pd
 
 from ashare.research.optimization.prepare_ab_dynamic_dataset import (
-    _json_event, _load_board_stock_rows,
+    _artifact_info, _json_event, _load_board_stock_rows,
+    _make_time_splits, _verify_board_artifacts,
 )
 
 
@@ -64,6 +65,33 @@ class PrepareDynamicDatasetTests(unittest.TestCase):
             self.assertEqual(set(stocks), {"sh.600001"})
             self.assertEqual(set(stocks["sh.600001"]), {"2026-01-01", "2026-01-02"})
             self.assertEqual(stocks["sh.600001"]["2026-01-01"]["volume"], 100)
+
+
+    def test_time_splits_are_ordered_disjoint_and_cover_all_signal_dates(self):
+        dates = ["session-%03d" % i for i in range(100)]
+        splits = _make_time_splits(dates)
+        self.assertEqual(splits["train"], dates[:60])
+        self.assertEqual(splits["validation"], dates[60:80])
+        self.assertEqual(splits["oos"], dates[80:])
+        self.assertEqual(splits["train"] + splits["validation"] + splits["oos"], dates)
+        self.assertTrue(set(splits["train"]).isdisjoint(splits["validation"]))
+        self.assertTrue(set(splits["validation"]).isdisjoint(splits["oos"]))
+        self.assertTrue(set(splits["train"]).isdisjoint(splits["oos"]))
+
+    def test_partition_artifact_integrity_fails_closed_on_corruption(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            board = {"partitions": {}}
+            for split in ("train", "validation", "oos"):
+                board["partitions"][split] = {}
+                for kind in ("features", "labels"):
+                    path = root / ("%s.%s.gz" % (split, kind))
+                    path.write_bytes(b"valid")
+                    board["partitions"][split][kind] = _artifact_info(path)
+            _verify_board_artifacts(board, root)
+            (root / "oos.labels.gz").write_bytes(b"corrupt")
+            with self.assertRaisesRegex(RuntimeError, "Cache integrity failure"):
+                _verify_board_artifacts(board, root)
 
 
 if __name__ == "__main__":
