@@ -160,28 +160,32 @@ jobs:
             const result = process.env.OPTIMIZATION_RESULT;
             const status = result === 'success' ? 'SUCCEEDED' : result === 'failure' ? 'FAILED' : 'NOT RUN';
             const body = [
-              '# R001 Research Dashboard', '',
-              '> Automatically updated by the isolated research workflow. This dashboard reports workflow state; it does not imply that A/B-specific strategy validation is complete.', '',
-              '## Latest run', '',
-              '| Field | Value |', '|---|---|',
-              '| Status | ' + status + ' |',
-              '| Run | [' + process.env.GITHUB_RUN_ID + '](' + process.env.RUN_LINK + ') |',
-              '| Source commit | \`' + process.env.SOURCE_SHA + '\` |',
-              '| Updated (UTC) | ' + new Date().toISOString() + ' |',
-              '| Search design | 2 iterations per run; 3,000 candidates per execution path per iteration |',
-              '| Candidate retention | Full candidate CSV per path, per experiment |', '',
-              '## Strategy research status', '',
-              '| Workstream | Status |', '|---|---|',
-              '| Existing generic daily_v3 optimizer | ' + status + ' |',
-              '| Dedicated A-pattern (limit-up → contraction → low-volume doji → expansion) | NOT IMPLEMENTED |',
-              '| Dedicated B-pattern (decline → first stabilization → pullback → second expansion) | NOT IMPLEMENTED |',
-              '| Rolling-window / parameter sensitivity / regime stress tests | NOT YET INTEGRATED INTO THIS RUN |',
-              '| Independent OOS verification for dedicated A/B models | NOT RUN |', '',
-              '## Interpretation', '',
-              '- A failed run is not a strategy result. Inspect the linked run logs and per-run research directory.',
-              '- Generic A/B tags in the legacy adapter are not equivalent to the dedicated pattern definitions above.',
-              '- No formal parameters are changed by this workflow.', ''
-            ].join('\n');
+              '# R001｜A型、B型与AB型策略研究看板', '',
+              '> 本页面由专项研究工作流自动更新。工作流成功不代表A/B策略已经通过历史验证。', '',
+              '## 一、最近一次运行', '',
+              '| 项目 | 结果 |', '|---|---|',
+              '| 最近一次运行状态 | ' + status + ' |',
+              '| 工作流运行记录 | [查看本次运行](' + process.env.RUN_LINK + ') |',
+              '| 代码版本 | ' + process.env.SOURCE_SHA + ' |',
+              '| 更新时间（UTC） | ' + new Date().toISOString() + ' |',
+              '| 当前搜索设置 | 每轮2次迭代；每种执行路径每轮3,000组候选 |',
+              '| 候选结果保存 | 每种执行路径保存完整候选CSV |',
+              '| 正式参数 | 不修改 |', '',
+              '## 二、A/B/AB专项研究进度', '',
+              '| 研究方向 | 定义 | 状态 |', '|---|---|---|',
+              '| A型 | 涨停启动→连续缩量回落→极低量十字星或止跌K线→放量阳线确认 | 待建立专项模型 |',
+              '| B型 | 连续下跌→初次止跌→1至3日回踩检验→二次放量启动 | 待建立专项模型 |',
+              '| AB型 | 同一观察窗口同时满足A型和B型核心条件 | 待建立专项模型 |',
+              '| 通用 daily_v3 优化器 | 现有通用参数搜索 | ' + status + ' |',
+              '| 时间顺序训练、验证及样本外测试 | 专项模型按时间先后划分 | 待接入 |',
+              '| 滚动窗口、参数敏感性、市场环境及成本测试 | 专项模型稳定性验证 | 待接入 |',
+              '| A/B专项样本外报告 | 独立收益、胜率、盈亏比、最大回撤 | 尚未运行 |', '',
+              '## 三、结果解释', '',
+              '- 工作流失败不代表策略亏损，也不能作为策略有效性的证据。',
+              '- 通用旧版A/B标签不等同于本项目定义的A型、B型形态。',
+              '- 候选参数排名不等于最终推荐；必须通过时间顺序样本外和稳健性验证。',
+              '- 不修改正式参数，不合并到main，不触发正式生产任务。', ''
+            ].join('\\n');
             let sha;
             try {
               const existing = await github.rest.repos.getContent({owner: context.repo.owner, repo: context.repo.repo, path, ref: context.ref.replace('refs/heads/','')});
