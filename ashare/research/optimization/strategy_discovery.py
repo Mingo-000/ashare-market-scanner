@@ -217,15 +217,24 @@ def metrics(d: dict, mask: np.ndarray, horizon: int) -> dict:
 
 
 def objective(m: dict, *, validation: bool = False) -> float:
+    """Conservative event-level ranking; never interpret event DD as account DD."""
     min_signals, min_days = (15, 5) if validation else (40, 12)
+    median = m.get("median_net_pct")
+    win_rate = m.get("win_rate_pct")
     if (m["signals"] < min_signals or m["trade_days"] < min_days
             or m["mean_net_pct"] is None or m["mean_net_pct"] <= 0
+            or median is None or median <= 0
+            or win_rate is None or win_rate < 50
             or (m["profit_factor"] or 0) <= 1):
         return -999.0
     pf = min(m["profit_factor"] or 0, 5)
-    return (m["mean_net_pct"] + 0.25 * (pf - 1)
-            + 0.01 * ((m["win_rate_pct"] or 0) - 50)
-            - 0.04 * abs(m["event_drawdown_pct"] or 0))
+    # Median and win rate prevent a small number of extreme winners from
+    # dominating. The event-DD penalty is deliberately modest because this
+    # statistic is based on daily mean event returns, not account NAV.
+    return (m["mean_net_pct"] + 0.20 * (pf - 1)
+            + 0.015 * (win_rate - 50)
+            + 0.10 * median
+            - 0.01 * abs(m["event_drawdown_pct"] or 0))
 
 
 def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
@@ -326,7 +335,7 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
             {"fold": i, "start": str(block[0]), "end": str(block[-1]), "sessions": len(block)}
             for i, block in enumerate(date_blocks, 1)
         ],
-        "selection_policy": "Top 200 by train objective, then validation objective; no OOS information used.",
+        "selection_policy": "Top 200 by robust train objective; requires positive train/validation mean and median, win rate >=50%, PF>1, and minimum sample gates; no OOS information used.",
     }
     (output / "strategy_discovery_diagnostics.json").write_text(
         json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")

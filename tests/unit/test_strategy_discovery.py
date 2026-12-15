@@ -2,7 +2,7 @@ import unittest
 import numpy as np
 
 from ashare.research.optimization.strategy_discovery import (
-    HORIZONS, candidate_pool, metrics, signal_mask, _net_returns,
+    HORIZONS, candidate_pool, metrics, signal_mask, _net_returns, objective,
 )
 
 
@@ -84,6 +84,18 @@ class StrategyDiscoveryTests(unittest.TestCase):
         net = _net_returns(gross)
         self.assertLess(net[0], gross[0])
         self.assertLess(net[1], gross[1])
+
+    def test_objective_requires_positive_median_and_majority_win_rate(self):
+        metrics_ok = {
+            "signals": 60, "trade_days": 20, "mean_net_pct": 0.8,
+            "median_net_pct": 0.3, "win_rate_pct": 55.0,
+            "profit_factor": 1.3, "event_drawdown_pct": -25.0,
+        }
+        self.assertGreater(objective(metrics_ok), -900)
+        bad_median = dict(metrics_ok, median_net_pct=-0.1)
+        self.assertEqual(objective(bad_median), -999.0)
+        bad_win_rate = dict(metrics_ok, win_rate_pct=49.9)
+        self.assertEqual(objective(bad_win_rate), -999.0)
 
     def test_metrics_reports_event_drawdown_and_trade_days(self):
         result = metrics(self.data, np.ones(6, dtype=bool), 5)
