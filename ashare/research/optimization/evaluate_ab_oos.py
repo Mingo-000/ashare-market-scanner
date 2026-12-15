@@ -1,4 +1,4 @@
-"""Independent OOS evaluation after all A/B/AB selections are frozen."""
+"""Independent OOS evaluation after all A/B selections are frozen."""
 from __future__ import annotations
 import json, os, time
 from pathlib import Path
@@ -10,7 +10,7 @@ def main():
     out=Path(os.environ["ASHARE_R001_OUTPUT_ROOT"])
     oos=_load_partition(root,"oos")
     report={"evaluation":"independent_out_of_sample","entry":"signal_day_close","models":{}}
-    for model in ("A","B","AB"):
+    for model in ("A","B"):
         p=out/f"{model}_selected.json"
         result=json.loads(p.read_text(encoding="utf-8"))
         chosen=result.get("selected")
