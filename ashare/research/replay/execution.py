@@ -16,14 +16,21 @@ class ExecutionModel:
         if self.slippage_bps < 0 or min(self.commission_rate, self.stamp_duty_rate, self.transfer_rate) < 0: raise ValueError("costs cannot be negative")
         if not 0 < self.max_participation_rate <= 1: raise ValueError("participation rate must be in (0, 1]")
 
+def _flag(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
 def assess_daily_fill(signal_date: str, entry_date: str, row: Mapping[str, Any] | None, *, board: str, side: str = "BUY", t_plus_one: bool = True, model: ExecutionModel | None = None, quantity: float = 1.0) -> dict[str, Any]:
     model = model or ExecutionModel()
     if side not in {"BUY", "SELL"}: raise ValueError("side must be BUY or SELL")
     if quantity <= 0: raise ValueError("quantity must be positive")
     if row is None: return {"status":"NO_FILL","reason":"missing_execution_bar","fill_price":None,"quantity":0.0,"model":asdict(model)}
-    if flag(row.get("is_delisted")) or status == "DELISTED":
+    status = str(row.get("status") or row.get("listing_status") or "").strip().upper()
+    if _flag(row.get("is_delisted")) or status in {"DELISTED", "DELIST", "退市"}:
         return {"status":"NO_FILL","reason":"delisted","fill_price":None,"quantity":0.0,"model":asdict(model)}
-    if flag(row.get("corporate_action")):
+    if _flag(row.get("corporate_action")) or _flag(row.get("has_corporate_action")):
         return {"status":"NO_FILL","reason":"corporate_action_review_required","fill_price":None,"quantity":0.0,"model":asdict(model)}
     def number(k):
         try:
