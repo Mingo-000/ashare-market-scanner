@@ -15,6 +15,8 @@ on:
       - "tests/unit/test_research_foundation.py"
       - "tests/unit/test_research_execution_safety.py"
       - "tests/unit/test_limitup_relaunch_events.py"
+      - "scripts/research/analyze_limitup_events.py"
+      - "tests/unit/test_limitup_relaunch_analysis.py"
 
 permissions:
   contents: read
@@ -40,6 +42,7 @@ jobs:
       ASHARE_UNIVERSE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_RESEARCH_ROOT: ${{ format('{0}/limitup-consolidation-relaunch', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) }}
       ASHARE_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      ASHARE_SOURCE_EVENT_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
@@ -79,3 +82,9 @@ jobs:
 
       - name: Build provisional R1 event sample library
         run: python -m scripts.research.run_limitup_event_study
+
+      - name: Run R2 feature-analysis unit tests
+        run: python -m unittest tests.unit.test_limitup_relaunch_analysis -v
+
+      - name: Run provisional R2 MA10, volume and startup-signal analysis
+        run: python -m scripts.research.analyze_limitup_events
