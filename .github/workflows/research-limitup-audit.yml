@@ -6,12 +6,15 @@ on:
       - research/limitup-consolidation-relaunch
     paths:
       - ".github/workflows/research-limitup-audit.yml"
-      - "scripts/research/**"
+      - "scripts/research/audit_limitup_data.py"
+      - "scripts/research/run_limitup_event_study.py"
+      - "ashare/research/events/limitup_relaunch.py"
+      - "ashare/research/replay/execution.py"
+      - "ashare/research/replay/exit_policies.py"
       - "tests/unit/test_limitup_data_audit.py"
       - "tests/unit/test_research_foundation.py"
       - "tests/unit/test_research_execution_safety.py"
       - "tests/unit/test_limitup_relaunch_events.py"
-      - "ashare/research/**"
 
 permissions:
   contents: read
