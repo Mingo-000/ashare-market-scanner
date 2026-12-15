@@ -188,7 +188,9 @@ def metrics(d: dict, mask: np.ndarray, horizon: int) -> dict:
 
 def objective(m: dict, *, validation: bool = False) -> float:
     min_signals, min_days = (15, 5) if validation else (40, 12)
-    if m["signals"] < min_signals or m["trade_days"] < min_days or m["mean_net_pct"] is None:
+    if (m["signals"] < min_signals or m["trade_days"] < min_days
+            or m["mean_net_pct"] is None or m["mean_net_pct"] <= 0
+            or (m["profit_factor"] or 0) <= 1):
         return -999.0
     pf = min(m["profit_factor"] or 0, 5)
     return (m["mean_net_pct"] + 0.25 * (pf - 1)
@@ -258,7 +260,11 @@ def evaluate_oos(root: Path, output: Path) -> dict:
         horizon_sensitivity = {
             str(h): metrics(oos, mask, h) for h in HORIZONS
         }
+        oos_pass = (result["signals"] >= 15 and result["trade_days"] >= 5
+                    and result["mean_net_pct"] is not None and result["mean_net_pct"] > 0
+                    and (result["profit_factor"] or 0) > 1)
         report = {"status": "EVALUATED", "selected_config": cfg, "selected_horizon_oos": result,
+                  "oos_event_screen_pass": oos_pass,
                   "same_entry_rule_horizon_sensitivity_oos": horizon_sensitivity,
                   "selection_source": "train plus validation only",
                   "execution_cost_model": COST_MODEL.__dict__,
