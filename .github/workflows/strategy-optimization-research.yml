@@ -60,6 +60,7 @@ jobs:
       ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
       ASHARE_R001_OUTPUT_ROOT: ${{ format('{0}/optimization', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id)) }}
       ASHARE_PARAMETER_SETS: "3000"
+      ASHARE_SEARCH_SEED: "20261216"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
@@ -173,12 +174,6 @@ jobs:
           set -euo pipefail
           python -m ashare.research.optimization.staged_ab_optimizer --model B
 
-      - name: 执行 AB 型 3,000 组联合参数搜索
-        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
-        run: |
-          set -euo pipefail
-          python -m ashare.research.optimization.staged_ab_optimizer --model AB
-
       - name: 冻结参数后执行独立 OOS 评估
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
         run: |
@@ -188,7 +183,7 @@ jobs:
       - name: 暂停旧版单体优化入口
         if: ${{ always() }}
         run: |
-          echo "旧版单进程A/B/AB优化已暂停。分阶段缓存、单模型优化与独立评估实现并通过验证前，不允许启动历史参数搜索。" >> "$GITHUB_STEP_SUMMARY"
+          echo "旧版单进程A/B优化已暂停。分阶段缓存、单模型优化与独立评估实现并通过验证前，不允许启动历史参数搜索。" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 保存研究诊断日志
         if: ${{ always() }}
@@ -212,7 +207,7 @@ jobs:
             const result = process.env.OPTIMIZATION_RESULT;
             const status = result === 'success' ? 'SUCCEEDED' : result === 'failure' ? 'FAILED' : 'NOT RUN';
             const body = [
-              '# R001｜A型、B型与AB型策略研究看板', '',
+              '# R001｜A型与B型独立策略研究看板', '',
               '> 本页面由专项研究工作流自动更新。工作流成功不代表A/B策略已经通过历史验证。', '',
               '## 一、最近一次运行', '',
               '| 项目 | 结果 |', '|---|---|',
@@ -223,12 +218,11 @@ jobs:
               '| 当前搜索设置 | 每轮2次迭代；每种执行路径每轮3,000组候选 |',
               '| 候选结果保存 | 每种执行路径保存完整候选CSV |',
               '| 正式参数 | 不修改 |', '',
-              '## 二、A/B/AB专项研究进度', '',
+              '## 二、A/B独立策略研究进度', '',
               '| 研究方向 | 定义 | 状态 |', '|---|---|---|',
               '| A型 | 涨停锚点→缩量回落→低量止跌K→放量阳线确认 | 已实现研究状态机；待云端回测 |',
               '| B型 | 连续下跌→初次止跌→1至3日回踩检验→二次放量启动 | 已实现研究状态机；待云端回测 |',
-              '| AB型 | 同一信号日同时满足A/B独立状态机 | 已实现联合条件；待云端回测 |',
-              '| 动态 A/B/AB 优化器 | 全历史日线；每模型3,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
+              '| 动态 A/B 优化器 | 全历史日线；A、B各3,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
               '| 时间顺序训练、验证及样本外测试 | 60%/20%/20%时间切分 | 已接入；待云端执行 |',
               '| 市场环境参数 | 本轮按用户要求不纳入 | 不执行 |',
               '| A/B专项样本外报告 | 独立收益、胜率、盈亏比、最大回撤 | 尚未运行 |', '',
