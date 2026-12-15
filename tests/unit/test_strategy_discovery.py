@@ -65,6 +65,9 @@ class StrategyDiscoveryTests(unittest.TestCase):
             "prev_volume_max": 0.9, "recent_shrink_max": 0.9,
             "prev_volume_min": 1.2, "reclaim_min": 3,
         }
+        # The dry-up/reclaim family requires a five-session pullback; the
+        # shared fixture's default +3% return is intentionally unsuitable.
+        self.data["return_5d_pct"] = np.asarray([-6.0] * 6)
         self.assertTrue(signal_mask(self.data, cfg).all())
 
     def test_support_reclaim_allows_undercut_of_previous_low(self):
