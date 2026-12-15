@@ -243,9 +243,93 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
             print(f"strategy discovery progress {i}/{count}", flush=True)
     rows.sort(key=lambda x: (x["train_objective"], x["validation_objective"]), reverse=True)
     train_viable = [x for x in rows if x["train_objective"] > -900]
-    shortlist = sorted(train_viable[:200], key=lambda x: x["validation_objective"], reverse=True)
-    shortlist = [x for x in shortlist if x["validation_objective"] > -900]
+    # Count validation survivors across every train-viable candidate. The
+    # selection shortlist remains capped by train rank to limit selection bias.
+    validation_viable_all = [x for x in train_viable if x["validation_objective"] > -900]
+    selection_universe = train_viable[:200]
+    shortlist = sorted(
+        [x for x in selection_universe if x["validation_objective"] > -900],
+        key=lambda x: x["validation_objective"], reverse=True,
+    )
     chosen = shortlist[0] if shortlist else None
+
+    # Diagnose why candidates fail validation instead of loosening gates blindly.
+    failure_counts = Counter()
+    family_diagnostics = {}
+    for family in FAMILIES:
+        members = [x for x in train_viable if x["config"]["family"] == family]
+        viable = [x for x in members if x["validation_objective"] > -900]
+        best = max(members, key=lambda x: x["validation_objective"], default=None)
+        family_diagnostics[family] = {
+            "train_viable_candidates": len(members),
+            "validation_viable_candidates": len(viable),
+            "best_validation_objective": best["validation_objective"] if best else None,
+            "best_validation_metrics": best["validation"] if best else None,
+            "best_candidate_config": best["config"] if best else None,
+        }
+    for candidate in train_viable:
+        m = candidate["validation"]
+        if m["signals"] < 15:
+            failure_counts["insufficient_signals"] += 1
+        if m["trade_days"] < 5:
+            failure_counts["insufficient_trade_days"] += 1
+        if m["mean_net_pct"] is None or m["mean_net_pct"] <= 0:
+            failure_counts["non_positive_mean_return"] += 1
+        if (m["profit_factor"] or 0) <= 1:
+            failure_counts["profit_factor_not_above_1"] += 1
+
+    # Split validation chronologically into three non-overlapping subperiods.
+    # These are stability diagnostics only; they do not change selection.
+    validation_dates = np.asarray(sorted(set(validation["date"].tolist())), dtype=object)
+    date_blocks = [x for x in np.array_split(validation_dates, 3) if len(x)]
+    fold_diagnostics = []
+    for candidate in train_viable[:200]:
+        cfg = candidate["config"]
+        fold_metrics = []
+        for fold_index, block in enumerate(date_blocks, 1):
+            mask = np.isin(validation["date"], block) & signal_mask(validation, cfg)
+            fold_metrics.append({
+                "fold": fold_index,
+                "date_start": str(block[0]),
+                "date_end": str(block[-1]),
+                "metrics": metrics(validation, mask, cfg["holding_days"]),
+            })
+        fold_diagnostics.append({
+            "candidate": candidate["candidate"],
+            "config": cfg,
+            "folds": fold_metrics,
+            "positive_all_folds": all(
+                item["metrics"]["signals"] >= 5
+                and item["metrics"]["trade_days"] >= 2
+                and item["metrics"]["mean_net_pct"] is not None
+                and item["metrics"]["mean_net_pct"] > 0
+                and (item["metrics"]["profit_factor"] or 0) > 1
+                for item in fold_metrics
+            ),
+        })
+    diagnostics = {
+        "candidate_count": len(rows),
+        "train_viable_count": len(train_viable),
+        "validation_viable_count_all_train_viable": len(validation_viable_all),
+        "validation_viable_count_selection_universe": len(shortlist),
+        "validation_failure_reason_counts_non_exclusive": dict(failure_counts),
+        "family_diagnostics": family_diagnostics,
+        "top_validation_candidates": [
+            {"candidate": x["candidate"], "config": x["config"],
+             "train": x["train"], "validation": x["validation"],
+             "train_objective": x["train_objective"],
+             "validation_objective": x["validation_objective"]}
+            for x in sorted(train_viable, key=lambda x: x["validation_objective"], reverse=True)[:30]
+        ],
+        "validation_subperiod_diagnostics_top200_train_ranked": fold_diagnostics,
+        "validation_date_blocks": [
+            {"fold": i, "start": str(block[0]), "end": str(block[-1]), "sessions": len(block)}
+            for i, block in enumerate(date_blocks, 1)
+        ],
+        "selection_policy": "Top 200 by train objective, then validation objective; no OOS information used.",
+    }
+    (output / "strategy_discovery_diagnostics.json").write_text(
+        json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
     csv_path = output / "strategy_discovery_candidates.csv"
     with csv_path.open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.DictWriter(stream, fieldnames=("candidate", "config", "train", "validation",
@@ -258,7 +342,9 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
     horizon_counts = Counter(str(x["config"]["holding_days"]) for x in shortlist)
     result = {
         "candidate_count": len(rows), "train_viable_count": len(train_viable),
-        "validation_viable_count": len(shortlist), "shortlist_family_counts": dict(family_counts),
+        "validation_viable_count": len(validation_viable_all),
+        "validation_viable_count_selection_universe": len(shortlist),
+        "shortlist_family_counts": dict(family_counts),
         "shortlist_horizon_counts": dict(horizon_counts), "selected": chosen,
         "execution_cost_model": COST_MODEL.__dict__,
         "entry_convention": "signal-day-close proxy; signal uses only data available through that close",
