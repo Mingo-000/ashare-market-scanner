@@ -151,6 +151,7 @@
 
 ## 6. 执行记录
 - 2026-12-16：用户明确授权本对话创建专项分支并立即开始研究；创建research/limitup-consolidation-relaunch，基于main创建成功。
+- 2026-12-16：新增分支专用R0审计Workflow和只读数据清查脚本。首次Actions Run #1（49593677093）在bootstrap阶段因workflow表达式误带反斜杠导致code_ref不匹配而失败，未进入审计步骤、未读取或写入市场数据；已修正表达式，等待下一次分支push触发复测。
 - 2026-12-16：已核对main中的docs/README.md、06领域台账、Research架构、02数据工程台账、任务台账模板及存储/Runner规范；Research架构定义12个业务模块，本台账将其固定为本策略12条研究主线。
 - GitHub compare_commits（main...research/limitup-consolidation-relaunch）确认main基线及merge-base均为a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e；专项分支相对main ahead 1、behind 0，唯一提交为本任务台账创建提交1d4fce987edb89d516f0b947c69ca54c9b7d78e0。
 - 当前状态：R0数据审计待执行；分钟数据覆盖、历史股票状态、退市样本、停复牌和公司行为完整性尚未确认；无回测结果、无盈利结论。
