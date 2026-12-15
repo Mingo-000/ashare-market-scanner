@@ -10,7 +10,7 @@
 - 开发分支：research/strategy-optimization-runner
 - PR：暂无
 - 涉及文件/资产：ashare/research/optimization/ab_dynamic_v1.py；新增分阶段研究模块；.github/workflows/strategy-optimization-research.yml；tests/unit；docs/R001_RESEARCH_DASHBOARD.md
-- 当前分支SHA：待本轮最终核验
+- 当前分支SHA：0affd8daacedcc3d6c63a8abfa17a9bb835fd16e
 
 ## 1. 目标与非目标
 
@@ -24,8 +24,8 @@
 
 ## 3. 验收标准
 
-1. 普通push不触发研究Workflow；必须显式workflow_dispatch。
-2. 准备阶段按交易日时间切分训练/验证/OOS，产出可校验的磁盘特征缓存和manifest；退出时不保留全量行情对象。
+1. push仅限专项分支及研究代码/测试/Workflow路径；普通push只执行编译与离线测试。带有`[r001-prepare-data]`的专项提交在验证通过后启动数据准备；手动入口仍支持显式`prepare_data`。
+2. 准备阶段逐交易日CSV读取、按板块处理，按时间切分训练/验证/OOS，分别产出gzip JSONL特征/标签文件和校验manifest；进程退出释放行情对象。
 3. A/B/AB各自独立Job/阶段，顺序运行，每模型3,000候选；每10组心跳，每100组checkpoint，支持恢复。
 4. 每阶段记录开始/结束、耗时、进度、峰值RSS、输入/输出指纹、退出码。
 5. 任一阶段失败/超阈值时停止，不自动推进后续阶段。
