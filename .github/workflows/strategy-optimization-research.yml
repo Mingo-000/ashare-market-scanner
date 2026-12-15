@@ -57,6 +57,9 @@ jobs:
       ASHARE_SIMULATIONS_ROOT: ${{ format('{0}/runtime/simulations/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
       ASHARE_CODE_SHA: ${{ github.sha }}
       ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_R001_OUTPUT_ROOT: ${{ format('{0}/optimization', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id)) }}
+      ASHARE_PARAMETER_SETS: "3000"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
@@ -106,6 +109,8 @@ jobs:
             ashare/research/optimization/daily_v3.py \
             ashare/research/optimization/ab_dynamic_v1.py \
             ashare/research/optimization/prepare_ab_dynamic_dataset.py \
+            ashare/research/optimization/staged_ab_optimizer.py \
+            ashare/research/optimization/evaluate_ab_oos.py \
             ashare/research/backtest/daily_v3.py \
             ashare/research/replay/execution.py \
             ashare/research/replay/exit_policies.py \
@@ -154,6 +159,31 @@ jobs:
                       assert path.is_file() and path.stat().st_size == item["bytes"]
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
           PY
+
+      - name: 执行 A 型 3,000 组参数搜索
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
+        run: |
+          set -euo pipefail
+          test -s "$ASHARE_PREPARED_DATASET_ROOT/manifest.json"
+          python -m ashare.research.optimization.staged_ab_optimizer --model A
+
+      - name: 执行 B 型 3,000 组参数搜索
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
+        run: |
+          set -euo pipefail
+          python -m ashare.research.optimization.staged_ab_optimizer --model B
+
+      - name: 执行 AB 型 3,000 组联合参数搜索
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
+        run: |
+          set -euo pipefail
+          python -m ashare.research.optimization.staged_ab_optimizer --model AB
+
+      - name: 冻结参数后执行独立 OOS 评估
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
+        run: |
+          set -euo pipefail
+          python -m ashare.research.optimization.evaluate_ab_oos
 
       - name: 暂停旧版单体优化入口
         if: ${{ always() }}
