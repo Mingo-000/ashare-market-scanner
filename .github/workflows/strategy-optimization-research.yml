@@ -9,7 +9,7 @@ on:
       - "ashare/research/optimization/**"
       - "ashare/research/replay/**"
       - "ashare/storage/paths.py"
-      - "tests/unit/test_ab_dynamic_dataset.py"
+      - "tests/unit/test_prepare_ab_dynamic_dataset.py"
       - "tests/unit/test_ab_dynamic_v1.py"
       - "tests/unit/test_optimizer_ab_integration.py"
       - "tests/unit/test_storage_paths.py"
