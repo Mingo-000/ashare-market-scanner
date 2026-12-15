@@ -120,31 +120,40 @@ jobs:
           }
       - name: Run iterative isolated strategy optimization
         id: optimize
-        if: \${{ github.event_name == 'push' || (inputs.run_mode == 'research' && inputs.confirm_research) }}
+        if: ${{ github.event_name == 'push' || (inputs.run_mode == 'research' && inputs.confirm_research) }}
         env:
           ASHARE_PARAMETER_SETS: "3000"
         run: |
           set -uo pipefail
           for iteration in 1 2; do
             export ASHARE_SEARCH_SEED="$((GITHUB_RUN_ID * 10 + iteration))"
-            echo "## R001 iteration \${iteration}/2" >> "$GITHUB_STEP_SUMMARY"
-            echo "Search seed: \${ASHARE_SEARCH_SEED}; 3,000 candidates per execution path." >> "$GITHUB_STEP_SUMMARY"
-            python -m ashare.research.optimization.daily_v3 2>&1 | tee "$ASHARE_RESEARCH_ROOT/iteration_\${iteration}.log"
-            status=\${PIPESTATUS[0]}
+            echo "## R001 iteration ${iteration}/2" >> "$GITHUB_STEP_SUMMARY"
+            echo "Search seed: ${ASHARE_SEARCH_SEED}; 3,000 candidates per execution path." >> "$GITHUB_STEP_SUMMARY"
+            python -m ashare.research.optimization.daily_v3 2>&1 | tee "$ASHARE_RESEARCH_ROOT/iteration_${iteration}.log"
+            status=${PIPESTATUS[0]}
             if [ "$status" -ne 0 ]; then
-              echo "Iteration \${iteration} failed with exit code \${status}." >> "$GITHUB_STEP_SUMMARY"
+              echo "Iteration ${iteration} failed with exit code ${status}." >> "$GITHUB_STEP_SUMMARY"
               exit "$status"
             fi
           done
           echo "Both optimization iterations completed." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Preserve research diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r001-diagnostics-${{ github.run_id }}
+          path: ${{ env.ASHARE_RESEARCH_ROOT }}/*.log
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Publish R001 dashboard
-        if: \${{ always() }}
+        if: ${{ always() }}
         uses: actions/github-script@v7
         env:
-          OPTIMIZATION_RESULT: \${{ steps.optimize.outcome || 'not_run' }}
-          RUN_LINK: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
-          SOURCE_SHA: \${{ github.sha }}
+          OPTIMIZATION_RESULT: ${{ steps.optimize.outcome || 'not_run' }}
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOURCE_SHA: ${{ github.sha }}
         with:
           script: |
             const path = 'docs/R001_RESEARCH_DASHBOARD.md';
