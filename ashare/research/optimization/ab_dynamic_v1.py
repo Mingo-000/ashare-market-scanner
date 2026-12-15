@@ -150,7 +150,7 @@ def _iter_events(board_data, dates, boards=None):
                 if any(x is None or x <= 0 for x in hist_closes + hist_highs + hist_lows + hist_volumes):
                     continue
                 ma5, ma10, ma20 = (_mean(hist_closes[-n:]) for n in (5, 10, 20))
-                vol5, vol10 = _mean(hist_volumes[-5:]), _mean(hist_volumes[-10:])
+                vol5, vol10 = _mean(hist_volumes[-6:-1]), _mean(hist_volumes[-11:-1])
                 prior_high10 = max(hist_highs[-11:-1])
                 prior_high20 = max(hist_highs[:-1])
                 prior_low10 = min(hist_lows[-11:-1])
