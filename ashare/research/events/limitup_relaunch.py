@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from decimal import Decimal, ROUND_HALF_UP
 from collections import Counter, defaultdict
 from typing import Any, Iterable, Mapping
 
@@ -45,8 +46,8 @@ def _valid_daily_bar(row: Mapping[str, Any]) -> tuple[bool, str]:
 
 
 def _limit_price(previous_close: float, is_st: bool) -> float:
-    pct = 0.05 if is_st else 0.10
-    return round(previous_close * (1.0 + pct) + 1e-9, 2)
+    multiplier = Decimal("1.05") if is_st else Decimal("1.10")
+    return float((Decimal(str(previous_close)) * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _ratio(numerator: float | None, denominator: float | None) -> float | None:
@@ -120,7 +121,10 @@ def _make_event(
         "t2_low_vs_ma10_pct": _pct(t2["low"], t2["ma10"]) if t2 and t2["ma10"] else None,
         "t2_close_vs_ma10_pct": _pct(t2["close"], t2["ma10"]) if t2 and t2["ma10"] else None,
         "t2_close_vs_ma5_pct": _pct(t2["close"], t2["ma5"]) if t2 and t2["ma5"] else None,
-        "t2_amplitude_pct": _pct(t2["high"], t2["low"]) if t2 and t2["low"] else None,
+        "t2_amplitude_pct": (
+            (t2["high"] - t2["low"]) / t2["previous_close"] * 100.0
+            if t2 and t2["previous_close"] else None
+        ),
         "t2_close_position": (
             (t2["close"] - t2["low"]) / (t2["high"] - t2["low"])
             if t2 and t2["high"] > t2["low"] else None
@@ -217,7 +221,7 @@ def build_limitup_relaunch_events(
             is_st = _is_st(name)
             limit_price = _limit_price(previous_close, is_st) if previous_close else None
             is_limit_up = bool(
-                valid_session_count > 5 and limit_price is not None and close >= limit_price - 0.011
+                valid_session_count > 5 and limit_price is not None and round(close, 2) >= limit_price
             )
             closes.append(close)
             ma5 = sum(closes[-5:]) / 5 if len(closes) >= 5 else None
@@ -244,7 +248,7 @@ def build_limitup_relaunch_events(
                 continue
 
             if len(streak) >= min_consecutive_limit_ups:
-                if item["calendar_index"] <= occupied_until_calendar_index:
+                if streak[0]["calendar_index"] <= occupied_until_calendar_index:
                     exclusions["overlapping_event_suppressed"] += 1
                 else:
                     event = _make_event(board, code, valid_rows, streak, index, dates)
