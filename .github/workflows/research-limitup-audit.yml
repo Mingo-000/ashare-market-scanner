@@ -75,4 +75,4 @@ jobs:
         run: python scripts/research/audit_limitup_data.py
 
       - name: Build provisional R1 event sample library
-        run: python scripts/research/run_limitup_event_study.py
+        run: python -m scripts.research.run_limitup_event_study
