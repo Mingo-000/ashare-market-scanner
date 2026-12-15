@@ -203,6 +203,28 @@ def main() -> int:
                                          "date_min": v["date_min"], "date_max": v["date_max"]}
                                      for k, v in report["daily_bars"].items()}},
                      ensure_ascii=False, indent=2))
+    detail = {
+        "daily_bars": {
+            board: {
+                "file_count": item["file_count"],
+                "row_count": item["row_count"],
+                "unique_codes": item["unique_codes"],
+                "unique_dates": item["unique_dates"],
+                "date_min": item["date_min"],
+                "date_max": item["date_max"],
+                "optional_columns": item["optional_columns"],
+                "status_columns": item["status_columns"],
+                "quality": item["quality"],
+                "missing_required_columns": item["missing_required_columns"],
+                "errors": item["errors"],
+            }
+            for board, item in report["daily_bars"].items()
+        },
+        "auxiliary_assets": report["auxiliary_assets"],
+    }
+    print("R0_DETAIL_BEGIN")
+    print(json.dumps(detail, ensure_ascii=False, indent=2))
+    print("R0_DETAIL_END")
     return 0
 
 
