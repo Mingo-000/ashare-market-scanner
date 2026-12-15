@@ -6,7 +6,7 @@
 - 负责人对话：当前专项研究对话
 - 状态：DEV
 - 开始时间（北京时间）：2026-12-16
-- main基线SHA：00b844d937319bf9ec250c6c35e08f68d6b31707（创建分支时核验到的最新main提交；分支以base_ref=main创建，精确起始SHA另行核验）
+- main基线SHA：a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e（经main与专项分支比较确认的共同基线）
 - 开发分支：research/limitup-consolidation-relaunch
 - PR：尚未创建
 - 涉及文件/资产：本临时台账；后续仅限本分支研究代码、测试、配置、说明；运行产物进入任务隔离的runtime/research与runtime/simulations目录
@@ -152,7 +152,7 @@
 ## 6. 执行记录
 - 2026-12-16：用户明确授权本对话创建专项分支并立即开始研究；创建research/limitup-consolidation-relaunch，基于main创建成功。
 - 2026-12-16：已核对main中的docs/README.md、06领域台账、Research架构、02数据工程台账、任务台账模板及存储/Runner规范；Research架构定义12个业务模块，本台账将其固定为本策略12条研究主线。
-- 当前main检索到的最新提交为00b844d937319bf9ec250c6c35e08f68d6b31707；分支使用base_ref=main创建，精确分支起始SHA仍待GitHub ref/比较证据确认。
+- GitHub compare_commits（main...research/limitup-consolidation-relaunch）确认main基线及merge-base均为a07ea2b0df9f48e54e22a8ac94873b2a5f06b69e；专项分支相对main ahead 1、behind 0，唯一提交为本任务台账创建提交1d4fce987edb89d516f0b947c69ca54c9b7d78e0。
 - 当前状态：R0数据审计待执行；分钟数据覆盖、历史股票状态、退市样本、停复牌和公司行为完整性尚未确认；无回测结果、无盈利结论。
 
 ## 7. 最终结论
