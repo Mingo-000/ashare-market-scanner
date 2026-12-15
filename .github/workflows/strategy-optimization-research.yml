@@ -164,7 +164,7 @@ jobs:
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
           PY
 
-      - name: 准备通用日线特征缓存 v2
+      - name: 准备通用日线特征缓存 v3
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
         run: |
           set -euo pipefail
@@ -180,7 +180,8 @@ jobs:
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
           PY
 
-      - name: 执行通用策略发现搜索（12,000组）
+      - name: 执行通用策略发现搜索（24,000组）
+        id: optimize
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
         run: |
           set -euo pipefail
@@ -222,7 +223,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: r001-diagnostics-${{ github.run_id }}
-          path: ${{ env.ASHARE_RESEARCH_ROOT }}/*.log
+          path: |
+            ${{ env.ASHARE_R001_OUTPUT_ROOT }}/strategy_discovery_candidates.csv
+            ${{ env.ASHARE_R001_OUTPUT_ROOT }}/strategy_discovery_selected.json
+            ${{ env.ASHARE_R001_OUTPUT_ROOT }}/strategy_discovery_diagnostics.json
+            ${{ env.ASHARE_R001_OUTPUT_ROOT }}/strategy_discovery_oos.json
+            ${{ env.ASHARE_PREPARED_DATASET_ROOT }}/manifest.json
           if-no-files-found: warn
           retention-days: 30
 
