@@ -24,6 +24,14 @@ TRAIN_RATIO = 0.60
 VALIDATION_RATIO = 0.20
 
 
+
+def _make_time_splits(signal_dates: list[str]) -> dict[str, list[str]]:
+    splits = _make_time_splits(signal_dates)
+    flattened = splits["train"] + splits["validation"] + splits["oos"]
+    if flattened != signal_dates or any(not splits[key] for key in splits):
+        raise RuntimeError("Time partitions are empty, overlapping, or out of order")
+    return splits
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
