@@ -184,6 +184,8 @@ def build_limitup_relaunch_events(
 ) -> dict[str, Any]:
     if min_consecutive_limit_ups < 2:
         raise ValueError("min_consecutive_limit_ups must be at least 2")
+    if overlap_window_sessions < 1:
+        raise ValueError("overlap_window_sessions must be positive")
     source_rows = [dict(row) for row in records]
     dates = sorted({str(row.get("date", ""))[:10] for row in source_rows if str(row.get("date", ""))})
     date_index = {day: index for index, day in enumerate(dates)}
@@ -255,7 +257,8 @@ def build_limitup_relaunch_events(
                     event["event_date"] = event["t0_date"]
                     events.append(event)
                     board_stats[board] += 1
-                    t5 = valid_rows[index + 4] if index + 4 < len(valid_rows) else None
+                    overlap_end_index = index + overlap_window_sessions - 1
+                    t5 = valid_rows[overlap_end_index] if overlap_end_index < len(valid_rows) else None
                     occupied_until_calendar_index = (
                         t5["calendar_index"] if t5 else item["calendar_index"]
                     )
