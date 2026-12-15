@@ -9,6 +9,8 @@ import resource
 import time
 from pathlib import Path
 
+import pandas as pd
+
 from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
 from ashare.research.optimization.ab_dynamic_v1 import BOARDS, _iter_events
 from ashare.research.runtime import fingerprint_source_files
@@ -56,9 +58,11 @@ def _write_board(board: str, dates: list[str], output: Path) -> dict:
         raise RuntimeError("%s missing columns: %s" % (board, sorted(missing)))
 
     stocks: dict[str, dict[str, dict]] = {}
-    for row in frame.to_dict("records"):
+    columns = list(frame.columns)
+    for values in frame.itertuples(index=False, name=None):
+        row = dict(zip(columns, values))
         code = str(row.get("code", "")).strip()
-        day = str(row.get("date", ""))[:10]
+        day = pd.Timestamp(row.get("date")).strftime("%Y-%m-%d")
         if not code or not day:
             continue
         stocks.setdefault(code, {})[day] = row
@@ -107,7 +111,11 @@ def prepare(output_dir: str | Path | None = None) -> dict:
     manifest_path = output / "manifest.json"
 
     files_by_board = {board: list_board_daily_files(board) for board in BOARDS}
-    date_sets = [set(files) for files in files_by_board.values()]
+    normalized_sessions = {
+        board: {pd.Timestamp(session).strftime("%Y-%m-%d") for session in files}
+        for board, files in files_by_board.items()
+    }
+    date_sets = [set(sessions) for sessions in normalized_sessions.values()]
     dates = sorted(set.intersection(*date_sets))
     if len(dates) < 100:
         raise RuntimeError("Need at least 100 common daily sessions; found %d" % len(dates))
