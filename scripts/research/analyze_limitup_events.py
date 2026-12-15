@@ -12,6 +12,8 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any, Iterable, Mapping
 
+from ashare.research.strategy_lab.limitup_relaunch import build_model_readiness_matrix
+
 
 SIGNAL_FIELDS = {
     "ma5_reclaim": "first_ma5_reclaim_date",
@@ -329,6 +331,24 @@ def main() -> int:
     data_root = Path(os.getenv("ASHARE_DATA_ROOT", "")).resolve()
     source_run_id = os.getenv("ASHARE_SOURCE_EVENT_RUN_ID", "49598081486-1")
     run_id = os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local"
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", str(run_id))
+    r0_report_path = research_root / "r0-data-audit" / safe_run_id / "data-readiness.json"
+    if not r0_report_path.is_file():
+        raise FileNotFoundError(f"R0 data-readiness report is missing: {r0_report_path}")
+    r0_report = json.loads(r0_report_path.read_text(encoding="utf-8"))
+    intraday_audit = r0_report.get("intraday_inspection") or {}
+    readiness = r0_report.get("readiness") or {}
+    model_coverage = {
+        "available_target_times": intraday_audit.get("intraday_1440_manifest_target_times", []),
+        "intraday_session_count": len(intraday_audit.get("intraday_1440_manifest_dates", [])),
+        "historical_5m_continuity_verified": bool(readiness.get("intraday_models_verified", False)),
+        "point_in_time_security_status_verified": bool(
+            readiness.get("historical_universe_integrity_verified", False)
+            and readiness.get("delisted_and_historical_st_status_verified", False)
+        ),
+        "corporate_actions_verified": False,
+    }
+    model_readiness = build_model_readiness_matrix(model_coverage)
     source_dir = research_root / "r1-event-study" / source_run_id
     event_path = source_dir / "event_candidates.csv"
     manifest_path = source_dir / "dataset_manifest.json"
@@ -406,6 +426,8 @@ def main() -> int:
         "t1_t2_direction_groups": direction,
         "startup_signal_summary": signal_summary,
         "signal_outcome_count": len(signal_outcomes),
+        "six_model_readiness": model_readiness,
+        "six_model_blocked_count": sum(row["status"] == "BLOCKED_DATA" for row in model_readiness),
         "market_breadth_summary": {
             "date_count": len(market_breadth),
             "mean_advancer_ratio": mean([row["advancer_ratio"] for row in market_breadth if row["advancer_ratio"] is not None]) if market_breadth else None,
@@ -419,6 +441,8 @@ def main() -> int:
         "performance_claims_allowed": False,
         "limitations": [
             "All group statistics are exploratory and use only the 134-session provisional daily dataset.",
+            "Market breadth is derived from available main-board daily bars; no historical index or point-in-time sector membership is used.",
+            "Limit-up activity quartiles are retrospective descriptive buckets over the full observed window and are not live signal thresholds.",
             "Forward returns from T2 close or signal-day close are not executable intraday entry results.",
             "Signal-day locked one-price limit-up cases are counted as unfillable, not treated as filled.",
             "Historical ST/delisting universe, corporate actions and adjustment factors remain unverified.",
@@ -441,6 +465,18 @@ def main() -> int:
         writer = csv.DictWriter(stream, fieldnames=sorted({key for row in rows for key in row}) if rows else ["dimension", "bucket"])
         writer.writeheader()
         writer.writerows(rows)
+    with (output_dir / "six_model_readiness.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        fields = ["model_id", "target_id", "entry_method", "entry_time_points", "status",
+                  "available_intraday_sessions", "missing_entry_times", "reasons",
+                  "robust_sample_gate_met", "production_eligible"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in model_readiness:
+            writer.writerow({**row,
+                "entry_time_points": "|".join(row["entry_time_points"]),
+                "missing_entry_times": "|".join(row["missing_entry_times"]),
+                "reasons": "|".join(row["reasons"]),
+            })
     with (output_dir / "market_breadth_daily.csv").open("w", encoding="utf-8-sig", newline="") as stream:
         fields = sorted({key for row in market_breadth for key in row}) if market_breadth else ["date"]
         writer = csv.DictWriter(stream, fieldnames=fields)
