@@ -18,7 +18,9 @@ import numpy as np
 
 from ashare.research.replay.execution import ExecutionModel
 
-DISCOVERY_VERSION = "3.0"
+DISCOVERY_VERSION = "3.1"
+# Conservative event-path guardrail. This is NOT portfolio/account max drawdown.
+MAX_EVENT_DRAWDOWN_PCT = 35.0
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
 HORIZONS = (1, 2, 3, 5, 8, 10)
 COST_MODEL = ExecutionModel()
@@ -227,6 +229,9 @@ def objective(m: dict, *, validation: bool = False) -> float:
             or win_rate is None or win_rate < 50
             or (m["profit_factor"] or 0) <= 1):
         return -999.0
+    event_dd = m.get("event_drawdown_pct")
+    if event_dd is None or event_dd < -MAX_EVENT_DRAWDOWN_PCT:
+        return -999.0
     pf = min(m["profit_factor"] or 0, 5)
     # Median and win rate prevent a small number of extreme winners from
     # dominating. The event-DD penalty is deliberately modest because this
@@ -286,13 +291,19 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
             failure_counts["non_positive_mean_return"] += 1
         if (m["profit_factor"] or 0) <= 1:
             failure_counts["profit_factor_not_above_1"] += 1
+        if m.get("median_net_pct") is None or m["median_net_pct"] <= 0:
+            failure_counts["non_positive_median_return"] += 1
+        if m.get("win_rate_pct") is None or m["win_rate_pct"] < 50:
+            failure_counts["win_rate_below_50_pct"] += 1
+        if m.get("event_drawdown_pct") is None or m["event_drawdown_pct"] < -MAX_EVENT_DRAWDOWN_PCT:
+            failure_counts["event_drawdown_exceeds_guardrail"] += 1
 
     # Split validation chronologically into three non-overlapping subperiods.
     # These are stability diagnostics only; they do not change selection.
     validation_dates = np.asarray(sorted(set(validation["date"].tolist())), dtype=object)
     date_blocks = [x for x in np.array_split(validation_dates, 3) if len(x)]
     fold_diagnostics = []
-    for candidate in train_viable[:200]:
+    for candidate in train_viable:
         cfg = candidate["config"]
         fold_metrics = []
         for fold_index, block in enumerate(date_blocks, 1):
@@ -335,7 +346,9 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
             {"fold": i, "start": str(block[0]), "end": str(block[-1]), "sessions": len(block)}
             for i, block in enumerate(date_blocks, 1)
         ],
-        "selection_policy": "Top 200 by robust train objective; requires positive train/validation mean and median, win rate >=50%, PF>1, and minimum sample gates; no OOS information used.",
+        "selection_policy": "Top 200 by robust train objective; requires positive train/validation mean and median, win rate >=50%, PF>1, minimum sample gates, and event drawdown no worse than -35%; no OOS information used.",
+        "event_drawdown_guardrail_pct": MAX_EVENT_DRAWDOWN_PCT,
+        "event_drawdown_guardrail_note": "Screening guardrail only; event drawdown is not account/portfolio maximum drawdown. Portfolio NAV/DD requires a separate daily mark-to-market simulation.",
     }
     (output / "strategy_discovery_diagnostics.json").write_text(
         json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -359,7 +372,7 @@ def optimize(root: Path, output: Path, count: int, seed: int) -> dict:
         "entry_convention": "signal-day-close proxy; signal uses only data available through that close",
         "limitations": [
             "Fixed holding-period event returns; overlapping positions are not merged into an account NAV.",
-            "Event drawdown is a daily mean-event-return diagnostic, not portfolio maximum drawdown.",
+            "Event drawdown is a daily mean-event-return diagnostic, not portfolio maximum drawdown; a -35% screening guardrail is applied but does not guarantee account drawdown control.",
             "Daily OHLC cannot establish intraday stop/target ordering; this discovery pass uses close exits only."
         ],
         "elapsed_seconds": round(time.time() - started, 2),
