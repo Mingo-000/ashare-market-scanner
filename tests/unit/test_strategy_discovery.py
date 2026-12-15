@@ -42,7 +42,7 @@ class StrategyDiscoveryTests(unittest.TestCase):
 
     def test_breakout_mask_uses_only_defined_point_in_time_fields(self):
         cfg = {
-            "family": "breakout", "holding_days": 3, "close_pos_min": 0.7,
+            "family": "breakout", "holding_days": 3, "breakout_window": 10, "close_pos_min": 0.7,
             "body_min_pct": 0.5, "volume_min": 1.0, "volume_max": 2.0,
             "volatility_max": 4.0, "gap_max": 4.0, "breakout_min": 1.0,
         }
