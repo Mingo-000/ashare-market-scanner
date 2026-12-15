@@ -10,6 +10,7 @@ on:
       - "tests/unit/test_limitup_data_audit.py"
       - "tests/unit/test_research_foundation.py"
       - "tests/unit/test_research_execution_safety.py"
+      - "tests/unit/test_limitup_relaunch_events.py"
       - "ashare/research/**"
 
 permissions:
@@ -67,5 +68,11 @@ jobs:
       - name: Run existing research foundation regression tests
         run: python -m unittest tests.unit.test_research_foundation tests.unit.test_research_execution_safety -v
 
+      - name: Run provisional T0-T5 event builder tests
+        run: python -m unittest tests.unit.test_limitup_relaunch_events -v
+
       - name: Run read-only R0 historical data inventory
         run: python scripts/research/audit_limitup_data.py
+
+      - name: Build provisional R1 event sample library
+        run: python scripts/research/run_limitup_event_study.py
