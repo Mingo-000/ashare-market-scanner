@@ -122,14 +122,14 @@ def candidate_pool(count: int, seed: int) -> list[dict]:
 
 
 def signal_mask(d: dict, cfg: dict) -> np.ndarray:
-    base = (
+    candle_base = (
         d["bull"] & (d["close_pos"] >= cfg["close_pos_min"])
         & (d["body_pct"] >= cfg["body_min_pct"])
-        & (d["volume_to_ma5"] >= cfg["volume_min"])
-        & (d["volume_to_ma5"] <= cfg["volume_max"])
         & (d["volatility10_pct"] <= cfg["volatility_max"])
         & (d["gap_pct"] <= cfg["gap_max"])
     )
+    volume_ma_base = (d["volume_to_ma5"] >= cfg["volume_min"]) & (d["volume_to_ma5"] <= cfg["volume_max"])
+    base = candle_base & volume_ma_base
     family = cfg["family"]
     if family == "trend_pullback":
         m = base & d["ma5_gt_ma10"] & d["ma10_gt_ma20"]
@@ -141,7 +141,7 @@ def signal_mask(d: dict, cfg: dict) -> np.ndarray:
         m = base & (d[breakout_key] >= cfg["breakout_min"])
         m &= d["return_1d_pct"] <= cfg["gap_max"] + 2
     elif family == "oversold_reversal":
-        m = base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
+        m = candle_base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
         m &= d["rebound_from_low10_pct"] >= cfg["rebound_min"]
     elif family == "second_launch":
         m = base & (d["return_20d_pct"] >= cfg["ret20_min"])
