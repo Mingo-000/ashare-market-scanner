@@ -54,16 +54,16 @@ def _mask(d,cfg):
     confirm=max(a.get("confirm_volume_min",0),b.get("confirm_volume_min",0))
     close=max(a.get("confirm_close_pos_min",0),b.get("confirm_close_pos_min",0))
     body=max(a.get("confirm_body_min_pct",0),b.get("confirm_body_min_pct",0))
-    m &= (c["volume_ratio"]>=confirm)&(c["close_pos"]>=close)&(c["body_pct"]>=body)
+    m &= (d["volume_ratio"]>=confirm)&(d["close_pos"]>=close)&(d["body_pct"]>=body)
     if cfg["model"] in ("A","AB"):
-        m &= (c["a_days"]>=a["pullback_min_days"])&(c["a_days"]<=a["pullback_max_days"])
-        m &= (c["a_anchor_age"]<=a["anchor_age_max"])
-        m &= (c["a_drawdown"]>=a["drawdown_min_pct"])&(c["a_drawdown"]<=a["drawdown_max_pct"])
-        m &= (c["a_volume_decay"]<=a["volume_decay_max"])&(c["a_stop_volume"]<=a["stop_volume_max"])
-        m &= (c["a_stop_range"]<=a["stop_range_max_pct"])&(c["a_stop_close"]>=a["stop_close_pos_min"])
+        m &= (d["a_days"]>=a["pullback_min_days"])&(d["a_days"]<=a["pullback_max_days"])
+        m &= (d["a_anchor_age"]<=a["anchor_age_max"])
+        m &= (d["a_drawdown"]>=a["drawdown_min_pct"])&(d["a_drawdown"]<=a["drawdown_max_pct"])
+        m &= (d["a_volume_decay"]<=a["volume_decay_max"])&(d["a_stop_volume"]<=a["stop_volume_max"])
+        m &= (d["a_stop_range"]<=a["stop_range_max_pct"])&(d["a_stop_close"]>=a["stop_close_pos_min"])
     if cfg["model"] in ("B","AB"):
         key=f'{b["decline_days"]}:{b["retest_days"]}'
-        st=c["b"].get(key)
+        st=d["b"].get(key)
         if st is None: return np.zeros(len(m),dtype=bool)
         m &= np.isfinite(st["decline"])&(st["decline"]>=b["decline_min_pct"])
         m &= (st["break"]<=b["retest_break_max_pct"])&(st["retest_vol"]<=b["retest_volume_max"])
