@@ -49,7 +49,7 @@ def _load_partition(root, split):
     return arr
 
 def _mask(d,cfg):
-    m=c["bull"] & c["close_gt_prev"]
+    m=d["bull"] & d["close_gt_prev"]
     a=cfg["A"]; b=cfg["B"]
     confirm=max(a.get("confirm_volume_min",0),b.get("confirm_volume_min",0))
     close=max(a.get("confirm_close_pos_min",0),b.get("confirm_close_pos_min",0))
