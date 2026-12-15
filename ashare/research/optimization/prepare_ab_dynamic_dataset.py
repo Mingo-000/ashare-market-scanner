@@ -37,6 +37,38 @@ def _rss_peak_mb() -> float:
     return round(value / (1024 if os.name == "posix" else 1024 * 1024), 2)
 
 
+def _memory_budget_mb() -> float:
+    configured = os.getenv("ASHARE_PREPARE_MAX_RSS_MB")
+    if configured:
+        budget = float(configured)
+        if budget <= 0:
+            raise ValueError("ASHARE_PREPARE_MAX_RSS_MB must be positive")
+        return budget
+    for path in (Path("/sys/fs/cgroup/memory.max"),
+                 Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")):
+        if path.is_file():
+            raw = path.read_text(encoding="ascii").strip()
+            if raw.isdigit():
+                limit = int(raw)
+                if limit < 2**60:
+                    return round(limit / (1024 * 1024) * 0.80, 2)
+    for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+        if line.startswith("MemTotal:"):
+            return round(int(line.split()[1]) / 1024 * 0.70, 2)
+    raise RuntimeError("Cannot determine a safe memory budget; refusing preparation")
+
+
+def _guard_resources(started: float, memory_budget_mb: float) -> None:
+    elapsed = time.time() - started
+    max_seconds = int(os.getenv("ASHARE_PREPARE_MAX_SECONDS", "10800"))
+    if elapsed > max_seconds:
+        raise TimeoutError("Preparation exceeded hard runtime limit of %d seconds" % max_seconds)
+    peak = _rss_peak_mb()
+    if peak > memory_budget_mb:
+        raise MemoryError("Preparation peak RSS %.2f MB exceeded budget %.2f MB" %
+                          (peak, memory_budget_mb))
+
+
 def _json_event(event: dict) -> tuple[dict, dict]:
     feature = dict(event)
     labels = feature.pop("forward")
@@ -48,7 +80,7 @@ def _json_event(event: dict) -> tuple[dict, dict]:
                      "code": event["code"], "forward": labels}
 
 
-def _write_board(board: str, dates: list[str], output: Path) -> dict:
+def _write_board(board: str, dates: list[str], output: Path, started: float, memory_budget_mb: float) -> dict:
     frame = load_board_daily_bars(board)
     if frame.empty:
         raise RuntimeError("No daily rows for " + board)
@@ -81,6 +113,7 @@ def _write_board(board: str, dates: list[str], output: Path) -> dict:
                 labels.write(json.dumps(label, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
                 if count % 10000 == 0:
+                    _guard_resources(started, memory_budget_mb)
                     print("心跳 board=%s events=%d peak_rss_mb=%.2f" %
                           (board, count, _rss_peak_mb()), flush=True)
         feature_tmp.replace(feature_path)
@@ -106,7 +139,10 @@ def _write_board(board: str, dates: list[str], output: Path) -> dict:
 def prepare(output_dir: str | Path | None = None) -> dict:
     started = time.time()
     start_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started))
-    output = Path(output_dir) if output_dir else research_root() / "prepared_dataset"
+    configured_root = os.getenv("ASHARE_RESEARCH_ROOT")
+    run_root = Path(configured_root) if configured_root else research_root()
+    output = Path(output_dir) if output_dir else run_root / "prepared_dataset"
+    memory_budget_mb = _memory_budget_mb()
     output.mkdir(parents=True, exist_ok=True)
     manifest_path = output / "manifest.json"
 
@@ -154,7 +190,9 @@ def prepare(output_dir: str | Path | None = None) -> dict:
     for index, board in enumerate(BOARDS, 1):
         print("准备进度 board=%s (%d/%d) peak_rss_mb=%.2f" %
               (board, index, len(BOARDS), _rss_peak_mb()), flush=True)
-        board_results.append(_write_board(board, dates, output))
+        _guard_resources(started, memory_budget_mb)
+        board_results.append(_write_board(board, dates, output, started, memory_budget_mb))
+        _guard_resources(started, memory_budget_mb)
         print("板块完成 board=%s events=%d peak_rss_mb=%.2f" %
               (board, board_results[-1]["event_count"], _rss_peak_mb()), flush=True)
 
@@ -169,7 +207,8 @@ def prepare(output_dir: str | Path | None = None) -> dict:
             "started_at_utc": start_iso,
             "finished_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(finished)),
             "elapsed_seconds": round(finished - started, 3),
-            "peak_rss_mb": _rss_peak_mb(), "exit_code": 0,
+            "peak_rss_mb": _rss_peak_mb(), "memory_budget_mb": memory_budget_mb,
+            "max_runtime_seconds": int(os.getenv("ASHARE_PREPARE_MAX_SECONDS", "10800")), "exit_code": 0,
         },
     }
     temporary = manifest_path.with_suffix(".json.tmp")
