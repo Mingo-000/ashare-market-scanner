@@ -79,6 +79,7 @@ class LimitupRelaunchEventTests(unittest.TestCase):
         rows[6].update({"open": "11.8", "high": "12.1", "low": "11.8", "close": "12.1"})
         rows[7].update({"open": "12", "high": "12", "low": "11.6", "close": "11.8"})
         rows[8].update({"open": "11.8", "high": "12.1", "low": "11.7", "close": "11.9"})
+        rows[9].update({"open": "11.8", "high": "12.0", "low": "11.8", "close": "11.9"})
         rows[10].update({"open": "12.8", "high": "13.09", "low": "12.8", "close": "13.09"})
         rows[11].update({"open": "14.3", "high": "14.4", "low": "14.3", "close": "14.4"})
         rows[12].update({"open": "14.2", "high": "14.2", "low": "13.9", "close": "14.0"})
