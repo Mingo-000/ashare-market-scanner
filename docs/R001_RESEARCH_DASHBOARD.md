@@ -1,46 +1,77 @@
-# R001 Research Dashboard
+# R001｜A型、B型与AB型策略研究看板
 
-> Automatically maintained by the isolated research workflow. A workflow success is not proof that the dedicated A/B strategies have passed validation.
+> 本页面由专项研究工作流自动更新。工作流运行成功只代表对应程序执行成功，不代表A型、B型策略已经通过历史验证或可以投入实盘。
 
-## Latest verified state
+## 一、最近一次运行
 
-| Field | Value |
+| 项目 | 结果 |
 |---|---|
-| Last known run | [Run #2](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49463029370) |
-| Result | FAILED |
-| Failure stage | Isolated 120-session optimizer step |
-| Bootstrap / cloud runner | Passed |
-| Python compilation | Passed |
-| Focused research tests | Passed |
-| A/B-specific research | Not yet implemented |
-| Formal parameter changes | None |
+| 最近一次已核实运行 | [查看 GitHub Actions 运行记录](https://github.com/Mingo-000/ashare-market-scanner/actions) |
+| 当前研究分支 | `research/strategy-optimization-runner` |
+| 当前研究状态 | 等待最新工作流结果核实 |
+| 历史运行 #2 | 失败：通用优化器步骤 |
+| 云端环境初始化 | 历史运行已通过 |
+| Python代码编译 | 历史运行已通过 |
+| 专项基础测试 | 历史运行已通过 |
+| 正式参数修改 | 未修改 |
+| main分支 | 未修改 |
 
-The GitHub job-log archive for Run #2 currently returns `BlobNotFound`; the precise Python exception has not been independently recovered. Do not infer a specific root cause from the failed step alone.
+说明：历史运行 #2 的GitHub日志归档曾返回 `BlobNotFound`，因此尚未独立取得完整Python异常堆栈。不能仅凭失败步骤推断具体根因。
 
-## Research workstreams
+## 二、A/B/AB专项研究进度
 
-| Workstream | Status |
+| 研究方向 | 研究定义 | 当前状态 |
+|---|---|---|
+| A型 | 涨停启动 → 连续缩量回落 → 极低量十字星或止跌K线 → 放量阳线确认 | 待建立专项模型 |
+| B型 | 连续下跌 → 初次止跌 → 1至3日回踩检验 → 二次放量启动 | 待建立专项模型 |
+| AB型 | 同一观察窗口内同时满足A型和B型核心条件 | 待建立专项模型 |
+| A/B基准回测 | 分别建立独立基准策略和交易规则 | 待执行 |
+| 时间顺序验证 | 训练集、验证集、样本外集按时间先后划分 | 待接入专项模型 |
+| 滚动窗口测试 | 检查策略跨时间窗口的稳定性 | 待接入专项模型 |
+| 参数敏感性 | 检查相邻参数变化是否导致结果剧烈恶化 | 待接入专项模型 |
+| 市场环境测试 | 分别检查上涨、震荡、下跌环境 | 待接入专项模型 |
+| 成本压力测试 | 纳入手续费、印花税、滑点及涨停无法成交约束 | 待接入专项模型 |
+| A/B样本外报告 | 输出独立样本外收益、胜率、盈亏比和最大回撤 | 尚未运行 |
+
+## 三、当前自动搜索设置
+
+| 项目 | 设置 |
 |---|---|
-| Generic daily_v3 optimizer | Existing implementation; Run #2 failed |
-| A pattern: limit-up anchor → multi-session volume contraction → low-volume doji/stabilization → expansion bullish candle | Pending dedicated implementation |
-| B pattern: multi-day decline → first stabilization → controlled pullback → second expansion | Pending dedicated implementation |
-| Same-day close and next-open execution comparison | Existing generic paths; dedicated A/B execution audit pending |
-| Chronological train / validation / OOS for dedicated A/B | Pending |
-| Rolling windows, parameter sensitivity and regime/cost stress | Pending integration |
-| Independent A/B OOS report | Not run |
+| 每轮搜索迭代 | 2轮 |
+| 每轮每种执行路径候选数 | 3,000组 |
+| 每次工作流计划候选评估量 | 每种执行路径合计6,000组 |
+| 随机种子 | 根据工作流运行编号和迭代轮次生成 |
+| 候选结果保存 | 保存每种执行路径的完整候选CSV，不只保存前500名 |
+| 实验隔离 | 每次运行使用独立研究及模拟输出目录 |
+| 正式参数 | 不自动修改 |
 
-## Automatic research design
+注意：上述数量是当前通用优化器的搜索配置，不代表A/B专项模型已经完成相同规模的实验。搜索结果也不能替代样本外验证。
 
-- Two optimization iterations per workflow run.
-- 3,000 sampled candidates per execution path per iteration.
-- Search seed derived from the workflow run ID and iteration, so successive iterations explore different candidate samples.
-- Full candidate result CSV retained for each execution path (not only the top 500).
-- Each run writes to its own isolated research and simulation namespace.
-- No formal parameters are changed.
+## 四、实验结果记录要求
 
-## Interpretation rules
+每轮实验应保留：
 
-1. Failed runs are not strategy results.
-2. Generic legacy A/B tags are not equivalent to the dedicated A/B definitions above.
-3. Candidate ranking is not final approval; validation and untouched OOS evidence are required.
-4. Production parameters and `main` remain out of scope.
+- 实验编号、代码版本、参数空间和随机种子。
+- A型、B型、AB型各自的候选参数。
+- 总收益、年化收益（适用时）、胜率、盈亏比、Profit Factor。
+- 最大回撤、交易次数、平均持有期。
+- 训练集、验证集和样本外结果。
+- 交易成本前后对比。
+- 滚动窗口和不同市场环境表现。
+- 淘汰原因及失败日志。
+
+## 五、结果解释规则
+
+1. 工作流失败不等于策略亏损，也不能作为策略有效性的证据。
+2. 通用旧版A/B标签不等同于本项目定义的A型、B型形态。
+3. 历史收益最高的参数不能直接定为最优参数。
+4. 最终候选必须通过时间顺序样本外验证、滚动窗口、参数敏感性和交易成本测试。
+5. 样本数量不足时，必须标记证据不足，不得用参数搜索数量替代有效交易样本数量。
+6. 未经授权，不修改正式参数、不合并到main、不触发正式生产任务。
+
+## 六、相关入口
+
+- [专项分支工作流运行记录](https://github.com/Mingo-000/ashare-market-scanner/actions)
+- [专项研究分支代码](https://github.com/Mingo-000/ashare-market-scanner/tree/research/strategy-optimization-runner)
+- [历史运行 #1](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49460807328)
+- [历史运行 #2](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49463029370)
