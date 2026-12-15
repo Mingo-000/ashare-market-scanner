@@ -91,7 +91,7 @@ jobs:
           python --version
           python -c "import sys; assert sys.version_info[:2] == (3, 11), sys.version"
           python -m py_compile \
-            ashare/research/optimization/daily_v3.py \\
+            ashare/research/optimization/daily_v3.py \
             ashare/research/optimization/ab_dynamic_v1.py \
             ashare/research/backtest/daily_v3.py \
             ashare/research/replay/execution.py \
@@ -102,7 +102,7 @@ jobs:
           set -euo pipefail
           python -m unittest \
             tests.unit.test_optimizer_ab_integration \
-            tests.unit.test_ab_dynamic_v1 \\
+            tests.unit.test_ab_dynamic_v1 \
             tests.unit.test_optimizer_market_context_features \
             tests.unit.test_research_reporting \
             tests.unit.test_storage_paths \
