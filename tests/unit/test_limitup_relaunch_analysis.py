@@ -5,6 +5,8 @@ from scripts.research.analyze_limitup_events import (
     bucket_volume_ratio,
     build_signal_outcomes,
     summarize_group,
+    build_market_breadth,
+    attach_event_market_context,
     summarize_signal_outcomes,
     wilson_interval,
 )
@@ -59,6 +61,45 @@ class LimitupRelaunchAnalysisTests(unittest.TestCase):
         repair_summary = next(row for row in summary if row["signal_type"] == "price_repair")
         self.assertEqual(repair_summary["one_price_limit_up_unfillable_count"], 1)
         self.assertEqual(repair_summary["daily_close_proxy_count"], 0)
+
+
+    def test_market_breadth_is_derived_from_point_in_time_daily_rows(self):
+        daily = {}
+        for code_index in range(10):
+            rows = []
+            for day_index in range(5):
+                rows.append({
+                    "date": f"2026-01-0{day_index + 1}",
+                    "previous_close": 10.0,
+                    "valid_session_index": 6,
+                    "return_pct": 1.0 if code_index < 8 else -1.0,
+                    "is_limit_up": code_index == 0 and day_index == 4,
+                    "is_limit_down": code_index == 9 and day_index == 4,
+                })
+            daily[("main_sh", f"sh.{600000 + code_index}")] = rows
+        breadth = build_market_breadth(daily)
+        self.assertEqual(len(breadth), 5)
+        self.assertEqual(breadth[-1]["eligible_stock_count"], 10)
+        self.assertEqual(breadth[-1]["advancer_ratio"], 0.8)
+        self.assertEqual(breadth[-1]["market_regime"], "BREADTH_STRONG_UP")
+        self.assertEqual(breadth[-1]["limit_up_count"], 1)
+        self.assertEqual(breadth[-1]["limit_down_count"], 1)
+
+    def test_event_market_context_joins_t0_and_t2_regimes(self):
+        breadth = [
+            {"date": "d1", "market_regime": "BREADTH_STRONG_UP", "advancer_ratio": 0.7,
+             "advancer_ratio_5d_mean": 0.65, "limit_up_count": 50, "limit_down_count": 2,
+             "limit_up_activity_bucket": "HIGH"},
+            {"date": "d2", "market_regime": "BREADTH_WEAK_DOWN", "advancer_ratio": 0.3,
+             "advancer_ratio_5d_mean": 0.35, "limit_up_count": 5, "limit_down_count": 40,
+             "limit_up_activity_bucket": "LOW"},
+        ]
+        events = [{"event_id": "e1", "board": "main_sh", "code": "sh.600000",
+                   "t0_date": "d1", "t2_date": "d2"}]
+        result = attach_event_market_context(events, breadth)[0]
+        self.assertEqual(result["t0_market_regime"], "BREADTH_STRONG_UP")
+        self.assertEqual(result["t2_market_regime"], "BREADTH_WEAK_DOWN")
+        self.assertEqual(result["t2_limit_up_count"], 5)
 
 
 if __name__ == "__main__":
