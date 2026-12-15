@@ -18,11 +18,11 @@ import numpy as np
 
 from ashare.research.replay.execution import ExecutionModel
 
-DISCOVERY_VERSION = "2.1"
+DISCOVERY_VERSION = "3.0"
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
 HORIZONS = (1, 2, 3, 5, 8, 10)
 COST_MODEL = ExecutionModel()
-FAMILIES = ("trend_pullback", "breakout", "oversold_reversal", "second_launch", "momentum")
+FAMILIES = ("trend_pullback", "breakout", "oversold_reversal", "second_launch", "momentum", "volume_dryup_reclaim", "support_reclaim")
 
 
 def load_partition(root: Path, split: str) -> dict:
@@ -33,6 +33,9 @@ def load_partition(root: Path, split: str) -> dict:
         "ma5_gt_ma10", "ma10_gt_ma20", "volume_to_ma5", "volume_to_ma10",
         "breakout10_pct", "breakout20_pct", "rebound_from_low10_pct",
         "rebound_from_low20_pct", "volatility10_pct", "gap_pct",
+        "volume_to_prev", "prior_volume_to_prev5", "recent3_volume_to_prev3",
+        "open_to_close_pct", "intraday_rebound_pct", "low_vs_prev_low_pct",
+        "low_vs_prior3_low_pct", "close_vs_prior5_low_pct",
     )
     cols = {name: [] for name in names}
     labels = {h: [] for h in HORIZONS}
@@ -106,6 +109,12 @@ def candidate_pool(count: int, seed: int) -> list[dict]:
             "rebound_min": rng.choice([0, 1, 2, 3, 5, 8]),
             "volatility_max": rng.choice([2, 3, 4, 6, 8, 12]),
             "gap_max": rng.choice([2, 4, 6, 8, 10]),
+            "prev_volume_min": rng.choice([1.0, 1.1, 1.25, 1.5, 1.8, 2.1]),
+            "prev_volume_max": rng.choice([0.55, 0.7, 0.85, 1.0, 1.2]),
+            "recent_shrink_max": rng.choice([0.55, 0.7, 0.85, 1.0, 1.15]),
+            "reclaim_min": rng.choice([1, 2, 3, 4, 6, 8]),
+            "support_break_max": rng.choice([-5, -3, -1, 0, 1, 2]),
+            "close_support_min": rng.choice([0, 1, 2, 3, 5]),
         }
         cfg["ret3_max"] = max(cfg["ret3_max"], cfg["ret3_min"] + 1)
         cfg["ma20_dev_max"] = max(cfg["ma20_dev_max"], cfg["ma20_dev_min"] + 2)
@@ -141,8 +150,26 @@ def signal_mask(d: dict, cfg: dict) -> np.ndarray:
         m = base & (d[breakout_key] >= cfg["breakout_min"])
         m &= d["return_1d_pct"] <= cfg["gap_max"] + 2
     elif family == "oversold_reversal":
-        m = candle_base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
+        m = base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
         m &= d["rebound_from_low10_pct"] >= cfg["rebound_min"]
+    elif family == "volume_dryup_reclaim":
+        # Shrinking turnover during pullback, followed by a relative-volume
+        # expansion and intraday recovery. Do not require volume > MA5:
+        # a rebound can expand versus yesterday while staying below MA5.
+        m = candle_base & (d["return_5d_pct"] <= -abs(cfg["ret5_min"]))
+        m &= d["prior_volume_to_prev5"] <= cfg["prev_volume_max"]
+        m &= d["recent3_volume_to_prev3"] <= cfg["recent_shrink_max"]
+        m &= d["volume_to_prev"] >= cfg["prev_volume_min"]
+        m &= d["intraday_rebound_pct"] >= cfg["reclaim_min"]
+        m &= d["open_to_close_pct"] >= 0
+    elif family == "support_reclaim":
+        # Allow a probe below yesterday's low when the broader 3-5 session
+        # support is respected and the close reclaims that structural zone.
+        m = candle_base & (d["low_vs_prev_low_pct"] >= cfg["support_break_max"])
+        m &= d["low_vs_prior3_low_pct"] >= cfg["support_break_max"]
+        m &= d["close_vs_prior5_low_pct"] >= cfg["close_support_min"]
+        m &= d["volume_to_prev"] >= cfg["prev_volume_min"]
+        m &= d["intraday_rebound_pct"] >= cfg["reclaim_min"]
     elif family == "second_launch":
         m = base & (d["return_20d_pct"] >= cfg["ret20_min"])
         m &= (d["return_3d_pct"] >= cfg["ret3_min"]) & (d["return_3d_pct"] <= cfg["ret3_max"])
