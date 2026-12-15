@@ -1,4 +1,4 @@
-name: "06 Quant Research - Strategy Optimization"
+name: "06 量化研究｜策略优化"
 
 on:
   push:
@@ -55,7 +55,7 @@ jobs:
         shell: bash
         working-directory: ${{ needs.bootstrap.outputs.code_root }}
     steps:
-      - name: Enforce dedicated branch and storage boundaries
+      - name: 检查专项分支与数据存储隔离
         env:
           RUN_REF: ${{ github.ref }}
         run: |
@@ -85,10 +85,10 @@ jobs:
             *) echo "::error::Simulation output path escaped its dedicated runtime/simulations namespace"; exit 1 ;;
           esac
           mkdir -p "$ASHARE_RESEARCH_ROOT" "$ASHARE_SIMULATIONS_ROOT"
-          echo "Historical daily data is an input-only path; no collection, backfill, or data-write command is invoked."
-      - name: Activate persistent Tencent Cloud Python 3.11
+          echo "历史日线数据仅作为只读输入；本任务不会采集、回补或写入行情数据。"
+      - name: 启用腾讯云 Python 3.11 环境
         run: bash scripts/activate_cloud_python.sh
-      - name: Verify runtime and compile research modules
+      - name: 检查运行环境并编译研究模块
         run: |
           set -euo pipefail
           python --version
@@ -99,7 +99,7 @@ jobs:
             ashare/research/replay/execution.py \
             ashare/research/replay/exit_policies.py \
             ashare/storage/paths.py
-      - name: Run focused offline research tests
+      - name: 执行专项离线测试
         run: |
           set -euo pipefail
           python -m unittest \
@@ -108,7 +108,7 @@ jobs:
             tests.unit.test_research_reporting \
             tests.unit.test_storage_paths \
             tests.unit.test_research_foundation
-      - name: Require explicit authorization for a manually requested full research run
+      - name: 核验完整历史研究的人工授权
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'research' }}
         env:
           CONFIRM_RESEARCH: ${{ inputs.confirm_research }}
@@ -118,7 +118,7 @@ jobs:
             echo "::error::Select confirm_research=true before starting historical optimization"
             exit 1
           }
-      - name: Run iterative isolated strategy optimization
+      - name: 执行隔离式策略迭代优化
         id: optimize
         if: ${{ github.event_name == 'push' || (inputs.run_mode == 'research' && inputs.confirm_research) }}
         env:
@@ -127,18 +127,18 @@ jobs:
           set -uo pipefail
           for iteration in 1 2; do
             export ASHARE_SEARCH_SEED="$((GITHUB_RUN_ID * 10 + iteration))"
-            echo "## R001 iteration ${iteration}/2" >> "$GITHUB_STEP_SUMMARY"
-            echo "Search seed: ${ASHARE_SEARCH_SEED}; 3,000 candidates per execution path." >> "$GITHUB_STEP_SUMMARY"
+            echo "## R001 第 ${iteration}/2 轮迭代" >> "$GITHUB_STEP_SUMMARY"
+            echo "搜索种子：${ASHARE_SEARCH_SEED}；每种执行路径搜索 3,000 组候选参数。" >> "$GITHUB_STEP_SUMMARY"
             python -m ashare.research.optimization.daily_v3 2>&1 | tee "$ASHARE_RESEARCH_ROOT/iteration_${iteration}.log"
             status=${PIPESTATUS[0]}
             if [ "$status" -ne 0 ]; then
-              echo "Iteration ${iteration} failed with exit code ${status}." >> "$GITHUB_STEP_SUMMARY"
+              echo "第 ${iteration} 轮优化失败，退出代码：${status}。" >> "$GITHUB_STEP_SUMMARY"
               exit "$status"
             fi
           done
-          echo "Both optimization iterations completed." >> "$GITHUB_STEP_SUMMARY"
+          echo "两轮策略优化均已完成。" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Preserve research diagnostics
+      - name: 保存研究诊断日志
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
@@ -147,7 +147,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Publish R001 dashboard
+      - name: 更新 R001 中文研究看板
         if: ${{ always() }}
         uses: actions/github-script@v7
         env:
