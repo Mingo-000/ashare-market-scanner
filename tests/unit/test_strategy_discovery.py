@@ -15,6 +15,14 @@ class StrategyDiscoveryTests(unittest.TestCase):
             "body_pct": np.asarray([1.2] * 6),
             "volume_to_ma5": np.asarray([1.5] * 6),
             "volume_to_ma10": np.asarray([1.3] * 6),
+            "volume_to_prev": np.asarray([1.5] * 6),
+            "prior_volume_to_prev5": np.asarray([0.8] * 6),
+            "recent3_volume_to_prev3": np.asarray([0.7] * 6),
+            "open_to_close_pct": np.asarray([1.0] * 6),
+            "intraday_rebound_pct": np.asarray([4.0] * 6),
+            "low_vs_prev_low_pct": np.asarray([0.5] * 6),
+            "low_vs_prior3_low_pct": np.asarray([0.5] * 6),
+            "close_vs_prior5_low_pct": np.asarray([3.0] * 6),
             "volatility10_pct": np.asarray([2.0] * 6),
             "gap_pct": np.asarray([0.5] * 6),
             "ma5_gt_ma10": np.asarray([True] * 6),
@@ -48,6 +56,25 @@ class StrategyDiscoveryTests(unittest.TestCase):
         }
         mask = signal_mask(self.data, cfg)
         self.assertTrue(mask.all())
+
+    def test_volume_dryup_reclaim_uses_previous_day_volume_and_recovery(self):
+        cfg = {
+            "family": "volume_dryup_reclaim", "holding_days": 3, "close_pos_min": 0.7,
+            "body_min_pct": 0.5, "volume_min": 1.0, "volume_max": 2.0,
+            "volatility_max": 4.0, "gap_max": 4.0, "ret5_min": 5,
+            "prev_volume_max": 0.9, "recent_shrink_max": 0.9,
+            "prev_volume_min": 1.2, "reclaim_min": 3,
+        }
+        self.assertTrue(signal_mask(self.data, cfg).all())
+
+    def test_support_reclaim_allows_undercut_of_previous_low(self):
+        cfg = {
+            "family": "support_reclaim", "holding_days": 3, "close_pos_min": 0.7,
+            "body_min_pct": 0.5, "volume_min": 1.0, "volume_max": 2.0,
+            "volatility_max": 4.0, "gap_max": 4.0, "support_break_max": -1,
+            "close_support_min": 1, "prev_volume_min": 1.2, "reclaim_min": 3,
+        }
+        self.assertTrue(signal_mask(self.data, cfg).all())
 
     def test_net_returns_apply_round_trip_costs(self):
         gross = np.asarray([1.0, -1.0])
