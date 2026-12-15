@@ -7,6 +7,7 @@ import math
 import os
 import re
 from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from statistics import mean, median
 from typing import Any, Iterable, Mapping
@@ -102,6 +103,14 @@ def group_events(events: list[dict[str, Any]], field: str, bucket_fn) -> list[di
     return output
 
 
+def _daily_limit_price(previous_close: float, is_st: bool, direction: int) -> float:
+    if direction > 0:
+        multiplier = Decimal("1.05") if is_st else Decimal("1.10")
+    else:
+        multiplier = Decimal("0.95") if is_st else Decimal("0.90")
+    return float((Decimal(str(previous_close)) * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def load_daily_valid_rows(data_root: Path) -> dict[tuple[str, str], list[dict[str, Any]]]:
     by_code: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for board in ("main_sh", "main_sz"):
@@ -130,22 +139,112 @@ def load_daily_valid_rows(data_root: Path) -> dict[tuple[str, str], list[dict[st
         for row in by_code[key]:
             valid_count += 1
             row["previous_close"] = previous_close
+            row["valid_session_index"] = valid_count
             name = str(row.get("name") or "").strip().upper()
             is_st = name.startswith(("ST", "*ST", "S*ST"))
+            row["return_pct"] = (row["close"] / previous_close - 1) * 100 if previous_close else None
             if previous_close is not None and valid_count > 5:
-                multiplier = 1.05 if is_st else 1.10
-                cap = math.floor(previous_close * multiplier * 100 + 0.5000001) / 100
-                row["is_limit_up"] = round(row["close"], 2) == round(cap, 2)
+                up_cap = _daily_limit_price(previous_close, is_st, 1)
+                down_cap = _daily_limit_price(previous_close, is_st, -1)
+                row["is_limit_up"] = round(row["close"], 2) == round(up_cap, 2)
+                row["is_limit_down"] = round(row["close"], 2) == round(down_cap, 2)
                 row["one_price_limit_up"] = (
                     row["is_limit_up"]
                     and round(row["high"], 2) == round(row["low"], 2) == round(row["close"], 2)
                 )
             else:
                 row["is_limit_up"] = False
+                row["is_limit_down"] = False
                 row["one_price_limit_up"] = False
             previous_close = row["close"]
     return by_code
 
+
+
+def build_market_breadth(daily_by_code: Mapping[tuple[str, str], list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    by_date: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for rows in daily_by_code.values():
+        for row in rows:
+            if row.get("previous_close") is not None and row.get("valid_session_index", 0) > 5:
+                by_date[row["date"]].append(row)
+    dates = sorted(by_date)
+    output: list[dict[str, Any]] = []
+    for day in dates:
+        rows = by_date[day]
+        returns = [float(row["return_pct"]) for row in rows if row.get("return_pct") is not None]
+        advancers = sum(value > 0 for value in returns)
+        decliners = sum(value < 0 for value in returns)
+        unchanged = sum(value == 0 for value in returns)
+        total = len(returns)
+        output.append({
+            "date": day,
+            "eligible_stock_count": total,
+            "advancers": advancers,
+            "decliners": decliners,
+            "unchanged": unchanged,
+            "advancer_ratio": advancers / total if total else None,
+            "decliner_ratio": decliners / total if total else None,
+            "equal_weight_return_pct": mean(returns) if returns else None,
+            "median_return_pct": median(returns) if returns else None,
+            "limit_up_count": sum(bool(row.get("is_limit_up")) for row in rows),
+            "limit_down_count": sum(bool(row.get("is_limit_down")) for row in rows),
+        })
+    for index, row in enumerate(output):
+        window = output[max(0, index - 4):index + 1]
+        adv = [item["advancer_ratio"] for item in window if item["advancer_ratio"] is not None]
+        ret = [item["equal_weight_return_pct"] for item in window if item["equal_weight_return_pct"] is not None]
+        row["advancer_ratio_5d_mean"] = mean(adv) if adv else None
+        row["equal_weight_return_5d_mean_pct"] = mean(ret) if ret else None
+        breadth = row["advancer_ratio"]
+        trend = row["equal_weight_return_5d_mean_pct"]
+        if breadth is None or trend is None:
+            regime = "MISSING"
+        elif breadth >= 0.60 and trend > 0:
+            regime = "BREADTH_STRONG_UP"
+        elif breadth <= 0.40 and trend < 0:
+            regime = "BREADTH_WEAK_DOWN"
+        elif breadth >= 0.60:
+            regime = "BREADTH_STRONG"
+        elif breadth <= 0.40:
+            regime = "BREADTH_WEAK"
+        else:
+            regime = "BREADTH_MIXED"
+        row["market_regime"] = regime
+    limit_counts = sorted(row["limit_up_count"] for row in output)
+    if limit_counts:
+        q25 = limit_counts[int((len(limit_counts) - 1) * 0.25)]
+        q75 = limit_counts[int((len(limit_counts) - 1) * 0.75)]
+    else:
+        q25 = q75 = 0
+    for row in output:
+        count = row["limit_up_count"]
+        row["limit_up_activity_bucket"] = "LOW" if count <= q25 else "HIGH" if count >= q75 else "MID"
+    return output
+
+
+def attach_event_market_context(
+    events: list[dict[str, Any]], market_breadth: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    by_date = {row["date"]: row for row in market_breadth}
+    output = []
+    for event in events:
+        t0 = by_date.get(event.get("t0_date"), {})
+        t2 = by_date.get(event.get("t2_date"), {})
+        output.append({
+            "event_id": event.get("event_id"),
+            "board": event.get("board"),
+            "code": event.get("code"),
+            "t0_date": event.get("t0_date"),
+            "t2_date": event.get("t2_date"),
+            "t0_market_regime": t0.get("market_regime", "MISSING"),
+            "t2_market_regime": t2.get("market_regime", "MISSING"),
+            "t2_advancer_ratio": t2.get("advancer_ratio"),
+            "t2_advancer_ratio_5d_mean": t2.get("advancer_ratio_5d_mean"),
+            "t2_limit_up_count": t2.get("limit_up_count"),
+            "t2_limit_down_count": t2.get("limit_down_count"),
+            "t2_limit_up_activity_bucket": t2.get("limit_up_activity_bucket", "MISSING"),
+        })
+    return output
 
 def build_signal_outcomes(
     events: list[dict[str, Any]],
@@ -269,6 +368,26 @@ def main() -> int:
     direction = [{"pattern": key, **summarize_group(group)} for key, group in sorted(direction_groups.items())]
 
     daily_by_code = load_daily_valid_rows(data_root)
+    market_breadth = build_market_breadth(daily_by_code)
+    event_market_context = attach_event_market_context(ready, market_breadth)
+    market_by_event = {row["event_id"]: row for row in event_market_context}
+    ready_with_market = [{**event, **market_by_event.get(event.get("event_id"), {})} for event in ready]
+    market_regime_groups = []
+    for field, label in (("t0_market_regime", "t0_market_regime"), ("t2_market_regime", "t2_market_regime")):
+        grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for event in ready_with_market:
+            grouped[str(event.get(field) or "MISSING")].append(event)
+        market_regime_groups.append({
+            "dimension": label,
+            "groups": [{"bucket": bucket, **summarize_group(group)} for bucket, group in sorted(grouped.items())],
+        })
+    activity_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for event in ready_with_market:
+        activity_groups[str(event.get("t2_limit_up_activity_bucket") or "MISSING")].append(event)
+    market_activity_groups = [
+        {"bucket": bucket, **summarize_group(group)}
+        for bucket, group in sorted(activity_groups.items())
+    ]
     signal_outcomes = build_signal_outcomes(ready, daily_by_code)
     signal_summary = summarize_signal_outcomes(signal_outcomes)
     ma10_touch = {
@@ -287,6 +406,16 @@ def main() -> int:
         "t1_t2_direction_groups": direction,
         "startup_signal_summary": signal_summary,
         "signal_outcome_count": len(signal_outcomes),
+        "market_breadth_summary": {
+            "date_count": len(market_breadth),
+            "mean_advancer_ratio": mean([row["advancer_ratio"] for row in market_breadth if row["advancer_ratio"] is not None]) if market_breadth else None,
+            "median_limit_up_count": median([row["limit_up_count"] for row in market_breadth]) if market_breadth else None,
+            "regime_distribution": dict(sorted(Counter(row["market_regime"] for row in market_breadth).items())),
+            "limit_up_activity_distribution": dict(sorted(Counter(row["limit_up_activity_bucket"] for row in market_breadth).items())),
+            "interpretation": "DERIVED_FROM_AVAILABLE_MAIN_BOARD_DAILY_BARS_ONLY",
+        },
+        "market_regime_groups": market_regime_groups,
+        "market_limitup_activity_groups": market_activity_groups,
         "performance_claims_allowed": False,
         "limitations": [
             "All group statistics are exploratory and use only the 134-session provisional daily dataset.",
@@ -312,6 +441,16 @@ def main() -> int:
         writer = csv.DictWriter(stream, fieldnames=sorted({key for row in rows for key in row}) if rows else ["dimension", "bucket"])
         writer.writeheader()
         writer.writerows(rows)
+    with (output_dir / "market_breadth_daily.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        fields = sorted({key for row in market_breadth for key in row}) if market_breadth else ["date"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(market_breadth)
+    with (output_dir / "event_market_context.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        fields = sorted({key for row in event_market_context for key in row}) if event_market_context else ["event_id", "t0_date", "t2_date"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(event_market_context)
     with (output_dir / "startup_signal_outcomes.csv").open("w", encoding="utf-8-sig", newline="") as stream:
         fields = sorted({key for row in signal_outcomes for key in row}) if signal_outcomes else ["event_id", "signal_type"]
         writer = csv.DictWriter(stream, fieldnames=fields)
