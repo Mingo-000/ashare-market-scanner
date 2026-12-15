@@ -186,15 +186,41 @@ def prepare(output_dir: str | Path | None = None) -> dict:
                     raise RuntimeError("Existing cache integrity failure: " + str(path))
         return existing
 
+    identity_sha = hashlib.sha256(
+        json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     board_results = []
     for index, board in enumerate(BOARDS, 1):
         print("准备进度 board=%s (%d/%d) peak_rss_mb=%.2f" %
               (board, index, len(BOARDS), _rss_peak_mb()), flush=True)
+        checkpoint_path = output / (board + ".checkpoint.json")
+        if checkpoint_path.is_file():
+            checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+            if checkpoint.get("identity_sha256") != identity_sha:
+                raise RuntimeError("Board checkpoint identity mismatch: " + board)
+            board_result = checkpoint["board"]
+            for kind in ("features", "labels"):
+                item = board_result[kind]
+                path = output / item["path"]
+                if not path.is_file() or _sha256(path) != item["sha256"]:
+                    raise RuntimeError("Board checkpoint cache integrity failure: " + str(path))
+            board_results.append(board_result)
+            print("恢复已完成板块 board=%s events=%d" %
+                  (board, board_result["event_count"]), flush=True)
+            continue
+
         _guard_resources(started, memory_budget_mb)
-        board_results.append(_write_board(board, dates, output, started, memory_budget_mb))
+        board_result = _write_board(board, dates, output, started, memory_budget_mb)
         _guard_resources(started, memory_budget_mb)
+        checkpoint = {"identity_sha256": identity_sha, "board": board_result}
+        temporary_checkpoint = checkpoint_path.with_suffix(".json.tmp")
+        temporary_checkpoint.write_text(
+            json.dumps(checkpoint, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        temporary_checkpoint.replace(checkpoint_path)
+        board_results.append(board_result)
         print("板块完成 board=%s events=%d peak_rss_mb=%.2f" %
-              (board, board_results[-1]["event_count"], _rss_peak_mb()), flush=True)
+              (board, board_result["event_count"], _rss_peak_mb()), flush=True)
 
     finished = time.time()
     manifest = {
