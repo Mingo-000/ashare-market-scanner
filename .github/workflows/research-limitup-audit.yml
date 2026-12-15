@@ -1,0 +1,67 @@
+name: "Research - Limit-up consolidation R0 audit"
+
+on:
+  push:
+    branches:
+      - research/limitup-consolidation-relaunch
+    paths:
+      - ".github/workflows/research-limitup-audit.yml"
+      - "scripts/research/**"
+      - "tests/unit/test_limitup_data_audit.py"
+      - "ashare/research/**"
+      - "docs/task-ledgers/active/06-20261216-limitup-relaunch.md"
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: \${{ github.ref }}
+
+  r0-read-only-audit:
+    needs: [bootstrap]
+    if: \${{ needs.bootstrap.result == 'success' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_STORAGE_BACKEND: filesystem
+      ASHARE_STORAGE_REQUIRE_MOUNT: \${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_CLOUD_ASSET_ROOT: \${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      # Canonical formal market data is read-only input; all research output is separate.
+      ASHARE_DATA_ROOT: \${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_UNIVERSE_DATA_ROOT: \${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESEARCH_ROOT: \${{ format('{0}/limitup-consolidation-relaunch', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) }}
+      ASHARE_RUN_ID: \${{ github.run_id }}-\${{ github.run_attempt }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: \${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+
+      - name: Verify source and isolated output paths
+        run: |
+          set -euo pipefail
+          test -d "$ASHARE_CLOUD_ASSET_ROOT"
+          test -d "$ASHARE_DATA_ROOT"
+          case "$ASHARE_RESEARCH_ROOT" in
+            "$ASHARE_CLOUD_ASSET_ROOT"/runtime/research/*) ;;
+            *) echo "::error::Research output path is outside runtime/research"; exit 1 ;;
+          esac
+          case "$ASHARE_DATA_ROOT" in
+            "$ASHARE_CLOUD_ASSET_ROOT"/current/branch-assets/*/data/data|"$ASHARE_CLOUD_ASSET_ROOT"/current/branch-assets/current/data/data) ;;
+            *) echo "::error::Unexpected source data path"; exit 1 ;;
+          esac
+          printf 'DATA_ROOT=%s\nRESEARCH_ROOT=%s\nRUN_ID=%s\n' "$ASHARE_DATA_ROOT" "$ASHARE_RESEARCH_ROOT" "$ASHARE_RUN_ID"
+
+      - name: Run isolated audit unit tests
+        run: python -m unittest tests.unit.test_limitup_data_audit -v
+
+      - name: Run read-only R0 historical data inventory
+        run: python scripts/research/audit_limitup_data.py
