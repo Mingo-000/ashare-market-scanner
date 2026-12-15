@@ -9,15 +9,15 @@ from ashare.storage.paths import research_root, REPO_ROOT
 _BEIJING = ZoneInfo("Asia/Shanghai")
 def _now(): return datetime.now(timezone.utc).astimezone(_BEIJING).isoformat(timespec="seconds")
 def _repository_commit_sha():
-    explicit = os.getenv("ASHARE_CODE_SHA")
-    if explicit:
-        return explicit
+    # The bootstrap marker identifies the exact source archive actually executed.
+    # Workflow/event SHA is only a fallback because it may differ from the
+    # immutable bootstrap source SHA in reusable-workflow execution.
     marker = REPO_ROOT / ".source_sha"
     if marker.is_file():
         value = marker.read_text(encoding="utf-8").strip()
         if value:
             return value
-    return os.getenv("GITHUB_SHA") or None
+    return os.getenv("ASHARE_CODE_SHA") or os.getenv("GITHUB_SHA") or None
 def _write_once(path: Path, payload: Mapping[str, Any]) -> str:
     data = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2, default=str).encode("utf-8")
     with path.open("xb") as stream:
