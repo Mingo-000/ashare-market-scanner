@@ -80,6 +80,9 @@ jobs:
       - name: Run read-only R0 historical data inventory
         run: python scripts/research/audit_limitup_data.py
 
+      - name: Run read-only market-context asset audit
+        run: python -m ashare.diagnostics.market_data_readonly_audit
+
       - name: Build provisional R1 event sample library
         run: python -m scripts.research.run_limitup_event_study
 
