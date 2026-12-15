@@ -13,11 +13,11 @@ from pathlib import Path
 import pandas as pd
 
 from ashare.analysis.data_access.daily_bars import list_board_daily_files
-from ashare.research.optimization.ab_dynamic_v1 import BOARDS, _iter_events
+from ashare.research.optimization.ab_dynamic_v1 import BOARDS, HORIZONS, _iter_events
 from ashare.research.runtime import fingerprint_source_files
 from ashare.storage.paths import research_root
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 WARMUP_SESSIONS = 22
 FORWARD_SESSIONS = 10
 TRAIN_RATIO = 0.60
@@ -282,7 +282,7 @@ def prepare(output_dir: str | Path | None = None) -> dict:
         "cache_format": "gzip-jsonl; board and train/validation/oos partitioned; features and forward labels separate",
         "feature_schema_version": SCHEMA_VERSION,
         "entry_convention": "signal-day-close",
-        "forward_label_horizons": [1, 3, 5, 10],
+        "forward_label_horizons": list(HORIZONS),
         "runtime": {
             "started_at_utc": start_iso,
             "finished_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(finished)),
