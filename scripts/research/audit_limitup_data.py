@@ -176,6 +176,7 @@ def run_audit(data_root: Path) -> dict[str, Any]:
         "source_mutated": False,
         "daily_bars": boards,
         "auxiliary_assets": auxiliary,
+        "data_root_top_level_entries": sorted([{"name": p.name, "is_dir": p.is_dir()} for p in data_root.iterdir()], key=lambda item: item["name"]),
         "readiness": {
             "daily_bars_present_for_both_main_boards": daily_ready,
             "minute_data_candidates_found": bool(auxiliary["minute_data_candidate_directories"]),
