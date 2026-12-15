@@ -18,6 +18,7 @@ import numpy as np
 
 from ashare.research.replay.execution import ExecutionModel
 
+DISCOVERY_VERSION = "2"
 BOARDS = ("main_sh", "main_sz", "star", "chinext")
 HORIZONS = (1, 2, 3, 5, 8, 10)
 COST_MODEL = ExecutionModel()
