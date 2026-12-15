@@ -47,7 +47,9 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
         "unique_dates": 0, "date_min": None, "date_max": None,
         "missing_required_columns": {}, "optional_columns": [],
         "quality": {"blank_code_or_date": 0, "invalid_dates": 0, "invalid_numeric": Counter(),
-                    "invalid_ohlc": 0, "negative_volume": 0, "duplicate_code_date_within_file": 0,
+                    "invalid_ohlc": 0, "negative_volume": 0, "negative_volume_all_minus_one": 0,
+                    "negative_volume_other": 0, "tradestatus_values": Counter(),
+                    "st_name_rows": 0, "duplicate_code_date_within_file": 0,
                     "filename_date_mismatch": 0},
         "status_columns": [], "negative_volume_samples": [], "errors": [],
     }
@@ -81,6 +83,11 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
                             result["quality"]["filename_date_mismatch"] += 1
                     if code:
                         codes.add(code)
+                    name = str(row.get("name") or "").strip().upper()
+                    if name.startswith(("ST", "*ST", "S*ST")):
+                        result["quality"]["st_name_rows"] += 1
+                    if "tradestatus" in columns:
+                        result["quality"]["tradestatus_values"][str(row.get("tradestatus") or "")] += 1
                     key = (code, raw_day)
                     if code and raw_day and key in seen:
                         result["quality"]["duplicate_code_date_within_file"] += 1
@@ -91,6 +98,11 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
                             result["quality"]["invalid_numeric"][name] += 1
                     if values["volume"] is not None and values["volume"] < 0:
                         result["quality"]["negative_volume"] += 1
+                        sentinel_fields = ("open", "high", "low", "close", "volume", "amount", "tradestatus")
+                        if all(_num(row.get(field)) == -1 for field in sentinel_fields):
+                            result["quality"]["negative_volume_all_minus_one"] += 1
+                        else:
+                            result["quality"]["negative_volume_other"] += 1
                         if len(result["negative_volume_samples"]) < 10:
                             result["negative_volume_samples"].append({
                                 "date": raw_day, "code": code, "name": row.get("name"),
@@ -115,6 +127,25 @@ def audit_daily_board(root: Path, board: str) -> dict[str, Any]:
         if any(token in column.lower() for token in ("st", "status", "list", "delist", "suspend", "name"))
     )
     result["quality"]["invalid_numeric"] = dict(sorted(result["quality"]["invalid_numeric"].items()))
+    result["quality"]["tradestatus_values"] = dict(sorted(result["quality"]["tradestatus_values"].items()))
+    current_universe = root / "boards" / board / "universe.csv"
+    if current_universe.is_file():
+        try:
+            with current_universe.open("r", encoding="utf-8-sig", newline="") as stream:
+                current_codes = {str(row.get("code") or "").strip() for row in csv.DictReader(stream)}
+            current_codes.discard("")
+            result["current_universe_comparison"] = {
+                "file": str(current_universe),
+                "current_code_count": len(current_codes),
+                "historical_daily_code_count": len(codes),
+                "historical_codes_not_in_current": len(codes - current_codes),
+                "current_codes_not_in_daily_history": len(current_codes - codes),
+                "sample_historical_codes_not_current": sorted(codes - current_codes)[:20],
+            }
+        except Exception as exc:
+            result["current_universe_comparison"] = {"error": f"{type(exc).__name__}: {exc}"}
+    else:
+        result["current_universe_comparison"] = {"file": str(current_universe), "missing": True}
     result["read_only"] = True
     result["rows_modified"] = 0
     return result
@@ -161,6 +192,61 @@ def discover_auxiliary_assets(root: Path) -> dict[str, Any]:
     }
 
 
+
+def _summarize_json_snapshot(path: Path) -> dict[str, Any]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            return {"path": str(path), "root_type": type(payload).__name__}
+        stocks = payload.get("stocks") or []
+        bars = [bar for item in stocks if isinstance(item, dict) for bar in (item.get("bars") or []) if isinstance(bar, dict)]
+        bar_times = sorted({str(bar.get("dt", ""))[11:16] for bar in bars if bar.get("dt")})
+        board_entries = payload.get("boards") or []
+        return {
+            "path": str(path), "root_keys": sorted(payload.keys()),
+            "trade_date": payload.get("trade_date"), "target_time": payload.get("target_time"),
+            "target_interval": payload.get("target_interval"), "board": payload.get("board"),
+            "source": payload.get("source"), "status": payload.get("status"),
+            "run_id": payload.get("run_id"), "collected_at": payload.get("collected_at"),
+            "universe_count": payload.get("universe_count"),
+            "valid_target_bars": payload.get("valid_target_bars"),
+            "stocks_count": len(stocks), "stored_bar_count": len(bars),
+            "stored_bar_times_sample": bar_times[:12],
+            "manifest_boards": [
+                {"board": item.get("board"), "status": item.get("status"),
+                 "target_time": item.get("target_time"), "target_interval": item.get("target_interval"),
+                 "collection_file": item.get("collection_file"), "valid_target_bars": item.get("valid_target_bars")}
+                for item in board_entries if isinstance(item, dict)
+            ],
+        }
+    except Exception as exc:
+        return {"path": str(path), "error": f"{type(exc).__name__}: {exc}"}
+
+
+def inspect_intraday_assets(root: Path) -> dict[str, Any]:
+    directories = []
+    for board in BOARDS + ("chinext", "star"):
+        for relative in (Path("boards") / board / "intraday_5m", Path("boards") / board / "intraday"):
+            folder = root / relative
+            if folder.is_dir():
+                files = sorted(folder.rglob("*.json"))
+                directories.append({
+                    "path": str(folder), "json_file_count": len(files),
+                    "sample_summaries": [_summarize_json_snapshot(path) for path in files[:3]],
+                })
+    manifest_dir = root / "market_snapshots" / "intraday_1440"
+    manifests = sorted(manifest_dir.rglob("*.json")) if manifest_dir.is_dir() else []
+    manifest_summaries = [_summarize_json_snapshot(path) for path in manifests]
+    dates = sorted({str(item.get("trade_date")) for item in manifest_summaries if item.get("trade_date")})
+    times = sorted({str(item.get("target_time")) for item in manifest_summaries if item.get("target_time")})
+    return {
+        "board_intraday_directories": directories,
+        "intraday_1440_manifest_count": len(manifests),
+        "intraday_1440_manifest_dates": dates,
+        "intraday_1440_manifest_target_times": times,
+        "intraday_1440_manifest_summaries": manifest_summaries,
+    }
+
 def run_audit(data_root: Path) -> dict[str, Any]:
     boards = {board: audit_daily_board(data_root, board) for board in BOARDS}
     auxiliary = discover_auxiliary_assets(data_root)
@@ -176,6 +262,7 @@ def run_audit(data_root: Path) -> dict[str, Any]:
         "source_mutated": False,
         "daily_bars": boards,
         "auxiliary_assets": auxiliary,
+        "intraday_inspection": inspect_intraday_assets(data_root),
         "data_root_top_level_entries": sorted([{"name": p.name, "is_dir": p.is_dir()} for p in data_root.iterdir()], key=lambda item: item["name"]),
         "readiness": {
             "daily_bars_present_for_both_main_boards": daily_ready,
@@ -235,12 +322,14 @@ def main() -> int:
                 "status_columns": item["status_columns"],
                 "quality": item["quality"],
                 "negative_volume_samples": item["negative_volume_samples"],
+                "current_universe_comparison": item["current_universe_comparison"],
                 "missing_required_columns": item["missing_required_columns"],
                 "errors": item["errors"],
             }
             for board, item in report["daily_bars"].items()
         },
         "auxiliary_assets": report["auxiliary_assets"],
+        "intraday_inspection": report["intraday_inspection"],
         "data_root_top_level_entries": report["data_root_top_level_entries"],
     }
     print("R0_DETAIL_BEGIN")
