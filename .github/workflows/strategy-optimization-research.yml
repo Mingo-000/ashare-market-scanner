@@ -12,6 +12,7 @@ on:
       - "tests/unit/test_prepare_ab_dynamic_dataset.py"
       - "tests/unit/test_ab_dynamic_v1.py"
       - "tests/unit/test_optimizer_ab_integration.py"
+      - "tests/unit/test_strategy_discovery.py"
       - "tests/unit/test_storage_paths.py"
   workflow_dispatch:
     inputs:
@@ -57,9 +58,9 @@ jobs:
       ASHARE_SIMULATIONS_ROOT: ${{ format('{0}/runtime/simulations/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
       ASHARE_CODE_SHA: ${{ github.sha }}
       ASHARE_RUN_ID: ${{ github.run_id }}
-      ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_PREPARED_DATASET_ROOT: ${{ format('{0}/runtime/research/strategy-optimization-runner/{1}/prepared_dataset_v2', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id) }}
       ASHARE_R001_OUTPUT_ROOT: ${{ format('{0}/optimization', vars.ASHARE_RESEARCH_ROOT || format('{0}/runtime/research/strategy-optimization-runner/{1}', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.run_id)) }}
-      ASHARE_PARAMETER_SETS: "3000"
+      ASHARE_PARAMETER_SETS: "12000"
       ASHARE_SEARCH_SEED: "20261216"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
@@ -112,6 +113,7 @@ jobs:
             ashare/research/optimization/prepare_ab_dynamic_dataset.py \
             ashare/research/optimization/staged_ab_optimizer.py \
             ashare/research/optimization/evaluate_ab_oos.py \
+            ashare/research/optimization/strategy_discovery.py \
             ashare/research/backtest/daily_v3.py \
             ashare/research/replay/execution.py \
             ashare/research/replay/exit_policies.py \
@@ -126,7 +128,8 @@ jobs:
             tests.unit.test_optimizer_market_context_features \
             tests.unit.test_research_reporting \
             tests.unit.test_storage_paths \
-            tests.unit.test_research_foundation
+            tests.unit.test_research_foundation \
+            tests.unit.test_strategy_discovery
       - name: 核验完整历史研究的人工授权
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_mode == 'prepare_data' }}
         env:
@@ -161,6 +164,35 @@ jobs:
           print(json.dumps(manifest["runtime"], ensure_ascii=False))
           PY
 
+      - name: 准备通用日线特征缓存 v2
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from ashare.research.optimization.prepare_ab_dynamic_dataset import prepare
+          root = Path(os.environ["ASHARE_PREPARED_DATASET_ROOT"])
+          manifest = prepare(root)
+          assert manifest["feature_schema_version"] == 2
+          assert manifest["forward_label_horizons"] == [1, 2, 3, 5, 8, 10]
+          assert len(manifest["boards"]) == 4
+          print(json.dumps(manifest["runtime"], ensure_ascii=False))
+          PY
+
+      - name: 执行通用策略发现搜索（12,000组）
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
+        run: |
+          set -euo pipefail
+          test -s "$ASHARE_PREPARED_DATASET_ROOT/manifest.json"
+          python -m ashare.research.optimization.strategy_discovery --stage optimize --count 12000
+
+      - name: 冻结入场规则后评估样本外与持有期敏感性
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-discovery]') }}
+        run: |
+          set -euo pipefail
+          python -m ashare.research.optimization.strategy_discovery --stage oos
+
       - name: 执行 A 型 3,000 组参数搜索
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-run-optimization]') }}
         run: |
@@ -183,7 +215,7 @@ jobs:
       - name: 暂停旧版单体优化入口
         if: ${{ always() }}
         run: |
-          echo "旧版单进程A/B优化已暂停。分阶段缓存、单模型优化与独立评估实现并通过验证前，不允许启动历史参数搜索。" >> "$GITHUB_STEP_SUMMARY"
+          echo "A/B旧模型仅作历史对照；通用策略发现与独立样本外评估在专项分支运行。" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 保存研究诊断日志
         if: ${{ always() }}
@@ -207,7 +239,7 @@ jobs:
             const result = process.env.OPTIMIZATION_RESULT;
             const status = result === 'success' ? 'SUCCEEDED' : result === 'failure' ? 'FAILED' : 'NOT RUN';
             const body = [
-              '# R001｜A型与B型独立策略研究看板', '',
+              '# R001｜通用日线策略发现研究看板', '',
               '> 本页面由专项研究工作流自动更新。工作流成功不代表A/B策略已经通过历史验证。', '',
               '## 一、最近一次运行', '',
               '| 项目 | 结果 |', '|---|---|',
@@ -215,20 +247,20 @@ jobs:
               '| 工作流运行记录 | [查看本次运行](' + process.env.RUN_LINK + ') |',
               '| 代码版本 | ' + process.env.SOURCE_SHA + ' |',
               '| 更新时间（UTC） | ' + new Date().toISOString() + ' |',
-              '| 当前搜索设置 | 每轮2次迭代；每种执行路径每轮3,000组候选 |',
+              '| 当前搜索设置 | 5类入场形态；1/2/3/5/8/10日持有期；12,000组候选 |',
               '| 候选结果保存 | 每种执行路径保存完整候选CSV |',
               '| 正式参数 | 不修改 |', '',
-              '## 二、A/B独立策略研究进度', '',
+              '## 二、通用日线策略发现进度', '',
               '| 研究方向 | 定义 | 状态 |', '|---|---|---|',
-              '| A型 | 涨停锚点→缩量回落→低量止跌K→放量阳线确认 | 已实现研究状态机；待云端回测 |',
-              '| B型 | 连续下跌→初次止跌→1至3日回踩检验→二次放量启动 | 已实现研究状态机；待云端回测 |',
-              '| 动态 A/B 优化器 | 全历史日线；A、B各3,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
+              '| 趋势回踩 | 均线多头结构中的短期回落与企稳 | 已实现候选规则 |',
+              '| 平台突破/超跌反转/二次启动/趋势动量 | 不以涨停为锚点 | 已实现候选规则 |',
+              '| 通用策略发现 | 全历史日线；12,000组候选；训练/验证/OOS按时间划分 | ' + status + ' |',
               '| 时间顺序训练、验证及样本外测试 | 60%/20%/20%时间切分 | 已接入；待云端执行 |',
               '| 市场环境参数 | 本轮按用户要求不纳入 | 不执行 |',
-              '| A/B专项样本外报告 | 独立收益、胜率、盈亏比、最大回撤 | 尚未运行 |', '',
+              '| 多持有期评估 | 1/2/3/5/8/10日；扣除往返成本 | ' + status + ' |', '',
               '## 三、结果解释', '',
               '- 工作流失败不代表策略亏损，也不能作为策略有效性的证据。',
-              '- 当前动态模型使用日线收盘价入场；收益标签按1/3/5/10个交易日计算。',
+              '- 当前动态模型使用日线收盘价入场；收益标签按1/2/3/5/8/10个交易日计算。',
               '- 候选参数排名不等于最终推荐；必须通过时间顺序样本外和稳健性验证。',
               '- 不修改正式参数，不合并到main，不触发正式生产任务。', ''
             ].join('\\n');
