@@ -312,6 +312,8 @@ def run_validation_portfolio() -> dict[str, Any]:
         "selected": selected,
         "test_policy": "No test forward labels or portfolio simulation in validation stage. Run test once only after this file and code SHA are frozen.",
         "dataset_split": audit["split"],
+        "dataset_manifest_sha256": audit["dataset_manifest"]["sha256"],
+        "repository_code_sha": os.getenv("ASHARE_CODE_SHA"),
     }
     (root / "ab_portfolio_validation_freeze.json").write_text(
         json.dumps(freeze, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
@@ -322,6 +324,7 @@ def run_validation_portfolio() -> dict[str, Any]:
         "selected": selected,
         "account_drawdown_definition": "daily marked-to-market account NAV including cash and open positions",
         "target_account_max_drawdown_pct": -20.0,
+        "dataset_manifest_sha256": audit["dataset_manifest"]["sha256"],
         "test_status": "SEALED_NOT_RUN",
         "outputs": ["ab_portfolio_validation_scenarios.csv",
                     "ab_portfolio_validation_freeze.json",
