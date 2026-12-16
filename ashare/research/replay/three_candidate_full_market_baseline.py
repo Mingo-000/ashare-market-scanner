@@ -43,8 +43,19 @@ def _rank_score(day: pd.DataFrame) -> pd.DataFrame:
     return scored.sort_values(["model_score", "code"], ascending=[False, True])
 
 
+def _numeric(frame: pd.DataFrame, column: str) -> pd.Series:
+    if column not in frame.columns:
+        return pd.Series(dtype="float64")
+    return pd.to_numeric(frame[column], errors="coerce")
+
+
 def _finite_mean(frame: pd.DataFrame, column: str):
-    values = pd.to_numeric(frame.get(column), errors="coerce").dropna()
+    values = _numeric(frame, column).dropna()
+    return round(float(values.mean()), 6) if len(values) else None
+
+
+def _rate(frame: pd.DataFrame, column: str):
+    values = _numeric(frame, column).dropna()
     return round(float(values.mean()), 6) if len(values) else None
 
 
@@ -55,28 +66,28 @@ def _metric_pack(frame: pd.DataFrame) -> dict:
     def mean(source, col):
         return _finite_mean(source, col)
     def rate(source, col):
-        return mean(source, col)
+        return _rate(source, col)
     return {
         "selected_rows": int(len(frame)),
         "d1_available": int(len(d1)),
         "d3_available": int(len(d3)),
         "d1_close_mean_return_pct": mean(d1, "d1_close_return_from_entry_pct"),
-        "d1_close_median_return_pct": round(float(pd.to_numeric(d1["d1_close_return_from_entry_pct"], errors="coerce").median()), 6) if len(d1) else None,
+        "d1_close_median_return_pct": round(float(_numeric(d1, "d1_close_return_from_entry_pct").median()), 6) if _numeric(d1, "d1_close_return_from_entry_pct").notna().any() else None,
         "d1_close_win_rate": rate(d1, "d1_close_profitable"),
         "d1_intraday_high_mean_return_pct": mean(d1, "d1_high_return_from_entry_pct"),
         "d1_intraday_profit_opportunity_rate": rate(d1, "d1_intraday_profit_opportunity"),
         "d1_adverse_excursion_mean_pct": mean(d1, "d1_adverse_excursion_pct"),
-        "d1_loss_5pct_rate": round(float((pd.to_numeric(d1["d1_close_return_from_entry_pct"], errors="coerce") <= -5).mean()), 6) if len(d1) else None,
-        "d1_loss_8pct_rate": round(float((pd.to_numeric(d1["d1_close_return_from_entry_pct"], errors="coerce") <= -8).mean()), 6) if len(d1) else None,
+        "d1_loss_5pct_rate": round(float((_numeric(d1, "d1_close_return_from_entry_pct").dropna() <= -5).mean()), 6) if _numeric(d1, "d1_close_return_from_entry_pct").notna().any() else None,
+        "d1_loss_8pct_rate": round(float((_numeric(d1, "d1_close_return_from_entry_pct").dropna() <= -8).mean()), 6) if _numeric(d1, "d1_close_return_from_entry_pct").notna().any() else None,
         "d1_entry_limit_uncertain_count": int(frame["entry_execution_status"].eq("ENTRY_EXECUTION_UNCERTAIN").sum()),
         "d1_executable_proxy_count": int(len(executable_proxy)),
         "d1_executable_proxy_mean_return_pct": mean(executable_proxy, "d1_close_return_from_entry_pct"),
         "d3_close_mean_return_pct": mean(d3, "d3_close_return_from_entry_pct"),
-        "d3_close_median_return_pct": round(float(pd.to_numeric(d3["d3_close_return_from_entry_pct"], errors="coerce").median()), 6) if len(d3) else None,
+        "d3_close_median_return_pct": round(float(_numeric(d3, "d3_close_return_from_entry_pct").median()), 6) if _numeric(d3, "d3_close_return_from_entry_pct").notna().any() else None,
         "d3_close_win_rate": rate(d3, "d3_close_profitable_from_entry"),
         "d3_max_adverse_excursion_mean_pct": mean(d3, "d3_adverse_excursion_pct"),
-        "d3_loss_5pct_rate": round(float((pd.to_numeric(d3["d3_close_return_from_entry_pct"], errors="coerce") <= -5).mean()), 6) if len(d3) else None,
-        "d3_loss_8pct_rate": round(float((pd.to_numeric(d3["d3_close_return_from_entry_pct"], errors="coerce") <= -8).mean()), 6) if len(d3) else None,
+        "d3_loss_5pct_rate": round(float((_numeric(d3, "d3_close_return_from_entry_pct").dropna() <= -5).mean()), 6) if _numeric(d3, "d3_close_return_from_entry_pct").notna().any() else None,
+        "d3_loss_8pct_rate": round(float((_numeric(d3, "d3_close_return_from_entry_pct").dropna() <= -8).mean()), 6) if _numeric(d3, "d3_close_return_from_entry_pct").notna().any() else None,
         "d3_close_at_upper_limit_rate": rate(d3, "d3_close_at_upper_limit_proxy"),
         "d3_high_touched_upper_limit_rate": rate(d3, "d3_high_touched_upper_limit_proxy"),
     }
