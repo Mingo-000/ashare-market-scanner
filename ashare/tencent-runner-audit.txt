@@ -1,0 +1,1000 @@
+
+
+========== 1. 主机信息 ==========
+ Static hostname: VM-0-16-ubuntu
+       Icon name: computer-vm
+         Chassis: vm 🖴
+      Machine ID: 957bc5a97233461d90e8f44eceeb02d5
+         Boot ID: b5399660ebd24a45a8efe9e7ac9e3d6f
+  Virtualization: kvm
+Operating System: Ubuntu 24.04.4 LTS
+          Kernel: Linux 6.8.0-138-generic
+    Architecture: x86-64
+ Hardware Vendor: Tencent Cloud
+  Hardware Model: CVM
+Firmware Version: seabios-1.9.1-qemu-project.org
+   Firmware Date: Tue 2014-04-01
+    Firmware Age: 12y 8month 2w 2d
+2026-12-17T00:17:59+08:00
+Linux VM-0-16-ubuntu 6.8.0-138-generic #138-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 22:41:49 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+
+
+========== 2. 磁盘与 inode ==========
+Filesystem     Type   Size  Used Avail Use% Mounted on
+tmpfs          tmpfs  373M  992K  372M   1% /run
+/dev/vda2      ext4    40G   36G  1.8G  96% /
+tmpfs          tmpfs  1.9G   24K  1.9G   1% /dev/shm
+tmpfs          tmpfs  5.0M     0  5.0M   0% /run/lock
+tmpfs          tmpfs  373M   12K  373M   1% /run/user/1000
+Filesystem     Inodes IUsed IFree IUse% Mounted on
+tmpfs            466K   687  465K    1% /run
+/dev/vda2        2.5M  453K  2.1M   18% /
+tmpfs            466K     7  466K    1% /dev/shm
+tmpfs            466K     3  466K    1% /run/lock
+tmpfs             94K    32   94K    1% /run/user/1000
+NAME     SIZE FSTYPE  TYPE MOUNTPOINTS
+sr0    175.5M iso9660 rom  
+vda       40G         disk 
+|-vda1     1M         part 
+`-vda2    40G ext4    part /
+
+
+========== 3. 根目录占用 ==========
+4.0K	/bin.usr-is-merged
+4.0K	/cdrom
+4.0K	/data
+4.0K	/lib.usr-is-merged
+4.0K	/media
+4.0K	/mnt
+4.0K	/sbin.usr-is-merged
+4.0K	/srv
+8.0K	/snap
+16K	/lost+found
+92K	/home
+136K	/tmp
+8.6M	/etc
+82M	/root
+104M	/boot
+3.2G	/usr
+3.7G	/opt
+27G	/var
+36G	/
+
+
+========== 4. 系统目录占用 ==========
+--- /var ---
+4.0K	/var/lib/os-prober
+4.0K	/var/lib/private
+4.0K	/var/lib/python
+4.0K	/var/lib/selinux
+4.0K	/var/lib/tpm
+4.0K	/var/lib/ubuntu-drivers-common
+4.0K	/var/lib/udisks2
+4.0K	/var/lib/unattended-upgrades
+4.0K	/var/lib/upower
+4.0K	/var/lib/usb_modeswitch
+4.0K	/var/local
+4.0K	/var/log/chrony
+4.0K	/var/log/dist-upgrade
+4.0K	/var/log/private
+4.0K	/var/mail
+4.0K	/var/opt
+4.0K	/var/snap
+4.0K	/var/spool/rsyslog
+8.0K	/var/cache/PackageKit
+8.0K	/var/cache/app-info
+8.0K	/var/lib/apport
+8.0K	/var/lib/chrony
+8.0K	/var/lib/landscape
+8.0K	/var/lib/logrotate
+8.0K	/var/lib/plymouth
+8.0K	/var/lib/sudo
+8.0K	/var/lib/ubuntu-release-upgrader
+8.0K	/var/lib/vim
+8.0K	/var/log/landscape
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-ModemManager.service-Rty2gO
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-chrony.service-6Qgt2k
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-polkit.service-tNmM0q
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-hostnamed.service-8K7jlY
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-logind.service-vcjrMI
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-resolved.service-nonsf1
+8.0K	/var/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-upower.service-F9XHpe
+12K	/var/cache/ydeyes
+12K	/var/lib/sgml-base
+12K	/var/lib/update-manager
+12K	/var/spool/cron
+16K	/var/lib/grub
+16K	/var/lib/xml-core
+20K	/var/lib/polkit-1
+20K	/var/lib/update-notifier
+20K	/var/spool
+28K	/var/cache/ldconfig
+28K	/var/lib/pam
+28K	/var/log/unattended-upgrades
+32K	/var/tmp/ashare-cloud-assets
+36K	/var/lib/PackageKit
+60K	/var/crash
+60K	/var/log/apt
+68K	/var/lib/swcatalog
+80K	/var/log/installer
+92K	/var/tmp
+144K	/var/lib/ucf
+300K	/var/lib/cloud
+404K	/var/lib/snapd
+728K	/var/lib/systemd
+1.3M	/var/backups
+2.1M	/var/cache/man
+2.2M	/var/lib/fwupd
+2.5M	/var/cache/apparmor
+3.8M	/var/lib/command-not-found
+4.0M	/var/cache/snapd
+4.8M	/var/cache/debconf
+5.4M	/var/log/sysstat
+7.9M	/var/cache/swcatalog
+8.5M	/var/lib/ubuntu-advantage
+17M	/var/cache/fwupd
+21M	/var/lib/kdump
+31M	/var/lib/dpkg
+163M	/var/log/journal
+212M	/var/cache/apt
+213M	/var/lib/apt
+216M	/var/log
+250M	/var/cache
+27G	/var
+27G	/var/lib
+27G	/var/lib/ashare-cloud-assets
+--- /opt ---
+184K	/opt/actions-runner/.config
+82M	/opt/actions-runner-2/bin
+82M	/opt/actions-runner/bin
+109M	/opt/actions-runner/.cache
+127M	/opt/actions-runner-2/_diag
+226M	/opt/actions-runner/_diag
+601M	/opt/actions-runner-2/externals
+601M	/opt/actions-runner/externals
+639M	/opt/actions-runner-2/_work
+845M	/opt/actions-runner/_work
+1.7G	/opt/actions-runner-2
+2.1G	/opt/actions-runner
+3.7G	/opt
+--- /home ---
+4.0K	/home/ubuntu/.cache
+8.0K	/home/ubuntu/.pip
+8.0K	/home/ubuntu/.ssh
+12K	/home/ubuntu/.local
+16K	/home/lighthouse
+72K	/home/ubuntu
+92K	/home
+--- /tmp ---
+4.0K	/tmp/.ICE-unix
+4.0K	/tmp/.X11-unix
+4.0K	/tmp/.XIM-unix
+4.0K	/tmp/.font-unix
+4.0K	/tmp/snap-private-tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-ModemManager.service-hzhMBt/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-chrony.service-haoxzI/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-polkit.service-R6vi4g/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-hostnamed.service-hUvDDa/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-logind.service-oKyi8b/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-resolved.service-gsWNAa/tmp
+4.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-upower.service-1WOQNJ/tmp
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-ModemManager.service-hzhMBt
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-chrony.service-haoxzI
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-polkit.service-R6vi4g
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-hostnamed.service-hUvDDa
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-logind.service-oKyi8b
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-systemd-resolved.service-gsWNAa
+8.0K	/tmp/systemd-private-b5399660ebd24a45a8efe9e7ac9e3d6f-upower.service-1WOQNJ
+140K	/tmp
+--- /usr/local ---
+4.0K	/usr/local/etc
+4.0K	/usr/local/games
+4.0K	/usr/local/include
+4.0K	/usr/local/share/ca-certificates
+4.0K	/usr/local/share/fonts
+4.0K	/usr/local/share/man
+4.0K	/usr/local/src
+8.0K	/usr/local/lib/python3.12
+8.0K	/usr/local/qcloud/cpuidle
+8.0K	/usr/local/qcloud/scripts
+8.0K	/usr/local/qcloud/udev_run
+12K	/usr/local/lib
+12K	/usr/local/sbin
+16K	/usr/local/qcloud/gpu
+20K	/usr/local/qcloud/xps
+20K	/usr/local/share/xml
+24K	/usr/local/qcloud/action
+24K	/usr/local/qcloud/rps
+24K	/usr/local/share/sgml
+56K	/usr/local/qcloud/irq
+56K	/usr/local/qcloud/nv
+60K	/usr/local/share
+14M	/usr/local/qcloud/stargate
+46M	/usr/local/qcloud/tat_agent
+60M	/usr/local/bin
+129M	/usr/local/qcloud/YunJing
+219M	/usr/local/qcloud/monitor
+224M	/usr/local/qcloud/python
+630M	/usr/local/qcloud
+690M	/usr/local
+
+
+========== 5. Runner 服务与进程 ==========
+  actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner-2.service loaded    active   running GitHub Actions Runner (Mingo-000-ashare-market-scanner.tencent-cloud-runner-2)
+  actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner.service   loaded    active   running GitHub Actions Runner (Mingo-000-ashare-market-scanner.tencent-cloud-runner)
+actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner-2.service enabled         enabled
+actions.runner.Mingo-000-ashare-market-scanner.tencent-cloud-runner.service   enabled         enabled
+   1317    1033 actions  Wed Dec 16 22:26:00 2026    01:52:01 /opt/actions-runner/bin/Runner.Listener run --startuptype service
+   1335    1024 actions  Wed Dec 16 22:26:00 2026    01:52:01 /opt/actions-runner-2/bin/Runner.Listener run --startuptype service
+
+
+========== 6. Runner 目录定位 ==========
+/opt/actions-runner-2/_diag
+/opt/actions-runner-2/_work
+/opt/actions-runner-2/_work/_tool
+/opt/actions-runner
+/opt/actions-runner/_diag
+/opt/actions-runner/_work
+/opt/actions-runner/_work/_tool
+
+
+========== 7. Runner 目录占用 ==========
+--- /opt/actions-runner-2/_diag ---
+127M	/opt/actions-runner-2/_diag
+28K	/opt/actions-runner-2/_diag/pages
+40K	/opt/actions-runner-2/_diag/blocks
+127M	/opt/actions-runner-2/_diag
+--- /opt/actions-runner-2/_work ---
+639M	/opt/actions-runner-2/_work
+4.0K	/opt/actions-runner-2/_work/_temp
+16K	/opt/actions-runner-2/_work/_PipelineMapping
+56M	/opt/actions-runner-2/_work/ashare-market-scanner
+584M	/opt/actions-runner-2/_work/_tool
+639M	/opt/actions-runner-2/_work
+--- /opt/actions-runner ---
+2.1G	/opt/actions-runner
+184K	/opt/actions-runner/.config
+82M	/opt/actions-runner/bin
+109M	/opt/actions-runner/.cache
+226M	/opt/actions-runner/_diag
+601M	/opt/actions-runner/externals
+845M	/opt/actions-runner/_work
+2.1G	/opt/actions-runner
+
+
+========== 8. 云端资产目录 ==========
+27G	/var/lib/ashare-cloud-assets
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/319c75855824f42237b4a6e6e0ec737ee19b0c49
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/577572c915b6936174d4747375d465503d84c23a
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/70b364319ecd6837c8c2b655ede9cd03eb2f4cc2
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/9767ff29753cf8d7a7dff11e32e7e5127f59c736
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/e223f18ece89a1755b25aa3870ceb34663475b52
+3.2M	/var/lib/ashare-cloud-assets/runtime/code/eb2f5def77088d34a8c6c4d51fc9a4541fb121c6
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/1e9e6adf27f5dd9549fb18484e31ae52f697f8ea
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/2d5345624d5b205090d48c0f79e4d63894d50560
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/4f887f1d384a1be221bba88e1adfefa1fd18fd63
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/95387c0a79bbf15063bfa6ad4f00f72f6f77e1d9
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/a9ec5fb8d4d41cdcbe77675c7753ea97f1d2c4a5
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/acccc1ed4cc37ea67f7fd1155f76ffb4d1229e31
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/bd737992a9c136ebc31b9459682af66fbff93df1
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/c6b34a78ab8fd91a7d2ff4494641dfde5094c0d3
+3.3M	/var/lib/ashare-cloud-assets/runtime/code/efaad330c0773b9e099745c1d28b0bb7b01b082b
+3.4M	/var/lib/ashare-cloud-assets/runtime/code/1f43036745c2d7af4ad876d7ecc85c673c059e13
+3.4M	/var/lib/ashare-cloud-assets/runtime/code/9c3ffd60cddcdeb9403282df05ccc40a03425602
+3.5M	/var/lib/ashare-cloud-assets/runtime/code/0c9432c319fc559fb3b6e5b059a73d721ba3c8a4
+3.5M	/var/lib/ashare-cloud-assets/runtime/code/f78bc064ae02fe0ec18be4cd57ff8ab6e4207c94
+3.6M	/var/lib/ashare-cloud-assets/test/fix
+3.6M	/var/lib/ashare-cloud-assets/test/fix/1530-same-day-universe-20261214
+3.9M	/var/lib/ashare-cloud-assets/runtime/code/f11065bdba4d45898c88abdb9ccc0add6ff5933b
+4.1M	/var/lib/ashare-cloud-assets/runtime/code/52e47c43e555eec6d0991b7fe34b3513f8e18175
+4.1M	/var/lib/ashare-cloud-assets/runtime/simulations/ab-template-similarity-portfolio
+4.9M	/var/lib/ashare-cloud-assets/runtime/code/079a8b69b6fe5391630adb0e85f098fbedd23478
+4.9M	/var/lib/ashare-cloud-assets/runtime/code/82b37fe496b99b1f3ec0d4c07e2b05a57ad2d484
+5.5M	/var/lib/ashare-cloud-assets/runtime/code/ad349996f552da5148ed3ff1d2d324c60113ea3e
+5.7M	/var/lib/ashare-cloud-assets/runtime/code/500da8e6bff3de6be05edd8c5b7a536c9e3ccb00
+6.3M	/var/lib/ashare-cloud-assets/runtime/code/3be12063da413f584758b16183e7adbaca58c49d
+6.4M	/var/lib/ashare-cloud-assets/runtime/code/f5ee7094d7724677072db0cb889c59f30c236579
+7.3M	/var/lib/ashare-cloud-assets/runtime/code/ec277c7bf6e748b9c0923d6250769ec2ded75a10
+7.9M	/var/lib/ashare-cloud-assets/runtime/code/a27fb0666ae0a9538854d6bc7ca0314dd5abe570
+8.7M	/var/lib/ashare-cloud-assets/runtime/code/23f14ca2067ed8579d5f1c57a4c5633c242ede26
+8.7M	/var/lib/ashare-cloud-assets/runtime/code/544811424e8d137edcb7c2979ae6b2d262ed7557
+8.7M	/var/lib/ashare-cloud-assets/runtime/code/6dc6f0312bdf54636d70700164192260f8ba21ab
+8.7M	/var/lib/ashare-cloud-assets/runtime/code/821112127cdf61dd34910ccb6e957e69bac0b8de
+8.7M	/var/lib/ashare-cloud-assets/runtime/code/8c9b1246f8b009e2ec2ef63ea4cc8bc4437b4366
+9.9M	/var/lib/ashare-cloud-assets/runtime/results/four-board-daily-close
+12M	/var/lib/ashare-cloud-assets/runtime/results/afternoon-1440-backfill-2026-12-03
+19M	/var/lib/ashare-cloud-assets/runtime/diagnostics/market-data-readonly-audit
+23M	/var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test
+37M	/var/lib/ashare-cloud-assets/runtime/diagnostics/market-source-comparison
+59M	/var/lib/ashare-cloud-assets/current/repository
+59M	/var/lib/ashare-cloud-assets/current/repository/repo.git
+76M	/var/lib/ashare-cloud-assets/runtime/code/f06eb9f6e83614192b45400ab9580288f8b950f2
+76M	/var/lib/ashare-cloud-assets/test/feat
+76M	/var/lib/ashare-cloud-assets/test/feat/daily-integrity-backfill-20261213
+77M	/var/lib/ashare-cloud-assets/runtime/code/c0cecb2682fa1f9988e57d550ee09e82bf342390
+83M	/var/lib/ashare-cloud-assets/runtime/research/limitup-consolidation-relaunch
+103M	/var/lib/ashare-cloud-assets/runtime/code/2a7ad4a104d6a6d3e32eebe7040bd9a4edbc30d1
+103M	/var/lib/ashare-cloud-assets/runtime/code/311f32ef4a0bc5ec6888d8184f65c69da539eef8
+103M	/var/lib/ashare-cloud-assets/runtime/code/650e8adc4e095b5d30b339031e2ed36d38c1d2fd
+103M	/var/lib/ashare-cloud-assets/runtime/code/652281d83cade4c63f8851faea943e6ef2bafbba
+103M	/var/lib/ashare-cloud-assets/runtime/code/6a5b05a2267e74163a0c286fd2b69c9e6d76ac83
+103M	/var/lib/ashare-cloud-assets/runtime/code/7000c733557d6ce98a26bc1950c4ce7913870437
+103M	/var/lib/ashare-cloud-assets/runtime/code/812561c19b9e3fc232a784ada20f748b83f4e404
+103M	/var/lib/ashare-cloud-assets/runtime/code/e33a433066b285fa22a6d7412aff3dd9718b6130
+103M	/var/lib/ashare-cloud-assets/runtime/code/f0f62c57edbef714e83978d991c69d70d2c0b536
+103M	/var/lib/ashare-cloud-assets/runtime/code/fd985a17cc00021dd41547213805bc7905ddaa0a
+104M	/var/lib/ashare-cloud-assets/runtime/code/02928b975500252b5fbd83bbc1cf15a00a1f40dc
+104M	/var/lib/ashare-cloud-assets/runtime/code/0883a495e897c01b96ef085675dc495db094ed31
+104M	/var/lib/ashare-cloud-assets/runtime/code/08b6028924c04c6c6c8e4e4b98da7cecf13ba8d3
+104M	/var/lib/ashare-cloud-assets/runtime/code/1316ace959006d96bd7edb5a8140f959a9822ca6
+104M	/var/lib/ashare-cloud-assets/runtime/code/14072901d8f3ac7f5c40b7f7aeafaaa1f9e1e352
+104M	/var/lib/ashare-cloud-assets/runtime/code/178e43ac7aad327eb1476f6bf882c8984c11cbcd
+104M	/var/lib/ashare-cloud-assets/runtime/code/18eb84ad3a9670e1b94e9acceeabf6de564a866d
+104M	/var/lib/ashare-cloud-assets/runtime/code/1902260bd7dac23b0417f3f2ede7311d06dbeee4
+104M	/var/lib/ashare-cloud-assets/runtime/code/1985867a5b88be48e47c91c9334f9d0bccb0fab4
+104M	/var/lib/ashare-cloud-assets/runtime/code/1c0ae402381208055c97b86368e0b217dc39afa2
+104M	/var/lib/ashare-cloud-assets/runtime/code/243c493a81e428619468ad64604c4371e97dcc3c
+104M	/var/lib/ashare-cloud-assets/runtime/code/2e32487c34448c7d78afd34879d3f17f7ba256eb
+104M	/var/lib/ashare-cloud-assets/runtime/code/2e9b51658d5abf681df1d0ae4960925553ddddd6
+104M	/var/lib/ashare-cloud-assets/runtime/code/32e354ddcb076be48919d26c0fa8c9960b5cde23
+104M	/var/lib/ashare-cloud-assets/runtime/code/3365ec1a63cbefb740504512debbb63523039719
+104M	/var/lib/ashare-cloud-assets/runtime/code/3988f691947c920fc9b6bae23f8e70c794aa08ed
+104M	/var/lib/ashare-cloud-assets/runtime/code/3a21442a0616ca1201aae79b9b3cafad1529b5bd
+104M	/var/lib/ashare-cloud-assets/runtime/code/3b32b7a99c49086d1b0a37160c76789a77ce6d13
+104M	/var/lib/ashare-cloud-assets/runtime/code/3ee4cfe570a9791c8774f26700a9e72960f78869
+104M	/var/lib/ashare-cloud-assets/runtime/code/3eea2dcf5abc779081f314e9525dc2580e80a461
+104M	/var/lib/ashare-cloud-assets/runtime/code/439185cd22a6d222a2cae628dc479bd48cbd1ddd
+104M	/var/lib/ashare-cloud-assets/runtime/code/48cad55bb79944b6b54be097802a68c971a78680
+104M	/var/lib/ashare-cloud-assets/runtime/code/4d324033795c2cf9d30a15eadc324c52738a7f42
+104M	/var/lib/ashare-cloud-assets/runtime/code/4e91965ddb663a785d8b439bf046335e355c068c
+104M	/var/lib/ashare-cloud-assets/runtime/code/52ef027cbbe59f2f676192aa3d49e6e562e246fb
+104M	/var/lib/ashare-cloud-assets/runtime/code/53397d345095aeb408e122d4386cb95942ad6a7a
+104M	/var/lib/ashare-cloud-assets/runtime/code/57ac7de75219cf129efe623fd6b5ef75bcb2c410
+104M	/var/lib/ashare-cloud-assets/runtime/code/5994c064498d5294cb7abf0f8f3eefccfd12881c
+104M	/var/lib/ashare-cloud-assets/runtime/code/5e4029607ee504352e0f5e48199f7cf2f4587c5d
+104M	/var/lib/ashare-cloud-assets/runtime/code/65adeec8fbe747e2c2a8f7384e1d0b1b2e5645aa
+104M	/var/lib/ashare-cloud-assets/runtime/code/6d53cc8dcac8e08ee7522611c7878dc0aba8d2a9
+104M	/var/lib/ashare-cloud-assets/runtime/code/75910dd316e3125d0063250c8bbb3293ca9849dc
+104M	/var/lib/ashare-cloud-assets/runtime/code/7926f110d12e6c4919e731c68d3907f181064f8b
+104M	/var/lib/ashare-cloud-assets/runtime/code/8195b8949215ca1901a2bb674780d9efd3eeca02
+104M	/var/lib/ashare-cloud-assets/runtime/code/8cb4d7d9a6301e27de9f430e97d705ac158b9b14
+104M	/var/lib/ashare-cloud-assets/runtime/code/8e25e21661785d3cd90177064e575fcbeff15c34
+104M	/var/lib/ashare-cloud-assets/runtime/code/8f28bb62821f29b715cddcc3d5f1ffccfc7faf8e
+104M	/var/lib/ashare-cloud-assets/runtime/code/8feb905926344950c8b13c125d6ebd6f3c328957
+104M	/var/lib/ashare-cloud-assets/runtime/code/911bf7850ba530bca529a793bf433043625ce19d
+104M	/var/lib/ashare-cloud-assets/runtime/code/936d10775050cc74ab76e0636618d3c3bc630fdc
+104M	/var/lib/ashare-cloud-assets/runtime/code/9439d26f7cf4323d54980eb90cb14632d72ecb8d
+104M	/var/lib/ashare-cloud-assets/runtime/code/966dc2bbec9c9a83ffcc41dbc0057dd0f4b6820e
+104M	/var/lib/ashare-cloud-assets/runtime/code/9818ee3ab06d76f98dd9e09114cb9300ff92f536
+104M	/var/lib/ashare-cloud-assets/runtime/code/a7a06b0dd39c98bc9694d0211262a3f42adb5ba9
+104M	/var/lib/ashare-cloud-assets/runtime/code/a971a763b2242abe4a0362fbdec7c866fdb309ea
+104M	/var/lib/ashare-cloud-assets/runtime/code/af018a9c52082125403d4359f60279bcaa03e8fb
+104M	/var/lib/ashare-cloud-assets/runtime/code/b20d8d1a2b774d9dcbbf65923c00fc42934398d8
+104M	/var/lib/ashare-cloud-assets/runtime/code/b8a841da8f63965a55353ce5fb72311fbbf867c1
+104M	/var/lib/ashare-cloud-assets/runtime/code/ba7a108f0ff5347aaf9e765e29442137df153b8e
+104M	/var/lib/ashare-cloud-assets/runtime/code/bd443c61acc2e28c10c3b55574572bff262bb202
+104M	/var/lib/ashare-cloud-assets/runtime/code/bd81d6424ba3e8242a9c8cb47fe84619e7c1b285
+104M	/var/lib/ashare-cloud-assets/runtime/code/c2d61b4ef25010ef5a1c417c3ec01f17c131e26c
+104M	/var/lib/ashare-cloud-assets/runtime/code/c6455c5ed6318bd21b2cf53c35890c9374d0a399
+104M	/var/lib/ashare-cloud-assets/runtime/code/c7475c8df1677b6eec3b46f1dab2660acf8d8ba8
+104M	/var/lib/ashare-cloud-assets/runtime/code/ceffbcbb4ab00a715b7cdbadb6c52e8fd2e308c1
+104M	/var/lib/ashare-cloud-assets/runtime/code/d08fc4abf0d732eb5b4004d63debc928a37ff8f5
+104M	/var/lib/ashare-cloud-assets/runtime/code/d71660c35b1990248ee154da348c903c8d7c6cf7
+104M	/var/lib/ashare-cloud-assets/runtime/code/dd12133940ed26125650658a95ac879b09d4739d
+104M	/var/lib/ashare-cloud-assets/runtime/code/e4514e5de9ef407dcd0d3a295d972fa949bbc95b
+104M	/var/lib/ashare-cloud-assets/runtime/code/ef6efaeb2e2ac0b19ffb5a9c2a8c5ae8f26b3da5
+104M	/var/lib/ashare-cloud-assets/runtime/code/f4a9ef8968d722b85b495f9b2c4fb32ca46fdec9
+104M	/var/lib/ashare-cloud-assets/runtime/code/f7b2fbe61035037798c13326a67647ae637228c5
+104M	/var/lib/ashare-cloud-assets/runtime/code/fa7a7fc275f95fe877becd3a247a8e32c0fb3877
+104M	/var/lib/ashare-cloud-assets/runtime/code/fb0290545a907d722d8f282aaf594f068e17af58
+104M	/var/lib/ashare-cloud-assets/runtime/code/fc5f064366c61c9c74b5124d425db97b3b6e8bd9
+179M	/var/lib/ashare-cloud-assets/runtime/code/341db37b0eeb11fb7a74a8225620df3de65bc594
+201M	/var/lib/ashare-cloud-assets/current/actions-artifacts
+208M	/var/lib/ashare-cloud-assets/runtime/code/a3eafad56b6f8e04962559218997d759d1a00784
+450M	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1
+450M	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner
+450M	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2
+451M	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349
+455M	/var/lib/ashare-cloud-assets/runtime/simulations
+470M	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy
+473M	/var/lib/ashare-cloud-assets/test/research
+552M	/var/lib/ashare-cloud-assets/test
+672M	/var/lib/ashare-cloud-assets/runtime/diagnostics/analysis-layer-validation
+758M	/var/lib/ashare-cloud-assets/runtime/diagnostics
+907M	/var/lib/ashare-cloud-assets/runtime/research/ab-template-similarity-portfolio
+1.2G	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan
+1.3G	/var/lib/ashare-cloud-assets/runtime/results
+1.4G	/var/lib/ashare-cloud-assets/runtime/python
+2.0G	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner
+2.1G	/var/lib/ashare-cloud-assets/current/branch-assets/historical
+2.9G	/var/lib/ashare-cloud-assets/runtime/research
+6.2G	/var/lib/ashare-cloud-assets/current/branch-assets/current
+8.2G	/var/lib/ashare-cloud-assets/current/branch-assets
+8.5G	/var/lib/ashare-cloud-assets/current
+9.2G	/var/lib/ashare-cloud-assets/runtime/code
+16G	/var/lib/ashare-cloud-assets/runtime
+27G	/var/lib/ashare-cloud-assets
+1443711296	2026-12-04 21:33	/var/lib/ashare-cloud-assets/ashare-cloud-assets-47330405782.tar.gz
+950086237	2026-12-16 11:33	/var/lib/ashare-cloud-assets/runtime/research/ab-template-similarity-portfolio/49710372963/ab_template_candidates.csv
+246677883	2026-12-16 16:22	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49746149736/research/three-candidate-full-market-baseline-d505b899d518454f9eaa690c7478c205/full_market_outcome_panel.csv
+146203107	2026-12-09 14:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-09/main_sh_20261209T141409027429.json
+146201659	2026-12-09 14:33	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-09/main_sh_20261209T143330614720.json
+146017975	2026-12-08 14:53	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-08/main_sh_20261208T145322184008.json
+146017430	2026-12-08 14:44	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-08/main_sh_20261208T144406204264.json
+145922917	2026-12-08 07:00	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261208T070028810329.json
+145922917	2026-12-07 17:47	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T174653772732.json
+145922917	2026-12-07 15:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T155404781317.json
+145922917	2026-12-07 15:36	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T153631353261.json
+145922917	2026-12-07 15:26	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T152619907916.json
+145922177	2026-12-07 14:58	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T145751881661.json
+145921545	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T145222877388.json
+145667044	2026-12-08 02:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/12/7/main_sh_20261208T021410961986.json
+145582686	2026-12-06 00:55	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/main_sh.json
+126998096	2026-12-09 14:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-09/main_sz_20261209T141449476692.json
+126996726	2026-12-09 14:34	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-09/main_sz_20261209T143411506047.json
+126838633	2026-12-08 14:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-08/main_sz_20261208T145403616722.json
+126838194	2026-12-08 14:44	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-08/main_sz_20261208T144446169275.json
+126753928	2026-12-08 07:01	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261208T070107271205.json
+126753928	2026-12-07 17:47	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T174732264421.json
+126753928	2026-12-07 15:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T155443447788.json
+126753928	2026-12-07 15:27	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T152657693059.json
+126753927	2026-12-07 15:37	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T153710214046.json
+126753258	2026-12-07 14:57	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T145717370288.json
+126752698	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T145144163940.json
+126531870	2026-12-08 02:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/12/7/main_sz_20261208T021448376312.json
+126458600	2026-12-06 00:56	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/main_sz.json
+123146275	2026-12-09 14:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-09/chinext_20261209T141527874646.json
+122992629	2026-12-08 14:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-08/chinext_20261208T145440372076.json
+122990991	2026-12-08 14:45	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-08/chinext_20261208T144527356615.json
+122912023	2026-12-08 07:01	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261208T070143822798.json
+122912023	2026-12-07 17:48	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T174808981938.json
+122912023	2026-12-07 15:55	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T155520753081.json
+122912023	2026-12-07 15:37	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T153748213206.json
+122912023	2026-12-07 15:27	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T152732806695.json
+122911385	2026-12-07 14:57	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T145711836006.json
+122910930	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T145138631471.json
+122696082	2026-12-08 02:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/12/7/chinext_20261208T021524722781.json
+122621866	2026-12-06 00:57	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/chinext.json
+96483190	2026-12-10 14:43	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48489286196/four_board_afternoon_report.json
+95784206	2026-12-08 14:57	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48005750814/four_board_afternoon_report.json
+95784206	2026-12-08 14:48	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48004138717/four_board_afternoon_report.json
+91011284	2026-12-08 07:04	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/47939841289/four_board_afternoon_report.json
+91009200	2026-12-07 17:50	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/47793220022/four_board_afternoon_report.json
+74102288	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/libmini_racer.so
+74102288	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/libmini_racer.so
+74102288	2026-12-07 16:33	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/libmini_racer.so
+67632125	2026-12-11 14:57	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48731990871/four_board_afternoon_report.json
+67629858	2026-12-12 15:34	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48947522215/four_board_afternoon_report.json
+62983146	2026-12-15 11:03	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/49451187176/four_board_afternoon_report.json
+62677918	2026-12-14 14:43	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/49228873600/four_board_afternoon_report.json
+60212507	2026-12-16 14:46	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/49737356573/four_board_afternoon_report.json
+60189986	2026-12-15 14:56	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/49481144122/four_board_afternoon_report.json
+59962283	2026-12-14 16:41	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/49246031499/four_board_afternoon_report.json
+59571693	2026-12-10 09:16	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48446560610/four_board_afternoon_report.json
+59540685	2026-12-10 08:52	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/48443114714/four_board_afternoon_report.json
+56853834	2026-12-04 20:07	/var/lib/ashare-cloud-assets/current/repository/repo.git/objects/pack/pack-8437841ea5100430540b10dc120f0849d0b4a5de.pack
+55361536	2026-12-09 14:34	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-09/chinext_20261209T143447331565.json.tmp
+55318277	2026-12-09 14:35	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-09/star_20261209T143510661848.json
+55317090	2026-12-09 14:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-09/star_20261209T141551184696.json
+55243134	2026-12-08 14:55	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-08/star_20261208T145504120391.json
+55242113	2026-12-08 14:45	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-08/star_20261208T144552922584.json
+55196896	2026-12-08 07:02	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261208T070205749591.json
+55196896	2026-12-07 17:48	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T174830762077.json
+55196896	2026-12-07 15:55	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T155545260247.json
+55196896	2026-12-07 15:38	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T153811166548.json
+55196896	2026-12-07 15:28	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T152755078985.json
+55196527	2026-12-07 14:56	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T145617368616.json
+55196038	2026-12-07 14:50	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/2026-12-07/star_20261207T145044889748.json
+55099357	2026-12-08 02:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/star/intraday_5m/12/7/star_20261208T021546679078.json
+55056592	2026-12-06 00:58	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/star.json
+53639984	2026-12-16 01:24	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sh.train.features.jsonl.gz
+53639984	2026-12-16 00:50	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sh.train.features.jsonl.gz
+53639984	2026-12-15 23:55	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sh.train.features.jsonl.gz
+53639984	2026-12-15 23:44	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sh.train.features.jsonl.gz
+53639984	2026-12-15 23:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sh.train.features.jsonl.gz
+49571643	2026-12-05 04:26	/var/lib/ashare-cloud-assets/runtime/code/341db37b0eeb11fb7a74a8225620df3de65bc594/.git/objects/pack/pack-ba515bbbad2c9d4c8827db56c63eff4f5745c873.pack
+46759768	2026-12-15 20:40	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sh.train.features.jsonl.gz
+46587013	2026-12-16 01:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sz.train.features.jsonl.gz
+46587013	2026-12-16 00:52	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sz.train.features.jsonl.gz
+46587013	2026-12-15 23:56	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sz.train.features.jsonl.gz
+46587013	2026-12-15 23:46	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sz.train.features.jsonl.gz
+46587013	2026-12-15 23:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sz.train.features.jsonl.gz
+45658980	2026-12-16 01:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/chinext.train.features.jsonl.gz
+45658980	2026-12-16 00:54	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/chinext.train.features.jsonl.gz
+45658980	2026-12-15 23:58	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/chinext.train.features.jsonl.gz
+45658980	2026-12-15 23:48	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/chinext.train.features.jsonl.gz
+45658980	2026-12-15 23:29	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/chinext.train.features.jsonl.gz
+42799553	2026-12-07 14:59	/var/lib/ashare-cloud-assets/runtime/results/four-board-afternoon-scan/47767488331/four_board_afternoon_report.json
+41315640	2026-12-16 15:45	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49746149736/research/three-candidate-short-horizon-outcomes-e08c854cfc2941478de2473c3ee8a547/short_horizon_market_panel.csv
+41315640	2026-12-16 14:57	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49738888898/research/three-candidate-short-horizon-outcomes-602b4680a3fb467082a14cd8cd7f31d2/short_horizon_market_panel.csv
+41315640	2026-12-16 14:28	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49733398130/research/three-candidate-short-horizon-outcomes-ffdee1d554904667b7dbb47bd681463b/short_horizon_market_panel.csv
+41245026	2026-12-16 12:42	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49719538564/research/three-candidate-reverse-study-12293d6bf3eb4bcb89b2a57a594cb5ba/cross_section_features.csv
+41097368	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1/lib/python3.11/site-packages/curl_cffi/_wrapper.abi3.so
+41097368	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/lib/python3.11/site-packages/curl_cffi/_wrapper.abi3.so
+41097368	2026-12-07 16:33	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1/lib/python3.11/site-packages/curl_cffi/_wrapper.abi3.so
+40623940	2026-12-15 20:41	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sz.train.features.jsonl.gz
+39835857	2026-12-15 20:43	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/chinext.train.features.jsonl.gz
+30291758	2026-12-15 15:58	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset/main_sh.train.features.jsonl.gz
+29456033	2026-12-16 13:42	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49728203449/research/three-candidate-short-horizon-outcomes-bb3d555eeabf44debb79cf6fc36fef43/short_horizon_market_panel.csv
+28615462	2026-12-07 11:36	/var/lib/ashare-cloud-assets/runtime/code/0883a495e897c01b96ef085675dc495db094ed31/.git/objects/pack/pack-742c911ec198898e752ca4057df54d193262150d.pack
+28611613	2026-12-07 11:26	/var/lib/ashare-cloud-assets/runtime/code/2e9b51658d5abf681df1d0ae4960925553ddddd6/.git/objects/pack/pack-f7f7479412dd376d140c586bcf26a8026e276ae6.pack
+28611103	2026-12-07 11:30	/var/lib/ashare-cloud-assets/runtime/code/af018a9c52082125403d4359f60279bcaa03e8fb/.git/objects/pack/pack-5349c33b3068f47e384ed547471570efe6a06aa2.pack
+28610970	2026-12-07 11:34	/var/lib/ashare-cloud-assets/runtime/code/3eea2dcf5abc779081f314e9525dc2580e80a461/.git/objects/pack/pack-721f20458f60013aae73b674fb731348d4dd6949.pack
+28610837	2026-12-07 11:28	/var/lib/ashare-cloud-assets/runtime/code/5994c064498d5294cb7abf0f8f3eefccfd12881c/.git/objects/pack/pack-e5d0c87b45114b21f4b445217ab7b18c8eaf65ca.pack
+28581056	2026-12-07 11:11	/var/lib/ashare-cloud-assets/runtime/code/32e354ddcb076be48919d26c0fa8c9960b5cde23/.git/objects/pack/pack-a1be328cf3cb51bb2f9b4280d1b66c1967dfe934.pack
+28581006	2026-12-07 11:11	/var/lib/ashare-cloud-assets/runtime/code/c7475c8df1677b6eec3b46f1dab2660acf8d8ba8/.git/objects/pack/pack-7f1c23a1388ff5697cd60407dd5d0dbb8bf9998f.pack
+28580879	2026-12-07 11:10	/var/lib/ashare-cloud-assets/runtime/code/fb0290545a907d722d8f282aaf594f068e17af58/.git/objects/pack/pack-31b5d90fcf9574eafdc3536a52a80bb93ce93628.pack
+28580373	2026-12-07 11:06	/var/lib/ashare-cloud-assets/runtime/code/ef6efaeb2e2ac0b19ffb5a9c2a8c5ae8f26b3da5/.git/objects/pack/pack-d6faf776bcf1da3ed84b67c056451627e35b5fd7.pack
+28580174	2026-12-07 11:03	/var/lib/ashare-cloud-assets/runtime/code/bd443c61acc2e28c10c3b55574572bff262bb202/.git/objects/pack/pack-f1be963067c47bbd236f0004f83526100a7d8697.pack
+28579319	2026-12-07 11:02	/var/lib/ashare-cloud-assets/runtime/code/966dc2bbec9c9a83ffcc41dbc0057dd0f4b6820e/.git/objects/pack/pack-67cb8091300c8ba168771c09bcaa5e148957d79c.pack
+28579160	2026-12-07 11:02	/var/lib/ashare-cloud-assets/runtime/code/18eb84ad3a9670e1b94e9acceeabf6de564a866d/.git/objects/pack/pack-ce5279c8056baffc3a1c2fd3f0d5dfc339dbd1f7.pack
+28577578	2026-12-07 10:59	/var/lib/ashare-cloud-assets/runtime/code/a971a763b2242abe4a0362fbdec7c866fdb309ea/.git/objects/pack/pack-8b7461b3c61a1b42cf6f3771d5a89fc7bd2de109.pack
+28577548	2026-12-07 10:58	/var/lib/ashare-cloud-assets/runtime/code/439185cd22a6d222a2cae628dc479bd48cbd1ddd/.git/objects/pack/pack-86120536688c06d99afaf2bf831e6bb3644b5b8a.pack
+28577505	2026-12-07 10:57	/var/lib/ashare-cloud-assets/runtime/code/3a21442a0616ca1201aae79b9b3cafad1529b5bd/.git/objects/pack/pack-028497a153b0f7158de4bbc032f1bafa00367392.pack
+28564771	2026-12-07 10:55	/var/lib/ashare-cloud-assets/runtime/code/a3eafad56b6f8e04962559218997d759d1a00784/repo/.git/objects/pack/pack-10991e16bbaf34ec1f036c7adc866945eb317717.pack
+28564771	2026-12-07 10:51	/var/lib/ashare-cloud-assets/runtime/code/a3eafad56b6f8e04962559218997d759d1a00784/.git/objects/pack/pack-10991e16bbaf34ec1f036c7adc866945eb317717.pack
+28564282	2026-12-07 10:53	/var/lib/ashare-cloud-assets/runtime/code/fc5f064366c61c9c74b5124d425db97b3b6e8bd9/.git/objects/pack/pack-54b8962048bf2016a826be572543d407e8b13b4e.pack
+28563951	2026-12-07 10:52	/var/lib/ashare-cloud-assets/runtime/code/6d53cc8dcac8e08ee7522611c7878dc0aba8d2a9/.git/objects/pack/pack-2d970d997dbce23ef469c03a17b49828eab23a0a.pack
+28563889	2026-12-07 10:52	/var/lib/ashare-cloud-assets/runtime/code/f7b2fbe61035037798c13326a67647ae637228c5/.git/objects/pack/pack-6c49b72db90baa5b6e6266b01a751626d48cd02b.pack
+28547640	2026-12-07 10:31	/var/lib/ashare-cloud-assets/runtime/code/b20d8d1a2b774d9dcbbf65923c00fc42934398d8/.git/objects/pack/pack-a6834a68e4dbdee7a4febc9788256a383d8035b9.pack
+28546317	2026-12-07 10:31	/var/lib/ashare-cloud-assets/runtime/code/7926f110d12e6c4919e731c68d3907f181064f8b/.git/objects/pack/pack-a64d35332d71574015ea64a870cf831f71efa6f1.pack
+28546096	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/9439d26f7cf4323d54980eb90cb14632d72ecb8d/.git/objects/pack/pack-edb46f250db0812d6ae00cf9cbf82f9ab2ec5219.pack
+28546096	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/48cad55bb79944b6b54be097802a68c971a78680/.git/objects/pack/pack-2eb2b2041cf580ed917462b62ffb32266ef47183.pack
+28545436	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/8cb4d7d9a6301e27de9f430e97d705ac158b9b14/.git/objects/pack/pack-d265097a10bac3fca418e03d76a24fee838fde0e.pack
+28545229	2026-12-07 10:13	/var/lib/ashare-cloud-assets/runtime/code/9818ee3ab06d76f98dd9e09114cb9300ff92f536/.git/objects/pack/pack-7434728c69843a67c1fcf348f340caaf148ebeb7.pack
+28537458	2026-12-07 09:24	/var/lib/ashare-cloud-assets/runtime/code/5e4029607ee504352e0f5e48199f7cf2f4587c5d/.git/objects/pack/pack-a73db07bc8f3fbe606362cc30156f801538f0204.pack
+28537067	2026-12-07 09:23	/var/lib/ashare-cloud-assets/runtime/code/bd81d6424ba3e8242a9c8cb47fe84619e7c1b285/.git/objects/pack/pack-b57682c9b6c69972826ef504cff2750a0441f19b.pack
+28536454	2026-12-07 09:20	/var/lib/ashare-cloud-assets/runtime/code/2e32487c34448c7d78afd34879d3f17f7ba256eb/.git/objects/pack/pack-a57e22cf17021bb1ae01548829a3c67af472a583.pack
+28536451	2026-12-07 09:19	/var/lib/ashare-cloud-assets/runtime/code/ceffbcbb4ab00a715b7cdbadb6c52e8fd2e308c1/.git/objects/pack/pack-68fb9cadf840fed12a34aa5342e6dc4544a1d9dd.pack
+28536448	2026-12-07 09:23	/var/lib/ashare-cloud-assets/runtime/code/1316ace959006d96bd7edb5a8140f959a9822ca6/.git/objects/pack/pack-f891f190db1d24fa0d9f23ebb69423f6e69daf92.pack
+28514135	2026-12-07 02:30	/var/lib/ashare-cloud-assets/runtime/code/8e25e21661785d3cd90177064e575fcbeff15c34/.git/objects/pack/pack-00025ace9ff7c7d1ad99da83f8d8c645adb6f762.pack
+28514101	2026-12-07 02:29	/var/lib/ashare-cloud-assets/runtime/code/65adeec8fbe747e2c2a8f7384e1d0b1b2e5645aa/.git/objects/pack/pack-2cdc44ce487d89d053c050fb9382a712cd839bb8.pack
+28513991	2026-12-07 02:29	/var/lib/ashare-cloud-assets/runtime/code/52ef027cbbe59f2f676192aa3d49e6e562e246fb/.git/objects/pack/pack-ef3fa81f4faa42a6c1e4fa5ac91a606af75b4ab3.pack
+28513962	2026-12-07 02:28	/var/lib/ashare-cloud-assets/runtime/code/02928b975500252b5fbd83bbc1cf15a00a1f40dc/.git/objects/pack/pack-e0e6bf1ec5c7e2447b0527680c3e8c2a2b220714.pack
+28513932	2026-12-07 02:28	/var/lib/ashare-cloud-assets/runtime/code/53397d345095aeb408e122d4386cb95942ad6a7a/.git/objects/pack/pack-397debba1c412ec8174f8db0b2ca61bd3a19565a.pack
+28513876	2026-12-07 02:27	/var/lib/ashare-cloud-assets/runtime/code/178e43ac7aad327eb1476f6bf882c8984c11cbcd/.git/objects/pack/pack-cff51fc8fe2e37c5eb7ef373dc6f6e70a92524eb.pack
+28513866	2026-12-07 02:27	/var/lib/ashare-cloud-assets/runtime/code/ba7a108f0ff5347aaf9e765e29442137df153b8e/.git/objects/pack/pack-4573f0f7cb596cbc4104bf7c09b152e28fb57597.pack
+28511151	2026-12-07 02:26	/var/lib/ashare-cloud-assets/runtime/code/8f28bb62821f29b715cddcc3d5f1ffccfc7faf8e/.git/objects/pack/pack-a394a1a72a13304016cc19e899337d6c9a69741c.pack
+28510947	2026-12-07 02:24	/var/lib/ashare-cloud-assets/runtime/code/4d324033795c2cf9d30a15eadc324c52738a7f42/.git/objects/pack/pack-427590b1808d9ef0120c7283b80a31c8736b5eb6.pack
+28510935	2026-12-07 02:24	/var/lib/ashare-cloud-assets/runtime/code/c6455c5ed6318bd21b2cf53c35890c9374d0a399/.git/objects/pack/pack-867bb5db6466442a2efbeb61b93d0cb9df546632.pack
+28510602	2026-12-07 02:22	/var/lib/ashare-cloud-assets/runtime/code/3b32b7a99c49086d1b0a37160c76789a77ce6d13/.git/objects/pack/pack-cd1a3521a9c44fbeb00144459a6ad808b83064d3.pack
+28510503	2026-12-07 02:20	/var/lib/ashare-cloud-assets/runtime/code/936d10775050cc74ab76e0636618d3c3bc630fdc/.git/objects/pack/pack-2360679d908596e2861b59c68206bce81fecadb4.pack
+28510030	2026-12-07 02:17	/var/lib/ashare-cloud-assets/runtime/code/b8a841da8f63965a55353ce5fb72311fbbf867c1/.git/objects/pack/pack-340c011207c132026f494145fbea546a15979592.pack
+28509908	2026-12-07 02:17	/var/lib/ashare-cloud-assets/runtime/code/fa7a7fc275f95fe877becd3a247a8e32c0fb3877/.git/objects/pack/pack-6bb3c248707a4474f0ebddae625d7d1299d1d00f.pack
+28509826	2026-12-07 02:16	/var/lib/ashare-cloud-assets/runtime/code/c2d61b4ef25010ef5a1c417c3ec01f17c131e26c/.git/objects/pack/pack-c8b6341721e8e8585923af9f8a3248ec997f3f48.pack
+28507754	2026-12-07 02:16	/var/lib/ashare-cloud-assets/runtime/code/f4a9ef8968d722b85b495f9b2c4fb32ca46fdec9/.git/objects/pack/pack-bf9598ff71e59ed1a55f6d0f3ade994e6ead5c0e.pack
+28503671	2026-12-07 01:35	/var/lib/ashare-cloud-assets/runtime/code/d08fc4abf0d732eb5b4004d63debc928a37ff8f5/.git/objects/pack/pack-11cf30d73b9b8603220e86c4d2fbcffb5b14c5b6.pack
+28503254	2026-12-07 01:32	/var/lib/ashare-cloud-assets/runtime/code/3ee4cfe570a9791c8774f26700a9e72960f78869/.git/objects/pack/pack-aa4127802599799ed744ae17b0bd72503f708447.pack
+28503234	2026-12-07 01:33	/var/lib/ashare-cloud-assets/runtime/code/3365ec1a63cbefb740504512debbb63523039719/.git/objects/pack/pack-e4187b4f6566ca2b61f0d069afe52ff017ddb682.pack
+28502230	2026-12-07 01:30	/var/lib/ashare-cloud-assets/runtime/code/8195b8949215ca1901a2bb674780d9efd3eeca02/.git/objects/pack/pack-e967a205e4452ff56d600643ef8931b88fafeb0a.pack
+28501861	2026-12-07 01:28	/var/lib/ashare-cloud-assets/runtime/code/1c0ae402381208055c97b86368e0b217dc39afa2/.git/objects/pack/pack-d7fa57c0e5a553de05fc2ff39264b479df5bd58d.pack
+28479395	2026-12-06 17:30	/var/lib/ashare-cloud-assets/runtime/code/e4514e5de9ef407dcd0d3a295d972fa949bbc95b/.git/objects/pack/pack-ea8f31d9d0830246cf4c240f62046b0f03bcd5f1.pack
+28478725	2026-12-06 16:49	/var/lib/ashare-cloud-assets/runtime/code/dd12133940ed26125650658a95ac879b09d4739d/.git/objects/pack/pack-0ca20e588d6efa08b96fa71f0d0406003264fe40.pack
+28477377	2026-12-06 13:35	/var/lib/ashare-cloud-assets/runtime/code/1902260bd7dac23b0417f3f2ede7311d06dbeee4/.git/objects/pack/pack-6ff384c622763a4a9f7781528f74c6ba09e531a1.pack
+28475721	2026-12-06 13:21	/var/lib/ashare-cloud-assets/runtime/code/243c493a81e428619468ad64604c4371e97dcc3c/.git/objects/pack/pack-26fdde9af8842be36117162507efa766cdc6dc19.pack
+28470446	2026-12-06 00:54	/var/lib/ashare-cloud-assets/runtime/code/4e91965ddb663a785d8b439bf046335e355c068c/.git/objects/pack/pack-6a4fb9f665be0792e8fb3e3b15174027c8a4674f.pack
+28467088	2026-12-06 09:17	/var/lib/ashare-cloud-assets/runtime/code/d71660c35b1990248ee154da348c903c8d7c6cf7/.git/objects/pack/pack-c8350cb129af4dc37c87ec02a0dcba730d418f41.pack
+28457817	2026-12-06 10:41	/var/lib/ashare-cloud-assets/runtime/code/a7a06b0dd39c98bc9694d0211262a3f42adb5ba9/.git/objects/pack/pack-c03a25ac85796e750f75fb7d6310b3b43a208dfa.pack
+28455826	2026-12-06 09:07	/var/lib/ashare-cloud-assets/runtime/code/08b6028924c04c6c6c8e4e4b98da7cecf13ba8d3/.git/objects/pack/pack-b7e11ee4f2ef2adb68cc221cc8cff0f1efa0f139.pack
+28345202	2026-12-05 04:01	/var/lib/ashare-cloud-assets/runtime/code/7000c733557d6ce98a26bc1950c4ce7913870437/.git/objects/pack/pack-69c504c6d2433cd04c5a2e3f1f44114e5d643443.pack
+28345202	2026-12-05 04:01	/var/lib/ashare-cloud-assets/runtime/code/2a7ad4a104d6a6d3e32eebe7040bd9a4edbc30d1/.git/objects/pack/pack-69c504c6d2433cd04c5a2e3f1f44114e5d643443.pack
+28344293	2026-12-05 04:02	/var/lib/ashare-cloud-assets/runtime/code/75910dd316e3125d0063250c8bbb3293ca9849dc/.git/objects/pack/pack-1f629c2b6d6dfbb0b2eb4f99c61fc938060b12f2.pack
+28344292	2026-12-05 04:03	/var/lib/ashare-cloud-assets/runtime/code/e33a433066b285fa22a6d7412aff3dd9718b6130/.git/objects/pack/pack-7599673f0c7d7ac70197ea6218ac973539d40daa.pack
+28344292	2026-12-05 04:03	/var/lib/ashare-cloud-assets/runtime/code/650e8adc4e095b5d30b339031e2ed36d38c1d2fd/.git/objects/pack/pack-7599673f0c7d7ac70197ea6218ac973539d40daa.pack
+28344291	2026-12-05 04:03	/var/lib/ashare-cloud-assets/runtime/code/fd985a17cc00021dd41547213805bc7905ddaa0a/.git/objects/pack/pack-2fffe1d0209d59414c78951384c70a9336b6d66c.pack
+28344291	2026-12-05 04:03	/var/lib/ashare-cloud-assets/runtime/code/8feb905926344950c8b13c125d6ebd6f3c328957/.git/objects/pack/pack-2fffe1d0209d59414c78951384c70a9336b6d66c.pack
+28344291	2026-12-05 04:02	/var/lib/ashare-cloud-assets/runtime/code/3988f691947c920fc9b6bae23f8e70c794aa08ed/.git/objects/pack/pack-2fffe1d0209d59414c78951384c70a9336b6d66c.pack
+28343610	2026-12-05 03:00	/var/lib/ashare-cloud-assets/runtime/code/6a5b05a2267e74163a0c286fd2b69c9e6d76ac83/.git/objects/pack/pack-f725d0d944a5fe8160ed7b44b09eaecd0ae09f53.pack
+28343413	2026-12-05 02:29	/var/lib/ashare-cloud-assets/runtime/code/812561c19b9e3fc232a784ada20f748b83f4e404/.git/objects/pack/pack-a4384e0494d33bd778e6addc83527e18968b5e4a.pack
+28343372	2026-12-05 02:28	/var/lib/ashare-cloud-assets/runtime/code/652281d83cade4c63f8851faea943e6ef2bafbba/.git/objects/pack/pack-0e07c7e6cab5c2cdda3132e54d5f43e5c122e6c4.pack
+28339451	2026-12-05 03:39	/var/lib/ashare-cloud-assets/runtime/code/1985867a5b88be48e47c91c9334f9d0bccb0fab4/.git/objects/pack/pack-2850f6f7deee68dbfb30b4ba29b16967d73a7b2c.pack
+28339451	2026-12-05 03:36	/var/lib/ashare-cloud-assets/runtime/code/14072901d8f3ac7f5c40b7f7aeafaaa1f9e1e352/.git/objects/pack/pack-2850f6f7deee68dbfb30b4ba29b16967d73a7b2c.pack
+28339451	2026-12-05 03:35	/var/lib/ashare-cloud-assets/runtime/code/911bf7850ba530bca529a793bf433043625ce19d/.git/objects/pack/pack-2850f6f7deee68dbfb30b4ba29b16967d73a7b2c.pack
+28339451	2026-12-05 03:35	/var/lib/ashare-cloud-assets/runtime/code/57ac7de75219cf129efe623fd6b5ef75bcb2c410/.git/objects/pack/pack-2850f6f7deee68dbfb30b4ba29b16967d73a7b2c.pack
+28339451	2026-12-05 01:26	/var/lib/ashare-cloud-assets/runtime/code/f0f62c57edbef714e83978d991c69d70d2c0b536/.git/objects/pack/pack-2850f6f7deee68dbfb30b4ba29b16967d73a7b2c.pack
+28339450	2026-12-05 01:26	/var/lib/ashare-cloud-assets/runtime/code/311f32ef4a0bc5ec6888d8184f65c69da539eef8/.git/objects/pack/pack-8cd5501791c5a26d0f77447013e5c12ec4d9930d.pack
+26407416	2026-12-15 15:59	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset/main_sz.train.features.jsonl.gz
+25701741	2026-12-15 16:00	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset/chinext.train.features.jsonl.gz
+25409073	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1/lib/python3.11/site-packages/numpy.libs/libscipy_openblas64_-32a4b2a6.so
+25409073	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/lib/python3.11/site-packages/numpy.libs/libscipy_openblas64_-32a4b2a6.so
+25409073	2026-12-07 16:33	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1/lib/python3.11/site-packages/numpy.libs/libscipy_openblas64_-32a4b2a6.so
+25047277	2026-12-16 13:07	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49722900599/research/three-candidate-reverse-study-f7779eb5d64f443e965083d395e8461f/cross_section_features.csv
+25047277	2026-12-16 13:04	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49722894530/research/three-candidate-reverse-study-09743df2ed4f49eabd5e356f9ad02c1e/cross_section_features.csv
+25046330	2026-12-04 21:31	/var/lib/ashare-cloud-assets/current/actions-artifacts/15562881959__four-board-historical-replay-nov27-diagnostic.zip
+25046330	2026-12-04 20:14	/var/lib/ashare-cloud-assets/current/actions-artifacts/15718738397__four-board-historical-replay-nov27-diagnostic.zip
+25046330	2026-12-04 20:13	/var/lib/ashare-cloud-assets/current/actions-artifacts/15720322968__four-board-historical-replay-nov27-diagnostic.zip
+25046330	2026-12-04 20:11	/var/lib/ashare-cloud-assets/current/actions-artifacts/15720897832__four-board-historical-replay-nov27-diagnostic.zip
+22074378	2026-12-16 00:01	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/optimization/strategy_discovery_candidates.csv
+22074378	2026-12-15 23:50	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/optimization/strategy_discovery_candidates.csv
+22074378	2026-12-15 23:31	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/optimization/strategy_discovery_candidates.csv
+22072117	2026-12-16 00:57	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/optimization/strategy_discovery_candidates.csv
+22069708	2026-12-16 01:30	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/optimization/strategy_discovery_candidates.csv
+20536064	2026-12-16 01:26	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/star.train.features.jsonl.gz
+20536064	2026-12-16 00:52	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/star.train.features.jsonl.gz
+20536064	2026-12-15 23:57	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/star.train.features.jsonl.gz
+20536064	2026-12-15 23:46	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/star.train.features.jsonl.gz
+20536064	2026-12-15 23:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/star.train.features.jsonl.gz
+17956194	2026-12-15 20:42	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/star.train.features.jsonl.gz
+17731388	2026-12-16 01:24	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sh.validation.features.jsonl.gz
+17731388	2026-12-16 00:50	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sh.validation.features.jsonl.gz
+17731388	2026-12-15 23:55	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sh.validation.features.jsonl.gz
+17731388	2026-12-15 23:44	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sh.validation.features.jsonl.gz
+17731388	2026-12-15 23:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sh.validation.features.jsonl.gz
+15543006	2026-12-15 20:40	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sh.validation.features.jsonl.gz
+15464354	2026-12-16 01:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sz.validation.features.jsonl.gz
+15464354	2026-12-16 00:52	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sz.validation.features.jsonl.gz
+15464354	2026-12-15 23:56	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sz.validation.features.jsonl.gz
+15464354	2026-12-15 23:46	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sz.validation.features.jsonl.gz
+15464354	2026-12-15 23:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sz.validation.features.jsonl.gz
+15131883	2026-12-16 01:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/chinext.validation.features.jsonl.gz
+15131883	2026-12-16 00:54	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/chinext.validation.features.jsonl.gz
+15131883	2026-12-15 23:58	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/chinext.validation.features.jsonl.gz
+15131883	2026-12-15 23:48	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/chinext.validation.features.jsonl.gz
+15131883	2026-12-15 23:29	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/chinext.validation.features.jsonl.gz
+14354323	2026-12-16 01:24	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sh.oos.features.jsonl.gz
+14354323	2026-12-16 00:50	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sh.oos.features.jsonl.gz
+14354323	2026-12-15 23:55	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sh.oos.features.jsonl.gz
+14354323	2026-12-15 23:44	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sh.oos.features.jsonl.gz
+14354323	2026-12-15 23:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sh.oos.features.jsonl.gz
+14223838	2026-12-06 14:21	/var/lib/ashare-cloud-assets/runtime/diagnostics/market-context-sina-full-test/47617141838/data/market_context/sina_sectors/members/snapshots/2026-12-06_baseline/members.csv
+14220243	2026-12-06 20:49	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/market_context/sina_sectors/members/snapshots/2026-12-06_baseline/members.csv
+13982335	2026-12-16 01:25	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/main_sz.oos.features.jsonl.gz
+13982335	2026-12-16 00:52	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/main_sz.oos.features.jsonl.gz
+13982335	2026-12-15 23:56	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/main_sz.oos.features.jsonl.gz
+13982335	2026-12-15 23:46	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/main_sz.oos.features.jsonl.gz
+13982335	2026-12-15 23:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/main_sz.oos.features.jsonl.gz
+13863456	2026-12-16 01:27	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49601094951/prepared_dataset_v3/chinext.oos.features.jsonl.gz
+13863456	2026-12-16 00:54	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49594167564/prepared_dataset_v3/chinext.oos.features.jsonl.gz
+13863456	2026-12-15 23:58	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579220951/prepared_dataset_v3/chinext.oos.features.jsonl.gz
+13863456	2026-12-15 23:48	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49579211973/prepared_dataset_v3/chinext.oos.features.jsonl.gz
+13863456	2026-12-15 23:29	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49574876179/prepared_dataset_v3/chinext.oos.features.jsonl.gz
+13570017	2026-12-15 20:41	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sz.validation.features.jsonl.gz
+13435479	2026-12-04 20:17	/var/lib/ashare-cloud-assets/current/actions-artifacts/15692574748__four-board-afternoon-scan-31.zip
+13291738	2026-12-15 20:43	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/chinext.validation.features.jsonl.gz
+13056935	2026-12-06 00:58	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/four-board-afternoon-scan/47544668349/four_board_afternoon_report.json
+12565760	2026-12-15 20:40	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sh.oos.features.jsonl.gz
+12295176	2026-12-04 20:14	/var/lib/ashare-cloud-assets/current/actions-artifacts/15719309009__independent-1440-test-2.zip
+12248218	2026-12-15 20:41	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/main_sz.oos.features.jsonl.gz
+12160098	2026-12-15 20:43	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49541782387/prepared_dataset_v2/chinext.oos.features.jsonl.gz
+11627054	2026-12-15 15:59	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset/star.train.features.jsonl.gz
+10822192	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/icudtl.dat
+10822192	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/icudtl.dat
+10822192	2026-12-07 16:33	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1/lib/python3.11/site-packages/py_mini_racer/icudtl.dat
+10597147	2026-12-04 20:15	/var/lib/ashare-cloud-assets/current/actions-artifacts/15698624325__independent-1440-test-1.zip
+10407681	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner/py311-cloud-v1/lib/python3.11/site-packages/numpy/_core/_multiarray_umath.cpython-311-x86_64-linux-gnu.so
+10407681	2026-12-07 16:52	/var/lib/ashare-cloud-assets/runtime/python/tencent-cloud-runner-2/py311-cloud-v1/lib/python3.11/site-packages/numpy/_core/_multiarray_umath.cpython-311-x86_64-linux-gnu.so
+10407681	2026-12-07 16:33	/var/lib/ashare-cloud-assets/runtime/python/py311-cloud-v1/lib/python3.11/site-packages/numpy/_core/_multiarray_umath.cpython-311-x86_64-linux-gnu.so
+10149996	2026-12-15 15:58	/var/lib/ashare-cloud-assets/runtime/research/strategy-optimization-runner/49492268162/prepared_dataset/main_sh.validation.features.jsonl.gz
+9993176	2026-12-07 11:36	/var/lib/ashare-cloud-assets/runtime/code/0883a495e897c01b96ef085675dc495db094ed31/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:35	/var/lib/ashare-cloud-assets/runtime/code/c0cecb2682fa1f9988e57d550ee09e82bf342390/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:34	/var/lib/ashare-cloud-assets/runtime/code/3eea2dcf5abc779081f314e9525dc2580e80a461/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:30	/var/lib/ashare-cloud-assets/runtime/code/af018a9c52082125403d4359f60279bcaa03e8fb/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:28	/var/lib/ashare-cloud-assets/runtime/code/5994c064498d5294cb7abf0f8f3eefccfd12881c/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:26	/var/lib/ashare-cloud-assets/runtime/code/2e9b51658d5abf681df1d0ae4960925553ddddd6/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:11	/var/lib/ashare-cloud-assets/runtime/code/c7475c8df1677b6eec3b46f1dab2660acf8d8ba8/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:11	/var/lib/ashare-cloud-assets/runtime/code/32e354ddcb076be48919d26c0fa8c9960b5cde23/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:10	/var/lib/ashare-cloud-assets/runtime/code/fb0290545a907d722d8f282aaf594f068e17af58/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:06	/var/lib/ashare-cloud-assets/runtime/code/ef6efaeb2e2ac0b19ffb5a9c2a8c5ae8f26b3da5/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:03	/var/lib/ashare-cloud-assets/runtime/code/bd443c61acc2e28c10c3b55574572bff262bb202/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:02	/var/lib/ashare-cloud-assets/runtime/code/966dc2bbec9c9a83ffcc41dbc0057dd0f4b6820e/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 11:02	/var/lib/ashare-cloud-assets/runtime/code/18eb84ad3a9670e1b94e9acceeabf6de564a866d/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:59	/var/lib/ashare-cloud-assets/runtime/code/a971a763b2242abe4a0362fbdec7c866fdb309ea/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:58	/var/lib/ashare-cloud-assets/runtime/code/439185cd22a6d222a2cae628dc479bd48cbd1ddd/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:57	/var/lib/ashare-cloud-assets/runtime/code/3a21442a0616ca1201aae79b9b3cafad1529b5bd/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:55	/var/lib/ashare-cloud-assets/runtime/code/a3eafad56b6f8e04962559218997d759d1a00784/repo/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:53	/var/lib/ashare-cloud-assets/runtime/code/fc5f064366c61c9c74b5124d425db97b3b6e8bd9/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:53	/var/lib/ashare-cloud-assets/runtime/code/f7b2fbe61035037798c13326a67647ae637228c5/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:52	/var/lib/ashare-cloud-assets/runtime/code/6d53cc8dcac8e08ee7522611c7878dc0aba8d2a9/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:51	/var/lib/ashare-cloud-assets/runtime/code/a3eafad56b6f8e04962559218997d759d1a00784/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:31	/var/lib/ashare-cloud-assets/runtime/code/b20d8d1a2b774d9dcbbf65923c00fc42934398d8/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:31	/var/lib/ashare-cloud-assets/runtime/code/7926f110d12e6c4919e731c68d3907f181064f8b/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/9439d26f7cf4323d54980eb90cb14632d72ecb8d/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/8cb4d7d9a6301e27de9f430e97d705ac158b9b14/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:29	/var/lib/ashare-cloud-assets/runtime/code/48cad55bb79944b6b54be097802a68c971a78680/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 10:13	/var/lib/ashare-cloud-assets/runtime/code/9818ee3ab06d76f98dd9e09114cb9300ff92f536/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 09:24	/var/lib/ashare-cloud-assets/runtime/code/5e4029607ee504352e0f5e48199f7cf2f4587c5d/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 09:23	/var/lib/ashare-cloud-assets/runtime/code/bd81d6424ba3e8242a9c8cb47fe84619e7c1b285/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 09:23	/var/lib/ashare-cloud-assets/runtime/code/1316ace959006d96bd7edb5a8140f959a9822ca6/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 09:20	/var/lib/ashare-cloud-assets/runtime/code/2e32487c34448c7d78afd34879d3f17f7ba256eb/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 09:19	/var/lib/ashare-cloud-assets/runtime/code/ceffbcbb4ab00a715b7cdbadb6c52e8fd2e308c1/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:30	/var/lib/ashare-cloud-assets/runtime/code/8e25e21661785d3cd90177064e575fcbeff15c34/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:29	/var/lib/ashare-cloud-assets/runtime/code/65adeec8fbe747e2c2a8f7384e1d0b1b2e5645aa/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:29	/var/lib/ashare-cloud-assets/runtime/code/52ef027cbbe59f2f676192aa3d49e6e562e246fb/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:28	/var/lib/ashare-cloud-assets/runtime/code/53397d345095aeb408e122d4386cb95942ad6a7a/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:28	/var/lib/ashare-cloud-assets/runtime/code/02928b975500252b5fbd83bbc1cf15a00a1f40dc/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:27	/var/lib/ashare-cloud-assets/runtime/code/ba7a108f0ff5347aaf9e765e29442137df153b8e/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:27	/var/lib/ashare-cloud-assets/runtime/code/178e43ac7aad327eb1476f6bf882c8984c11cbcd/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:26	/var/lib/ashare-cloud-assets/runtime/code/8f28bb62821f29b715cddcc3d5f1ffccfc7faf8e/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:24	/var/lib/ashare-cloud-assets/runtime/code/c6455c5ed6318bd21b2cf53c35890c9374d0a399/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:24	/var/lib/ashare-cloud-assets/runtime/code/4d324033795c2cf9d30a15eadc324c52738a7f42/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:22	/var/lib/ashare-cloud-assets/runtime/code/3b32b7a99c49086d1b0a37160c76789a77ce6d13/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:20	/var/lib/ashare-cloud-assets/runtime/code/936d10775050cc74ab76e0636618d3c3bc630fdc/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:17	/var/lib/ashare-cloud-assets/runtime/code/fa7a7fc275f95fe877becd3a247a8e32c0fb3877/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:17	/var/lib/ashare-cloud-assets/runtime/code/b8a841da8f63965a55353ce5fb72311fbbf867c1/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:16	/var/lib/ashare-cloud-assets/runtime/code/f4a9ef8968d722b85b495f9b2c4fb32ca46fdec9/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 02:16	/var/lib/ashare-cloud-assets/runtime/code/c2d61b4ef25010ef5a1c417c3ec01f17c131e26c/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+9993176	2026-12-07 01:35	/var/lib/ashare-cloud-assets/runtime/code/d08fc4abf0d732eb5b4004d63debc928a37ff8f5/output/historical_four_boards/2026-11-27/four_board_afternoon_report.json
+
+
+========== 9. 大于100MB的文件 ==========
+1443711296	2026-12-04 21:33	/var/lib/ashare-cloud-assets/ashare-cloud-assets-47330405782.tar.gz
+950086237	2026-12-16 11:33	/var/lib/ashare-cloud-assets/runtime/research/ab-template-similarity-portfolio/49710372963/ab_template_candidates.csv
+246677883	2026-12-16 16:22	/var/lib/ashare-cloud-assets/test/research/three-candidate-strategy/49746149736/research/three-candidate-full-market-baseline-d505b899d518454f9eaa690c7478c205/full_market_outcome_panel.csv
+228071396	2026-12-04 15:46	/opt/actions-runner/actions-runner-linux-x64-2.338.2.tar.gz
+228071396	2026-12-04 15:46	/opt/actions-runner-2/actions-runner-linux-x64-2.338.2.tar.gz
+146203107	2026-12-09 14:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-09/main_sh_20261209T141409027429.json
+146201659	2026-12-09 14:33	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-09/main_sh_20261209T143330614720.json
+146017975	2026-12-08 14:53	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-08/main_sh_20261208T145322184008.json
+146017430	2026-12-08 14:44	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-08/main_sh_20261208T144406204264.json
+145922917	2026-12-08 07:00	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261208T070028810329.json
+145922917	2026-12-07 17:47	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T174653772732.json
+145922917	2026-12-07 15:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T155404781317.json
+145922917	2026-12-07 15:36	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T153631353261.json
+145922917	2026-12-07 15:26	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T152619907916.json
+145922177	2026-12-07 14:58	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T145751881661.json
+145921545	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/2026-12-07/main_sh_20261207T145222877388.json
+145667044	2026-12-08 02:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sh/intraday_5m/12/7/main_sh_20261208T021410961986.json
+145582686	2026-12-06 00:55	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/main_sh.json
+132576224	2026-10-22 12:16	/opt/actions-runner/externals/node24_alpine/bin/node
+132576224	2026-10-22 12:16	/opt/actions-runner-2/externals/node24_alpine/bin/node
+126998096	2026-12-09 14:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-09/main_sz_20261209T141449476692.json
+126996726	2026-12-09 14:34	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-09/main_sz_20261209T143411506047.json
+126879696	2026-10-21 02:40	/opt/actions-runner/externals/node24/bin/node
+126879696	2026-10-21 02:40	/opt/actions-runner-2/externals/node24/bin/node
+126838633	2026-12-08 14:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-08/main_sz_20261208T145403616722.json
+126838194	2026-12-08 14:44	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-08/main_sz_20261208T144446169275.json
+126753928	2026-12-08 07:01	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261208T070107271205.json
+126753928	2026-12-07 17:47	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T174732264421.json
+126753928	2026-12-07 15:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T155443447788.json
+126753928	2026-12-07 15:27	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T152657693059.json
+126753927	2026-12-07 15:37	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T153710214046.json
+126753258	2026-12-07 14:57	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T145717370288.json
+126752698	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/2026-12-07/main_sz_20261207T145144163940.json
+126531870	2026-12-08 02:14	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/main_sz/intraday_5m/12/7/main_sz_20261208T021448376312.json
+126458600	2026-12-06 00:56	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/main_sz.json
+123146275	2026-12-09 14:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-09/chinext_20261209T141527874646.json
+122992629	2026-12-08 14:54	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-08/chinext_20261208T145440372076.json
+122990991	2026-12-08 14:45	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-08/chinext_20261208T144527356615.json
+122912023	2026-12-08 07:01	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261208T070143822798.json
+122912023	2026-12-07 17:48	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T174808981938.json
+122912023	2026-12-07 15:55	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T155520753081.json
+122912023	2026-12-07 15:37	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T153748213206.json
+122912023	2026-12-07 15:27	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T152732806695.json
+122911385	2026-12-07 14:57	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T145711836006.json
+122910930	2026-12-07 14:52	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/2026-12-07/chinext_20261207T145138631471.json
+122696082	2026-12-08 02:15	/var/lib/ashare-cloud-assets/current/branch-assets/current/data/data/boards/chinext/intraday_5m/12/7/chinext_20261208T021524722781.json
+122621866	2026-12-06 00:57	/var/lib/ashare-cloud-assets/runtime/simulations/47544668349/afternoon-results/afternoon-1440-collection/47544668349/2026-12-04/chinext.json
+
+
+========== 10. 系统日志 ==========
+Archived and active journals take up 162.8M in the file system.
+216M	/var/log
+75497472	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@1a40fd53da794476880f6bbb2c498395-000000000002905d-0006622fc5a4f10f.journal
+24486834	/var/log/syslog.1
+17613244	/var/log/syslog
+16777216	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@76b1a587122244fba77a8ea281451ff3-0000000000044af6-000662a69c2335c6.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@9c54b9619e904ed6b505feac63ad3f26-0000000000044098-000662a54035e167.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@9201c51420e642d292a25ad3fbb97685-0000000000028885-0006622dcba654b6.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@76b1a587122244fba77a8ea281451ff3-0000000000044af5-000662a69c21f374.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@45a6371e1f7b476cb8dfc33b3ef3372a-000000000004458b-000662a5d8a8ce53.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@1a40fd53da794476880f6bbb2c498395-0000000000043b38-000662a36c398f2d.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002@1a40fd53da794476880f6bbb2c498395-000000000002905c-0006622fc5a11800.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1002.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/user-1000.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@9c54b9619e904ed6b505feac63ad3f26-0000000000043cf7-000662a53ffa6e94.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@76b1a587122244fba77a8ea281451ff3-0000000000044752-000662a69be39a47.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@45a6371e1f7b476cb8dfc33b3ef3372a-00000000000441e9-000662a5d866bbfd.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@363a7052d4d3411798244fec94163b91-0000000000048d23-000662c10d8b9861.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@1a40fd53da794476880f6bbb2c498395-0000000000028cb9-0006622fc55e7497.journal
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@000662a69be568eb-0430c85d208a7a6e.journal~
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@000662a5d8685fe3-1e6bf5c0ef477ae5.journal~
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system@000662a53ffc4250-2bca718a57637671.journal~
+8388608	/var/log/journal/957bc5a97233461d90e8f44eceeb02d5/system.journal
+3381710	/var/log/auth.log.1
+1914844	/var/log/auth.log
+524924	/var/log/cloud-init.log
+489064	/var/log/syslog.2.gz
+436093	/var/log/sysstat/sar16
+436093	/var/log/sysstat/sar09
+434470	/var/log/sysstat/sar14
+434470	/var/log/sysstat/sar13
+434470	/var/log/sysstat/sar12
+434470	/var/log/sysstat/sar11
+434470	/var/log/sysstat/sar10
+410676	/var/log/sysstat/sar15
+292292	/var/log/lastlog
+263649	/var/log/kern.log
+262664	/var/log/sysstat/sa16
+262664	/var/log/sysstat/sa09
+262636	/var/log/sysstat/sa14
+262636	/var/log/sysstat/sa13
+262636	/var/log/sysstat/sa12
+262636	/var/log/sysstat/sa11
+262636	/var/log/sysstat/sa10
+248192	/var/log/sysstat/sa15
+82904	/var/log/boot.log.2
+73419	/var/log/auth.log.2.gz
+70272	/var/log/wtmp
+66001	/var/log/kern.log.1
+61441	/var/log/btmp
+54363	/var/log/dmesg.0
+54307	/var/log/dmesg
+29056	/var/log/apt/eipp.log.xz
+26417	/var/log/syslog.3.gz
+25414	/var/log/dpkg.log
+24804	/var/log/boot.log.3
+24599	/var/log/boot.log.1
+24372	/var/log/boot.log.4
+23548	/var/log/cloud-init-output.log
+15885	/var/log/dmesg.2.gz
+15859	/var/log/dmesg.1.gz
+15850	/var/log/dmesg.4.gz
+15835	/var/log/dmesg.3.gz
+13488	/var/log/kern.log.2.gz
+12264	/var/log/unattended-upgrades/unattended-upgrades.log
+12110	/var/log/apt/term.log
+4764	/var/log/sysstat/sa17
+2637	/var/log/apt/history.log
+2135	/var/log/alternatives.log.1
+1374	/var/log/qcloud_action.log
+1101	/var/log/software_install_scripts.log
+662	/var/log/apport.log.2.gz
+369	/var/log/unattended-upgrades/unattended-upgrades.log.1.gz
+321	/var/log/apport.log.1
+21	/var/log/unattended-upgrades/unattended-upgrades-shutdown.log.1.gz
+21	/var/log/unattended-upgrades/unattended-upgrades-dpkg.log.1.gz
+21	/var/log/kern.log.3.gz
+21	/var/log/auth.log.3.gz
+21	/var/log/apport.log.3.gz
+1	/var/log/ubuntu-advantage.log.1
+1	/var/log/landscape/sysinfo.log
+1	/var/log/installer/subiquity-server-info.log.1511
+
+
+========== 11. 软件包缓存 ==========
+212M	/var/cache/apt
+213M	/var/lib/apt/lists
+
+
+========== 12. Docker ==========
+Docker 不可用
+
+
+========== 13. 已删除但仍被占用的文件 ==========
+COMMAND    PID    USER   FD   TYPE DEVICE      SIZE/OFF NLINK NODE NAME
+Runner.Li 1317 actions    8u   REG    0,1 2199023255552     0 1040 /memfd:doublemapper (deleted)
+Runner.Li 1335 actions    8u   REG    0,1 2199023255552     0   33 /memfd:doublemapper (deleted)
+
+
+========== 14. Runner 文件数量与最近修改 ==========
+--- /opt/actions-runner-2/_diag ---
+864
+2026-12-17 00:06	12734	/opt/actions-runner-2/_diag/Runner_20261216-142601-utc.log
+2026-12-16 22:25	1554011	/opt/actions-runner-2/_diag/Runner_20261215-065304-utc.log
+2026-12-16 21:48	106716	/opt/actions-runner-2/_diag/Worker_20261216-134734-utc.log
+2026-12-16 21:47	110971	/opt/actions-runner-2/_diag/Worker_20261216-134638-utc.log
+2026-12-16 21:46	116590	/opt/actions-runner-2/_diag/Worker_20261216-134459-utc.log
+2026-12-16 14:48	136229	/opt/actions-runner-2/_diag/Worker_20261216-064405-utc.log
+2026-12-16 14:43	84033	/opt/actions-runner-2/_diag/Worker_20261216-064342-utc.log
+2026-12-16 14:20	86808	/opt/actions-runner-2/_diag/Worker_20261216-061841-utc.log
+2026-12-16 14:18	127572	/opt/actions-runner-2/_diag/Worker_20261216-061700-utc.log
+2026-12-16 14:16	85243	/opt/actions-runner-2/_diag/Worker_20261216-061629-utc.log
+2026-12-16 14:01	136324	/opt/actions-runner-2/_diag/Worker_20261216-060006-utc.log
+2026-12-16 13:59	127821	/opt/actions-runner-2/_diag/Worker_20261216-055806-utc.log
+2026-12-16 13:58	86325	/opt/actions-runner-2/_diag/Worker_20261216-055704-utc.log
+2026-12-16 13:50	96885	/opt/actions-runner-2/_diag/Worker_20261216-054926-utc.log
+2026-12-16 13:49	107212	/opt/actions-runner-2/_diag/Worker_20261216-054814-utc.log
+2026-12-16 13:48	106458	/opt/actions-runner-2/_diag/Worker_20261216-054737-utc.log
+2026-12-16 13:46	79804	/opt/actions-runner-2/_diag/Worker_20261216-054622-utc.log
+2026-12-16 13:01	85842	/opt/actions-runner-2/_diag/Worker_20261216-050120-utc.log
+2026-12-16 12:44	85388	/opt/actions-runner-2/_diag/Worker_20261216-044435-utc.log
+2026-12-16 12:44	139518	/opt/actions-runner-2/_diag/Worker_20261216-043746-utc.log
+2026-12-16 12:37	85972	/opt/actions-runner-2/_diag/Worker_20261216-043719-utc.log
+2026-12-16 12:37	128144	/opt/actions-runner-2/_diag/Worker_20261216-043552-utc.log
+2026-12-16 12:35	85829	/opt/actions-runner-2/_diag/Worker_20261216-043526-utc.log
+2026-12-16 12:34	85152	/opt/actions-runner-2/_diag/Worker_20261216-043415-utc.log
+2026-12-16 11:51	85847	/opt/actions-runner-2/_diag/Worker_20261216-035104-utc.log
+2026-12-16 11:50	86536	/opt/actions-runner-2/_diag/Worker_20261216-034947-utc.log
+2026-12-16 11:48	202370	/opt/actions-runner-2/_diag/Worker_20261216-034605-utc.log
+2026-12-16 11:45	202700	/opt/actions-runner-2/_diag/Worker_20261216-034350-utc.log
+2026-12-16 11:43	86483	/opt/actions-runner-2/_diag/Worker_20261216-034327-utc.log
+2026-12-16 11:43	86387	/opt/actions-runner-2/_diag/Worker_20261216-034300-utc.log
+--- /opt/actions-runner-2/_work ---
+20566
+2026-12-16 21:47	415	/opt/actions-runner-2/_work/_PipelineMapping/Mingo-000/ashare-market-scanner/PipelineFolder.json
+2026-12-11 21:26	9920	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/__pycache__/auction.cpython-311.pyc
+2026-12-11 21:26	83	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/config.worktree
+2026-12-11 21:26	83	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/config.worktree
+2026-12-11 21:26	82	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/shallow
+2026-12-11 21:26	8144	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/auction.py
+2026-12-11 21:26	692	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/87/bf630836d0fff1b3c7250f8758fd1c0f725b32
+2026-12-11 21:26	67	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/HEAD
+2026-12-11 21:26	478	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/c8/ff467b83f1e30655984d73ff2cccefbda9e6b4
+2026-12-11 21:26	4755	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/__pycache__/daily_close.cpython-311.pyc
+2026-12-11 21:26	46	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/packed-refs
+2026-12-11 21:26	450	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/c8/c048d55f3024a0e84255c278818092467f360a
+2026-12-11 21:26	41	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/refs/remotes/origin/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:26	41	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/refs/heads/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:26	41	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/ORIG_HEAD
+2026-12-11 21:26	39024	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/__pycache__/afternoon_1440.cpython-311.pyc
+2026-12-11 21:26	378	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/config
+2026-12-11 21:26	30995	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/index
+2026-12-11 21:26	30995	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/index
+2026-12-11 21:26	29739	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/__pycache__/daily_close.cpython-311.pyc
+2026-12-11 21:26	2872	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/9a/499e45ca460fedde37ffc4ed6d219418968b40
+2026-12-11 21:26	2826	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/tests/unit/test_reporting_auction.py
+2026-12-11 21:26	2399	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/logs/refs/remotes/origin/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:26	2398	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/6c/58fb8c36c7f6e4bf649da0254bde6cdea6b815
+2026-12-11 21:26	231	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/logs/refs/heads/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:26	228	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/config
+2026-12-11 21:26	2126	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/logs/HEAD
+2026-12-11 21:26	205	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/shallow
+2026-12-11 21:26	190	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/64/3a0742173259686be365244fa53e06b97880b4
+2026-12-11 21:26	16937	/opt/actions-runner-2/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/__pycache__/afternoon_1440.cpython-311.pyc
+--- /opt/actions-runner/_diag ---
+1328
+2026-12-17 00:07	16379	/opt/actions-runner/_diag/Runner_20261216-142601-utc.log
+2026-12-16 22:25	1899382	/opt/actions-runner/_diag/Runner_20261215-065304-utc.log
+2026-12-16 21:47	99517	/opt/actions-runner/_diag/Worker_20261216-134715-utc.log
+2026-12-16 21:47	100678	/opt/actions-runner/_diag/Worker_20261216-134624-utc.log
+2026-12-16 21:44	79240	/opt/actions-runner/_diag/Worker_20261216-134442-utc.log
+2026-12-16 16:26	208768	/opt/actions-runner/_diag/Worker_20261216-074248-utc.log
+2026-12-16 15:42	85173	/opt/actions-runner/_diag/Worker_20261216-074224-utc.log
+2026-12-16 15:34	201128	/opt/actions-runner/_diag/Worker_20261216-065425-utc.log
+2026-12-16 14:54	88366	/opt/actions-runner/_diag/Worker_20261216-065412-utc.log
+2026-12-16 14:28	138413	/opt/actions-runner/_diag/Worker_20261216-062512-utc.log
+2026-12-16 14:25	85377	/opt/actions-runner/_diag/Worker_20261216-062446-utc.log
+2026-12-16 14:00	84646	/opt/actions-runner/_diag/Worker_20261216-055949-utc.log
+2026-12-16 13:49	89103	/opt/actions-runner/_diag/Worker_20261216-054908-utc.log
+2026-12-16 13:49	106542	/opt/actions-runner/_diag/Worker_20261216-054817-utc.log
+2026-12-16 13:48	107984	/opt/actions-runner/_diag/Worker_20261216-054725-utc.log
+2026-12-16 13:47	117200	/opt/actions-runner/_diag/Worker_20261216-054641-utc.log
+2026-12-16 13:42	148344	/opt/actions-runner/_diag/Worker_20261216-053940-utc.log
+2026-12-16 13:39	86352	/opt/actions-runner/_diag/Worker_20261216-053924-utc.log
+2026-12-16 13:09	135423	/opt/actions-runner/_diag/Worker_20261216-050537-utc.log
+2026-12-16 13:05	92173	/opt/actions-runner/_diag/Worker_20261216-050523-utc.log
+2026-12-16 13:05	134810	/opt/actions-runner/_diag/Worker_20261216-050145-utc.log
+2026-12-16 12:46	96031	/opt/actions-runner/_diag/Worker_20261216-044504-utc.log
+2026-12-16 12:42	204548	/opt/actions-runner/_diag/Worker_20261216-044001-utc.log
+2026-12-16 12:39	87571	/opt/actions-runner/_diag/Worker_20261216-043930-utc.log
+2026-12-16 12:34	88384	/opt/actions-runner/_diag/Worker_20261216-043357-utc.log
+2026-12-16 11:54	128697	/opt/actions-runner/_diag/Worker_20261216-035312-utc.log
+2026-12-16 11:53	86744	/opt/actions-runner/_diag/Worker_20261216-035219-utc.log
+2026-12-16 11:52	124943	/opt/actions-runner/_diag/Worker_20261216-035132-utc.log
+2026-12-16 11:50	121356	/opt/actions-runner/_diag/Worker_20261216-035013-utc.log
+2026-12-16 11:47	202821	/opt/actions-runner/_diag/Worker_20261216-034344-utc.log
+--- /opt/actions-runner/_work ---
+23569
+2026-12-16 21:47	415	/opt/actions-runner/_work/_PipelineMapping/Mingo-000/ashare-market-scanner/PipelineFolder.json
+2026-12-11 21:17	9920	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/__pycache__/auction.cpython-311.pyc
+2026-12-11 21:17	959	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/logs/refs/remotes/origin/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:17	8354	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/opening_collection.py
+2026-12-11 21:17	83	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/config.worktree
+2026-12-11 21:17	83	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/config.worktree
+2026-12-11 21:17	82	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/shallow
+2026-12-11 21:17	82	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/shallow
+2026-12-11 21:17	8144	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/auction.py
+2026-12-11 21:17	80684	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/ab/20cba0553976b08545da724b1f796821f83f2c
+2026-12-11 21:17	803557	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/objects/pack/pack-7783fadc5ebcffc92d98b991d44af0125ea53fca.pack
+2026-12-11 21:17	7724	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/f3/fcd0fd0621c808bd53f790d2a1ecd5239afd85
+2026-12-11 21:17	698	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/logs/HEAD
+2026-12-11 21:17	692	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/87/bf630836d0fff1b3c7250f8758fd1c0f725b32
+2026-12-11 21:17	67	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/HEAD
+2026-12-11 21:17	5832	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/tests/unit/test_daily_close_reporting.py
+2026-12-11 21:17	4881	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/2f/a95fcbcd8f66aa3e99fb701e3fc134c5acbef5
+2026-12-11 21:17	478	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/c8/ff467b83f1e30655984d73ff2cccefbda9e6b4
+2026-12-11 21:17	4755	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/__pycache__/daily_close.cpython-311.pyc
+2026-12-11 21:17	46	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/packed-refs
+2026-12-11 21:17	4598	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/auction.py
+2026-12-11 21:17	458	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/logs/HEAD
+2026-12-11 21:17	450	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/objects/c8/c048d55f3024a0e84255c278818092467f360a
+2026-12-11 21:17	41	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/ORIG_HEAD
+2026-12-11 21:17	41	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/test-harness/.git/HEAD
+2026-12-11 21:17	41	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/refs/remotes/origin/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:17	41	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/refs/heads/feat/manual-only-market-off-email-preview-20261211
+2026-12-11 21:17	41	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/ORIG_HEAD
+2026-12-11 21:17	39024	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/ashare/reporting/templates/__pycache__/afternoon_1440.cpython-311.pyc
+2026-12-11 21:17	378	/opt/actions-runner/_work/ashare-market-scanner/ashare-market-scanner/template-source/.git/config
+
+
+========== 审计完成：未执行删除操作 ==========
