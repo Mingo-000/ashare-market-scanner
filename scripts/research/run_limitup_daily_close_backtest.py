@@ -74,18 +74,30 @@ def _one_price(row: dict, key: str) -> bool:
 
 
 def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_policy: str,
-                   cost_bps: float = DEFAULT_COST_BPS) -> dict | None:
-    entry_index = signal_index + 1
-    if entry_index >= len(rows):
-        return None
-    entry_bar = rows[entry_index]
-    if _one_price(entry_bar, "is_limit_up"):
-        return {"filled": False, "reason": "NEXT_OPEN_ONE_PRICE_LIMIT_UP"}
-    entry_price = entry_bar["open"]
+                   cost_bps: float = DEFAULT_COST_BPS,
+                   entry_mode: str = "next_open") -> dict | None:
+    if entry_mode == "same_day_close_proxy":
+        entry_index = signal_index
+        entry_bar = rows[entry_index]
+        if _one_price(entry_bar, "is_limit_up"):
+            return {"filled": False, "reason": "SIGNAL_CLOSE_ONE_PRICE_LIMIT_UP"}
+        entry_price = entry_bar["close"]
+        first_hold_index = entry_index + 1
+    elif entry_mode == "next_open":
+        entry_index = signal_index + 1
+        if entry_index >= len(rows):
+            return None
+        entry_bar = rows[entry_index]
+        if _one_price(entry_bar, "is_limit_up"):
+            return {"filled": False, "reason": "NEXT_OPEN_ONE_PRICE_LIMIT_UP"}
+        entry_price = entry_bar["open"]
+        first_hold_index = entry_index
+    else:
+        raise ValueError(f"Unsupported entry_mode: {entry_mode}")
     t2_low = _num(signal.get("_t2_low"))
     if exit_policy.startswith("fixed_"):
         hold = int(exit_policy.split("_")[1][:-1])
-        target_exit_index = entry_index + hold
+        target_exit_index = first_hold_index + hold
         if target_exit_index >= len(rows):
             return {"filled": False, "reason": "RIGHT_CENSORED"}
         exit_index = target_exit_index
@@ -93,20 +105,20 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
     elif exit_policy == "first_limit_up_next_open":
         exit_index = None
         exit_reason = None
-        for i in range(entry_index, min(len(rows) - 1, entry_index + MAX_HOLD)):
+        for i in range(first_hold_index, min(len(rows) - 1, first_hold_index + MAX_HOLD)):
             if rows[i].get("is_limit_up"):
                 exit_index = i + 1
                 exit_reason = "first_limit_up_next_open"
                 break
         if exit_index is None:
-            exit_index = entry_index + MAX_HOLD
+            exit_index = first_hold_index + MAX_HOLD
             if exit_index >= len(rows):
                 return {"filled": False, "reason": "RIGHT_CENSORED"}
             exit_reason = "max_hold_20d"
     else:
         exit_index = None
         exit_reason = None
-        for i in range(entry_index, len(rows) - 1):
+        for i in range(first_hold_index, len(rows) - 1):
             bar = rows[i]
             triggered = (
                 exit_policy == "ma5_close_break" and bar.get("ma5") is not None and bar["close"] < bar["ma5"]
@@ -133,7 +145,7 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
     if exit_index >= len(rows):
         return {"filled": False, "reason": "EXIT_LOCKED_OR_RIGHT_CENSORED"}
     exit_price = rows[exit_index]["open"]
-    held_path = rows[entry_index:exit_index]
+    held_path = rows[first_hold_index:exit_index]
     if not held_path:
         return None
     gross = (exit_price / entry_price - 1.0) * 100.0
@@ -143,6 +155,8 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
         "signal_date": signal["signal_date"],
         "entry_date": entry_bar["date"],
         "exit_date": rows[exit_index]["date"],
+        "entry_mode": entry_mode,
+        "entry_is_executable": entry_mode == "next_open",
         "entry_price": entry_price,
         "exit_price": exit_price,
         "gross_return_pct": gross,
@@ -150,7 +164,7 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
         "mfe_pct": (max(x["high"] for x in held_path) / entry_price - 1.0) * 100.0,
         "mae_pct": (min(x["low"] for x in held_path) / entry_price - 1.0) * 100.0,
         "again_limit_up_hit": any(bool(x.get("is_limit_up")) for x in held_path),
-        "holding_sessions": exit_index - entry_index,
+        "holding_sessions": exit_index - first_hold_index,
         "exit_reason": exit_reason,
         "exit_deferred_sessions": deferred,
         "cost_bps_round_trip": cost_bps,
@@ -311,14 +325,28 @@ def main() -> int:
                         trade.update({"code": sig["code"], "entry_date": trade["entry_date"]})
                         test_trades.append(trade)
                 cost_sensitivity[str(int(cost))] = summarize(test_trades)
+            close_proxy_trades = []
+            for sig, rows in signal_rows:
+                signal_idx = date_index.get(sig["signal_date"], -1)
+                if signal_idx < test_start or signal_idx >= len(all_dates) - MAX_HOLD - 1:
+                    continue
+                trade = evaluate_trade(sig, rows, sig["_signal_index"], selected["exit_policy"],
+                                       DEFAULT_COST_BPS, entry_mode="same_day_close_proxy")
+                if trade and trade.get("filled"):
+                    close_proxy_trades.append(trade)
             selected_by_family[family] = {
                 "selected": selected,
                 "eligible_training_candidates": len(eligible),
                 "cost_sensitivity_test": cost_sensitivity,
+                "same_day_close_proxy_test": {
+                    **summarize(close_proxy_trades),
+                    "executable": False,
+                    "note": "theoretical signal-day close benchmark only; not an executable fill claim",
+                },
             }
         else:
             selected_by_family[family] = {"selected": None, "eligible_training_candidates": len(eligible),
-                                          "cost_sensitivity_test": {}}
+                                          "cost_sensitivity_test": {}, "same_day_close_proxy_test": None}
 
     output = {
         "status": "EXPLORATORY_PROVISIONAL",
@@ -330,8 +358,8 @@ def main() -> int:
         "event_candidates": len(events),
         "signal_candidates": len(candidates),
         "method": {
-            "entry": "next valid stock-session open after signal-day close",
-            "same_day_close": "not used as executable fill; theoretical reference only",
+            "entry": "next valid stock-session open after signal-day close for executable-proxy selection",
+            "same_day_close": "also reported as a non-executable theoretical benchmark for direct comparison",
             "fixed_exit": "open after N complete holding sessions; respects T+1",
             "stop_exit": "close trigger, exit next valid session open",
             "one_price_limit_up_entry": "unfilled",
