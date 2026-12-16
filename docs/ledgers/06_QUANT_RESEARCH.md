@@ -22,7 +22,7 @@
 研究体系按`RESEARCH_LAYER_ARCHITECTURE.md`持续建设；任何研究实验不得覆盖权威原始数据或触发未经授权的生产操作。
 
 ### 活动专项：每日三只候选股策略逆向研究
-- 任务ID：`06-THREE-CANDIDATE-2026-001`；状态：DEV；主责：06；协作：03、07。
+- 任务ID：`R002`；状态：DEV；主责：06；协作：03、07。
 - 负责人对话：百万计划项目内的量化研究专项子对话；开发分支：`research/three-candidate-strategy`。
 - 专项台账：[`docs/task-ledgers/active/06-three-candidate-strategy-20261216.md`](../task-ledgers/active/06-three-candidate-strategy-20261216.md)。本区域统一维护任务状态、阶段结论、阻塞项与跨区域协作；专项子对话按该台账执行并及时回报更新。
 - 研究对象：`ashare/候选票与买卖记录统计.json`及同名XLSX所载2026年11—12月候选发布与实际买卖记录。首阶段优先研究候选共性、候选形成/排序机制和全市场逐日名单复现；第二阶段研究买入、持仓、换仓、卖出及仓位管理规则。
