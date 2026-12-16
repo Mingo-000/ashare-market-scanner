@@ -17,6 +17,14 @@ from ashare.research.experiments.artifacts import write_artifact_manifest
 from ashare.research.experiments.registry import start_experiment, finalize_experiment, fail_experiment
 
 
+def _finite(value):
+    try:
+        number = float(value)
+        return number if pd.notna(number) else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _limit_rate(name: str) -> float:
     return 0.05 if str(name).upper().startswith(("ST", "*ST")) else 0.10
 
