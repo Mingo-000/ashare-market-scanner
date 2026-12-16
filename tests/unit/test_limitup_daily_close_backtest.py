@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.research.run_limitup_daily_close_backtest import (
-    MODEL_FAMILIES, enrich_daily, evaluate_trade, passes_filter, summarize,
+    MODEL_FAMILIES, enrich_daily, evaluate_trade, passes_filter, simulate_portfolio, summarize,
 )
 
 
@@ -32,6 +32,26 @@ class DailyCloseBacktestTests(unittest.TestCase):
         self.assertEqual(trade["exit_date"], rows[2]["date"])
         self.assertAlmostEqual(trade["gross_return_pct"], 5.0)
         self.assertAlmostEqual(trade["net_return_pct"], 4.69)
+
+    def test_portfolio_enforces_position_limit_and_cash_allocation(self):
+        rows_a = self._rows()
+        rows_b = self._rows()
+        rows_a[2]["open"] = 10.5
+        rows_b[2]["open"] = 9.5
+        signal_a = {"signal_date": rows_a[0]["date"], "_signal_index": 0,
+                    "code": "600001", "close_position": 0.8, "volume5_ratio": 0.8}
+        signal_b = {"signal_date": rows_b[0]["date"], "_signal_index": 0,
+                    "code": "600002", "close_position": 0.6, "volume5_ratio": 0.9}
+        dates = [row["date"] for row in rows_a]
+        result = simulate_portfolio(
+            [(signal_a, rows_a), (signal_b, rows_b)],
+            exit_policy="fixed_1d", all_dates=dates, test_start=0, test_end=0,
+            max_positions=1, max_weight=1.0,
+        )
+        self.assertEqual(result["executed_trades"], 1)
+        self.assertEqual(result["skipped_position_limit"], 1)
+        self.assertEqual(result["max_concurrent_positions"], 1)
+        self.assertGreater(result["portfolio_net_return_pct"], 0)
 
     def test_same_day_close_is_a_non_executable_reference_with_t_plus_one(self):
         rows = self._rows()
