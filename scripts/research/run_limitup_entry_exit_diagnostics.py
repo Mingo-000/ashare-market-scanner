@@ -103,6 +103,8 @@ def main() -> int:
                         "signal_type": enriched["signal_type"], "signal_date": enriched["signal_date"],
                         "fold": fold["fold"], "dimension": dimension, "bucket": bucket,
                         "exit_policy": exit_policy, "cost_bps": cost,
+                        "close_position": enriched.get("close_position"),
+                        "volume5_ratio": enriched.get("volume5_ratio"),
                     })
                     grouped[(enriched["signal_type"], dimension, bucket, exit_policy, cost)].append(trade)
 
