@@ -42,7 +42,7 @@ def _finite(value: Any) -> float | None:
 
 
 def _code(value: str) -> str:
-    """Normalize common persisted A-share code representations."""
+    """Normalize six-digit A-share codes across persisted board-file formats."""
     value = str(value).strip()
     if value.endswith(".0"):
         value = value[:-2]
