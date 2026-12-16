@@ -4,7 +4,7 @@
 - 任务名称：腾讯云资产治理、审计留存与COS接入
 - 负责区域：08 研发与系统运维
 - 负责人对话：08区域研发子对话（本专项分支）
-- 状态：DEV（COS适配器首版已提交；待凭据配置、云端连通及正式资产迁移）
+- 状态：DEV（现有GitHub凭据及Variables已配置；待非写入式Bucket连通检查、测试和正式资产迁移）
 - 开始时间（北京时间）：2026-12-17
 - main基线SHA：b6845cb333c11ca4da773b4774021b3568374d8c
 - 开发分支：ops/cloud-storage-cleanup
@@ -69,7 +69,9 @@
 - 2026-12-17：用户提供GitHub Actions设置截图，确认Repository Secrets已存在且名称为`COS_SECRET_ID`、`COS_SECRET_KEY`；两项更新时间均为上周。用户确认Variables为空。
 - 2026-12-17：用户确认CAM子用户已创建，策略`AshareCOSArchiveAccess`已关联；子用户有两组启用中的API密钥，创建日期为12月9日。
 - 2026-12-17：发现COS适配器此前只读取`TENCENT_CLOUD_SECRET_ID`/`TENCENT_CLOUD_SECRET_KEY`，与仓库已存在的`COS_SECRET_ID`/`COS_SECRET_KEY`不一致。已在本分支提交兼容修正：优先读取现有`COS_SECRET_ID`/`COS_SECRET_KEY`，并保留旧名称回退，不要求用户重建或改名Secrets。提交：a877197da31a808ff685696e87fa2da2f8500627。
-- 2026-12-17：下一步仅需配置Repository Variables：`ASHARE_COS_BUCKET=ashare-research-archive-1550066518`、`ASHARE_COS_REGION=ap-shanghai`、`ASHARE_AUDIT_COS_ENABLED=true`。密钥值不经聊天传递。
+- 2026-12-17：用户确认Repository Variables已添加：`ASHARE_COS_BUCKET=ashare-research-archive-1550066518`、`ASHARE_COS_REGION=ap-shanghai`、`ASHARE_AUDIT_COS_ENABLED=true`。密钥值不经聊天传递。
+- 2026-12-17：新增手动触发工作流`.github/workflows/cos-connection-check.yml`，使用既有self-hosted/tenc ent-cloud/Linux/X64 Runner标签，在隔离虚拟环境安装COS SDK，通过HeadBucket做非写入式权限检查，不上传测试文件、不输出凭据。提交：570ca7da7f933cf08e6177046d9407e782403281。
+- 2026-12-17：COS适配器凭据变量名兼容修正提交：a877197da31a808ff685696e87fa2da2f8500627。
 
 ## 6. 最终结论
 - 最终状态：进行中
@@ -77,7 +79,7 @@
 - 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新；已兼容仓库现有COS_SECRET_ID/COS_SECRET_KEY名称
 - 测试与验收证据：尚未执行；当前只有代码静态核对
 - 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（合并前不更新）
-- 未解决事项：本地测试与CI、GitHub Variables配置、COS真实连通、审计复制验证、正式资产清单及批量迁移程序（08）
+- 未解决事项：触发并通过COS非写入式Bucket连通检查、本地测试与CI、审计复制验证、正式资产清单及批量迁移程序（08）
 - 关闭日期：未关闭
 
 ## 7. 关闭检查
