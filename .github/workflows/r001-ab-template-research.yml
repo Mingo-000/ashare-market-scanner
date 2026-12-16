@@ -165,5 +165,6 @@ jobs:
           ], ensure_ascii=False))
           print("PORTFOLIO_VALIDATION=" + json.dumps(portfolio, ensure_ascii=False))
           print("FROZEN_SELECTION=" + json.dumps(freeze, ensure_ascii=False))
+          print("RESEARCH_CODE_SHA=" + os.getenv("ASHARE_CODE_SHA", ""))
           print("DISCOVERY_STATUS=" + summary.get("status", "UNKNOWN"))
           PY
