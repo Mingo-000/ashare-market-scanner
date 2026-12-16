@@ -156,13 +156,15 @@ def build_candidates(events: list[dict], rows_by_code: dict) -> list[dict]:
                 continue
             i = date_index[day]
             signal_bar = rows[i]
+            t2_index = date_index.get(str(event.get("t2_date") or ""))
+            t2_low = rows[t2_index]["low"] if t2_index is not None else None
             signal = {
                 "event_id": event.get("event_id"),
                 "board": event.get("board"),
                 "code": event.get("code"),
                 "signal_type": signal_type,
                 "signal_date": day,
-                "_t2_low": _num(event.get("t2_low")),
+                "_t2_low": _num(t2_low),
                 "_signal_index": i,
             }
             signal.update({k: signal_bar.get(k) for k in
