@@ -30,7 +30,7 @@ class DailyCloseBacktestTests(unittest.TestCase):
         rows = self._rows()
         rows[2].update({"open": 11.0, "high": 11.0, "low": 10.5,
                         "close": 11.0, "is_limit_up": True})
-        rows[3]["open"] = 11.2
+        rows[3].update({"open": 11.2, "high": 11.3, "low": 11.1, "close": 11.2})
         trade = evaluate_trade({"signal_date": rows[0]["date"]}, rows, 0,
                                "first_limit_up_next_open")
         self.assertTrue(trade["filled"])
