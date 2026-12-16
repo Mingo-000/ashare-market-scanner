@@ -233,6 +233,109 @@ def summarize(trades: list[dict]) -> dict:
     }
 
 
+def simulate_portfolio(candidate_signals, *, exit_policy, all_dates, test_start, test_end, max_positions=10, max_weight=0.10, cost_bps=DEFAULT_COST_BPS):
+    """Cash-aware equal-weight portfolio with one active lot per stock."""
+    date_index = {day: i for i, day in enumerate(all_dates)}
+    proposed = []
+    for signal, rows in candidate_signals:
+        signal_idx = date_index.get(signal["signal_date"], -1)
+        if signal_idx < test_start or signal_idx > test_end:
+            continue
+        trade = evaluate_trade(signal, rows, signal["_signal_index"], exit_policy, cost_bps)
+        if trade and trade.get("filled"):
+            trade.update({"code": signal["code"], "close_position": signal.get("close_position") or 0.0,
+                          "volume5_ratio": signal.get("volume5_ratio") if signal.get("volume5_ratio") is not None else 999.0})
+            proposed.append(trade)
+
+    best = {}
+    for trade in proposed:
+        key = (trade["code"], trade["entry_date"])
+        old = best.get(key)
+        rank = (-trade["close_position"], trade["volume5_ratio"], trade["signal_date"])
+        old_rank = (-old["close_position"], old["volume5_ratio"], old["signal_date"]) if old else None
+        if old is None or rank < old_rank:
+            best[key] = trade
+    by_entry = defaultdict(list)
+    for trade in best.values():
+        by_entry[trade["entry_date"]].append(trade)
+    for day in by_entry:
+        by_entry[day].sort(key=lambda x: (-x["close_position"], x["volume5_ratio"], x["code"]))
+
+    rows_by_code_date = {}
+    for signal, rows in candidate_signals:
+        rows_by_code_date.setdefault(signal["code"], {row["date"]: row for row in rows})
+
+    cash = 1.0
+    active = []
+    curve = []
+    executed = []
+    skipped_capacity = 0
+    skipped_same_stock = 0
+    max_concurrent = 0
+    for day in all_dates[test_start:]:
+        remaining = []
+        for position in active:
+            if position["exit_date"] <= day:
+                cash += position["notional"] * (1.0 + position["net_return_pct"] / 100.0)
+                executed.append(position)
+            else:
+                remaining.append(position)
+        active = remaining
+        prior_equity = cash + sum(p["notional"] * p["mark_price"] / p["entry_price"] for p in active)
+        held_codes = {p["code"] for p in active}
+        for trade in by_entry.get(day, []):
+            if trade["code"] in held_codes:
+                skipped_same_stock += 1
+                continue
+            if len(active) >= max_positions:
+                skipped_capacity += 1
+                continue
+            notional = min(cash, prior_equity * max_weight)
+            if notional <= 0:
+                skipped_capacity += 1
+                continue
+            active.append({**trade, "notional": notional, "mark_price": trade["entry_price"]})
+            cash -= notional
+            held_codes.add(trade["code"])
+        max_concurrent = max(max_concurrent, len(active))
+        for position in active:
+            bar = rows_by_code_date.get(position["code"], {}).get(day)
+            if bar is not None:
+                position["mark_price"] = bar["close"]
+        equity = cash + sum(p["notional"] * p["mark_price"] / p["entry_price"] for p in active)
+        curve.append({"date": day, "equity": equity, "cash": cash, "positions": len(active)})
+
+    final_equity = curve[-1]["equity"] if curve else cash
+    peak = 1.0
+    max_dd = 0.0
+    previous = 1.0
+    daily_returns = []
+    for point in curve:
+        peak = max(peak, point["equity"])
+        max_dd = min(max_dd, (point["equity"] / peak - 1.0) * 100.0)
+        daily_returns.append(point["equity"] / previous - 1.0)
+        previous = point["equity"]
+    returns = [p["net_return_pct"] for p in executed]
+    wins = [x for x in returns if x > 0]
+    losses = [-x for x in returns if x < 0]
+    return {
+        "initial_equity": 1.0,
+        "final_equity": final_equity,
+        "portfolio_net_return_pct": (final_equity - 1.0) * 100.0,
+        "portfolio_max_drawdown_pct": max_dd,
+        "executed_trades": len(executed),
+        "trade_win_rate": len(wins) / len(returns) if returns else None,
+        "trade_profit_factor": sum(wins) / sum(losses) if losses else (None if not wins else "INF"),
+        "skipped_position_limit": skipped_capacity,
+        "skipped_same_stock": skipped_same_stock,
+        "max_concurrent_positions": max_concurrent,
+        "max_positions": max_positions,
+        "max_weight_per_position": max_weight,
+        "daily_equity_curve": curve,
+        "daily_return_volatility": (sum((x - mean(daily_returns)) ** 2 for x in daily_returns) / len(daily_returns)) ** 0.5 if daily_returns else None,
+    }
+
+
 def main() -> int:
     research_root = Path(os.environ["ASHARE_RESEARCH_ROOT"]).resolve()
     data_root = Path(os.environ["ASHARE_DATA_ROOT"]).resolve()
@@ -334,8 +437,26 @@ def main() -> int:
                                        DEFAULT_COST_BPS, entry_mode="same_day_close_proxy")
                 if trade and trade.get("filled"):
                     close_proxy_trades.append(trade)
+            portfolio_test = simulate_portfolio(
+                signal_rows,
+                exit_policy=selected["exit_policy"],
+                all_dates=all_dates,
+                test_start=test_start,
+                test_end=len(all_dates) - MAX_HOLD - 2,
+                max_positions=10,
+                max_weight=0.10,
+                cost_bps=DEFAULT_COST_BPS,
+            )
+            selected["test"]["portfolio_stability_gate_passed"] = bool(
+                portfolio_test["executed_trades"] >= 10
+                and portfolio_test["portfolio_net_return_pct"] > 0
+                and portfolio_test["portfolio_max_drawdown_pct"] > -20.0
+                and portfolio_test["trade_win_rate"] is not None
+                and portfolio_test["trade_win_rate"] >= 0.50
+            )
             selected_by_family[family] = {
                 "selected": selected,
+                "portfolio_test": portfolio_test,
                 "eligible_training_candidates": len(eligible),
                 "cost_sensitivity_test": cost_sensitivity,
                 "same_day_close_proxy_test": {
@@ -346,7 +467,7 @@ def main() -> int:
             }
         else:
             selected_by_family[family] = {"selected": None, "eligible_training_candidates": len(eligible),
-                                          "cost_sensitivity_test": {}, "same_day_close_proxy_test": None}
+                                          "portfolio_test": None, "cost_sensitivity_test": {}, "same_day_close_proxy_test": None}
 
     output = {
         "status": "EXPLORATORY_PROVISIONAL",
