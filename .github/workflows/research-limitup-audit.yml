@@ -21,6 +21,8 @@ on:
       - "tests/unit/test_daily_close_models.py"
       - "scripts/research/run_limitup_daily_close_backtest.py"
       - "tests/unit/test_limitup_daily_close_backtest.py"
+      - "scripts/research/run_limitup_rolling_validation.py"
+      - "tests/unit/test_limitup_rolling_validation.py"
 
 permissions:
   contents: read
@@ -101,6 +103,12 @@ jobs:
 
       - name: Run provisional R3 daily-close backtest and parameter screen
         run: python -m scripts.research.run_limitup_daily_close_backtest
+
+      - name: Run R3.2 rolling validation unit tests
+        run: python -m unittest tests.unit.test_limitup_rolling_validation -v
+
+      - name: Run R3.2 purged rolling out-of-fold validation
+        run: python -m scripts.research.run_limitup_rolling_validation
 
       - name: Run provisional R2 MA10, volume and startup-signal analysis
         run: python -m scripts.research.analyze_limitup_events
