@@ -364,6 +364,8 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
                 day = common_dates[i]
                 if day not in by_day:
                     continue
+                if "ST" in str(by_day[day].get("name", "")).upper():
+                    continue
                 history_days = common_dates[i - 20:i]
                 if any(d not in by_day for d in history_days):
                     continue
@@ -422,7 +424,7 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
              "feature_count": len(all_features),
              "feature_count_by_split": {s: sum(x["split"] == s for x in all_features)
                                         for s in ("train", "validation", "test_sealed")},
-             "data_policy": "source daily CSVs read-only; features through signal close; test forward labels not calculated"}
+             "data_policy": "source daily CSVs read-only; ST stocks excluded; features through signal close; test forward labels not calculated"}
     return all_features, audit, {"model": model, "board_rows": board_rows, "dates": common_dates}
 
 
@@ -471,6 +473,7 @@ def run_discovery() -> dict[str, Any]:
             "Similarity is a research feature, not a standalone buy signal.",
             "Matching controls only match date, board and prior-20-session liquidity bucket; residual confounding remains.",
             "Bootstrap intervals are provisional IID pair intervals, not fully date/stock-clustered inference.",
+            "Matched-control forward labels use proportional cost rates without the portfolio simulator minimum commission; absolute event returns are not account P&L.",
             "Daily OHLC cannot prove intraday order priority or executable fills.",
             "If historical point-in-time universe membership is unavailable, survivorship bias remains."
         ]
