@@ -1,0 +1,342 @@
+"""R3 daily-close relaunch backtest using only the existing main-board daily bars.
+
+Entry is the next valid stock-session open after a signal confirmed at the close.
+The same-day close is reported only as a non-executable reference elsewhere.
+This script is exploratory and deliberately refuses to select a strategy unless
+it clears minimum sample and out-of-sample stability gates.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+import re
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean, median
+from typing import Any
+
+from scripts.research.analyze_limitup_events import SIGNAL_FIELDS, load_daily_valid_rows
+
+MAX_HOLD = 20
+DEFAULT_COST_BPS = 31.0  # illustrative round-trip: 6 commission + 5 sell stamp + 20 slippage
+COST_SCENARIOS = (20.0, 31.0, 50.0)
+SIGNAL_TYPES = ("low_volume_strength", "ma5_reclaim", "price_repair", "range_breakout")
+FILTERS = ("base", "close_position_60", "close_position_70", "ma5_positive", "volume5_le_1")
+EXIT_POLICIES = ("fixed_1d", "fixed_3d", "fixed_5d", "fixed_10d", "fixed_20d",
+                 "ma5_close_break", "ma10_close_break", "t2_low_close_break")
+
+
+def _num(value: Any) -> float | None:
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def enrich_daily(rows_by_code: dict) -> dict:
+    for rows in rows_by_code.values():
+        for i, row in enumerate(rows):
+            prior = rows[max(0, i - 5):i]
+            row["ma5"] = mean(x["close"] for x in rows[max(0, i - 4):i + 1]) if i >= 4 else None
+            row["ma10"] = mean(x["close"] for x in rows[max(0, i - 9):i + 1]) if i >= 9 else None
+            row["volume5_prev"] = mean(x["volume"] for x in prior) if len(prior) == 5 else None
+            span = row["high"] - row["low"]
+            row["close_position"] = (row["close"] - row["low"]) / span if span > 0 else 0.5
+            row["volume5_ratio"] = row["volume"] / row["volume5_prev"] if row["volume5_prev"] else None
+            row["close_vs_ma5_pct"] = (row["close"] / row["ma5"] - 1) * 100 if row["ma5"] else None
+            row["close_vs_ma10_pct"] = (row["close"] / row["ma10"] - 1) * 100 if row["ma10"] else None
+    return rows_by_code
+
+
+def passes_filter(row: dict, filter_name: str) -> bool:
+    if filter_name == "base":
+        return True
+    if filter_name == "close_position_60":
+        return row.get("close_position", 0) >= 0.60
+    if filter_name == "close_position_70":
+        return row.get("close_position", 0) >= 0.70
+    if filter_name == "ma5_positive":
+        return row.get("close_vs_ma5_pct") is not None and row["close_vs_ma5_pct"] > 0
+    if filter_name == "volume5_le_1":
+        return row.get("volume5_ratio") is not None and row["volume5_ratio"] <= 1.0
+    raise ValueError(filter_name)
+
+
+def _one_price(row: dict, key: str) -> bool:
+    return bool(row.get(key)) and round(row["high"], 2) == round(row["low"], 2) == round(row["open"], 2) == round(row["close"], 2)
+
+
+def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_policy: str,
+                   cost_bps: float = DEFAULT_COST_BPS) -> dict | None:
+    entry_index = signal_index + 1
+    if entry_index >= len(rows):
+        return None
+    entry_bar = rows[entry_index]
+    if _one_price(entry_bar, "is_limit_up"):
+        return {"filled": False, "reason": "NEXT_OPEN_ONE_PRICE_LIMIT_UP"}
+    entry_price = entry_bar["open"]
+    t2_low = _num(signal.get("_t2_low"))
+    if exit_policy.startswith("fixed_"):
+        hold = int(exit_policy.split("_")[1][:-1])
+        target_exit_index = entry_index + hold
+        if target_exit_index >= len(rows):
+            return {"filled": False, "reason": "RIGHT_CENSORED"}
+        exit_index = target_exit_index
+        exit_reason = exit_policy
+    else:
+        exit_index = None
+        exit_reason = None
+        for i in range(entry_index, len(rows) - 1):
+            bar = rows[i]
+            triggered = (
+                exit_policy == "ma5_close_break" and bar.get("ma5") is not None and bar["close"] < bar["ma5"]
+            ) or (
+                exit_policy == "ma10_close_break" and bar.get("ma10") is not None and bar["close"] < bar["ma10"]
+            ) or (
+                exit_policy == "t2_low_close_break" and t2_low is not None and bar["close"] < t2_low
+            )
+            if triggered:
+                exit_index = i + 1
+                exit_reason = exit_policy
+                break
+        if exit_index is None:
+            return {"filled": False, "reason": "NO_STOP_TRIGGER_OR_RIGHT_CENSORED"}
+    # A one-price limit-down exit is not assumed executable; defer until an open is not locked.
+    deferred = 0
+    while exit_index < len(rows) and _one_price(rows[exit_index], "is_limit_down"):
+        exit_index += 1
+        deferred += 1
+    if exit_index >= len(rows):
+        return {"filled": False, "reason": "EXIT_LOCKED_OR_RIGHT_CENSORED"}
+    exit_price = rows[exit_index]["open"]
+    held_path = rows[entry_index:exit_index]
+    if not held_path:
+        return None
+    gross = (exit_price / entry_price - 1.0) * 100.0
+    net = gross - cost_bps / 100.0
+    return {
+        "filled": True,
+        "signal_date": signal["signal_date"],
+        "entry_date": entry_bar["date"],
+        "exit_date": rows[exit_index]["date"],
+        "entry_price": entry_price,
+        "exit_price": exit_price,
+        "gross_return_pct": gross,
+        "net_return_pct": net,
+        "mfe_pct": (max(x["high"] for x in held_path) / entry_price - 1.0) * 100.0,
+        "mae_pct": (min(x["low"] for x in held_path) / entry_price - 1.0) * 100.0,
+        "holding_sessions": exit_index - entry_index,
+        "exit_reason": exit_reason,
+        "exit_deferred_sessions": deferred,
+        "cost_bps_round_trip": cost_bps,
+    }
+
+
+def build_candidates(events: list[dict], rows_by_code: dict) -> list[dict]:
+    indexes = {key: {row["date"]: i for i, row in enumerate(rows)} for key, rows in rows_by_code.items()}
+    output = []
+    for event in events:
+        if event.get("setup_status") != "READY":
+            continue
+        key = (str(event.get("board")), str(event.get("code")))
+        rows = rows_by_code.get(key, [])
+        date_index = indexes.get(key, {})
+        for signal_type, field in SIGNAL_FIELDS.items():
+            if signal_type not in SIGNAL_TYPES:
+                continue
+            day = event.get(field)
+            if not day or day not in date_index:
+                continue
+            i = date_index[day]
+            signal_bar = rows[i]
+            signal = {
+                "event_id": event.get("event_id"),
+                "board": event.get("board"),
+                "code": event.get("code"),
+                "signal_type": signal_type,
+                "signal_date": day,
+                "_t2_low": _num(event.get("t2_low")),
+                "_signal_index": i,
+            }
+            signal.update({k: signal_bar.get(k) for k in
+                           ("close_position", "volume5_ratio", "close_vs_ma5_pct", "close_vs_ma10_pct")})
+            output.append((signal, rows))
+    return output
+
+
+def summarize(trades: list[dict]) -> dict:
+    filled = [x for x in trades if x.get("filled")]
+    returns = [x["net_return_pct"] for x in filled]
+    wins = [x for x in returns if x > 0]
+    losses = [-x for x in returns if x < 0]
+    equity = 1.0
+    peak = 1.0
+    max_dd = 0.0
+    for trade in sorted(filled, key=lambda x: (x["exit_date"], x["entry_date"], x.get("code", ""))):
+        equity *= 1 + trade["net_return_pct"] / 100.0
+        peak = max(peak, equity)
+        max_dd = min(max_dd, (equity / peak - 1) * 100)
+    return {
+        "signals": len(trades),
+        "filled": len(filled),
+        "fill_rate": len(filled) / len(trades) if trades else None,
+        "mean_net_pct": mean(returns) if returns else None,
+        "median_net_pct": median(returns) if returns else None,
+        "win_rate": len(wins) / len(returns) if returns else None,
+        "profit_factor": sum(wins) / sum(losses) if losses else (None if not wins else "INF"),
+        "trade_sequence_max_drawdown_pct": max_dd if filled else None,
+        "mean_mfe_pct": mean(x["mfe_pct"] for x in filled) if filled else None,
+        "mean_mae_pct": mean(x["mae_pct"] for x in filled) if filled else None,
+        "median_holding_sessions": median(x["holding_sessions"] for x in filled) if filled else None,
+    }
+
+
+def main() -> int:
+    research_root = Path(os.environ["ASHARE_RESEARCH_ROOT"]).resolve()
+    data_root = Path(os.environ["ASHARE_DATA_ROOT"]).resolve()
+    run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", os.getenv("ASHARE_RUN_ID") or os.getenv("GITHUB_RUN_ID") or "local")
+    source_run_id = os.getenv("ASHARE_SOURCE_EVENT_RUN_ID", run_id)
+    event_path = research_root / "r1-event-study" / source_run_id / "event_candidates.csv"
+    if not event_path.is_file():
+        raise FileNotFoundError(f"Missing R1 event candidates: {event_path}")
+    with event_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        events = list(csv.DictReader(stream))
+    rows_by_code = enrich_daily(load_daily_valid_rows(data_root))
+    candidates = build_candidates(events, rows_by_code)
+    all_dates = sorted({row["date"] for rows in rows_by_code.values() for row in rows})
+    date_index = {day: i for i, day in enumerate(all_dates)}
+    test_count = 20
+    test_start = len(all_dates) - MAX_HOLD - 2 - test_count + 1
+    train_end = test_start - MAX_HOLD
+    if train_end < 25 or test_start <= train_end:
+        raise RuntimeError("Insufficient daily history for purged train/test split")
+    records = []
+    rejected = defaultdict(int)
+    for signal, rows in candidates:
+        if not passes_filter(signal, "base"):
+            continue
+        for exit_policy in EXIT_POLICIES:
+            trade = evaluate_trade(signal, rows, signal["_signal_index"], exit_policy)
+            if not trade or not trade.get("filled"):
+                rejected[trade.get("reason", "NO_RESULT") if trade else "NO_RESULT"] += 1
+                continue
+            trade.update({k: signal[k] for k in ("event_id", "board", "code", "signal_type", "signal_date")})
+            trade["signal_date_index"] = date_index.get(signal["signal_date"], -1)
+            trade["exit_policy"] = exit_policy
+            records.append(trade)
+
+    grid = []
+    for signal_type in SIGNAL_TYPES:
+        for filter_name in FILTERS:
+            for exit_policy in EXIT_POLICIES:
+                subset = [x for x in records if x["signal_type"] == signal_type
+                          and passes_filter(next((s for s, _ in candidates
+                              if s["event_id"] == x["event_id"] and s["signal_type"] == signal_type
+                              and s["signal_date"] == x["signal_date"]), {}), filter_name)
+                          and x["exit_policy"] == exit_policy]
+                train = [x for x in subset if x["signal_date_index"] < train_end
+                         and date_index[x["exit_date"]] <= test_start]
+                test = [x for x in subset if test_start <= x["signal_date_index"] < len(all_dates) - MAX_HOLD - 1]
+                grid.append({
+                    "signal_type": signal_type, "filter": filter_name, "exit_policy": exit_policy,
+                    "train": summarize(train), "test": summarize(test),
+                    "train_period_end": all_dates[train_end - 1],
+                    "test_period_start": all_dates[test_start],
+                    "test_period_end": all_dates[-MAX_HOLD - 2],
+                })
+
+    eligible = [x for x in grid if x["train"]["filled"] >= 20
+                and isinstance(x["train"]["mean_net_pct"], (int, float))
+                and x["train"]["mean_net_pct"] > 0
+                and x["train"]["median_net_pct"] > 0
+                and x["train"]["win_rate"] is not None and x["train"]["win_rate"] >= 0.52]
+    eligible.sort(key=lambda x: (
+        x["train"]["mean_net_pct"] - max(0, abs(x["train"]["trade_sequence_max_drawdown_pct"] or 0)) * 0.15,
+        x["train"]["median_net_pct"], x["train"]["win_rate"]
+    ), reverse=True)
+    selected = eligible[0] if eligible else None
+    selected_test = None
+    if selected:
+        selected_test = selected["test"]
+        selected["test"]["stability_gate_passed"] = bool(
+            selected_test["filled"] >= 10
+            and isinstance(selected_test["mean_net_pct"], (int, float))
+            and selected_test["mean_net_pct"] > 0
+            and selected_test["median_net_pct"] > 0
+            and selected_test["win_rate"] is not None
+            and selected_test["win_rate"] >= 0.50
+        )
+    cost_sensitivity = {}
+    if selected:
+        for cost in COST_SCENARIOS:
+            signal_rows = [(s, r) for s, r in candidates
+                           if s["signal_type"] == selected["signal_type"] and passes_filter(s, selected["filter"])]
+            test_trades = []
+            for s, r in signal_rows:
+                if date_index.get(s["signal_date"], -1) < test_start or date_index.get(s["signal_date"], -1) >= len(all_dates) - MAX_HOLD - 1:
+                    continue
+                t = evaluate_trade(s, r, s["_signal_index"], selected["exit_policy"], cost)
+                if t and t.get("filled"):
+                    test_trades.append(t)
+            cost_sensitivity[str(int(cost))] = summarize(test_trades)
+
+    output = {
+        "status": "EXPLORATORY_PROVISIONAL",
+        "run_id": run_id,
+        "source_event_run_id": source_run_id,
+        "daily_sessions": len(all_dates),
+        "date_start": all_dates[0],
+        "date_end": all_dates[-1],
+        "event_candidates": len(events),
+        "signal_candidates": len(candidates),
+        "method": {
+            "entry": "next valid stock-session open after signal-day close",
+            "same_day_close": "not used as executable fill; theoretical reference only",
+            "fixed_exit": "open after N complete holding sessions; respects T+1",
+            "stop_exit": "close trigger, exit next valid session open",
+            "one_price_limit_up_entry": "unfilled",
+            "one_price_limit_down_exit": "deferred until first non-locked open or censored",
+            "round_trip_cost_bps_default": DEFAULT_COST_BPS,
+            "cost_sensitivity_bps": list(COST_SCENARIOS),
+            "split": {
+                "train_signal_dates_before": all_dates[train_end],
+                "purge_embargo_dates": [all_dates[train_end + 1], all_dates[test_start - 1]],
+                "test_signal_dates": [all_dates[test_start], all_dates[-MAX_HOLD - 2]],
+                "max_horizon": MAX_HOLD,
+                "note": "20-session outcome purge before test; final 20 sessions reserved for outcome maturity",
+            },
+            "selection_gate": "train >=20 fills, mean and median net return >0, win rate >=52%; test >=10 fills, mean and median >0, win rate >=50%",
+            "limitations": [
+                "daily bars cannot establish queue priority or exact open fills except one-price lock proxies",
+                "historical ST, delisting and corporate actions remain unverified",
+                "price-limit classification is provisional and uses name/current fields available in daily files",
+                "event observations overlap in time; this is trade-level analysis, not a capital-constrained portfolio simulation",
+                "no strategy is labelled stable/production-ready from this single short holdout",
+            ],
+        },
+        "selection": selected,
+        "eligible_training_candidates": len(eligible),
+        "grid": grid,
+        "rejected_trade_reasons": dict(rejected),
+        "cost_sensitivity_selected_test": cost_sensitivity,
+    }
+    output_dir = research_root / "daily-close-backtest" / run_id
+    output_dir.mkdir(parents=True, exist_ok=False)
+    (output_dir / "daily_close_backtest.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
+    with (output_dir / "model_grid.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        fields = ["signal_type", "filter", "exit_policy", "train", "test"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in grid:
+            writer.writerow({**row, "train": json.dumps(row["train"], ensure_ascii=False),
+                             "test": json.dumps(row["test"], ensure_ascii=False)})
+    print(json.dumps({"output_dir": str(output_dir), "selection": selected,
+                      "eligible_training_candidates": len(eligible), "daily_sessions": len(all_dates)}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
