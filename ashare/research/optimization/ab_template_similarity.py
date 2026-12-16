@@ -5,6 +5,8 @@ daily bars only. Forward returns are attached in a separate label pass.
 """
 from __future__ import annotations
 
+# R001 syntax-corrected research execution revision
+
 import argparse
 import csv
 import json
