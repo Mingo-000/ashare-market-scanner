@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/research-three-candidate.yml"
       - "ashare/research/replay/three_candidate.py"
+      - "ashare/research/replay/three_candidate_short_horizon.py"
       - "ashare/候选票与买卖记录统计.json"
       - "tests/unit/test_three_candidate_research.py"
   workflow_dispatch:
@@ -68,12 +69,13 @@ jobs:
       - name: Run focused source-parsing tests
         run: python -m unittest tests.unit.test_three_candidate_research -v
 
-      - name: Run candidate-selection research
+      - name: Run short-horizon outcome research
         env:
           RESEARCH_MODE: ${{ inputs.mode || 'all' }}
         run: |
           set -euo pipefail
-          python -m ashare.research.replay.three_candidate --mode "$RESEARCH_MODE"
+          python -m py_compile ashare/research/replay/three_candidate_short_horizon.py
+          python -m ashare.research.replay.three_candidate_short_horizon
 
       - name: Upload research report artifact
         if: always()
