@@ -62,16 +62,29 @@ def parse_publish_date(value: str, year: int = 2026) -> str | None:
         return None
 
 
+def _split_candidate_list(section: str) -> list[str]:
+    tokens = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(section):
+        if char in "（(":
+            depth += 1
+        elif char in "）)" and depth:
+            depth -= 1
+        elif char in "、,，;；" and depth == 0:
+            tokens.append(section[start:index].strip())
+            start = index + 1
+    tokens.append(section[start:].strip())
+    return [token for token in tokens if token]
+
+
 def parse_candidate_tokens(value: str) -> list[dict[str, str]]:
     text = str(value or "")
     # Explicit backup sections are kept separate from the core list.
     pieces = re.split(r"[；;]\s*备选\s*[:：]?", text, maxsplit=1)
     result: list[dict[str, str]] = []
     for section_index, section in enumerate(pieces):
-        for token in re.split(r"[、,，;；]+", section):
-            token = token.strip()
-            if not token:
-                continue
+        for token in _split_candidate_list(section):
             code_match = re.search(r"[（(]\s*(\d{6})\s*[，,：:]?[^）)]*[）)]", token)
             code = code_match.group(1) if code_match else ""
             name = re.sub(r"[（(].*?[）)]", "", token).strip()
