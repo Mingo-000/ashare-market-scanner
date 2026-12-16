@@ -91,5 +91,8 @@ jobs:
       - name: Run R2 feature-analysis unit tests
         run: python -m unittest tests.unit.test_limitup_relaunch_analysis -v
 
+      - name: Run daily-close relaunch model unit tests
+        run: python -m unittest tests.unit.test_daily_close_models -v
+
       - name: Run provisional R2 MA10, volume and startup-signal analysis
         run: python -m scripts.research.analyze_limitup_events
