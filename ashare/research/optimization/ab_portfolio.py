@@ -31,9 +31,9 @@ def _limit_pct(row: Mapping[str, Any], board: str) -> float:
     return 0.05 if is_st else 0.10
 
 
-def _locked(row: Mapping[str, Any], board: str, side: str) -> bool:
+def _locked(row: Mapping[str, Any], board: str, side: str, previous_close: float | None = None) -> bool:
     op, hi, lo, close = (finite(row.get(k)) for k in ("open", "high", "low", "close"))
-    prev = finite(row.get("previous_close"))
+    prev = finite(previous_close if previous_close is not None else row.get("previous_close"))
     if any(x is None for x in (op, hi, lo, close, prev)):
         return False
     one_price = abs(hi - lo) < 1e-9 and abs(lo - close) < 1e-9 and abs(close - op) < 1e-9
@@ -111,7 +111,7 @@ def _simulate_one(
             if bar is None:
                 blocked_entries += 1
                 continue
-            if _locked(bar, event["board"], "BUY"):
+            if _locked(bar, event["board"], "BUY", previous_close=finite(event.get("close"))):
                 blocked_entries += 1
                 continue
             op = finite(bar.get("open"))
@@ -171,7 +171,10 @@ def _simulate_one(
             position["mark_price"] = close
             if i < position["planned_exit_index"]:
                 continue
-            if _locked(bar, position["board"], "SELL"):
+            previous_day = dates[i - 1] if i > 0 else None
+            previous_bar = board_rows[position["board"]][position["code"]].get(previous_day) if previous_day else None
+            previous_close = finite(previous_bar.get("close")) if previous_bar else None
+            if _locked(bar, position["board"], "SELL", previous_close=previous_close):
                 blocked_exits += 1
                 continue
             exit_price = close * (1 - slippage_bps / 10000.0)
