@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.research.run_limitup_daily_close_backtest import (
-    MODEL_FAMILIES, enrich_daily, evaluate_trade, passes_filter, simulate_portfolio, summarize,
+    MODEL_FAMILIES, chronological_split, enrich_daily, evaluate_trade, passes_filter, simulate_portfolio, summarize,
 )
 
 
@@ -13,6 +13,9 @@ class DailyCloseBacktestTests(unittest.TestCase):
              "is_limit_up": False, "is_limit_down": False}
             for day in range(1, 24)
         ]
+
+    def test_134_session_split_has_purge_and_matured_test_window(self):
+        self.assertEqual(chronological_split(134), (67, 87, 112))
 
     def test_a_b_c_families_have_distinct_exit_horizons(self):
         self.assertIn("first_limit_up_next_open", MODEL_FAMILIES["A"])
