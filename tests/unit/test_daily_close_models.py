@@ -7,17 +7,18 @@ def test_daily_close_models_remove_intraday_entry_requirements():
     assert [item.model_id for item in DAILY_CLOSE_MODEL_MATRIX] == [
         "A_CLOSE", "B_CLOSE", "C_CLOSE"
     ]
-    assert all("same_day_close_proxy" in item.entry_benchmarks for item in model_matrix())
-    assert all("next_session_open" in item.entry_benchmarks for item in model_matrix())
+    assert all("same_day_close_proxy" in item["entry_benchmarks"] for item in model_matrix())
+    assert all("next_session_open" in item["entry_benchmarks"] for item in model_matrix())
 
 
 def test_close_proxy_and_next_open_are_separated_and_costed():
-    signal = {"date": "2026-01-01", "close": 10.0}
-    future = [
-        {"open": 10.2, "high": 10.8, "low": 10.1, "close": 10.5},
-        {"open": 10.4, "high": 11.0, "low": 10.3, "close": 10.8},
-    ]
-    result = evaluate_daily_entry(signal, future)
+    result = evaluate_daily_entry(
+        {"date": "2026-01-01", "close": 10.0},
+        [
+            {"open": 10.2, "high": 10.8, "low": 10.1, "close": 10.5},
+            {"open": 10.4, "high": 11.0, "low": 10.3, "close": 10.8},
+        ],
+    )
     assert result["same_day_close_entry"] == 10.0
     assert result["same_day_close_is_executable"] is False
     assert result["next_session_open_entry"] == 10.2
