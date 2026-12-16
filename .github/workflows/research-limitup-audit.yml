@@ -19,6 +19,8 @@ on:
       - "tests/unit/test_limitup_relaunch_analysis.py"
       - "ashare/research/strategy_lab/daily_close_models.py"
       - "tests/unit/test_daily_close_models.py"
+      - "scripts/research/run_limitup_daily_close_backtest.py"
+      - "tests/unit/test_limitup_daily_close_backtest.py"
 
 permissions:
   contents: read
@@ -93,6 +95,12 @@ jobs:
 
       - name: Run daily-close relaunch model unit tests
         run: python -m unittest tests.unit.test_daily_close_models -v
+
+      - name: Run daily-close backtest unit tests
+        run: python -m unittest tests.unit.test_limitup_daily_close_backtest -v
+
+      - name: Run provisional R3 daily-close backtest and parameter screen
+        run: python -m scripts.research.run_limitup_daily_close_backtest
 
       - name: Run provisional R2 MA10, volume and startup-signal analysis
         run: python -m scripts.research.analyze_limitup_events
