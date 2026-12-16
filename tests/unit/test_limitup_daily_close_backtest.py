@@ -33,6 +33,19 @@ class DailyCloseBacktestTests(unittest.TestCase):
         self.assertAlmostEqual(trade["gross_return_pct"], 5.0)
         self.assertAlmostEqual(trade["net_return_pct"], 4.69)
 
+    def test_same_day_close_is_a_non_executable_reference_with_t_plus_one(self):
+        rows = self._rows()
+        rows[0]["close"] = 10.2
+        rows[1]["open"] = 10.3
+        rows[2]["open"] = 10.5
+        trade = evaluate_trade({"signal_date": rows[0]["date"]}, rows, 0,
+                               "fixed_1d", entry_mode="same_day_close_proxy")
+        self.assertTrue(trade["filled"])
+        self.assertFalse(trade["entry_is_executable"])
+        self.assertEqual(trade["entry_price"], 10.2)
+        self.assertEqual(trade["exit_date"], rows[2]["date"])
+        self.assertEqual(trade["holding_sessions"], 1)
+
     def test_first_limit_up_exit_occurs_at_following_open(self):
         rows = self._rows()
         rows[2].update({"open": 11.0, "high": 11.0, "low": 10.5,
