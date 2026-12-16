@@ -470,6 +470,8 @@ def run_discovery() -> dict[str, Any]:
         "test_policy": "test_sealed: no forward outcome labels or test-based selection in this stage",
         "outputs": [candidate_path.name, "ab_template_case_audit.json", "ab_template_matched_controls.json"],
         "warnings": [
+            "Each family currently has one anchor exemplar; similarity is distance to that case, not a learned multi-example archetype.",
+            "Similarity scores are normalized indices, not probabilities of profit.",
             "Similarity is a research feature, not a standalone buy signal.",
             "Matching controls only match date, board and prior-20-session liquidity bucket; residual confounding remains.",
             "Bootstrap intervals are provisional IID pair intervals, not fully date/stock-clustered inference.",
