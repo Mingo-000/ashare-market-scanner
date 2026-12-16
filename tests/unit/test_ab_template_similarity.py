@@ -4,7 +4,7 @@ from ashare.research.optimization.ab_template_similarity import (
     A_KEYS, B_KEYS, _case_matches, _label_forward, extract_signal_features, fit_scales,
     matched_control_report, similarity_score,
 )
-from ashare.research.optimization.ab_portfolio import _simulate_one
+from ashare.research.optimization.ab_portfolio import _locked, _simulate_one
 from ashare.research.replay.execution import ExecutionModel
 
 
@@ -91,6 +91,10 @@ class ABTemplateSimilarityTests(unittest.TestCase):
 
 
 class ABPortfolioSimulationTests(unittest.TestCase):
+    def test_one_price_lock_with_unknown_previous_close_fails_closed(self):
+        row = {"open": 10.0, "high": 10.0, "low": 10.0, "close": 10.0}
+        self.assertTrue(_locked(row, "main_sh", "BUY", previous_close=None))
+        self.assertTrue(_locked(row, "main_sh", "SELL", previous_close=None))
     def test_account_nav_is_marked_to_market_with_cash_and_positions(self):
         dates = ["2026-09-01", "2026-09-02", "2026-09-03"]
         board_rows = {
