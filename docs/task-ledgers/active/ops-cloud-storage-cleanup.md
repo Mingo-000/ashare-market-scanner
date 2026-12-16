@@ -31,7 +31,7 @@
 
 ## 2. 用户确认与授权边界
 
-用户明确要求开始COS接入，并增加审计信息保存。COS桶为私有、上海地域；Bucket名称已确认为`ashare-research-archive-1550066518`。Secret配置及实际访问权限尚未由当前证据确认，凭据只通过GitHub Secrets或受控运行环境注入，严禁发送到聊天。
+用户明确要求开始COS接入，并增加审计信息保存。COS桶为私有、上海地域；Bucket名称已确认为`ashare-research-archive-1550066518`。凭据只通过GitHub Secrets或受控运行环境注入，严禁发送到聊天。
 
 用户明确否决独立小文件试传、试验；COS接通后直接迁移正式资产。迁移程序必须在正式上传过程中自动记录文件清单、大小、SHA-256、目标对象键、时间和结果，并对每个对象进行上传后校验。迁移失败须记录失败审计并可安全重试。本地原件全部保留，任何本地删除均须另行授权。
 
@@ -65,16 +65,19 @@
 - 2026-12-17：已将Runner存储审计完成事件、COS上传成功及下载校验成功事件接入本地审计日志；可通过`ASHARE_AUDIT_COS_ENABLED=true`启用COS审计复制。失败事件、真实COS连通、Runner依赖部署和测试执行尚未完成。
 - 2026-12-17：用户确认COS Bucket为`ashare-research-archive-1550066518`。
 - 2026-12-17：根据用户明确要求，将迁移流程调整为“接通后直接正式批量迁移，上传中自动逐文件校验和留痕”，删除独立小文件试传/试验门槛；本地原件保留。
-- 2026-12-17：已复核本分支台账、云存储规范及`.github/workflows/`目录。当前工作流目录未见专用COS接入/迁移工作流。
-- 2026-12-17：用户检查GitHub Actions设置，确认当前以下配置均不存在：`TENCENT_CLOUD_SECRET_ID`、`TENCENT_CLOUD_SECRET_KEY`、`ASHARE_COS_BUCKET`、`ASHARE_COS_REGION`。下一步需在腾讯云创建/获取访问凭据，并在GitHub分别添加Secrets和Variables；密钥不得经聊天传递。
+- 2026-12-17：复核专项分支台账、云存储规范及工作流目录；当前未见专用COS接入/迁移工作流。
+- 2026-12-17：用户提供GitHub Actions设置截图，确认Repository Secrets已存在且名称为`COS_SECRET_ID`、`COS_SECRET_KEY`；两项更新时间均为上周。用户确认Variables为空。
+- 2026-12-17：用户确认CAM子用户已创建，策略`AshareCOSArchiveAccess`已关联；子用户有两组启用中的API密钥，创建日期为12月9日。
+- 2026-12-17：发现COS适配器此前只读取`TENCENT_CLOUD_SECRET_ID`/`TENCENT_CLOUD_SECRET_KEY`，与仓库已存在的`COS_SECRET_ID`/`COS_SECRET_KEY`不一致。已在本分支提交兼容修正：优先读取现有`COS_SECRET_ID`/`COS_SECRET_KEY`，并保留旧名称回退，不要求用户重建或改名Secrets。提交：a877197da31a808ff685696e87fa2da2f8500627。
+- 2026-12-17：下一步仅需配置Repository Variables：`ASHARE_COS_BUCKET=ashare-research-archive-1550066518`、`ASHARE_COS_REGION=ap-shanghai`、`ASHARE_AUDIT_COS_ENABLED=true`。密钥值不经聊天传递。
 
 ## 6. 最终结论
 - 最终状态：进行中
 - 合并PR / Merge SHA：未创建
-- 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新
+- 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新；已兼容仓库现有COS_SECRET_ID/COS_SECRET_KEY名称
 - 测试与验收证据：尚未执行；当前只有代码静态核对
 - 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（合并前不更新）
-- 未解决事项：本地测试与CI、GitHub凭据配置、COS真实连通、审计复制验证、正式资产清单及批量迁移程序（08）
+- 未解决事项：本地测试与CI、GitHub Variables配置、COS真实连通、审计复制验证、正式资产清单及批量迁移程序（08）
 - 关闭日期：未关闭
 
 ## 7. 关闭检查
