@@ -41,7 +41,7 @@ def _bar_features(history: pd.DataFrame, signal_date: str) -> dict | None:
     except (TypeError, ValueError):
         turnover = None
     return {
-        "signal_date": signal_date, "board": str(cur.board), "code": str(cur.code),
+        "signal_date": signal_date, "board": str(cur.board), "code": str(cur.code).zfill(6),
         "name": str(cur.get("name", "")), "signal_open": op, "signal_high": hi,
         "signal_low": lo, "signal_close": cl, "signal_volume": vol,
         "prev_close": prev_close,
@@ -55,41 +55,91 @@ def _bar_features(history: pd.DataFrame, signal_date: str) -> dict | None:
     }
 
 
-def _forward_outcomes(history: pd.DataFrame, signal_date: str) -> dict:
-    rows = history.sort_values("date").reset_index(drop=True)
-    positions = rows.index[rows.date.eq(signal_date)].tolist()
-    if not positions:
-        return {"forward_status": "NO_SIGNAL_BAR"}
-    i = positions[-1]
-    if i + 3 >= len(rows):
-        return {"forward_status": "INSUFFICIENT_FORWARD_BARS"}
-    d1, d2, d3 = rows.iloc[i + 1], rows.iloc[i + 2], rows.iloc[i + 3]
-    entry = float(d1.open)
-    d1close, d1high = float(d1.close), float(d1.high)
-    d3close, d3high = float(d3.close), float(d3.high)
-    prev1 = float(rows.iloc[i].close)
-    rate1 = _limit_rate(str(d1.get("name", "")))
-    rate3 = _limit_rate(str(d3.get("name", "")))
-    d1_limit = _round_price(prev1 * (1 + rate1))
-    d3_limit = _round_price(float(d2.close) * (1 + rate3))
-    return {
+def _forward_outcomes(history: pd.DataFrame, signal_date: str, trading_dates: list[str]) -> dict:
+    """Label outcomes on the shared main-board market calendar, never per-stock row offsets."""
+    date_positions = {day: i for i, day in enumerate(trading_dates)}
+    signal_pos = date_positions.get(signal_date)
+    if signal_pos is None:
+        return {"forward_status": "NO_SIGNAL_DATE_IN_MARKET_CALENDAR"}
+    wanted = {}
+    for offset in (1, 2, 3):
+        pos = signal_pos + offset
+        if pos >= len(trading_dates):
+            wanted[offset] = None
+        else:
+            wanted[offset] = trading_dates[pos]
+    result = {
+        "d1_date": wanted[1], "d2_date": wanted[2], "d3_date": wanted[3],
         "forward_status": "READY",
-        "d1_date": str(d1.date), "d2_date": str(d2.date), "d3_date": str(d3.date),
+        "d1_status": "NOT_AVAILABLE", "d3_status": "NOT_AVAILABLE",
+        "entry_execution_status": "NOT_EVALUATED",
+    }
+    by_date = history.set_index("date", drop=False)
+    bars = {}
+    for offset in (1, 2, 3):
+        day = wanted[offset]
+        if day is None:
+            result[f"d{offset}_status"] = "INSUFFICIENT_MARKET_CALENDAR"
+        elif day not in by_date.index:
+            result[f"d{offset}_status"] = "SUSPENDED_OR_MISSING_BAR"
+        else:
+            bars[offset] = by_date.loc[day]
+            result[f"d{offset}_status"] = "BAR_AVAILABLE"
+    if 1 not in bars:
+        result["forward_status"] = result["d1_status"]
+        return result
+
+    signal_rows = history[history["date"].eq(signal_date)]
+    if signal_rows.empty:
+        result["forward_status"] = "NO_SIGNAL_BAR"
+        return result
+    signal_bar = signal_rows.iloc[-1]
+    d1 = bars[1]
+    entry, d1close, d1high = float(d1.open), float(d1.close), float(d1.high)
+    prev_close = float(signal_bar.close)
+    result.update({
         "entry_price_d1_open": entry,
-        "d1_close_return_from_entry_pct": (d1close / entry - 1) * 100,
-        "d1_high_return_from_entry_pct": (d1high / entry - 1) * 100,
+        "d1_close_return_from_entry_pct": (d1close / entry - 1) * 100 if entry else None,
+        "d1_high_return_from_entry_pct": (d1high / entry - 1) * 100 if entry else None,
         "d1_close_profitable": int(d1close > entry),
         "d1_intraday_profit_opportunity": int(d1high > entry),
-        "d1_open_at_upper_limit_proxy": int(entry >= d1_limit - 0.011),
-        "d3_close_return_from_entry_pct": (d3close / entry - 1) * 100,
-        "d3_high_return_from_entry_pct": (d3high / entry - 1) * 100,
-        "d3_close_profitable_from_entry": int(d3close > entry),
-        "d3_close_at_upper_limit_proxy": int(d3close >= d3_limit - 0.011),
-        "d3_high_touched_upper_limit_proxy": int(d3high >= d3_limit - 0.011),
-        "d3_close_price": d3close, "d3_upper_limit_proxy": d3_limit,
-        "limit_rule_assumption": "main-board 10%; ST/*ST 5%; listing-specific exceptions not modelled",
-    }
-
+    })
+    # Prefer a source-provided upper-limit price when available.
+    limit_fields = ("limit_up", "upper_limit", "limit_up_price", "upper_limit_price", "涨停价")
+    d1_limit = next((_finite(d1.get(col)) for col in limit_fields if _finite(d1.get(col)) is not None), None)
+    if d1_limit is None:
+        rate1 = _limit_rate(str(d1.get("name", signal_bar.get("name", ""))))
+        d1_limit = _round_price(prev_close * (1 + rate1))
+        limit_source = "estimated_main_board_rate"
+    else:
+        limit_source = "source_field"
+    open_at_limit = bool(entry >= d1_limit - 0.011)
+    result.update({
+        "d1_upper_limit_price": d1_limit,
+        "d1_open_at_upper_limit_proxy": int(open_at_limit),
+        "entry_execution_status": "ENTRY_EXECUTION_UNCERTAIN" if open_at_limit else "OPEN_PRICE_PROXY_ONLY",
+        "limit_price_source": limit_source,
+    })
+    if 3 in bars:
+        d3 = bars[3]
+        d3close, d3high = float(d3.close), float(d3.high)
+        if 2 in bars:
+            d3_prev_close = float(bars[2].close)
+            d3_limit = next((_finite(d3.get(col)) for col in limit_fields if _finite(d3.get(col)) is not None), None)
+            if d3_limit is None:
+                d3_limit = _round_price(d3_prev_close * (1 + _limit_rate(str(d3.get("name", signal_bar.get("name", ""))))))
+            result.update({
+                "d3_close_return_from_entry_pct": (d3close / entry - 1) * 100 if entry else None,
+                "d3_high_return_from_entry_pct": (d3high / entry - 1) * 100 if entry else None,
+                "d3_close_profitable_from_entry": int(d3close > entry),
+                "d3_close_at_upper_limit_proxy": int(d3close >= d3_limit - 0.011),
+                "d3_high_touched_upper_limit_proxy": int(d3high >= d3_limit - 0.011),
+                "d3_close_price": d3close, "d3_upper_limit_proxy": d3_limit,
+            })
+        else:
+            result["d3_status"] = "D2_BAR_MISSING_LIMIT_REFERENCE"
+    result["limit_rule_assumption"] = "Prefer source limit-up field; otherwise main-board 10%, ST/*ST 5%; listing-specific exceptions may remain"
+    return result
 
 def run() -> dict:
     records = load_source_records()
@@ -108,18 +158,18 @@ def run() -> dict:
             if f is None:
                 continue
             f["candidate_label"] = int((signal_date, board, code) in targets)
-            f.update(_forward_outcomes(history, signal_date))
+            f.update(_forward_outcomes(history, signal_date, trading_dates))
             rows.append(f)
     frame = pd.DataFrame(rows)
     candidate_frame = frame[frame.candidate_label.eq(1)].copy()
-    ready = candidate_frame[candidate_frame.forward_status.eq("READY")]
+    ready = candidate_frame[candidate_frame.d1_status.eq("BAR_AVAILABLE")]\n    d3_ready = candidate_frame[candidate_frame.d3_status.eq("BAR_AVAILABLE")]
     def rate(column):
-        return round(float(ready[column].mean()), 6) if len(ready) else None
+        return round(float(ready[column].mean()), 6) if len(ready) and column in ready else None
     experiment = start_experiment("three-candidate-short-horizon-outcomes", metadata={
         "strategy_id": "three_candidate_short_horizon", "strategy_version": "0.2.0",
         "board_universe": list(BOARDS), "source_versions": source_versions,
         "signal_feature_policy": "signal-day OHLCV and prior close only; no moving averages or multi-day return features",
-        "outcome_policy": "D+1 open entry; D+1 close result; D+3 close/upper-limit state",
+        "outcome_policy": "D+1/D+2/D+3 use shared main-board market trading calendar; missing stock bars are not shifted; open-at-limit flagged execution-uncertain",
     })
     try:
         out: Path = experiment["output_dir"]
@@ -131,17 +181,17 @@ def run() -> dict:
             "signal_date_count": len({x["signal_date"] for x in resolved}),
             "candidate_panel_rows": int(len(candidate_frame)),
             "candidate_forward_ready_rows": int(len(ready)),
-            "candidate_forward_missing_rows": int(len(candidate_frame) - len(ready)),
+            "candidate_forward_missing_rows": int(len(candidate_frame) - len(ready)),\n            "candidate_d3_ready_rows": int(len(d3_ready)),\n            "candidate_d1_missing_status_counts": candidate_frame.loc[~candidate_frame.d1_status.eq("BAR_AVAILABLE"), "d1_status"].value_counts().to_dict(),\n            "entry_execution_uncertain_rows": int(candidate_frame.entry_execution_status.eq("ENTRY_EXECUTION_UNCERTAIN").sum()),
             "resolution_issue_count": len(issues),
             "d1_close_profitable_rate": rate("d1_close_profitable"),
             "d1_intraday_profit_opportunity_rate": rate("d1_intraday_profit_opportunity"),
             "d1_open_at_upper_limit_proxy_rate": rate("d1_open_at_upper_limit_proxy"),
-            "d3_close_profitable_from_entry_rate": rate("d3_close_profitable_from_entry"),
-            "d3_close_at_upper_limit_proxy_rate": rate("d3_close_at_upper_limit_proxy"),
-            "d3_high_touched_upper_limit_proxy_rate": rate("d3_high_touched_upper_limit_proxy"),
+            "d3_close_profitable_from_entry_rate": round(float(d3_ready["d3_close_profitable_from_entry"].mean()), 6) if len(d3_ready) and "d3_close_profitable_from_entry" in d3_ready else None,
+            "d3_close_at_upper_limit_proxy_rate": round(float(d3_ready["d3_close_at_upper_limit_proxy"].mean()), 6) if len(d3_ready) and "d3_close_at_upper_limit_proxy" in d3_ready else None,
+            "d3_high_touched_upper_limit_proxy_rate": round(float(d3_ready["d3_high_touched_upper_limit_proxy"].mean()), 6) if len(d3_ready) and "d3_high_touched_upper_limit_proxy" in d3_ready else None,
             "source_audit": source_audit,
             "resolution_issues": issues,
-            "interpretation_warning": "Daily OHLC bars cannot establish intraday execution sequence or queue fill. Upper-limit states are price proxies, not proof of a sealed order book. This is not yet a complete executable backtest.",
+            "trading_calendar": "Union of observed main_sh and main_sz market dates; per-stock missing bar on a calendar session is not forward-filled or shifted.",\n            "interpretation_warning": "Daily OHLC bars cannot establish intraday execution sequence, queue fill, or an all-day sealed limit-up. D+1 opening at the upper limit is flagged ENTRY_EXECUTION_UNCERTAIN; D+1/D+3 metrics remain theoretical price outcomes, not executable returns.",
         }
         (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         write_artifact_manifest(experiment["experiment_id"], out, [
