@@ -454,6 +454,10 @@ def main() -> int:
                 and portfolio_test["trade_win_rate"] is not None
                 and portfolio_test["trade_win_rate"] >= 0.50
             )
+            selected["test"]["stability_gate_passed"] = bool(
+                selected["test"].get("stability_gate_passed")
+                and selected["test"]["portfolio_stability_gate_passed"]
+            )
             selected_by_family[family] = {
                 "selected": selected,
                 "portfolio_test": portfolio_test,
