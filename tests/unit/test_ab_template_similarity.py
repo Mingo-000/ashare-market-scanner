@@ -91,10 +91,18 @@ class ABTemplateSimilarityTests(unittest.TestCase):
             {"date": "2026-09-01", "board": "main_sh", "code": "b",
              "similarity_A": 0.2, "liquidity_bucket": 2, "avg_amount_20": 105,
              "net_1d_pct": -1.0},
+            {"date": "2026-09-02", "board": "main_sh", "code": "c",
+             "similarity_A": 0.95, "liquidity_bucket": 1, "avg_amount_20": 200,
+             "net_1d_pct": 3.0},
+            {"date": "2026-09-02", "board": "main_sh", "code": "d",
+             "similarity_A": 0.1, "liquidity_bucket": 1, "avg_amount_20": 190,
+             "net_1d_pct": 1.0},
         ]
         report = matched_control_report(rows, "A", 0.8, 1, seed=3)
-        self.assertEqual(report["matched_pairs"], 1)
-        self.assertAlmostEqual(report["paired_mean_difference_pct"], 3.0)
+        self.assertEqual(report["matched_pairs"], 2)
+        self.assertAlmostEqual(report["paired_mean_difference_pct"], 2.5)
+        self.assertEqual(report["paired_difference_95ci"]["method"], "signal_date_cluster_bootstrap")
+        self.assertEqual(report["paired_difference_95ci"]["clusters"], 2)
 
 
 class ABPortfolioSimulationTests(unittest.TestCase):
