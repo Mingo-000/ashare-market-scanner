@@ -3,10 +3,13 @@ import unittest
 from ashare.research.replay.three_candidate import (
     parse_candidate_tokens,
     parse_publish_date,
+    BOARDS,
 )
 
 
 class ThreeCandidateParsingTests(unittest.TestCase):
+    def test_research_universe_excludes_chinext_and_star(self):
+        self.assertEqual(BOARDS, ("main_sh", "main_sz"))
     def test_publish_date_ignores_inconsistent_weekday_annotation(self):
         self.assertEqual(parse_publish_date("11/8（周六晚）"), "2026-11-08")
 
