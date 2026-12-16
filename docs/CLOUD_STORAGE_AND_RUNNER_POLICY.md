@@ -1,6 +1,6 @@
 # 云端存储与 Runner 生命周期管理规范
 
-更新日期：2026-12-12（北京时间）
+更新日期：2026-12-17（北京时间）
 仓库：Mingo-000/ashare-market-scanner；正式代码分支：`main`
 状态：腾讯云COS桶已创建（私有、上海地域）；专项分支开始实现COS适配器与审计留存模块。filesystem仍为唯一启用后端，正式资产尚未迁移至COS，真实连通性和凭据待核验。
 
@@ -24,7 +24,9 @@ GitHub `main`是唯一正式代码/工作流分支；`data`分支当前仅保留
 | `runtime/tmp/<run-id>/**` | 临时文件候选 | 仅精确run结束后评估；本轮不清理 |
 | 未知文件/压缩包 | 未知资产 | 默认保护，先识别用途 |
 
-`ashare/storage/lifecycle.py`只做路径分类，没有删除能力。\n\n审计信息属于受保护资产：Runner审计、磁盘/资产清理审计、COS上传/下载/校验/迁移记录及失败事件须长期留存。记录至少包含UTC时间、事件ID、事件类型、对象键/源路径、字节数、SHA-256、运行标识和结果；严禁记录SecretId以外的密钥内容、SecretKey、Token或完整环境变量。审计先可靠写入本地`runtime/diagnostics/audit/`，COS可用后再复制到`audit/events/YYYY/MM/DD/<event-id>.json`唯一对象键；本地原件不得因复制成功而自动删除。
+`ashare/storage/lifecycle.py`只做路径分类，没有删除能力。
+
+审计信息属于受保护资产：Runner审计、磁盘/资产清理审计、COS上传/下载/校验/迁移记录及失败事件须长期留存。记录至少包含UTC时间、事件ID、事件类型、对象键/源路径、字节数、SHA-256、运行标识和结果；严禁记录SecretId以外的密钥内容、SecretKey、Token或完整环境变量。审计先可靠写入本地`runtime/diagnostics/audit/`，COS可用后再复制到`audit/events/YYYY/MM/DD/<event-id>.json`唯一对象键；本地原件不得因复制成功而自动删除。
 
 ## 3. 存储根配置
 
@@ -40,9 +42,18 @@ Repository Variables（不是Secrets）：
 
 ## 4. COS预留边界
 
-COS是对象存储，不是Linux目录，不能将`cos://bucket/prefix`填入filesystem路径。代码预留`ASHARE_STORAGE_BACKEND`；目前仅实现filesystem，设置cos会明确报错停止，不会回退写本地磁盘。COS桶已存在，但真正启用前仍须实现对象存储适配器，验证原子发布、对象版本、manifest、SHA-256、并发写入、重试、分页读取和成本，再逐个验证读写调用方。当前未将COS配置为运行时后端，未将正式数据、报告或研究资产上传/迁移至COS。
+COS是对象存储，不是Linux目录，不能将`cos://bucket/prefix`填入filesystem路径。专项分支已新增独立COS对象适配器，但尚未将`ASHARE_STORAGE_BACKEND=cos`接入路径层和业务调用方；当前生产后端仍为filesystem，不能切换COS。启用前还须验证对象版本/唯一键、manifest、SHA-256、并发写入、重试、分页读取、成本及各业务读写调用方。当前未将正式数据、报告或研究资产上传/迁移至COS。
 
-## 5. COS接入与审计留存\n\n- COS对象前缀：`market-data/`、`research/`、`results/`、`diagnostics/`、`archives/`、`manifests/`、`audit/`。\n- COS SDK使用独立对象存储适配器；禁止把`cos://`当成本地路径。当前filesystem仍为默认且唯一生产后端。\n- 上传采用唯一对象键/版本化策略，保存SHA-256元数据；上传后HEAD核验，下载后重新计算SHA-256。大文件使用SDK分块上传。\n- 先做小样本试传和回读校验，再按manifest分批迁移；每批记录源路径、目标对象键、大小、SHA-256、时间和结果。\n- COS迁移期间保留本地原件；只有逐对象校验完成、业务读取验证通过并取得单独授权后，才可讨论本地副本处置。\n- 当前不开放对象删除接口，不设置自动生命周期删除规则。\n\n## 6. Runner与缓存
+## 5. COS接入与审计留存
+
+- COS对象前缀：`market-data/`、`research/`、`results/`、`diagnostics/`、`archives/`、`manifests/`、`audit/`。
+- COS SDK使用独立对象存储适配器；禁止把`cos://`当成本地路径。当前filesystem仍为默认且唯一生产后端。
+- 上传采用唯一对象键/版本化策略，保存SHA-256元数据；上传后HEAD核验，下载后重新计算SHA-256。大文件使用SDK分块上传。
+- 先做小样本试传和回读校验，再按manifest分批迁移；每批记录源路径、目标对象键、大小、SHA-256、时间和结果。
+- COS迁移期间保留本地原件；只有逐对象校验完成、业务读取验证通过并取得单独授权后，才可讨论本地副本处置。
+- 当前不开放对象删除接口，不设置自动生命周期删除规则。
+
+## 6. Runner与缓存
 
 - 主业务工作流设置`PYTHONDONTWRITEBYTECODE=1`和`PIP_NO_CACHE_DIR=1`，减少新增pyc及pip下载缓存。
 - 不删除已有pyc、pip缓存、Runner的`_work/_tool/externals`。
