@@ -332,7 +332,8 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=False)
     (output_dir / "daily_close_backtest.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
     with (output_dir / "model_grid.csv").open("w", encoding="utf-8-sig", newline="") as stream:
-        fields = ["signal_type", "filter", "exit_policy", "train", "test"]
+        fields = ["signal_type", "filter", "exit_policy", "train_period_end",
+                  "test_period_start", "test_period_end", "train", "test"]
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for row in grid:
