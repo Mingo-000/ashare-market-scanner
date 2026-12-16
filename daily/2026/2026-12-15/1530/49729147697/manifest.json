@@ -140,9 +140,11 @@
   ],
   "archive": {
     "branch": "reports",
-    "commit_sha": null,
-    "path": null,
-    "status": "PENDING"
+    "commit_sha": "05ccdec14ef09084a0bbff680872617633e44dd0",
+    "path": "daily/2026/2026-12-15/1530/49729147697",
+    "status": "ARCHIVED",
+    "compressed_files": [],
+    "excluded_chart_files": []
   },
   "data_quality_status": "PASS"
 }
