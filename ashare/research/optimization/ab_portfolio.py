@@ -97,6 +97,8 @@ def _simulate_one(
     last_nav = float(initial_capital)
     max_concurrent = 0
     trade_day_count = 0
+    max_single_position_pct = 0.0
+    max_board_concentration_pct = 0.0
 
     for i in range(start_i, end_i + 1):
         day = dates[i]
@@ -104,6 +106,7 @@ def _simulate_one(
         # requiring the planned exit index to be strictly after entry index.
         todays = sorted(pending, key=lambda x: (-float(x[score_key]), x["code"]))
         pending = []
+        filled_entries_today = 0
         for event in todays:
             if len(positions) >= max_positions:
                 continue
@@ -155,6 +158,7 @@ def _simulate_one(
                 "avg_amount_20": amount_cap, "last_mark_price": op,
             }
             positions[key] = position
+            filled_entries_today += 1
             trades.append({"side": "BUY", **{k: position[k] for k in (
                 "code", "board", "signal_date", "entry_date", "entry_price", "shares", "score")},
                 "gross_value": gross, "fees": cost - gross})
@@ -208,14 +212,23 @@ def _simulate_one(
             current_dd_duration = 0
         exposure = sum(p["shares"] * p["mark_price"] for p in positions.values())
         exposure_sum += exposure / nav if nav else 0.0
+        if nav > 0:
+            max_single_position_pct = max(max_single_position_pct, max(
+                (p["shares"] * p["mark_price"] / nav * 100.0 for p in positions.values()), default=0.0))
+            board_values = defaultdict(float)
+            for p in positions.values():
+                board_values[p["board"]] += p["shares"] * p["mark_price"]
+            max_board_concentration_pct = max(max_board_concentration_pct,
+                max((value / nav * 100.0 for value in board_values.values()), default=0.0))
         daily_return = (nav / last_nav - 1.0) * 100.0 if last_nav else 0.0
         if candidates_by_day.get(day):
             pending = list(candidates_by_day[day])
         daily.append({"date": day, "cash": cash, "position_count": len(positions),
                       "market_value": exposure, "nav": nav, "daily_return_pct": daily_return,
-                      "drawdown_pct": dd, "exposure_pct": exposure / nav * 100.0 if nav else 0.0})
+                      "drawdown_pct": dd, "exposure_pct": exposure / nav * 100.0 if nav else 0.0,
+                      "orders_filled_today": filled_entries_today})
         last_nav = nav
-        trade_day_count += bool(todays)
+        trade_day_count += bool(filled_entries_today)
 
     max_dd_duration = max(max_dd_duration, current_dd_duration)
     sells = [x for x in trades if x["side"] == "SELL"]
@@ -238,6 +251,10 @@ def _simulate_one(
         "average_exposure_pct": exposure_sum / len(daily) * 100 if daily else 0.0,
         "turnover_to_initial_capital": turnover_value / initial_capital,
         "max_concurrent_positions": max_concurrent,
+        "max_single_position_pct": max_single_position_pct,
+        "max_board_concentration_pct": max_board_concentration_pct,
+        "open_positions_at_end": len(positions),
+        "open_position_market_value": sum(p["shares"] * p["mark_price"] for p in positions.values()),
         "blocked_entries": blocked_entries, "blocked_exits": blocked_exits,
         "missing_execution_bars": missing_bars,
         "trade_days_with_orders": trade_day_count,
