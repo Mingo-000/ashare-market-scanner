@@ -254,7 +254,6 @@ def main() -> int:
             records.append(trade)
 
     signal_lookup = {(s["event_id"], s["signal_type"], s["signal_date"]): s for s, _ in candidates}
-    signal_lookup = {(s["event_id"], s["signal_type"], s["signal_date"]): s for s, _ in candidates}
     grid = []
     for family, family_exits in MODEL_FAMILIES.items():
         for signal_type in SIGNAL_TYPES:
