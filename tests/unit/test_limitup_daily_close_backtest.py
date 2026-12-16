@@ -26,6 +26,18 @@ class DailyCloseBacktestTests(unittest.TestCase):
         self.assertAlmostEqual(trade["gross_return_pct"], 5.0)
         self.assertAlmostEqual(trade["net_return_pct"], 4.69)
 
+    def test_first_limit_up_exit_occurs_at_following_open(self):
+        rows = self._rows()
+        rows[2].update({"open": 11.0, "high": 11.0, "low": 10.5,
+                        "close": 11.0, "is_limit_up": True})
+        rows[3]["open"] = 11.2
+        trade = evaluate_trade({"signal_date": rows[0]["date"]}, rows, 0,
+                               "first_limit_up_next_open")
+        self.assertTrue(trade["filled"])
+        self.assertEqual(trade["exit_date"], rows[3]["date"])
+        self.assertEqual(trade["exit_reason"], "first_limit_up_next_open")
+        self.assertTrue(trade["again_limit_up_hit"])
+
     def test_one_price_limit_up_next_open_is_not_filled(self):
         rows = self._rows()
         rows[1].update({"open": 11.0, "high": 11.0, "low": 11.0,
