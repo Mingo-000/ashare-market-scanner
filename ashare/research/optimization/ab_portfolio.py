@@ -34,11 +34,14 @@ def _limit_pct(row: Mapping[str, Any], board: str) -> float:
 def _locked(row: Mapping[str, Any], board: str, side: str, previous_close: float | None = None) -> bool:
     op, hi, lo, close = (finite(row.get(k)) for k in ("open", "high", "low", "close"))
     prev = finite(previous_close if previous_close is not None else row.get("previous_close"))
-    if any(x is None for x in (op, hi, lo, close, prev)):
+    if any(x is None for x in (op, hi, lo, close)):
         return False
     one_price = abs(hi - lo) < 1e-9 and abs(lo - close) < 1e-9 and abs(close - op) < 1e-9
     if not one_price:
         return False
+    # Unknown previous close: fail closed rather than assuming an executable fill.
+    if prev is None:
+        return True
     pct = _limit_pct(row, board)
     cap_up = round(prev * (1 + pct) + 1e-9, 2)
     cap_down = round(prev * (1 - pct) + 1e-9, 2)
@@ -149,7 +152,7 @@ def _simulate_one(
                 "entry_index": entry_index, "planned_exit_index": entry_index + holding_days,
                 "entry_price": fill_price, "shares": shares, "mark_price": op,
                 "entry_cost": cost, "score": float(event[score_key]),
-                "avg_amount_20": amount_cap,
+                "avg_amount_20": amount_cap, "last_mark_price": op,
             }
             positions[key] = position
             trades.append({"side": "BUY", **{k: position[k] for k in (
@@ -168,15 +171,16 @@ def _simulate_one(
             if close is None or close <= 0:
                 missing_bars += 1
                 continue
+            previous_close = finite(position.get("last_mark_price"))
             position["mark_price"] = close
             if i < position["planned_exit_index"]:
+                position["last_mark_price"] = close
                 continue
-            previous_day = dates[i - 1] if i > 0 else None
-            previous_bar = board_rows[position["board"]][position["code"]].get(previous_day) if previous_day else None
-            previous_close = finite(previous_bar.get("close")) if previous_bar else None
             if _locked(bar, position["board"], "SELL", previous_close=previous_close):
                 blocked_exits += 1
+                position["last_mark_price"] = close
                 continue
+            position["last_mark_price"] = close
             exit_price = close * (1 - slippage_bps / 10000.0)
             gross = position["shares"] * exit_price
             fees = _fee(gross, side="SELL")
