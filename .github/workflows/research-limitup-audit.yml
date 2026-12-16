@@ -23,6 +23,8 @@ on:
       - "tests/unit/test_limitup_daily_close_backtest.py"
       - "scripts/research/run_limitup_rolling_validation.py"
       - "tests/unit/test_limitup_rolling_validation.py"
+      - "scripts/research/run_limitup_entry_exit_diagnostics.py"
+      - "tests/unit/test_limitup_entry_exit_diagnostics.py"
 
 permissions:
   contents: read
@@ -109,6 +111,12 @@ jobs:
 
       - name: Run R3.2 purged rolling out-of-fold validation
         run: python -m scripts.research.run_limitup_rolling_validation
+
+      - name: Run R3.3 entry and exit diagnostic tests
+        run: python -m unittest tests.unit.test_limitup_entry_exit_diagnostics -v
+
+      - name: Run R3.3 purged OOF entry and exit diagnostics
+        run: python -m scripts.research.run_limitup_entry_exit_diagnostics
 
       - name: Run provisional R2 MA10, volume and startup-signal analysis
         run: python -m scripts.research.analyze_limitup_events
