@@ -17,6 +17,16 @@ def _required_env(name: str) -> str:
     return value
 
 
+def _credential_env(primary: str, legacy: str) -> str:
+    """Read the repository's established COS_* secret names, with legacy fallback."""
+    value = os.getenv(primary, "").strip() or os.getenv(legacy, "").strip()
+    if not value:
+        raise CosConfigurationError(
+            f"Required COS credential is missing: {primary} (legacy alias: {legacy})"
+        )
+    return value
+
+
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
@@ -34,8 +44,8 @@ class TencentCosStore:
             self.client = client
             return
         region = _required_env("ASHARE_COS_REGION")
-        secret_id = _required_env("TENCENT_CLOUD_SECRET_ID")
-        secret_key = _required_env("TENCENT_CLOUD_SECRET_KEY")
+        secret_id = _credential_env("COS_SECRET_ID", "TENCENT_CLOUD_SECRET_ID")
+        secret_key = _credential_env("COS_SECRET_KEY", "TENCENT_CLOUD_SECRET_KEY")
         try:
             from qcloud_cos import CosConfig, CosS3Client
         except ImportError as exc:
