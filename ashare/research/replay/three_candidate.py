@@ -125,14 +125,6 @@ def load_market_data():
 
 
 def _resolve_candidates(records, market, trading_dates):
-    latest_names = {}
-    name_to_codes: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for row in market.sort_values("date").itertuples(index=False):
-        key = (row.board, row.code)
-        latest_names[key] = str(getattr(row, "name", "") or "")
-        if latest_names[key]:
-            name_to_codes[_norm_name(latest_names[key])].add(key)
-
     date_values = sorted(trading_dates)
     resolved = []
     issues = []
@@ -146,19 +138,33 @@ def _resolve_candidates(records, market, trading_dates):
             issues.append({"source_row": source_index, "issue": "no_prior_trading_date", "published_date": published})
             continue
         signal_date = date_values[date_pos]
+        # Resolve names against the latest universe snapshot available on the
+        # signal date, never against later names from the full historical file.
+        snapshot = market.loc[market["date"].le(signal_date)].sort_values("date").drop_duplicates(
+            ["board", "code"], keep="last"
+        )
+        snapshot_names = {
+            (row.board, row.code): str(getattr(row, "name", "") or "")
+            for row in snapshot.itertuples(index=False)
+        }
+        name_to_codes: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        for key, actual_name in snapshot_names.items():
+            if actual_name:
+                name_to_codes[_norm_name(actual_name)].add(key)
+
         tokens = parse_candidate_tokens(record.get("候选票（每晚三选一）", ""))
         candidates = []
         for token in tokens:
             key = None
             code = _code(token["code"])
             if code:
-                matches = [item for item in latest_names if item[1] == code]
+                matches = [item for item in snapshot_names if item[1] == code]
                 if len(matches) == 1:
                     key = matches[0]
-                    actual = _norm_name(latest_names[key])
+                    actual = _norm_name(snapshot_names[key])
                     expected = _norm_name(token["name"])
                     if expected and expected not in actual and actual not in expected:
-                        issues.append({"source_row": source_index, "issue": "code_name_conflict", "candidate": token, "actual_name": latest_names[key]})
+                        issues.append({"source_row": source_index, "issue": "code_name_conflict", "candidate": token, "actual_name": snapshot_names[key]})
                         key = None
                 elif len(matches) > 1:
                     issues.append({"source_row": source_index, "issue": "code_ambiguous_across_boards", "candidate": token})
@@ -174,7 +180,7 @@ def _resolve_candidates(records, market, trading_dates):
                 has_signal_bar = bool(((market["board"] == key[0]) & (market["code"] == key[1]) & (market["date"] == signal_date)).any())
                 if not has_signal_bar:
                     issues.append({"source_row": source_index, "issue": "candidate_missing_signal_day_bar", "candidate": token, "signal_date": signal_date})
-                candidates.append({**token, "board": key[0], "code": key[1], "resolved_name": latest_names[key]})
+                candidates.append({**token, "board": key[0], "code": key[1], "resolved_name": snapshot_names[key]})
         resolved.append({
             "source_row": source_index,
             "published_date": published,
