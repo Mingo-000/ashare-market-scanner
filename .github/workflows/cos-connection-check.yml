@@ -48,7 +48,33 @@ jobs:
               Scheme="https",
           )
           client = CosS3Client(config)
-          client.head_bucket(Bucket=os.environ["ASHARE_COS_BUCKET"])
+          try:
+              client.head_bucket(Bucket=os.environ["ASHARE_COS_BUCKET"])
+          except Exception as exc:
+              # Emit COS diagnostics only; never print credentials or request headers.
+              def safe_get(name):
+                  method = getattr(exc, name, None)
+                  if not callable(method):
+                      return "unavailable"
+                  try:
+                      value = method()
+                      return str(value)[:1000] if value is not None else "empty"
+                  except Exception:
+                      return "unavailable"
+
+              print("COS_CHECK_RESULT=failed")
+              print("COS_EXCEPTION_TYPE=" + type(exc).__name__)
+              if type(exc).__name__ == "CosServiceError":
+                  print("COS_HTTP_STATUS=" + safe_get("get_status_code"))
+                  print("COS_ERROR_CODE=" + safe_get("get_error_code"))
+                  print("COS_ERROR_MESSAGE=" + safe_get("get_error_msg"))
+                  print("COS_REQUEST_ID=" + safe_get("get_request_id"))
+                  print("COS_TRACE_ID=" + safe_get("get_trace_id"))
+                  print("COS_RESOURCE_LOCATION=" + safe_get("get_resource_location"))
+              else:
+                  print("COS_CLIENT_ERROR=" + str(exc)[:1000])
+              raise SystemExit(2) from None
+
           print("COS_CREDENTIALS_PRESENT=true")
           print("COS_BUCKET_ACCESS=verified")
           print("COS_BUCKET=" + os.environ["ASHARE_COS_BUCKET"])
