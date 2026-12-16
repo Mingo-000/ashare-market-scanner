@@ -54,15 +54,15 @@
 
 - 2026-12-17：确认专项分支ops/cloud-storage-cleanup已存在；HEAD为b6845cb333c11ca4da773b4774021b3568374d8c。
 - 2026-12-17：读取存储路径、生命周期分类、Runner审计、云存储规范和测试；确认COS后端尚未实现，storage_backend()仅允许filesystem。
-- 2026-12-17：已提交COS适配器`ashare/storage/cos.py`、本地追加式审计记录`ashare/storage/audit.py`、单元测试初稿及COS SDK依赖；filesystem仍为默认，适配器尚未接入业务调用方。\n- 2026-12-17：已核对腾讯云官方Python SDK包名为`cos-python-sdk-v5`，修正依赖声明。\n- 2026-12-17：真实COS试传、回读校验、云端审计复制、Runner依赖部署和测试执行均未完成；Bucket与凭据尚待核验。
+- 2026-12-17：已提交COS适配器`ashare/storage/cos.py`、本地追加式审计记录`ashare/storage/audit.py`、单元测试初稿及官方COS SDK依赖；filesystem仍为默认，数据读写调用方尚未迁移。\n- 2026-12-17：已核对腾讯云官方Python SDK包名为`cos-python-sdk-v5`，修正依赖声明。\n- 2026-12-17：已将Runner存储审计完成事件接入本地审计日志；可通过`ASHARE_AUDIT_COS_ENABLED=true`启用COS审计复制。真实COS试传、回读校验、Runner依赖部署和测试执行均未完成；Bucket与凭据尚待核验。
 
 ## 6. 最终结论
 - 最终状态：进行中
 - 合并PR / Merge SHA：未创建
-- 实际变更：待提交
-- 测试与验收证据：待执行
+- 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新
+- 测试与验收证据：尚未执行；当前只有代码静态核对
 - 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（合并前不更新）
-- 未解决事项：COS Bucket/Secrets核验、真实试传、资产manifest和分批迁移（08）
+- 未解决事项：本地测试与CI、COS Bucket/Secrets核验、真实试传、回读校验、审计复制验证、资产manifest和分批迁移（08）
 - 关闭日期：未关闭
 
 ## 7. 关闭检查
