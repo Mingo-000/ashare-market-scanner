@@ -171,6 +171,9 @@ def _resolve_candidates(records, market, trading_dates):
                 else:
                     issues.append({"source_row": source_index, "issue": "candidate_not_found_in_universe", "candidate": token})
             if key:
+                has_signal_bar = bool(((market["board"] == key[0]) & (market["code"] == key[1]) & (market["date"] == signal_date)).any())
+                if not has_signal_bar:
+                    issues.append({"source_row": source_index, "issue": "candidate_missing_signal_day_bar", "candidate": token, "signal_date": signal_date})
                 candidates.append({**token, "board": key[0], "code": key[1], "resolved_name": latest_names[key]})
         resolved.append({
             "source_row": source_index,
