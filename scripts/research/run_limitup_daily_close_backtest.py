@@ -118,7 +118,7 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
     else:
         exit_index = None
         exit_reason = None
-        for i in range(first_hold_index, len(rows) - 1):
+        for i in range(first_hold_index, min(len(rows) - 1, first_hold_index + MAX_HOLD)):
             bar = rows[i]
             triggered = (
                 exit_policy == "ma5_close_break" and bar.get("ma5") is not None and bar["close"] < bar["ma5"]
@@ -133,7 +133,7 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
                 break
         if exit_index is None:
             # Bound every stop policy to the same 20-session maximum holding window.
-            exit_index = entry_index + MAX_HOLD
+            exit_index = first_hold_index + MAX_HOLD
             if exit_index >= len(rows):
                 return {"filled": False, "reason": "RIGHT_CENSORED"}
             exit_reason = "max_hold_20d"
