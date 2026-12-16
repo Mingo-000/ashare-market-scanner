@@ -190,7 +190,10 @@ def run() -> dict:
             "signal_date_count": len({x["signal_date"] for x in resolved}),
             "candidate_panel_rows": int(len(candidate_frame)),
             "candidate_forward_ready_rows": int(len(ready)),
-            "candidate_forward_missing_rows": int(len(candidate_frame) - len(ready)),\n            "candidate_d3_ready_rows": int(len(d3_ready)),\n            "candidate_d1_missing_status_counts": candidate_frame.loc[~candidate_frame.d1_status.eq("BAR_AVAILABLE"), "d1_status"].value_counts().to_dict(),\n            "entry_execution_uncertain_rows": int(candidate_frame.entry_execution_status.eq("ENTRY_EXECUTION_UNCERTAIN").sum()),
+            "candidate_forward_missing_rows": int(len(candidate_frame) - len(ready)),
+            "candidate_d3_ready_rows": int(len(d3_ready)),
+            "candidate_d1_missing_status_counts": candidate_frame.loc[~candidate_frame.d1_status.eq("BAR_AVAILABLE"), "d1_status"].value_counts().to_dict(),
+            "entry_execution_uncertain_rows": int(candidate_frame.entry_execution_status.eq("ENTRY_EXECUTION_UNCERTAIN").sum()),
             "resolution_issue_count": len(issues),
             "d1_close_profitable_rate": rate("d1_close_profitable"),
             "d1_intraday_profit_opportunity_rate": rate("d1_intraday_profit_opportunity"),
@@ -200,7 +203,8 @@ def run() -> dict:
             "d3_high_touched_upper_limit_proxy_rate": round(float(d3_ready["d3_high_touched_upper_limit_proxy"].mean()), 6) if len(d3_ready) and "d3_high_touched_upper_limit_proxy" in d3_ready else None,
             "source_audit": source_audit,
             "resolution_issues": issues,
-            "trading_calendar": "Union of observed main_sh and main_sz market dates; per-stock missing bar on a calendar session is not forward-filled or shifted.",\n            "interpretation_warning": "Daily OHLC bars cannot establish intraday execution sequence, queue fill, or an all-day sealed limit-up. D+1 opening at the upper limit is flagged ENTRY_EXECUTION_UNCERTAIN; D+1/D+3 metrics remain theoretical price outcomes, not executable returns.",
+            "trading_calendar": "Union of observed main_sh and main_sz market dates; per-stock missing bar on a calendar session is not forward-filled or shifted.",
+            "interpretation_warning": "Daily OHLC bars cannot establish intraday execution sequence, queue fill, or an all-day sealed limit-up. D+1 opening at the upper limit is flagged ENTRY_EXECUTION_UNCERTAIN; D+1/D+3 metrics remain theoretical price outcomes, not executable returns.",
         }
         (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         write_artifact_manifest(experiment["experiment_id"], out, [
