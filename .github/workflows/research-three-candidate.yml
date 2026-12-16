@@ -1,6 +1,14 @@
 name: "Research - Three Candidate Strategy"
 
 on:
+  push:
+    branches:
+      - research/three-candidate-strategy
+    paths:
+      - ".github/workflows/research-three-candidate.yml"
+      - "ashare/research/replay/three_candidate.py"
+      - "ashare/候选票与买卖记录统计.json"
+      - "tests/unit/test_three_candidate_research.py"
   workflow_dispatch:
     inputs:
       mode:
@@ -56,6 +64,9 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/research/replay/three_candidate.py
+
+      - name: Run focused source-parsing tests
+        run: python -m unittest tests.unit.test_three_candidate_research -v
 
       - name: Run candidate-selection research
         env:
