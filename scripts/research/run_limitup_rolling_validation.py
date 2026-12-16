@@ -311,9 +311,11 @@ def main() -> int:
                 _, trades = _evaluate_selected(candidates, spec["selection"], fold, date_index, cost)
                 cost_trades.extend(trades)
             cost_results[str(int(cost))] = summarize(deduplicate_trades(cost_trades))
+        oof_summary = summarize(oof_trades)
         family_results[family] = {
             "folds": fold_results,
-            "oof_trade_summary_31bp": summarize(oof_trades),
+            "oof_trade_summary_31bp": oof_summary,
+            "sample_sufficiency": "MEETS_30_FILL_SCREEN" if oof_summary["filled"] >= 30 else "INSUFFICIENT_LT_30",
             "oof_portfolio_31bp": _portfolio_simulation(oof_trades, rows_by_code_date, all_dates),
             "cost_sensitivity": cost_results,
             "oof_trades": oof_trades,
