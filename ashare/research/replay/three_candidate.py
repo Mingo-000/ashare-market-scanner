@@ -47,7 +47,7 @@ def _code(value: str) -> str:
     if value.endswith(".0"):
         value = value[:-2]
     # Cloud snapshots may store 600000, 600000.SH, SH600000 or sh.600000.
-    match = re.search(r"(?<!\\d)(\\d{6})(?!\\d)", value)
+    match = re.search(r"(?<!\d)(\d{6})(?!\d)", value)
     return match.group(1) if match else ""
 
 
@@ -120,8 +120,8 @@ def load_market_data():
         raw_date = frame["date"].astype(str).str.strip()
         # Numeric YYYYMMDD values must be parsed as calendar dates, not Unix
         # nanoseconds (the default interpretation of integer timestamps).
-        compact_date = raw_date.str.replace(r"\\.0$", "", regex=True)
-        is_yyyymmdd = compact_date.str.fullmatch(r"\\d{8}")
+        compact_date = raw_date.str.replace(r"\.0$", "", regex=True)
+        is_yyyymmdd = compact_date.str.fullmatch(r"\d{8}")
         parsed_date = pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns]")
         parsed_date.loc[is_yyyymmdd] = pd.to_datetime(
             compact_date.loc[is_yyyymmdd], format="%Y%m%d", errors="coerce"
