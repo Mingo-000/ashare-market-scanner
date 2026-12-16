@@ -1,4 +1,4 @@
-name: "Research - Limit-up consolidation R0 audit"
+name: "Research - Limit-up consolidation R3 daily-close audit"
 
 on:
   push:
