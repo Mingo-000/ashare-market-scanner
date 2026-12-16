@@ -81,9 +81,10 @@ jobs:
               }
               gate_counts = {name: sum(test(x) for x in rows) for name, test in gates.items()}
               all_pass = [x for x in rows if all(test(x) for test in gates.values())]
-              ranked = sorted(rows, key=lambda x: f(x, "total_return_pct", -999), reverse=True)
-              best_dd = max(rows, key=lambda x: f(x, "account_max_drawdown_pct", -999), default=None)
-              most_trades = max(rows, key=lambda x: i(x, "closed_trades"), default=None)
+              active = [x for x in rows if i(x, "closed_trades") > 0]
+              ranked = sorted(active, key=lambda x: f(x, "total_return_pct", -999), reverse=True)
+              best_dd = max(active, key=lambda x: f(x, "account_max_drawdown_pct", -999), default=None)
+              most_trades = max(active, key=lambda x: i(x, "closed_trades"), default=None)
               def compact(x):
                   if x is None: return None
                   keys = ("threshold","holding_days","max_positions","slippage_bps_each_side",
@@ -93,11 +94,12 @@ jobs:
                           "open_positions_at_end","blocked_entries","blocked_exits","missing_execution_bars")
                   return {k: x.get(k) for k in keys}
               report["families"][family] = {
-                "completed_scenarios": len(rows), "gate_pass_counts": gate_counts,
+                "completed_scenarios": len(rows), "active_scenarios_with_closed_trades": len(active),
+                "zero_trade_scenarios": len(rows) - len(active), "gate_pass_counts": gate_counts,
                 "all_gates_pass": len(all_pass),
-                "best_total_return": compact(ranked[0] if ranked else None),
-                "best_drawdown": compact(best_dd), "most_closed_trades": compact(most_trades),
-                "top_5_total_return": [compact(x) for x in ranked[:5]],
+                "best_active_total_return": compact(ranked[0] if ranked else None),
+                "best_active_drawdown": compact(best_dd), "most_closed_trades": compact(most_trades),
+                "top_5_active_by_return": [compact(x) for x in ranked[:5]],
               }
           candidates = list(csv.DictReader(candidate_path.open(encoding="utf-8-sig")))
           score_report = {}
