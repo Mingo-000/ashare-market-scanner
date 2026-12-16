@@ -1,0 +1,118 @@
+name: "R001 Validation diagnostics (read-only)"
+
+on:
+  push:
+    branches:
+      - research/ab-template-similarity-portfolio
+    paths:
+      - ".github/workflows/r001-ab-validation-diagnostics.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r001-ab-validation-diagnostics
+  cancel-in-progress: true
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ github.ref }}
+
+  diagnostics:
+    needs: [bootstrap]
+    if: ${{ needs.bootstrap.result == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[r001-ab-diagnose]') }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 60
+    env:
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      SOURCE_RUN_ID: "49710372963"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+
+      - name: Read prior validation outputs and diagnose gate failures (no rerun, no test access)
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv, json, os
+          from collections import Counter
+          from pathlib import Path
+
+          root = Path(os.environ["ASHARE_CLOUD_ASSET_ROOT"])
+          run_id = os.environ["SOURCE_RUN_ID"]
+          research = root / "runtime/research/ab-template-similarity-portfolio" / run_id
+          simulations = root / "runtime/simulations/ab-template-similarity-portfolio" / run_id
+          scenario_path = research / "ab_portfolio_validation_scenarios.csv"
+          candidate_path = research / "ab_template_candidates.csv"
+          controls_path = research / "ab_template_matched_controls.json"
+          audit_path = research / "ab_template_case_audit.json"
+          for path in (scenario_path, candidate_path, controls_path, audit_path):
+              if not path.is_file():
+                  raise SystemExit(f"Required prior-run output missing: {path}")
+          freeze = json.loads((research / "ab_portfolio_validation_freeze.json").read_text())
+          audit = json.loads(audit_path.read_text())
+          if freeze.get("status") != "NO_VIABLE_VALIDATION_CONFIGURATION":
+              raise SystemExit("Unexpected freeze status; refuse diagnostic assumptions")
+          if freeze.get("dataset_manifest_sha256") != audit["dataset_manifest"]["sha256"]:
+              raise SystemExit("Prior-run manifest mismatch")
+          scenarios = list(csv.DictReader(scenario_path.open(encoding="utf-8-sig")))
+          def f(row, key, default=None):
+              try: return float(row[key])
+              except (KeyError, TypeError, ValueError): return default
+          def i(row, key):
+              try: return int(float(row[key]))
+              except (KeyError, TypeError, ValueError): return 0
+          report = {"source_run_id": run_id, "source_code_sha": freeze.get("repository_code_sha"),
+                    "manifest_sha256": freeze.get("dataset_manifest_sha256"),
+                    "scenario_count": len(scenarios), "families": {}}
+          for family in ("A", "B"):
+              rows = [x for x in scenarios if x.get("family") == family and x.get("status") == "COMPLETED"]
+              gates = {
+                "trades_ge_20": lambda x: i(x, "closed_trades") >= 20,
+                "order_days_ge_10": lambda x: i(x, "trade_days_with_orders") >= 10,
+                "drawdown_ge_minus20": lambda x: f(x, "account_max_drawdown_pct", -999) >= -20,
+                "positive_total_return": lambda x: f(x, "total_return_pct", -999) > 0,
+              }
+              gate_counts = {name: sum(test(x) for x in rows) for name, test in gates.items()}
+              all_pass = [x for x in rows if all(test(x) for test in gates.values())]
+              ranked = sorted(rows, key=lambda x: f(x, "total_return_pct", -999), reverse=True)
+              best_dd = max(rows, key=lambda x: f(x, "account_max_drawdown_pct", -999), default=None)
+              most_trades = max(rows, key=lambda x: i(x, "closed_trades"), default=None)
+              def compact(x):
+                  if x is None: return None
+                  keys = ("threshold","holding_days","max_positions","slippage_bps_each_side",
+                          "total_return_pct","annualized_return_pct","account_max_drawdown_pct",
+                          "closed_trades","win_rate_pct","profit_factor","trade_days_with_orders",
+                          "average_exposure_pct","turnover_to_initial_capital","max_concurrent_positions",
+                          "open_positions_at_end","blocked_entries","blocked_exits","missing_execution_bars")
+                  return {k: x.get(k) for k in keys}
+              report["families"][family] = {
+                "completed_scenarios": len(rows), "gate_pass_counts": gate_counts,
+                "all_gates_pass": len(all_pass),
+                "best_total_return": compact(ranked[0] if ranked else None),
+                "best_drawdown": compact(best_dd), "most_closed_trades": compact(most_trades),
+                "top_5_total_return": [compact(x) for x in ranked[:5]],
+              }
+          candidates = list(csv.DictReader(candidate_path.open(encoding="utf-8-sig")))
+          score_report = {}
+          for family, key in (("A","similarity_A"),("B","similarity_B")):
+              vals = [f(x,key) for x in candidates if x.get("split") == "validation"]
+              vals = sorted(x for x in vals if x is not None)
+              n = len(vals)
+              def q(p): return vals[min(n-1, int((n-1)*p))] if n else None
+              score_report[family] = {
+                "validation_scored_rows": n, "quantiles": {str(p): q(p) for p in (0,.25,.5,.75,.9,.95,1)},
+                "counts_at_thresholds": {str(t): sum(x >= t for x in vals) for t in (.55,.65,.75,.85)}
+              }
+          report["similarity_score_distribution"] = score_report
+          report["split"] = audit.get("split")
+          report["anchor_status"] = audit.get("anchors")
+          report["test_policy"] = "read-only diagnostics from validation outputs; sealed test untouched"
+          print("R001_VALIDATION_DIAGNOSTICS=" + json.dumps(report, ensure_ascii=False))
+          PY
