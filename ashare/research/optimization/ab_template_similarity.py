@@ -406,7 +406,7 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
             continue
         by_day = by_stock[row["board"]][row["code"]]
         row.update(_label_forward(row, by_day, common_dates, date_index, model=model))
-audit = {"split": split, "dataset_manifest": {**prepared["manifest"].payload(), "sha256": prepared["manifest_sha256"]},
+    audit = {"split": split, "dataset_manifest": {**prepared["manifest"].payload(), "sha256": prepared["manifest_sha256"]},
              "source_file_fingerprints": source_versions, "readiness": prepared["readiness"],
              "data_quality": prepared["diagnostics"], "anchors": anchor_status,
              "anchor_features": {k: {key: v for key, v in val.items()
