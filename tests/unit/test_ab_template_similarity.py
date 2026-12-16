@@ -1,10 +1,11 @@
 import unittest
 
 from ashare.research.optimization.ab_template_similarity import (
-    A_KEYS, B_KEYS, _case_matches, extract_signal_features, fit_scales,
+    A_KEYS, B_KEYS, _case_matches, _label_forward, extract_signal_features, fit_scales,
     matched_control_report, similarity_score,
 )
 from ashare.research.optimization.ab_portfolio import _simulate_one
+from ashare.research.replay.execution import ExecutionModel
 
 
 class ABTemplateSimilarityTests(unittest.TestCase):
@@ -41,6 +42,20 @@ class ABTemplateSimilarityTests(unittest.TestCase):
         self.assertAlmostEqual(score, 1.0)
         self.assertEqual(len(details), len(A_KEYS))
 
+    def test_forward_labels_never_cross_the_assigned_split_boundary(self):
+        dates = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
+        row = {"date": dates[0], "board": "main_sh", "close": 10.0}
+        by_day = {
+            dates[1]: {"open": 10.0, "high": 10.2, "low": 9.9, "close": 10.1},
+            dates[2]: {"open": 10.1, "high": 10.4, "low": 10.0, "close": 10.3},
+            dates[3]: {"open": 10.3, "high": 10.5, "low": 10.2, "close": 10.4},
+        }
+        blocked = _label_forward(row, by_day, dates, {d: i for i, d in enumerate(dates)},
+                                 model=ExecutionModel(), split_end_index=1)
+        allowed = _label_forward(row, by_day, dates, {d: i for i, d in enumerate(dates)},
+                                 model=ExecutionModel(), split_end_index=2)
+        self.assertIsNone(blocked["net_1d_pct"])
+        self.assertIsNotNone(allowed["net_1d_pct"])
     def test_case_matching_does_not_invent_year(self):
         rows = [
             {"name": "深科达", "date": "2026-07-08", "code": "688328"},
