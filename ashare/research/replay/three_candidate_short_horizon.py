@@ -170,7 +170,8 @@ def run() -> dict:
             rows.append(f)
     frame = pd.DataFrame(rows)
     candidate_frame = frame[frame.candidate_label.eq(1)].copy()
-    ready = candidate_frame[candidate_frame.d1_status.eq("BAR_AVAILABLE")]\n    d3_ready = candidate_frame[candidate_frame.d3_status.eq("BAR_AVAILABLE")]
+    ready = candidate_frame[candidate_frame.d1_status.eq("BAR_AVAILABLE")]
+    d3_ready = candidate_frame[candidate_frame.d3_status.eq("BAR_AVAILABLE")]
     def rate(column):
         return round(float(ready[column].mean()), 6) if len(ready) and column in ready else None
     experiment = start_experiment("three-candidate-short-horizon-outcomes", metadata={
