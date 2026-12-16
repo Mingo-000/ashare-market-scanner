@@ -103,7 +103,11 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
                 exit_reason = exit_policy
                 break
         if exit_index is None:
-            return {"filled": False, "reason": "NO_STOP_TRIGGER_OR_RIGHT_CENSORED"}
+            # Bound every stop policy to the same 20-session maximum holding window.
+            exit_index = entry_index + MAX_HOLD
+            if exit_index >= len(rows):
+                return {"filled": False, "reason": "RIGHT_CENSORED"}
+            exit_reason = "max_hold_20d"
     # A one-price limit-down exit is not assumed executable; defer until an open is not locked.
     deferred = 0
     while exit_index < len(rows) and _one_price(rows[exit_index], "is_limit_down"):
@@ -303,7 +307,7 @@ def main() -> int:
             "cost_sensitivity_bps": list(COST_SCENARIOS),
             "split": {
                 "train_signal_dates_before": all_dates[train_end],
-                "purge_embargo_dates": [all_dates[train_end + 1], all_dates[test_start - 1]],
+                "purge_embargo_dates": [all_dates[train_end], all_dates[test_start - 1]],
                 "test_signal_dates": [all_dates[test_start], all_dates[-MAX_HOLD - 2]],
                 "max_horizon": MAX_HOLD,
                 "note": "20-session outcome purge before test; final 20 sessions reserved for outcome maturity",
