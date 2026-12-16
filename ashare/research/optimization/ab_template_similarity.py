@@ -205,11 +205,11 @@ def _case_matches(features: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
 def _label_forward(
     row: Mapping[str, Any], by_day: Mapping[str, Mapping[str, Any]],
     dates: Sequence[str], date_index: Mapping[str, int],
-    *, model: ExecutionModel,
+    *, model: ExecutionModel, split_end_index: int,
 ) -> dict[str, Any]:
     out = {}
     i = date_index[row["date"]]
-    entry_day = dates[i + 1] if i + 1 < len(dates) else None
+    entry_day = dates[i + 1] if i + 1 <= split_end_index else None
     entry_bar = by_day.get(entry_day) if entry_day else None
     entry = finite(entry_bar.get("open")) if entry_bar else None
     if entry_bar and entry is not None:
@@ -225,6 +225,9 @@ def _label_forward(
             entry = None
     for horizon in HORIZONS:
         exit_index = i + 1 + horizon
+        if exit_index > split_end_index:
+            out[f"net_{horizon}d_pct"] = None
+            continue
         exit_day = dates[exit_index] if exit_index < len(dates) else None
         exit_bar = by_day.get(exit_day) if exit_day else None
         exit_price = finite(exit_bar.get("close")) if exit_bar else None
@@ -406,7 +409,9 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
         if row["split"] == "test_sealed":
             continue
         by_day = by_stock[row["board"]][row["code"]]
-        row.update(_label_forward(row, by_day, common_dates, date_index, model=model))
+        split_end_index = train_end - 1 if row["split"] == "train" else validation_end - 1
+        row.update(_label_forward(row, by_day, common_dates, date_index, model=model,
+                                  split_end_index=split_end_index))
     audit = {"split": split, "dataset_manifest": {**prepared["manifest"].payload(), "sha256": prepared["manifest_sha256"]},
              "source_file_fingerprints": source_versions, "readiness": prepared["readiness"],
              "data_quality": prepared["diagnostics"], "anchors": anchor_status,
