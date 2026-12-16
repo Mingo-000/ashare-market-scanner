@@ -26,6 +26,8 @@ def record_audit_event(event_type: str, *, details: dict[str, Any] | None = None
         stream.flush()
         os.fsync(stream.fileno())
     event["local_path"] = str(local_file)
+    if cos_store is None and os.getenv("ASHARE_AUDIT_COS_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        cos_store = TencentCosStore()
     if cos_store is not None:
         key = f"audit/events/{now:%Y/%m/%d}/{event_id}.json"
         event["cos"] = cos_store.put_bytes((line + "\n").encode("utf-8"), key,
