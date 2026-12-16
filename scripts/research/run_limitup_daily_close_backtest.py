@@ -336,6 +336,16 @@ def simulate_portfolio(candidate_signals, *, exit_policy, all_dates, test_start,
     }
 
 
+def chronological_split(session_count: int) -> tuple[int, int, int]:
+    """Half-window train, 20-session purge, and fully matured terminal test window."""
+    train_end = max(25, int(session_count * 0.50))
+    test_start = train_end + MAX_HOLD
+    test_end = session_count - MAX_HOLD - 2
+    if test_start >= test_end:
+        raise RuntimeError("Insufficient daily history for purged train/test split")
+    return train_end, test_start, test_end
+
+
 def main() -> int:
     research_root = Path(os.environ["ASHARE_RESEARCH_ROOT"]).resolve()
     data_root = Path(os.environ["ASHARE_DATA_ROOT"]).resolve()
@@ -350,11 +360,7 @@ def main() -> int:
     candidates = build_candidates(events, rows_by_code)
     all_dates = sorted({row["date"] for rows in rows_by_code.values() for row in rows})
     date_index = {day: i for i, day in enumerate(all_dates)}
-    test_count = 20
-    test_start = len(all_dates) - MAX_HOLD - 2 - test_count + 1
-    train_end = test_start - MAX_HOLD
-    if train_end < 25 or test_start <= train_end:
-        raise RuntimeError("Insufficient daily history for purged train/test split")
+    train_end, test_start, test_end = chronological_split(len(all_dates))
     records = []
     rejected = defaultdict(int)
     for signal, rows in candidates:
@@ -381,14 +387,14 @@ def main() -> int:
                               and x["exit_policy"] == exit_policy]
                     train = [x for x in subset if x["signal_date_index"] < train_end
                              and date_index[x["exit_date"]] <= test_start]
-                    test = [x for x in subset if test_start <= x["signal_date_index"] < len(all_dates) - MAX_HOLD - 1]
+                    test = [x for x in subset if test_start <= x["signal_date_index"] <= test_end]
                     grid.append({
                         "model_family": family,
                         "signal_type": signal_type, "filter": filter_name, "exit_policy": exit_policy,
                         "train": summarize(train), "test": summarize(test),
                         "train_period_end": all_dates[train_end - 1],
                         "test_period_start": all_dates[test_start],
-                        "test_period_end": all_dates[-MAX_HOLD - 2],
+                        "test_period_end": all_dates[test_end],
                     })
 
     selected_by_family = {}
@@ -421,7 +427,7 @@ def main() -> int:
                 test_trades = []
                 for sig, rows in signal_rows:
                     signal_idx = date_index.get(sig["signal_date"], -1)
-                    if signal_idx < test_start or signal_idx >= len(all_dates) - MAX_HOLD - 1:
+                    if signal_idx < test_start or signal_idx > test_end:
                         continue
                     trade = evaluate_trade(sig, rows, sig["_signal_index"], selected["exit_policy"], cost)
                     if trade and trade.get("filled"):
@@ -431,7 +437,7 @@ def main() -> int:
             close_proxy_trades = []
             for sig, rows in signal_rows:
                 signal_idx = date_index.get(sig["signal_date"], -1)
-                if signal_idx < test_start or signal_idx >= len(all_dates) - MAX_HOLD - 1:
+                if signal_idx < test_start or signal_idx > test_end:
                     continue
                 trade = evaluate_trade(sig, rows, sig["_signal_index"], selected["exit_policy"],
                                        DEFAULT_COST_BPS, entry_mode="same_day_close_proxy")
@@ -442,7 +448,7 @@ def main() -> int:
                 exit_policy=selected["exit_policy"],
                 all_dates=all_dates,
                 test_start=test_start,
-                test_end=len(all_dates) - MAX_HOLD - 2,
+                test_end=test_end,
                 max_positions=10,
                 max_weight=0.10,
                 cost_bps=DEFAULT_COST_BPS,
