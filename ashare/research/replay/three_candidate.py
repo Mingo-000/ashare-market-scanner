@@ -42,10 +42,13 @@ def _finite(value: Any) -> float | None:
 
 
 def _code(value: str) -> str:
+    """Normalize common persisted A-share code representations."""
     value = str(value).strip()
     if value.endswith(".0"):
         value = value[:-2]
-    return value.zfill(6) if value.isdigit() else ""
+    # Cloud snapshots may store 600000, 600000.SH, SH600000 or sh.600000.
+    match = re.search(r"(?<!\\d)(\\d{6})(?!\\d)", value)
+    return match.group(1) if match else ""
 
 
 def _norm_name(value: str) -> str:
@@ -114,13 +117,27 @@ def load_market_data():
         if frame.empty:
             raise RuntimeError(f"No daily bars loaded for board={board}")
         frame = frame.copy()
+        raw_date = frame["date"].astype(str).str.strip()
+        # Numeric YYYYMMDD values must be parsed as calendar dates, not Unix
+        # nanoseconds (the default interpretation of integer timestamps).
+        compact_date = raw_date.str.replace(r"\\.0$", "", regex=True)
+        is_yyyymmdd = compact_date.str.fullmatch(r"\\d{8}")
+        parsed_date = pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns]")
+        parsed_date.loc[is_yyyymmdd] = pd.to_datetime(
+            compact_date.loc[is_yyyymmdd], format="%Y%m%d", errors="coerce"
+        )
+        parsed_date.loc[~is_yyyymmdd] = pd.to_datetime(
+            raw_date.loc[~is_yyyymmdd], errors="coerce", format="mixed"
+        )
+        frame["date"] = parsed_date.dt.strftime("%Y-%m-%d")
         frame["board"] = board
         frame["code"] = frame["code"].map(_code)
-        frame["date"] = pd.to_datetime(frame["date"], errors="coerce").dt.strftime("%Y-%m-%d")
         frames.append(frame)
         source_audit[board] = {
             "file_count": len(files),
             "row_count": int(len(frame)),
+            "valid_date_rows": int(frame["date"].notna().sum()),
+            "valid_code_rows": int(frame["code"].ne("").sum()),
             "stock_count": int(frame["code"].nunique()),
             "first_file_date": min(files),
             "last_file_date": max(files),
@@ -128,6 +145,20 @@ def load_market_data():
     market = pd.concat(frames, ignore_index=True)
     market = market.dropna(subset=["date"])
     market = market[market["code"].ne("")]
+    if market.empty:
+        audit = {
+            board: {
+                "file_count": item["file_count"],
+                "rows": item["row_count"],
+                "valid_dates": item["valid_date_rows"],
+                "valid_codes": item["valid_code_rows"],
+            }
+            for board, item in source_audit.items()
+        }
+        raise RuntimeError(
+            "No usable market rows after date/code normalization; "
+            f"per-board source audit={json.dumps(audit, ensure_ascii=False)}"
+        )
     market = market.sort_values(["board", "code", "date"]).drop_duplicates(
         ["board", "code", "date"], keep="last"
     ).reset_index(drop=True)
