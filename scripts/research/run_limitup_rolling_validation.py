@@ -74,7 +74,7 @@ def deduplicate_trades(trades: list[dict]) -> list[dict]:
     """One event opportunity per stock and entry date; choose by ex-ante signal rank."""
     best = {}
     for trade in trades:
-        key = (trade.get("code"), trade.get("entry_date"))
+        key = (trade.get("board"), trade.get("code"), trade.get("entry_date"))
         if key not in best or _trade_rank(trade) < _trade_rank(best[key]):
             best[key] = trade
     return sorted(best.values(), key=lambda x: (x["entry_date"], x.get("code", "")))
@@ -103,9 +103,11 @@ def _select_training_model(candidates, rows_by_date, date_index, fold):
                         if date_index.get(trade["exit_date"], session_count_sentinel()) > test_start:
                             continue
                         trade.update({k: signal[k] for k in ("event_id", "board", "code", "signal_type", "signal_date")})
+                        trade["close_position"] = signal.get("close_position")
+                        trade["volume5_ratio"] = signal.get("volume5_ratio")
                         train_trades.append(trade)
                         train_signals.append(signal)
-                    stats = summarize(train_trades)
+                    stats = summarize(deduplicate_trades(train_trades))
                     test_trades = []
                     for signal, rows in candidates:
                         signal_idx = date_index.get(signal["signal_date"], -1)
