@@ -216,7 +216,8 @@ def _label_forward(
         # A one-price limit-up bar is not treated as an executable buy.
         prev_close = finite(row.get("close"))
         board = row["board"]
-        limit_pct = 0.20 if board in ("star", "chinext") else 0.10
+        is_st = "ST" in str(row.get("name", "")).upper() or str(row.get("isST", "")) == "1"
+        limit_pct = 0.20 if board in ("star", "chinext") else (0.05 if is_st else 0.10)
         cap = round(prev_close * (1 + limit_pct) + 1e-9, 2) if prev_close else None
         one_price = (finite(entry_bar.get("high")) == finite(entry_bar.get("low"))
                      == finite(entry_bar.get("close")) == entry)
