@@ -106,10 +106,21 @@ def _select_training_model(candidates, rows_by_date, date_index, fold):
                         train_trades.append(trade)
                         train_signals.append(signal)
                     stats = summarize(train_trades)
+                    test_trades = []
+                    for signal, rows in candidates:
+                        signal_idx = date_index.get(signal["signal_date"], -1)
+                        if not fold["test_start_index"] <= signal_idx <= fold["test_end_index"]:
+                            continue
+                        if signal["signal_type"] != signal_type or not passes_filter(signal, filter_name):
+                            continue
+                        trade = evaluate_trade(signal, rows, signal["_signal_index"], exit_policy, DEFAULT_COST_BPS)
+                        if trade and trade.get("filled"):
+                            trade.update({k: signal[k] for k in ("event_id", "board", "code", "signal_type", "signal_date")})
+                            test_trades.append(trade)
                     row = {
                         "model_family": family, "signal_type": signal_type,
                         "filter": filter_name, "exit_policy": exit_policy,
-                        "train": stats,
+                        "train": stats, "test": summarize(deduplicate_trades(test_trades)),
                     }
                     grid.append(row)
                     if (
@@ -330,8 +341,9 @@ def main() -> int:
     grid_path = research_root / "daily-close-rolling" / run_id
     grid_path.mkdir(parents=True, exist_ok=False)
     with (grid_path / "fold_grid.csv").open("w", encoding="utf-8-sig", newline="") as stream:
-        fields = ["fold", "family", "signal_type", "filter", "exit_policy", "train_filled",
-                  "train_mean_net_pct", "train_median_net_pct", "train_win_rate", "train_pf",
+        fields = ["fold", "family", "signal_type", "filter", "exit_policy",
+                  "train_filled", "train_mean_net_pct", "train_median_net_pct", "train_win_rate", "train_pf",
+                  "test_filled", "test_mean_net_pct", "test_median_net_pct", "test_win_rate", "test_pf",
                   "eligible_for_selection"]
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
@@ -345,6 +357,9 @@ def main() -> int:
                     "train_filled": stats["filled"], "train_mean_net_pct": stats["mean_net_pct"],
                     "train_median_net_pct": stats["median_net_pct"], "train_win_rate": stats["win_rate"],
                     "train_pf": stats["profit_factor"],
+                    "test_filled": row["test"]["filled"], "test_mean_net_pct": row["test"]["mean_net_pct"],
+                    "test_median_net_pct": row["test"]["median_net_pct"], "test_win_rate": row["test"]["win_rate"],
+                    "test_pf": row["test"]["profit_factor"],
                     "eligible_for_selection": bool(
                         stats["filled"] >= MIN_TRAIN_TRADES and stats["mean_net_pct"] is not None
                         and stats["mean_net_pct"] > 0 and stats["median_net_pct"] is not None
