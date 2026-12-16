@@ -234,14 +234,13 @@ def main() -> int:
             trade["exit_policy"] = exit_policy
             records.append(trade)
 
+    signal_lookup = {(s["event_id"], s["signal_type"], s["signal_date"]): s for s, _ in candidates}
     grid = []
     for signal_type in SIGNAL_TYPES:
         for filter_name in FILTERS:
             for exit_policy in EXIT_POLICIES:
                 subset = [x for x in records if x["signal_type"] == signal_type
-                          and passes_filter(next((s for s, _ in candidates
-                              if s["event_id"] == x["event_id"] and s["signal_type"] == signal_type
-                              and s["signal_date"] == x["signal_date"]), {}), filter_name)
+                          and passes_filter(signal_lookup.get((x["event_id"], signal_type, x["signal_date"]), {}), filter_name)
                           and x["exit_policy"] == exit_policy]
                 train = [x for x in subset if x["signal_date_index"] < train_end
                          and date_index[x["exit_date"]] <= test_start]
