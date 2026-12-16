@@ -254,16 +254,33 @@ def _liquidity_buckets(rows: Sequence[dict[str, Any]]) -> None:
         row.setdefault("liquidity_bucket", -1)
 
 
-def _bootstrap_interval(values: Sequence[float], *, seed: int, rounds: int = 1000) -> dict[str, Any]:
-    clean = [float(x) for x in values if finite(x) is not None]
-    if len(clean) < 2:
-        return {"n": len(clean), "lower": None, "upper": None, "method": "paired_iid_bootstrap"}
+def _clustered_bootstrap_interval(
+    pairs: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]],
+    return_key: str, *, seed: int, rounds: int = 1000,
+) -> dict[str, Any]:
+    """Resample whole signal dates, retaining within-date dependence."""
+    by_date = defaultdict(list)
+    for candidate, control in pairs:
+        a, b = finite(candidate.get(return_key)), finite(control.get(return_key))
+        if a is not None and b is not None:
+            by_date[str(candidate["date"])].append(a - b)
+    clusters = [(sum(values), len(values)) for values in by_date.values() if values]
+    if len(clusters) < 2:
+        return {"clusters": len(clusters), "n": sum(n for _, n in clusters),
+                "lower": None, "upper": None, "method": "signal_date_cluster_bootstrap"}
     rng = random.Random(seed)
-    means = sorted(sum(rng.choice(clean) for _ in clean) / len(clean) for _ in range(rounds))
-    return {"n": len(clean), "lower": means[24], "upper": means[974],
+    estimates = []
+    for _ in range(rounds):
+        sampled = [rng.choice(clusters) for _ in range(len(clusters))]
+        count = sum(n for _, n in sampled)
+        estimates.append(sum(total for total, _ in sampled) / count if count else 0.0)
+    estimates.sort()
+    return {"clusters": len(clusters), "n": sum(n for _, n in clusters),
+            "lower": estimates[max(0, int(rounds * 0.025))],
+            "upper": estimates[min(rounds - 1, int(rounds * 0.975))],
             "confidence": 0.95, "rounds": rounds, "seed": seed,
-            "method": "paired_iid_bootstrap",
-            "warning": "Date/stock dependence is not fully removed; use clustered bootstrap for final inference."}
+            "method": "signal_date_cluster_bootstrap",
+            "warning": "Repeated-stock dependence across dates is not fully clustered."}
 
 
 def _return_stats(values: Sequence[float]) -> dict[str, Any]:
@@ -309,10 +326,10 @@ def matched_control_report(rows: Sequence[dict[str, Any]], family: str, threshol
             "matched_pairs": len(pairs), "high_similarity": _return_stats(high_values),
             "matched_control": _return_stats(control_values),
             "paired_mean_difference_pct": mean(diffs),
-            "paired_difference_95ci": _bootstrap_interval(diffs, seed=seed),
+            "            "paired_difference_95ci": _clustered_bootstrap_interval(pairs, ret_key, seed=seed),
             "matching": "same signal date + board + prior-20-session average-amount quintile; 1:1 without replacement",
             "limitations": ["Controls may still differ on unobserved characteristics.",
-                            "IID pair bootstrap does not fully cluster repeated stocks/dates."]}
+                            "Signal-date clusters are resampled; repeated-stock dependence across dates remains."]}
 
 
 def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
