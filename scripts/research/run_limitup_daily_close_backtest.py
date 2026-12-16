@@ -358,7 +358,9 @@ def main() -> int:
         "eligible_training_candidates_by_family": {k: v["eligible_training_candidates"] for k, v in selected_by_family.items()},
         "grid": grid,
         "rejected_trade_reasons": dict(rejected),
-        "cost_sensitivity_selected_test": cost_sensitivity,
+        "cost_sensitivity_selected_test_by_family": {
+            k: v["cost_sensitivity_test"] for k, v in selected_by_family.items()
+        },
     }
     output_dir = research_root / "daily-close-backtest" / run_id
     output_dir.mkdir(parents=True, exist_ok=False)
