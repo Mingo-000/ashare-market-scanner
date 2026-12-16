@@ -184,7 +184,7 @@ def _resolve_candidates(records, market, trading_dates):
 
 def _feature_row(history: pd.DataFrame, board: str, code: str, signal_date: str) -> dict[str, Any] | None:
     history = history[history["date"].le(signal_date)].sort_values("date")
-    if len(history) < 21:
+    if len(history) < 21 or str(history.iloc[-1]["date"]) != signal_date:
         return None
     rows = history.tail(21).reset_index(drop=True)
     current = rows.iloc[-1]
