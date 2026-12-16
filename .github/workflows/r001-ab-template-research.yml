@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: r001-ab-template-research
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   bootstrap:
