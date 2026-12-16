@@ -1,4 +1,5 @@
 name: "R001 A/B模板相似度与账户级回测"
+# Trigger corrected research run after syntax repair
 
 on:
   push:
