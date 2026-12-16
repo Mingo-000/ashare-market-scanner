@@ -56,7 +56,7 @@
 - 2026-12-17：读取存储路径、生命周期分类、Runner审计、云存储规范和测试；确认COS后端尚未实现，storage_backend()仅允许filesystem。
 - 2026-12-17：已提交COS适配器`ashare/storage/cos.py`、本地追加式审计记录`ashare/storage/audit.py`、单元测试初稿及官方COS SDK依赖；filesystem仍为默认，数据读写调用方尚未迁移。
 - 2026-12-17：已核对腾讯云官方Python SDK包名为`cos-python-sdk-v5`，修正依赖声明。
-- 2026-12-17：已将Runner存储审计完成事件接入本地审计日志；可通过`ASHARE_AUDIT_COS_ENABLED=true`启用COS审计复制。真实COS试传、回读校验、Runner依赖部署和测试执行均未完成；Bucket与凭据尚待核验。
+- 2026-12-17：已将Runner存储审计完成事件、COS上传成功及下载校验成功事件接入本地审计日志；可通过`ASHARE_AUDIT_COS_ENABLED=true`启用COS审计复制。失败事件、真实COS试传、回读校验、Runner依赖部署和测试执行尚未完成；Bucket与凭据尚待核验。
 
 ## 6. 最终结论
 - 最终状态：进行中
