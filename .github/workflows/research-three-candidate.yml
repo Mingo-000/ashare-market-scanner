@@ -70,7 +70,7 @@ jobs:
 
       - name: Run candidate-selection research
         env:
-          RESEARCH_MODE: ${{ inputs.mode }}
+          RESEARCH_MODE: ${{ inputs.mode || 'all' }}
         run: |
           set -euo pipefail
           python -m ashare.research.replay.three_candidate --mode "$RESEARCH_MODE"
