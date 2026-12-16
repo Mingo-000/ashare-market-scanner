@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.research.run_limitup_daily_close_backtest import (
-    enrich_daily, evaluate_trade, passes_filter, summarize,
+    MODEL_FAMILIES, enrich_daily, evaluate_trade, passes_filter, summarize,
 )
 
 
@@ -13,6 +13,13 @@ class DailyCloseBacktestTests(unittest.TestCase):
              "is_limit_up": False, "is_limit_down": False}
             for day in range(1, 24)
         ]
+
+    def test_a_b_c_families_have_distinct_exit_horizons(self):
+        self.assertIn("first_limit_up_next_open", MODEL_FAMILIES["A"])
+        self.assertIn("fixed_2d", MODEL_FAMILIES["B"])
+        self.assertIn("fixed_20d", MODEL_FAMILIES["C"])
+        self.assertNotEqual(MODEL_FAMILIES["A"], MODEL_FAMILIES["B"])
+        self.assertNotEqual(MODEL_FAMILIES["B"], MODEL_FAMILIES["C"])
 
     def test_fixed_exit_uses_next_open_and_respects_t_plus_one(self):
         rows = self._rows()
