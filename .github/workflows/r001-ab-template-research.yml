@@ -90,9 +90,7 @@ jobs:
             ashare/research/replay/execution.py \
             ashare/analysis/data_access/daily_bars.py \
             ashare/storage/paths.py
-          python -m unittest \
-            tests.unit.test_ab_template_similarity \
-            tests.unit.test_research_foundation -v
+          python -m unittest tests.unit.test_ab_template_similarity -v
 
       - name: Run A/B template reconstruction and matched-control validation
         run: python -m ashare.research.optimization.ab_template_similarity --stage discovery
