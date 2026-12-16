@@ -17,6 +17,8 @@ on:
       - "tests/unit/test_limitup_relaunch_events.py"
       - "scripts/research/analyze_limitup_events.py"
       - "tests/unit/test_limitup_relaunch_analysis.py"
+      - "ashare/research/strategy_lab/daily_close_models.py"
+      - "tests/unit/test_daily_close_models.py"
 
 permissions:
   contents: read
