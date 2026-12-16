@@ -8,6 +8,7 @@ on:
       - ".github/workflows/research-three-candidate.yml"
       - "ashare/research/replay/three_candidate.py"
       - "ashare/research/replay/three_candidate_short_horizon.py"
+      - "ashare/research/replay/three_candidate_full_market_baseline.py"
       - "ashare/候选票与买卖记录统计.json"
       - "tests/unit/test_three_candidate_research.py"
   workflow_dispatch:
@@ -75,7 +76,9 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile ashare/research/replay/three_candidate_short_horizon.py
+          python -m py_compile ashare/research/replay/three_candidate_full_market_baseline.py
           python -m ashare.research.replay.three_candidate_short_horizon
+          python -m ashare.research.replay.three_candidate_full_market_baseline
 
       - name: Upload research report artifact
         if: always()
