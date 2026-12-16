@@ -149,7 +149,4 @@ class TencentCosStore:
         remote_digest = self._metadata_sha(self.head_object(object_key))
         if remote_digest and remote_digest != digest:
             raise IOError(f"COS SHA-256 metadata mismatch for {object_key}")
-        result = {"key": object_key, "size": len(body), "sha256": digest}
-        from .audit import record_audit_event
-        record_audit_event("cos.audit_object.replicated", details=result)
-        return result
+        return {"key": object_key, "size": len(body), "sha256": digest}
