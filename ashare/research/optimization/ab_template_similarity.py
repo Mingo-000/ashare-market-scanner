@@ -16,7 +16,9 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Mapping, Sequence
 
-from ashare.analysis.data_access.daily_bars import load_board_daily_bars
+from ashare.analysis.data_access.daily_bars import load_board_daily_bars, list_board_daily_files
+from ashare.research.datasets.manifest import build_dataset_manifest
+from ashare.research.runtime import fingerprint_source_files, prepare_dataset
 from ashare.research.replay.execution import ExecutionModel, net_return_after_costs
 from ashare.storage.paths import research_root
 
@@ -311,7 +313,9 @@ def matched_control_report(rows: Sequence[dict[str, Any]], family: str, threshol
 def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     board_rows = {}
     all_date_sets = []
+    source_files = {}
     for board in BOARDS:
+        source_files[board] = list_board_daily_files(board)
         frame = load_board_daily_bars(board)
         if frame.empty:
             raise RuntimeError(f"No persisted daily bars for {board}")
@@ -332,6 +336,17 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
         raise RuntimeError(f"Need at least 80 common sessions for train/validation/test; found {len(common_dates)}")
     train_end = int(len(common_dates) * 0.60)
     validation_end = int(len(common_dates) * 0.80)
+    source_versions = fingerprint_source_files(source_files)
+    board_records = {board: [row for by_day in stocks.values() for row in by_day.values()]
+                     for board, stocks in board_rows.items()}
+    prepared = prepare_dataset(
+        dataset_id="r001-ab-template-similarity-v1", board_records=board_records,
+        source_versions={**source_versions, "loader": "ashare.analysis.data_access.daily_bars"},
+        start_date=common_dates[0], end_date=common_dates[-1],
+        data_families=("daily_bars", "amount_turnover"),
+        point_in_time_policy="signal-date-only; forward-labels-separated; historical-universe-caveat")
+    if prepared["readiness"]["status"] == "BLOCKED":
+        raise RuntimeError("A/B research dataset readiness BLOCKED: " + json.dumps(prepared["readiness"], ensure_ascii=False))
     split = {"train": [common_dates[0], common_dates[train_end - 1]],
              "validation": [common_dates[train_end], common_dates[validation_end - 1]],
              "test": [common_dates[validation_end], common_dates[-1]],
@@ -391,7 +406,9 @@ def build_study() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
             continue
         by_day = by_stock[row["board"]][row["code"]]
         row.update(_label_forward(row, by_day, common_dates, date_index, model=model))
-    audit = {"split": split, "anchors": anchor_status,
+audit = {"split": split, "dataset_manifest": {**prepared["manifest"].payload(), "sha256": prepared["manifest_sha256"]},
+             "source_file_fingerprints": source_versions, "readiness": prepared["readiness"],
+             "data_quality": prepared["diagnostics"], "anchors": anchor_status,
              "anchor_features": {k: {key: v for key, v in val.items()
                                      if key not in ("A_feature_distances", "B_feature_distances")}
                                  for k, val in anchors.items()},
