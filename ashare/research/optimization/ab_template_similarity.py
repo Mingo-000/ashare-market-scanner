@@ -107,6 +107,7 @@ def extract_signal_features(
     prev_vol = volumes[-1]
     prior3 = mean(volumes[-3:])
     prior5 = mean(volumes[-5:])
+    prior5_before_previous_day = mean(volumes[-6:-1])
     prior10 = mean(volumes[-10:])
     prior20_amount = mean([x for x in amounts[-20:] if x is not None])
     ma5 = mean(list(closes[-4:]) + [close])
@@ -126,7 +127,7 @@ def extract_signal_features(
         "trend_10d_pct": pct(close, close_10ago),
         "prior3_volume_vs_prior10": prior3 / prior10 if prior10 else None,
         "prior5_volume_vs_prior10": prior5 / prior10 if prior10 else None,
-        "prev_volume_vs_prior5": prev_vol / prior5 if prior5 else None,
+        "prev_volume_vs_prior5": prev_vol / prior5_before_previous_day if prior5_before_previous_day else None,
         "signal_volume_vs_prev": volume / prev_vol if prev_vol else None,
         "signal_volume_vs_prior5": volume / prior5 if prior5 else None,
         "signal_low_vs_prior5_low_pct": pct(lo, p5_low),
