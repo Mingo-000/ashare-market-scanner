@@ -35,6 +35,13 @@ class ABTemplateSimilarityTests(unittest.TestCase):
         self.assertGreater(a["close_position"], 0.0)
         self.assertIn("signal_low_vs_prior10_low_pct", a)
 
+    def test_previous_day_volume_shrink_excludes_previous_day_from_reference(self):
+        history = [dict(row) for row in self.history]
+        for row in history[-6:-1]:
+            row["volume"] = 100.0
+        history[-1]["volume"] = 10.0
+        feature = extract_signal_features(history, self.signal, board="main_sh", code="600000")
+        self.assertAlmostEqual(feature["prev_volume_vs_prior5"], 0.1)
     def test_similarity_is_one_for_anchor_and_bounded(self):
         row = extract_signal_features(self.history, self.signal, board="main_sh", code="600000")
         scales_a = fit_scales([row, row], A_KEYS)
