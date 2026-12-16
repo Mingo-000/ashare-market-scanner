@@ -24,8 +24,12 @@ DEFAULT_COST_BPS = 31.0  # illustrative round-trip: 6 commission + 5 sell stamp 
 COST_SCENARIOS = (20.0, 31.0, 50.0)
 SIGNAL_TYPES = ("low_volume_strength", "ma5_reclaim", "price_repair", "range_breakout")
 FILTERS = ("base", "close_position_60", "close_position_70", "ma5_positive", "volume5_le_1")
-EXIT_POLICIES = ("fixed_1d", "fixed_3d", "fixed_5d", "fixed_10d", "fixed_20d",
-                 "ma5_close_break", "ma10_close_break", "t2_low_close_break")
+MODEL_FAMILIES = {
+    "A": ("first_limit_up_next_open", "fixed_1d", "fixed_3d", "fixed_5d"),
+    "B": ("fixed_2d", "fixed_3d", "fixed_5d", "ma5_close_break"),
+    "C": ("fixed_10d", "fixed_20d", "ma10_close_break", "t2_low_close_break"),
+}
+EXIT_POLICIES = tuple(dict.fromkeys(policy for policies in MODEL_FAMILIES.values() for policy in policies))
 
 
 def _num(value: Any) -> float | None:
@@ -86,6 +90,19 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
             return {"filled": False, "reason": "RIGHT_CENSORED"}
         exit_index = target_exit_index
         exit_reason = exit_policy
+    elif exit_policy == "first_limit_up_next_open":
+        exit_index = None
+        exit_reason = None
+        for i in range(entry_index, min(len(rows) - 1, entry_index + MAX_HOLD)):
+            if rows[i].get("is_limit_up"):
+                exit_index = i + 1
+                exit_reason = "first_limit_up_next_open"
+                break
+        if exit_index is None:
+            exit_index = entry_index + MAX_HOLD
+            if exit_index >= len(rows):
+                return {"filled": False, "reason": "RIGHT_CENSORED"}
+            exit_reason = "max_hold_20d"
     else:
         exit_index = None
         exit_reason = None
@@ -132,6 +149,7 @@ def evaluate_trade(signal: dict, rows: list[dict], signal_index: int, exit_polic
         "net_return_pct": net,
         "mfe_pct": (max(x["high"] for x in held_path) / entry_price - 1.0) * 100.0,
         "mae_pct": (min(x["low"] for x in held_path) / entry_price - 1.0) * 100.0,
+        "again_limit_up_hit": any(bool(x.get("is_limit_up")) for x in held_path),
         "holding_sessions": exit_index - entry_index,
         "exit_reason": exit_reason,
         "exit_deferred_sessions": deferred,
@@ -196,6 +214,7 @@ def summarize(trades: list[dict]) -> dict:
         "trade_sequence_max_drawdown_pct": max_dd if filled else None,
         "mean_mfe_pct": mean(x["mfe_pct"] for x in filled) if filled else None,
         "mean_mae_pct": mean(x["mae_pct"] for x in filled) if filled else None,
+        "again_limit_up_hit_rate": sum(bool(x.get("again_limit_up_hit")) for x in filled) / len(filled) if filled else None,
         "median_holding_sessions": median(x["holding_sessions"] for x in filled) if filled else None,
     }
 
@@ -235,58 +254,72 @@ def main() -> int:
             records.append(trade)
 
     signal_lookup = {(s["event_id"], s["signal_type"], s["signal_date"]): s for s, _ in candidates}
+    signal_lookup = {(s["event_id"], s["signal_type"], s["signal_date"]): s for s, _ in candidates}
     grid = []
-    for signal_type in SIGNAL_TYPES:
-        for filter_name in FILTERS:
-            for exit_policy in EXIT_POLICIES:
-                subset = [x for x in records if x["signal_type"] == signal_type
-                          and passes_filter(signal_lookup.get((x["event_id"], signal_type, x["signal_date"]), {}), filter_name)
-                          and x["exit_policy"] == exit_policy]
-                train = [x for x in subset if x["signal_date_index"] < train_end
-                         and date_index[x["exit_date"]] <= test_start]
-                test = [x for x in subset if test_start <= x["signal_date_index"] < len(all_dates) - MAX_HOLD - 1]
-                grid.append({
-                    "signal_type": signal_type, "filter": filter_name, "exit_policy": exit_policy,
-                    "train": summarize(train), "test": summarize(test),
-                    "train_period_end": all_dates[train_end - 1],
-                    "test_period_start": all_dates[test_start],
-                    "test_period_end": all_dates[-MAX_HOLD - 2],
-                })
+    for family, family_exits in MODEL_FAMILIES.items():
+        for signal_type in SIGNAL_TYPES:
+            for filter_name in FILTERS:
+                for exit_policy in family_exits:
+                    subset = [x for x in records if x["signal_type"] == signal_type
+                              and passes_filter(signal_lookup.get((x["event_id"], signal_type, x["signal_date"]), {}), filter_name)
+                              and x["exit_policy"] == exit_policy]
+                    train = [x for x in subset if x["signal_date_index"] < train_end
+                             and date_index[x["exit_date"]] <= test_start]
+                    test = [x for x in subset if test_start <= x["signal_date_index"] < len(all_dates) - MAX_HOLD - 1]
+                    grid.append({
+                        "model_family": family,
+                        "signal_type": signal_type, "filter": filter_name, "exit_policy": exit_policy,
+                        "train": summarize(train), "test": summarize(test),
+                        "train_period_end": all_dates[train_end - 1],
+                        "test_period_start": all_dates[test_start],
+                        "test_period_end": all_dates[-MAX_HOLD - 2],
+                    })
 
-    eligible = [x for x in grid if x["train"]["filled"] >= 20
-                and isinstance(x["train"]["mean_net_pct"], (int, float))
-                and x["train"]["mean_net_pct"] > 0
-                and x["train"]["median_net_pct"] > 0
-                and x["train"]["win_rate"] is not None and x["train"]["win_rate"] >= 0.52]
-    eligible.sort(key=lambda x: (
-        x["train"]["mean_net_pct"] - max(0, abs(x["train"]["trade_sequence_max_drawdown_pct"] or 0)) * 0.15,
-        x["train"]["median_net_pct"], x["train"]["win_rate"]
-    ), reverse=True)
-    selected = eligible[0] if eligible else None
-    selected_test = None
-    if selected:
-        selected_test = selected["test"]
-        selected["test"]["stability_gate_passed"] = bool(
-            selected_test["filled"] >= 10
-            and isinstance(selected_test["mean_net_pct"], (int, float))
-            and selected_test["mean_net_pct"] > 0
-            and selected_test["median_net_pct"] > 0
-            and selected_test["win_rate"] is not None
-            and selected_test["win_rate"] >= 0.50
-        )
-    cost_sensitivity = {}
-    if selected:
-        for cost in COST_SCENARIOS:
-            signal_rows = [(s, r) for s, r in candidates
-                           if s["signal_type"] == selected["signal_type"] and passes_filter(s, selected["filter"])]
-            test_trades = []
-            for s, r in signal_rows:
-                if date_index.get(s["signal_date"], -1) < test_start or date_index.get(s["signal_date"], -1) >= len(all_dates) - MAX_HOLD - 1:
-                    continue
-                t = evaluate_trade(s, r, s["_signal_index"], selected["exit_policy"], cost)
-                if t and t.get("filled"):
-                    test_trades.append(t)
-            cost_sensitivity[str(int(cost))] = summarize(test_trades)
+    selected_by_family = {}
+    for family in MODEL_FAMILIES:
+        eligible = [x for x in grid if x["model_family"] == family
+                    and x["train"]["filled"] >= 20
+                    and isinstance(x["train"]["mean_net_pct"], (int, float))
+                    and x["train"]["mean_net_pct"] > 0
+                    and x["train"]["median_net_pct"] > 0
+                    and x["train"]["win_rate"] is not None and x["train"]["win_rate"] >= 0.52]
+        eligible.sort(key=lambda x: (
+            x["train"]["mean_net_pct"] - max(0, abs(x["train"]["trade_sequence_max_drawdown_pct"] or 0)) * 0.15,
+            x["train"]["median_net_pct"], x["train"]["win_rate"]
+        ), reverse=True)
+        selected = eligible[0] if eligible else None
+        if selected:
+            selected_test = selected["test"]
+            selected["test"]["stability_gate_passed"] = bool(
+                selected_test["filled"] >= 10
+                and isinstance(selected_test["mean_net_pct"], (int, float))
+                and selected_test["mean_net_pct"] > 0
+                and selected_test["median_net_pct"] > 0
+                and selected_test["win_rate"] is not None
+                and selected_test["win_rate"] >= 0.50
+            )
+            cost_sensitivity = {}
+            signal_rows = [(sig, rows) for sig, rows in candidates
+                           if sig["signal_type"] == selected["signal_type"] and passes_filter(sig, selected["filter"])]
+            for cost in COST_SCENARIOS:
+                test_trades = []
+                for sig, rows in signal_rows:
+                    signal_idx = date_index.get(sig["signal_date"], -1)
+                    if signal_idx < test_start or signal_idx >= len(all_dates) - MAX_HOLD - 1:
+                        continue
+                    trade = evaluate_trade(sig, rows, sig["_signal_index"], selected["exit_policy"], cost)
+                    if trade and trade.get("filled"):
+                        trade.update({"code": sig["code"], "entry_date": trade["entry_date"]})
+                        test_trades.append(trade)
+                cost_sensitivity[str(int(cost))] = summarize(test_trades)
+            selected_by_family[family] = {
+                "selected": selected,
+                "eligible_training_candidates": len(eligible),
+                "cost_sensitivity_test": cost_sensitivity,
+            }
+        else:
+            selected_by_family[family] = {"selected": None, "eligible_training_candidates": len(eligible),
+                                          "cost_sensitivity_test": {}}
 
     output = {
         "status": "EXPLORATORY_PROVISIONAL",
@@ -322,8 +355,8 @@ def main() -> int:
                 "no strategy is labelled stable/production-ready from this single short holdout",
             ],
         },
-        "selection": selected,
-        "eligible_training_candidates": len(eligible),
+        "selection_by_family": selected_by_family,
+        "eligible_training_candidates_by_family": {k: v["eligible_training_candidates"] for k, v in selected_by_family.items()},
         "grid": grid,
         "rejected_trade_reasons": dict(rejected),
         "cost_sensitivity_selected_test": cost_sensitivity,
@@ -332,15 +365,16 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=False)
     (output_dir / "daily_close_backtest.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
     with (output_dir / "model_grid.csv").open("w", encoding="utf-8-sig", newline="") as stream:
-        fields = ["signal_type", "filter", "exit_policy", "train_period_end",
+        fields = ["model_family", "signal_type", "filter", "exit_policy", "train_period_end",
                   "test_period_start", "test_period_end", "train", "test"]
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for row in grid:
             writer.writerow({**row, "train": json.dumps(row["train"], ensure_ascii=False),
                              "test": json.dumps(row["test"], ensure_ascii=False)})
-    print(json.dumps({"output_dir": str(output_dir), "selection": selected,
-                      "eligible_training_candidates": len(eligible), "daily_sessions": len(all_dates)}, ensure_ascii=False, indent=2))
+    print(json.dumps({"output_dir": str(output_dir), "selection_by_family": selected_by_family,
+                      "eligible_training_candidates_by_family": {k: v["eligible_training_candidates"] for k, v in selected_by_family.items()},
+                      "daily_sessions": len(all_dates)}, ensure_ascii=False, indent=2))
     return 0
 
 
