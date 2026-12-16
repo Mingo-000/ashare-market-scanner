@@ -326,7 +326,7 @@ def matched_control_report(rows: Sequence[dict[str, Any]], family: str, threshol
             "matched_pairs": len(pairs), "high_similarity": _return_stats(high_values),
             "matched_control": _return_stats(control_values),
             "paired_mean_difference_pct": mean(diffs),
-            "            "paired_difference_95ci": _clustered_bootstrap_interval(pairs, ret_key, seed=seed),
+            "paired_difference_95ci": _clustered_bootstrap_interval(pairs, ret_key, seed=seed),
             "matching": "same signal date + board + prior-20-session average-amount quintile; 1:1 without replacement",
             "limitations": ["Controls may still differ on unobserved characteristics.",
                             "Signal-date clusters are resampled; repeated-stock dependence across dates remains."]}
