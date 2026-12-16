@@ -86,7 +86,10 @@ class TencentCosStore:
         remote_digest = self._metadata_sha(head)
         if remote_digest and remote_digest != digest:
             raise IOError(f"COS SHA-256 metadata mismatch for {object_key}")
-        return {"key": object_key, "size": path.stat().st_size, "sha256": digest}
+        result = {"key": object_key, "size": path.stat().st_size, "sha256": digest}
+        from .audit import record_audit_event
+        record_audit_event("cos.object.uploaded", details=result)
+        return result
 
     def download_file(self, key: str, destination: str | Path) -> dict[str, str | int]:
         object_key = self._key(key)
@@ -104,7 +107,10 @@ class TencentCosStore:
         except Exception:
             temporary.unlink(missing_ok=True)
             raise
-        return {"key": object_key, "size": target.stat().st_size, "sha256": digest}
+        result = {"key": object_key, "size": target.stat().st_size, "sha256": digest}
+        from .audit import record_audit_event
+        record_audit_event("cos.object.downloaded_verified", details=result)
+        return result
 
     def head_object(self, key: str) -> dict:
         return self.client.head_object(Bucket=self.bucket, Key=self._key(key))
@@ -143,4 +149,7 @@ class TencentCosStore:
         remote_digest = self._metadata_sha(self.head_object(object_key))
         if remote_digest and remote_digest != digest:
             raise IOError(f"COS SHA-256 metadata mismatch for {object_key}")
-        return {"key": object_key, "size": len(body), "sha256": digest}
+        result = {"key": object_key, "size": len(body), "sha256": digest}
+        from .audit import record_audit_event
+        record_audit_event("cos.audit_object.replicated", details=result)
+        return result
