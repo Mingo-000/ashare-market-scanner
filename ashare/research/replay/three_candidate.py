@@ -27,7 +27,9 @@ from ashare.research.experiments.registry import finalize_experiment, start_expe
 from ashare.research.runtime import fingerprint_source_files, prepare_dataset
 from ashare.storage.paths import REPO_ROOT
 
-BOARDS = ("main_sh", "main_sz", "chinext", "star")
+# Research universe: Shanghai and Shenzhen main boards only.
+# ChiNext and STAR are excluded from loading, features, ranks, labels, and optimization.
+BOARDS = ("main_sh", "main_sz")
 SOURCE_FILE = REPO_ROOT / "ashare" / "候选票与买卖记录统计.json"
 FEATURES = ("ret_5d_pct", "ma20_dev_pct", "volume_ratio_5d", "close_position", "turnover_ratio_5d")
 WEIGHT_VALUES = (-1, 0, 1)
@@ -405,6 +407,7 @@ def run(mode: str = "all") -> dict[str, Any]:
         "source_record_count": len(records),
         "resolved_signal_dates": len({x["signal_date"] for x in resolved}),
         "mode": mode,
+        "board_universe": list(BOARDS),
     })
     try:
         out: Path = experiment["output_dir"]
@@ -415,6 +418,7 @@ def run(mode: str = "all") -> dict[str, Any]:
         }, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         (out / "candidate_resolution.json").write_text(json.dumps({
             "source_record_count": len(records), "resolved_record_count": len(resolved),
+            "board_universe": list(BOARDS),
             "resolved": [{k: v for k, v in item.items() if k != "raw_record"} for item in resolved],
             "issues": issues,
         }, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
