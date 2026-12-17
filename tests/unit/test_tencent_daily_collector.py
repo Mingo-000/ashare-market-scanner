@@ -11,6 +11,36 @@ from ashare.collectors import tencent_daily as collector
 
 
 class TencentDailyCollectorTests(unittest.TestCase):
+    def test_limit_up_flag_uses_board_and_st_limit_rules(self):
+        previous = {"close": "10.00"}
+        main_row = {"close": "11.00", "name": "普通股份"}
+        self.assertEqual(
+            collector._limit_up_flag(main_row, previous, "main_sh"), "true"
+        )
+        st_row = {"close": "10.50", "name": "*ST风险"}
+        self.assertEqual(
+            collector._limit_up_flag(st_row, previous, "main_sh"), "true"
+        )
+        post_reform_st = {"close": "10.50", "name": "*ST风险", "date": "2026-12-17"}
+        self.assertEqual(
+            collector._limit_up_flag(post_reform_st, previous, "main_sh"), "false"
+        )
+        post_reform_limit = {"close": "11.00", "name": "*ST风险", "date": "2026-12-17"}
+        self.assertEqual(
+            collector._limit_up_flag(post_reform_limit, previous, "main_sh"), "true"
+        )
+        growth_row = {"close": "12.00", "name": "创业板样本"}
+        self.assertEqual(
+            collector._limit_up_flag(growth_row, previous, "chinext"), "true"
+        )
+        self.assertEqual(
+            collector._limit_up_flag(main_row, None, "main_sh"), "unknown"
+        )
+        self.assertEqual(
+            collector._limit_up_flag(main_row, previous, "main_sh", early_ipo_window=True),
+            "unknown",
+        )
+
     def test_symbol_mapping(self):
         self.assertEqual(collector._symbol({"code": "sh.600000"}), "sh600000")
         self.assertEqual(collector._symbol({"code": "sz.300001"}), "sz300001")
@@ -65,6 +95,21 @@ class TencentDailyCollectorTests(unittest.TestCase):
             collector.fetch_historical_kline(
                 stock, "2026-12-11", http_get=lambda *args, **kwargs: FakeResponse()
             )
+
+    def test_strict_unadjusted_history_does_not_mix_qfq_rows(self):
+        class FakeResponse:
+            text = 'kline_day={"data":{"sz000001":{"day":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"]],"qfqday":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"],["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+
+            def raise_for_status(self):
+                return None
+
+        rows = collector.fetch_historical_rows(
+            {"code": "sz.000001", "name": "平安银行"},
+            "2026-12-11",
+            http_get=lambda *args, **kwargs: FakeResponse(),
+            adjusted_fallback=False,
+        )
+        self.assertEqual(rows[-1]["date"], "2026-12-10")
 
     def test_historical_parser_falls_back_when_unadjusted_series_omits_target(self):
         class FakeResponse:

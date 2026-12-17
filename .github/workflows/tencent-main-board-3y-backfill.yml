@@ -1,0 +1,134 @@
+name: "Tencent main-board three-year daily backfill"
+
+on:
+  push:
+    branches:
+      - feat/main-board-3y-daily-limit-up-20261217
+  workflow_dispatch:
+    inputs:
+      confirm_overwrite:
+        description: "Confirm writing complete regenerated snapshots to the selected data root"
+        required: true
+        type: boolean
+        default: false
+      start_date:
+        description: "Inclusive first date (YYYY-MM-DD)"
+        required: true
+        type: string
+        default: "2023-12-18"
+      end_date:
+        description: "Inclusive final date (YYYY-MM-DD)"
+        required: true
+        type: string
+        default: "2026-12-17"
+      overwrite_from:
+        description: "Existing snapshots from this date onward are regenerated and replaced"
+        required: true
+        type: string
+        default: "2026-06-01"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tencent-main-board-three-year-backfill
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ github.ref }}
+
+  validate:
+    needs: [bootstrap]
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 30
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Compile and run focused offline tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
+          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
+
+  backfill:
+    needs: [bootstrap, validate]
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-main-board-3y-backfill]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_overwrite) }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 180
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_UNIVERSE_DATA_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_RESULTS_ROOT: ${{ github.ref == 'refs/heads/main' && (vars.ASHARE_RESULTS_ROOT || format('{0}/runtime/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets')) || format('{0}/test/{1}/{2}/results', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      START_DATE: ${{ inputs.start_date || '2023-12-18' }}
+      END_DATE: ${{ inputs.end_date || '2026-12-17' }}
+      OVERWRITE_FROM: ${{ inputs.overwrite_from || '2026-06-01' }}
+      TENCENT_BACKFILL_WORKERS: "8"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Validate range and compile backfill modules
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import datetime, os
+          start = datetime.date.fromisoformat(os.environ["START_DATE"])
+          end = datetime.date.fromisoformat(os.environ["END_DATE"])
+          overwrite = datetime.date.fromisoformat(os.environ["OVERWRITE_FROM"])
+          if start > end or overwrite > end:
+              raise SystemExit("Invalid backfill date range")
+          if end > datetime.date(2026, 12, 17):
+              raise SystemExit("This task is capped at 2026-12-17")
+          PY
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
+          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
+      - name: Execute point-in-time Tencent main-board backfill
+        run: python -m ashare.collectors.tencent_main_board_backfill
+      - name: Verify full coverage and backup receipts
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from ashare.storage.paths import results_root
+          report_path = results_root("tencent-main-board-backfill") / (
+              f"tencent_main_board_{os.environ['START_DATE']}_{os.environ['END_DATE']}.json"
+          )
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          print(json.dumps({
+              "status": report.get("status"),
+              "trade_date_count": report.get("trade_date_count"),
+              "unique_stock_count": report.get("unique_stock_count"),
+              "published_date_board_count": report.get("published_date_board_count"),
+              "incomplete_date_board_count": report.get("incomplete_date_board_count"),
+              "overwritten_date_board_count": report.get("overwritten_date_board_count"),
+              "legacy_schema_migration_count": report.get("legacy_schema_migration_count"),
+              "verified_suspension_exclusions": report.get("verified_suspension_exclusions"),
+              "fetch_error_count": report.get("fetch_error_count"),
+              "persistence_error_count": report.get("persistence_error_count"),
+              "report_path": str(report_path),
+              "data_root": os.environ["ASHARE_DATA_ROOT"],
+          }, ensure_ascii=False, indent=2))
+          if report.get("status") != "PASS":
+              raise SystemExit("Three-year Tencent main-board backfill did not reach full coverage")
+          PY

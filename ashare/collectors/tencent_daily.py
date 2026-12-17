@@ -26,7 +26,7 @@ from ashare.storage.paths import data_root, results_root, universe_data_root
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 MINIMUMS = {"main_sh": 1000, "main_sz": 900, "chinext": 900, "star": 400}
-CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount"]
+CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "is_limit_up"]
 PRICE_FIELDS = ("open", "high", "low", "close")
 NUMERIC_FIELDS = PRICE_FIELDS + ("volume", "amount")
 MAX_REQUESTS_PER_STOCK = 2
@@ -104,6 +104,31 @@ def _valid_row(row: dict, trade_date: str, code: str) -> bool:
     )
 
 
+def _limit_up_flag(row: dict, previous_row: dict | None, board: str, *, early_ipo_window: bool = False) -> str:
+    """Return a conservative close-at-upper-limit flag; unknown when reference is unavailable."""
+    if early_ipo_window:
+        return "unknown"
+    if previous_row is None:
+        return "unknown"
+    try:
+        previous_close = float(previous_row["close"])
+        close = float(row["close"])
+        name = str(row.get("name", "")).strip().upper()
+        is_st = "ST" in name
+        if board in ("chinext", "star"):
+            ratio = 0.20
+        elif is_st and str(row.get("date", "")) < "2026-07-06":
+            ratio = 0.05
+        else:
+            ratio = 0.10
+        limit_price = math.floor(previous_close * (1 + ratio) * 100 + 0.5 + 1e-9) / 100
+        if abs(close / previous_close - 1) > ratio + 0.03 or close > limit_price + 0.01:
+            return "unknown"
+        return "true" if close >= limit_price - 1e-8 else "false"
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return "unknown"
+
+
 def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: bool = True) -> dict:
     """Parse Tencent's same-session quote snapshot, including actual turnover amount."""
     symbol = _symbol(stock)
@@ -165,7 +190,8 @@ def fetch_current_quote(stock: dict, trade_date: str, *, http_get=None, require_
 
 
 def fetch_historical_rows(
-    stock: dict, trade_date: str, *, http_get=None, sessions: int = 7
+    stock: dict, trade_date: str, *, http_get=None, sessions: int = 7,
+    adjusted_fallback: bool = True,
 ) -> list[dict]:
     """Fetch a recent Tencent daily-bar window, including native turnover amount."""
     get = http_get or requests.get
@@ -196,7 +222,8 @@ def fetch_historical_rows(
     parsed_rows = []
     fallback_rows = []
     raw_target_rows = {}
-    for series_name in ("day", "qfqday", "hfqday"):
+    series_names = ("day", "qfqday", "hfqday") if adjusted_fallback else ("day",)
+    for series_name in series_names:
         raw_rows = node.get(series_name, []) or []
         raw_target_rows[series_name] = [
             row for row in raw_rows
@@ -507,6 +534,26 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                     except Exception as exc:
                         errors[code] = repr(exc)[:240]
 
+        # Derive the daily limit flag from the same unadjusted Tencent session series.
+        # The first rows of a very short history window may be an IPO/no-limit period;
+        # keep those explicitly false/unknown rather than fabricating a prior close.
+        for code, history_rows in history_by_code.items():
+            ordered_history = sorted(history_rows, key=lambda item: item.get("date", ""))
+            short_window = len(ordered_history) < 7
+            for index, history_row in enumerate(ordered_history):
+                if history_row.get("date") == trade_date:
+                    history_row["is_limit_up"] = _limit_up_flag(
+                        history_row,
+                        ordered_history[index - 1] if index else None,
+                        board,
+                        early_ipo_window=short_window and index < 5,
+                    )
+                    rows_by_code[code] = history_row
+                else:
+                    # The current universe does not prove historical ST/name status.
+                    # Historical flags are filled by the point-in-time backfill task.
+                    history_row["is_limit_up"] = "unknown"
+
         expected_codes = {stock["code"] for stock in stocks}
         valid_rows = [
             rows_by_code[code] for code in sorted(expected_codes)
@@ -572,6 +619,11 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                     continue
                 history_rows = list(date_rows_by_code.values())
                 history_target = daily_dir / f"{history_date}.csv"
+                if history_target.is_file():
+                    with history_target.open(newline="", encoding="utf-8-sig") as existing_stream:
+                        existing_fields = set(csv.DictReader(existing_stream).fieldnames or [])
+                    if "is_limit_up" in existing_fields:
+                        continue
                 history_persistence[history_date] = _atomic_publish(
                     history_target, history_rows, set(date_rows_by_code), history_date
                 )
