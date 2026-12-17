@@ -274,6 +274,11 @@ def run() -> dict:
             continue
         returns = (p[("close", d2day)] / p[("open", d1day)] - 1) * 100
         benchmark[day] = float(returns.replace([float("inf"), -float("inf")], pd.NA).dropna().mean()) if returns.notna().any() else None
+    daily_counts = events.groupby("signal_date").agg(
+        total_event_count=("code", "count"),
+        closed_limit_up_count=("closed_limit_up_d", "sum"),
+        failed_touch_count=("closed_limit_up_d", lambda values: int((values == 0).sum())),
+    ).reindex(calendar, fill_value=0).rename_axis("signal_date").reset_index()
     events["market_d1_open_to_d2_close_benchmark_pct"] = events["signal_date"].map(benchmark)
     events["d2_close_excess_vs_market_pct"] = (
         pd.to_numeric(events["d2_close_return_from_entry_pct"], errors="coerce")
@@ -308,10 +313,13 @@ def run() -> dict:
         out: Path = experiment["output_dir"]
         events.to_csv(out / "limit_up_event_panel.csv", index=False, encoding="utf-8-sig")
         closed.to_csv(out / "limit_up_closed_events.csv", index=False, encoding="utf-8-sig")
+        daily_counts.to_csv(out / "daily_limit_up_event_counts.csv", index=False, encoding="utf-8-sig")
         controls.to_csv(out / "limit_up_failed_touch_control.csv", index=False, encoding="utf-8-sig")
         summary = {
             "status": "SUCCEEDED", "date_range": [calendar[0], calendar[-1]],
             "market_trading_days": len(calendar), "source_audit": source_audit,
+            "daily_event_count_rows": int(len(daily_counts)),
+            "daily_limit_up_event_counts": daily_counts.to_dict("records"),
             "total_event_rows": int(len(events)), "closed_limit_up_events": int(len(closed)),
             "failed_touch_control_events": int(len(controls)),
             "closed_limit_up_metrics": _metric_pack(closed),
@@ -337,7 +345,7 @@ def run() -> dict:
         (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         write_artifact_manifest(experiment["experiment_id"], out, [
             "limit_up_event_panel.csv", "limit_up_closed_events.csv",
-            "limit_up_failed_touch_control.csv", "summary.json",
+            "limit_up_failed_touch_control.csv", "daily_limit_up_event_counts.csv", "summary.json",
         ])
         finalize_experiment(experiment, status="SUCCEEDED", metrics={
             "closed_limit_up_events": len(closed),
