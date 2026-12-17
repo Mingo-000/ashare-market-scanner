@@ -113,6 +113,19 @@ def _classify_event(history: pd.DataFrame, day: str, calendar: list[str], bars: 
         "d_close_position": (close - low) / (high - low) if high > low else 0.5,
         "d_upper_shadow_pct": (high - max(op, close)) / close * 100 if close else None,
         "d_volume": _finite(bar.get("volume")),
+        "d_volume_ratio_5d": (
+            _finite(bar.get("volume")) / (
+                sum(_finite(bars[calendar[k]].get("volume")) for k in range(max(0, i - 5), i))
+                / 5
+            )
+            if i >= 5 and all(
+                bars.get(calendar[k]) is not None
+                and _finite(bars[calendar[k]].get("volume")) is not None
+                for k in range(i - 5, i)
+            )
+            and sum(_finite(bars[calendar[k]].get("volume")) for k in range(i - 5, i)) > 0
+            and _finite(bar.get("volume")) is not None else None
+        ),
         "d_amount": _finite(bar.get("amount")),
         "d_turnover_rate": _finite(bar.get("turnover_rate", bar.get("turnover"))),
         "d_open": op, "d_high": high, "d_low": low, "d_close": close,
@@ -182,6 +195,18 @@ def _outcomes(history: pd.DataFrame, day: str, calendar: list[str], event: dict)
         "d2_limit_price_source": source,
     })
     return result
+
+
+def _add_feature_buckets(frame: pd.DataFrame, column: str) -> pd.DataFrame:
+    values = pd.to_numeric(frame[column], errors="coerce")
+    valid = values.notna()
+    result = pd.Series("MISSING", index=frame.index, dtype="object")
+    if int(valid.sum()) >= 5:
+        ranks = values.loc[valid].rank(method="first")
+        buckets = pd.qcut(ranks, q=min(5, int(valid.sum())), labels=False, duplicates="drop")
+        result.loc[valid] = buckets.map(lambda x: f"Q{int(x) + 1}").astype(str)
+    frame[column + "_bucket"] = result
+    return frame
 
 
 def _metric_pack(frame: pd.DataFrame) -> dict:
@@ -255,6 +280,10 @@ def run() -> dict:
         - pd.to_numeric(events["market_d1_open_to_d2_close_benchmark_pct"], errors="coerce")
     )
 
+    for feature in ("d_open_gap_pct", "d_amplitude_pct", "d_close_position",
+                    "d_volume_ratio_5d", "d_turnover_rate"):
+        events = _add_feature_buckets(events, feature)
+
     closed = events[events["closed_limit_up_d"].eq(1)].copy()
     controls = events[events["closed_limit_up_d"].eq(0)].copy()
     groups_summary = {}
@@ -288,6 +317,14 @@ def run() -> dict:
             "closed_limit_up_metrics": _metric_pack(closed),
             "failed_touch_control_metrics": _metric_pack(controls),
             "event_group_metrics": groups_summary,
+        "closed_event_feature_bucket_metrics": {
+            feature + "_bucket": {
+                str(key): _metric_pack(group)
+                for key, group in closed.groupby(feature + "_bucket", dropna=False)
+            }
+            for feature in ("d_open_gap_pct", "d_amplitude_pct", "d_close_position",
+                            "d_volume_ratio_5d", "d_turnover_rate")
+        },
             "d1_status_counts": events["d1_status"].value_counts().to_dict(),
             "d2_status_counts": events["d2_status"].value_counts().to_dict(),
             "limit_price_source_counts": events["limit_price_source_d"].value_counts().to_dict(),
