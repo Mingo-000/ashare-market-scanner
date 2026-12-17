@@ -10,9 +10,11 @@ on:
       - "ashare/research/replay/three_candidate_short_horizon.py"
       - "ashare/research/replay/three_candidate_full_market_baseline.py"
       - "ashare/research/replay/limit_up_event_study.py"
+      - "ashare/research/replay/r002_volume_ma_strategy.py"
       - "ashare/候选票与买卖记录统计.json"
       - "tests/unit/test_three_candidate_research.py"
       - "tests/unit/test_limit_up_event_study.py"
+      - "tests/unit/test_r002_volume_ma_strategy.py"
   workflow_dispatch:
     inputs:
       mode:
@@ -73,6 +75,7 @@ jobs:
         run: |
           python -m unittest tests.unit.test_three_candidate_research -v
           python -m unittest tests.unit.test_limit_up_event_study -v
+          python -m unittest tests.unit.test_r002_volume_ma_strategy -v
 
       - name: Run short-horizon, frozen baseline, and all-limit-up event research
         env:
@@ -82,9 +85,11 @@ jobs:
           python -m py_compile ashare/research/replay/three_candidate_short_horizon.py
           python -m py_compile ashare/research/replay/three_candidate_full_market_baseline.py
           python -m py_compile ashare/research/replay/limit_up_event_study.py
+          python -m py_compile ashare/research/replay/r002_volume_ma_strategy.py
           python -m ashare.research.replay.three_candidate_short_horizon
           python -m ashare.research.replay.three_candidate_full_market_baseline
           python -m ashare.research.replay.limit_up_event_study
+          python -m ashare.research.replay.r002_volume_ma_strategy
 
       - name: Upload research report artifact
         if: always()
