@@ -6,6 +6,7 @@ on:
       - feat/main-board-3y-daily-limit-up-20261217
       - main
       - fix/tencent-only-universe-backfill-20261217
+      - fix/baostock-single-session-backfill-20261217
   workflow_dispatch:
     inputs:
       confirm_overwrite:
