@@ -318,6 +318,14 @@ def run() -> dict:
         summary = {
             "status": "SUCCEEDED", "date_range": [calendar[0], calendar[-1]],
             "market_trading_days": len(calendar), "source_audit": source_audit,
+            "source_field_audit": {
+                field: {
+                    "present": field in market.columns,
+                    "non_null_rows": int(market[field].notna().sum()) if field in market.columns else 0,
+                }
+                for field in ("open", "high", "low", "close", "volume", "amount",
+                              "turnover_rate", "turnover", *LIMIT_FIELDS)
+            },
             "daily_event_count_rows": int(len(daily_counts)),
             "daily_limit_up_event_counts": daily_counts.to_dict("records"),
             "total_event_rows": int(len(events)), "closed_limit_up_events": int(len(closed)),
