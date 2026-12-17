@@ -87,7 +87,9 @@ def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict, dict]
             code = (item.get("code") or "").strip()
             name = (item.get("code_name") or "").strip()
             board = board_for(code)
-            if board and name:
+            if board:
+                if not name:
+                    raise RuntimeError(f"Point-in-time main-board member has empty name: {code} on {day}")
                 if code in by_board[board]:
                     raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
                 by_board[board][code] = name
