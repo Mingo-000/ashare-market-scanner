@@ -122,6 +122,8 @@ def _limit_up_flag(row: dict, previous_row: dict | None, board: str, *, early_ip
         else:
             ratio = 0.10
         limit_price = math.floor(previous_close * (1 + ratio) * 100 + 0.5 + 1e-9) / 100
+        if abs(close / previous_close - 1) > ratio + 0.03 or close > limit_price + 0.01:
+            return "unknown"
         return "true" if close >= limit_price - 1e-8 else "false"
     except (KeyError, TypeError, ValueError, OverflowError):
         return "unknown"
