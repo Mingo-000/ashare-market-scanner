@@ -186,6 +186,11 @@ def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
         limit_price = (prior * (Decimal("1") + ratio)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
+        change_ratio = abs(close / prior - Decimal("1"))
+        # A move beyond the permitted band usually indicates an ex-right reference
+        # price or source anomaly; do not force a false positive/negative label.
+        if change_ratio > ratio + Decimal("0.03") or close > limit_price + Decimal("0.01"):
+            return "unknown"
         return "true" if close >= limit_price else "false"
     except Exception:
         return "unknown"
