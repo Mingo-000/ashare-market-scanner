@@ -92,6 +92,7 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
             backfill._limit_up_value(row, "10.00", "2026-12-14", indexes), "false"
         )
         row["date"] = "2026-12-21"
+        row["close"] = "11.00"
         self.assertEqual(
             backfill._limit_up_value(row, "10.00", "2026-12-14", indexes), "true"
         )
