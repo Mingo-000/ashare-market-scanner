@@ -35,6 +35,12 @@ def _finite(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _flag(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
 def simulate_daily_exit(entry_price: float, entry_index: int,
                         bars: Sequence[Mapping[str, Any]], *,
                         policy: ExitPolicy, t_plus_one: bool = True) -> dict[str, Any]:
@@ -60,10 +66,11 @@ def simulate_daily_exit(entry_price: float, entry_index: int,
         if not isinstance(bar, Mapping):
             return {"status": "DATA_BLOCKED", "reason": "missing_exit_bar",
                     "policy": asdict(policy), "execution_is_proxy": True}
-        if flag(bar.get("is_delisted")) or status == "DELISTED":
+        status = str(bar.get("status") or bar.get("listing_status") or "").strip().upper()
+        if _flag(bar.get("is_delisted")) or status in {"DELISTED", "DELIST", "退市"}:
             return {"status": "SPECIAL_OUTCOME", "reason": "delisted_during_holding_period",
                     "policy": asdict(policy), "execution_is_proxy": True}
-        if flag(bar.get("corporate_action")):
+        if _flag(bar.get("corporate_action")) or _flag(bar.get("has_corporate_action")):
             return {"status": "DATA_BLOCKED", "reason": "corporate_action_review_required",
                     "policy": asdict(policy), "execution_is_proxy": True}
         high, low, close = (_finite(bar.get(k)) for k in ("high", "low", "close"))
