@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feat/main-board-3y-daily-limit-up-20261217
+      - main
+      - fix/tencent-only-universe-backfill-20261217
   workflow_dispatch:
     inputs:
       confirm_overwrite:
@@ -78,6 +80,7 @@ jobs:
       END_DATE: ${{ inputs.end_date || '2026-12-17' }}
       OVERWRITE_FROM: ${{ inputs.overwrite_from || '2026-06-01' }}
       TENCENT_BACKFILL_WORKERS: "8"
+      TENCENT_BAOSTOCK_UNIVERSE_WORKERS: "5"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:

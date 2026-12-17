@@ -49,6 +49,31 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
         self.assertIn("sz.000001", pools["2026-12-17"]["main_sz"])
         self.assertEqual(exclusions["2026-12-17"], [])
 
+    def test_point_in_time_pool_accepts_parallel_batched_results(self):
+        class Api:
+            def query_all_stock(self, day):
+                raise AssertionError("parallel results should avoid a second BaoStock query")
+
+        raw = {
+            "2026-12-17": {
+                "main_sh": {"sh.600000": "*ST样本"},
+                "main_sz": {"sz.000001": "平安银行"},
+            }
+        }
+        with patch.dict(backfill.BOARD_MINIMUMS, {"main_sh": 1, "main_sz": 1}), patch.object(
+            backfill, "suspensions_on", return_value={}
+        ):
+            pools, _, exclusions = backfill._point_in_time_pools(
+                Api(), ["2026-12-17"], raw_pools_by_day=raw
+            )
+        self.assertEqual(pools["2026-12-17"]["main_sh"]["sh.600000"], "*ST样本")
+        self.assertEqual(pools["2026-12-17"]["main_sz"]["sz.000001"], "平安银行")
+        self.assertEqual(exclusions["2026-12-17"], [])
+
+    def test_parallel_universe_worker_count_respects_host_slot_limit(self):
+        with self.assertRaises(ValueError):
+            backfill._fetch_point_in_time_pools_parallel([], workers=6)
+
     def test_limit_up_uses_main_board_and_st_price_limits(self):
         indexes = {"2026-12-16": 0, "2026-12-17": 1}
         row = {"date": "2026-12-17", "close": "11.00", "name": "普通股份"}
