@@ -104,3 +104,9 @@
 - 专项执行事实：`task-ledgers/active/<task-id>.md`，任务关闭后删除。
 
 同一事实只设一个权威正文；其他文档只保留必要摘要和链接。新增、移动或删除文档时同步更新`docs/README.md`。已完成的小任务不进入主台账堆积；过程通过Git、PR和Actions追溯。
+
+## 7. 暂停中的专项研究索引
+
+- **R001｜A/B形态模板相似度与账户级组合专项：PAUSED（2026-12-17）**。专项研究结论、关键验证结果、数据覆盖审计、未完成事项及恢复条件统一见`docs/ledgers/06_QUANT_RESEARCH.md`；完整实验过程与审计追溯见[专项台账](https://github.com/Mingo-000/ashare-market-scanner/blob/research/ab-template-similarity-portfolio/docs/task-ledgers/active/R001-ABSIM-20261216.md)。
+- 当前没有A/B策略配置通过验证门槛；测试集保持封存。专项代码和Workflow仍在隔离研究分支，未合并main、未发布策略。恢复研究须用户另行明确授权。
+
