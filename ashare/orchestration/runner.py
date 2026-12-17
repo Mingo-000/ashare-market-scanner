@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
         "market-context-1530", "market-constituents-baseline",
         "market-constituents-weekly", "auction-pool", "auction",
         "market-kline-1440", "historical-backfill", "afternoon-1440", "daily-close-analysis", "auction-analysis",
-        "opening-0945", "opening-0945-analysis",
+        "opening-0945", "opening-0945-analysis", "tencent-main-board-backfill",
     ))
     parser.add_argument("--trade-date", default=None)
     parser.add_argument("--board", default=None, choices=("main_sh", "main_sz", "chinext", "star"))
@@ -97,6 +97,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.task == "historical-backfill":
         from ashare.orchestration.historical_backfill import main as task_main
         return task_main()
+
+    if args.task == "tencent-main-board-backfill":
+        from ashare.collectors.tencent_main_board_backfill import run
+        result = run()
+        print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+        return 0 if result.get("status") == "PASS" else 2
 
     raise SystemExit(f"Unsupported task: {args.task}")
 
