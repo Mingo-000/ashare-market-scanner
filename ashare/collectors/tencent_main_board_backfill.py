@@ -143,7 +143,7 @@ def _fetch_code_history(code: str, name: str, end_day: str, start_day: str, fetc
 
 def _is_st_name(name: str) -> bool:
     normalized = (name or "").strip().upper().replace(" ", "")
-    return "ST" in normalized or normalized.startswith("退")
+    return "ST" in normalized
 
 
 def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
@@ -171,7 +171,13 @@ def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
     try:
         prior = Decimal(str(previous_close))
         close = Decimal(str(row["close"]))
-        ratio = Decimal("0.05") if _is_st_name(row.get("name", "")) else Decimal("0.10")
+        is_st = _is_st_name(row.get("name", ""))
+        # Main-board ST limits changed from 5% to 10% effective 2026-07-06.
+        ratio = (
+            Decimal("0.05")
+            if is_st and day < "2026-07-06"
+            else Decimal("0.10")
+        )
         limit_price = (prior * (Decimal("1") + ratio)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
@@ -313,6 +319,10 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
                 previous_close = row["close"]
                 continue
             row = dict(row)
+            code_board = board_for(code)
+            point_name = pools.get(row["date"], {}).get(code_board, {}).get(code)
+            if point_name:
+                row["name"] = point_name
             row["is_limit_up"] = _limit_up_value(
                 row, previous_close, ipo_dates.get(code, ""), trade_day_index
             )
