@@ -194,8 +194,12 @@ def _publish_snapshot(target: Path, rows: list[dict], expected_codes: set[str],
             reader = csv.DictReader(stream)
             existing_fields = set(reader.fieldnames or [])
             existing_rows = list(reader)
-        if "is_limit_up" in existing_fields and all(
-            item.get("is_limit_up") in {"true", "false", "unknown"} for item in existing_rows
+        existing_codes = {item.get("code", "") for item in existing_rows}
+        if (
+            "is_limit_up" in existing_fields
+            and len(existing_rows) == len(expected_codes)
+            and existing_codes == expected_codes
+            and all(item.get("is_limit_up") in {"true", "false", "unknown"} for item in existing_rows)
         ):
             return {
                 "path": str(target), "sha256": _sha256(target),
@@ -257,7 +261,8 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
     try:
-        trade_dates = _trade_dates(api, start.isoformat(), end.isoformat())
+        calendar_dates = _trade_dates(api, (start - timedelta(days=30)).isoformat(), end.isoformat())
+        trade_dates = [day for day in calendar_dates if start.isoformat() <= day <= end.isoformat()]
         if not trade_dates:
             raise RuntimeError("No trading dates in requested period")
         pools, _ = _point_in_time_pools(api, trade_dates)
@@ -289,7 +294,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
             if index % 100 == 0:
                 print(f"Tencent history progress {index}/{len(all_codes)}", flush=True)
 
-    trade_day_index = {day: index for index, day in enumerate(trade_dates)}
+    trade_day_index = {day: index for index, day in enumerate(calendar_dates)}
     rows_by_code_date = {}
     for code, rows in histories.items():
         previous_close = None
