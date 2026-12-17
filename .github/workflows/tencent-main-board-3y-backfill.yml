@@ -1,9 +1,10 @@
-name: "Tencent main-board three-year daily backfill"
+name: "BaoStock main-board three-year daily backfill"
 
 on:
   push:
     branches:
       - feat/main-board-3y-daily-limit-up-20261217
+      - feat/baostock-main-board-3y-backfill-20261218
       - main
       - fix/tencent-only-universe-backfill-20261217
       - fix/baostock-single-session-backfill-20261217
@@ -34,7 +35,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tencent-main-board-three-year-backfill
+  group: baostock-main-board-three-year-backfill
   cancel-in-progress: false
 
 jobs:
@@ -61,7 +62,7 @@ jobs:
       - name: Compile and run focused offline tests
         run: |
           set -euo pipefail
-          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/baostock_main_board_backfill.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
 
   backfill:
@@ -80,7 +81,7 @@ jobs:
       START_DATE: ${{ inputs.start_date || '2023-12-18' }}
       END_DATE: ${{ inputs.end_date || '2026-12-17' }}
       OVERWRITE_FROM: ${{ inputs.overwrite_from || '2026-06-01' }}
-      TENCENT_BACKFILL_WORKERS: "8"
+      BAOSTOCK_BACKFILL_WORKERS: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
@@ -105,8 +106,8 @@ jobs:
           PY
           python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
-      - name: Execute point-in-time Tencent main-board backfill
-        run: python -m ashare.collectors.tencent_main_board_backfill
+      - name: Execute point-in-time BaoStock main-board backfill
+        run: python -m ashare.collectors.baostock_main_board_backfill
       - name: Verify full coverage and backup receipts
         run: |
           set -euo pipefail
@@ -114,7 +115,7 @@ jobs:
           import json, os
           from pathlib import Path
           from ashare.storage.paths import results_root
-          report_path = results_root("tencent-main-board-backfill") / (
+          report_path = results_root("baostock-main-board-backfill") / (
               f"tencent_main_board_{os.environ['START_DATE']}_{os.environ['END_DATE']}.json"
           )
           report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -133,5 +134,13 @@ jobs:
               "data_root": os.environ["ASHARE_DATA_ROOT"],
           }, ensure_ascii=False, indent=2))
           if report.get("status") != "PASS":
-              raise SystemExit("Three-year Tencent main-board backfill did not reach full coverage")
+              raise SystemExit("Three-year BaoStock main-board backfill did not reach full coverage")
           PY
+      - name: Upload complete BaoStock audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baostock-main-board-backfill-${{ github.run_id }}
+          path: ${{ env.ASHARE_RESULTS_ROOT }}/baostock-main-board-backfill/*.json
+          if-no-files-found: warn
+          retention-days: 30
