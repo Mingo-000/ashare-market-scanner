@@ -139,6 +139,11 @@ def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
             ipo = date.fromisoformat(ipo_date)
             ipo_text = ipo.isoformat()
             ipo_index = trade_day_index.get(ipo_text)
+            if ipo_index is None:
+                later_sessions = [
+                    index for session, index in trade_day_index.items() if session >= ipo_text
+                ]
+                ipo_index = min(later_sessions) if later_sessions else None
             day_index = trade_day_index.get(day)
             if ipo_index is not None and day_index is not None:
                 no_limit_sessions = 5 if ipo >= date(2023, 4, 10) else 1
