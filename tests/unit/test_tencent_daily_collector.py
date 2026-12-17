@@ -21,6 +21,14 @@ class TencentDailyCollectorTests(unittest.TestCase):
         self.assertEqual(
             collector._limit_up_flag(st_row, previous, "main_sh"), "true"
         )
+        post_reform_st = {"close": "10.50", "name": "*ST风险", "date": "2026-12-17"}
+        self.assertEqual(
+            collector._limit_up_flag(post_reform_st, previous, "main_sh"), "false"
+        )
+        post_reform_limit = {"close": "11.00", "name": "*ST风险", "date": "2026-12-17"}
+        self.assertEqual(
+            collector._limit_up_flag(post_reform_limit, previous, "main_sh"), "true"
+        )
         growth_row = {"close": "12.00", "name": "创业板样本"}
         self.assertEqual(
             collector._limit_up_flag(growth_row, previous, "chinext"), "true"
