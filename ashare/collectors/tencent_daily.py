@@ -114,8 +114,13 @@ def _limit_up_flag(row: dict, previous_row: dict | None, board: str, *, early_ip
         previous_close = float(previous_row["close"])
         close = float(row["close"])
         name = str(row.get("name", "")).strip().upper()
-        is_st = "ST" in name or name.startswith("退")
-        ratio = 0.05 if is_st else (0.20 if board in ("chinext", "star") else 0.10)
+        is_st = "ST" in name
+        if board in ("chinext", "star"):
+            ratio = 0.20
+        elif is_st and str(row.get("date", "")) < "2026-07-06":
+            ratio = 0.05
+        else:
+            ratio = 0.10
         limit_price = math.floor(previous_close * (1 + ratio) * 100 + 0.5 + 1e-9) / 100
         return "true" if close >= limit_price - 1e-8 else "false"
     except (KeyError, TypeError, ValueError, OverflowError):
