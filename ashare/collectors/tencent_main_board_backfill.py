@@ -102,7 +102,7 @@ def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
     return pools, names
 
 
-def _fetch_code_history(code: str, name: str, end_day: str, fetcher) -> list[dict]:
+def _fetch_code_history(code: str, name: str, end_day: str, start_day: str, fetcher) -> list[dict]:
     stock = {"code": code, "name": name}
     # Two overlapping 640-session windows cover the requested three-year span.
     second_end = (date.fromisoformat(end_day) - timedelta(days=640)).isoformat()
@@ -122,7 +122,12 @@ def _fetch_code_history(code: str, name: str, end_day: str, fetcher) -> list[dic
                 if attempt == 0:
                     time.sleep(0.3)
         if last_error:
-            errors.append({"code": code, "through": target, "error": last_error})
+            # A security listed after the requested start may legitimately have no
+            # bars in the older window. Date/board coverage below remains the
+            # authoritative check for any missing historical sessions.
+            earliest = min(rows) if rows else ""
+            if not (target == second_end and earliest and earliest >= start_day):
+                errors.append({"code": code, "through": target, "error": last_error})
     return sorted(rows.values(), key=lambda row: row["date"]), errors
 
 
@@ -257,7 +262,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     fetch_errors = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
-            executor.submit(_fetch_code_history, code, canonical_names[code], end.isoformat(), fetcher): code
+            executor.submit(_fetch_code_history, code, canonical_names[code], end.isoformat(), start.isoformat(), fetcher): code
             for code in all_codes
         }
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
