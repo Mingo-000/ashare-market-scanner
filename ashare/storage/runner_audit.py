@@ -441,6 +441,13 @@ def main() -> int:
     with output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
+    from ashare.storage.audit import record_audit_event
+    record_audit_event(
+        "runner.storage_audit.completed",
+        details={"run_id": run_id, "report_path": str(output),
+                 "report_sha256": __import__("hashlib").sha256(output.read_bytes()).hexdigest(),
+                 "deletions_performed": 0, "services_changed": 0},
+    )
     code = report["code_snapshots"]
     inode = code["inode_audit"]
     summary = {
