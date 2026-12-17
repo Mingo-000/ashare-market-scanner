@@ -17,3 +17,8 @@ Historical BaoStock `query_all_stock(day=...)` calls now run sequentially throug
 ## Execution authorization
 
 This commit intentionally carries the workflow marker `[run-main-board-3y-backfill]` to start the production rerun after the single-session fix is merged. A successful workflow must report PASS, zero fetch/persistence errors, and complete date/board coverage before the rerun is considered complete.
+
+
+## Trigger
+
+Production rerun trigger commit: `[run-main-board-3y-backfill]`.
