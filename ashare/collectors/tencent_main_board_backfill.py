@@ -360,6 +360,12 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         "overwrite_from": overwrite.isoformat(),
         "status": "IN_PROGRESS", "date_board_results": [],
     }
+    # Keep one BaoStock session alive for the entire point-in-time universe
+    # query. The prior multi-process strategy opened several independent SDK
+    # sessions; in production the BaoStock gateway intermittently returned
+    # "user not logged in" while those sessions were active. Querying each
+    # historical date serially through the already-authenticated session avoids
+    # cross-process session state and preserves exact dated membership.
     login, slot = login_with_slot(api)
     if login.error_code != "0":
         raise RuntimeError("BaoStock login failed: " + login.error_msg)
@@ -369,19 +375,9 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         if not trade_dates:
             raise RuntimeError("No trading dates in requested period")
         ipo_dates = _stock_metadata(api)
+        pools, _, suspension_exclusions = _point_in_time_pools(api, calendar_dates)
     finally:
         logout_with_slot(api, slot)
-
-    if use_parallel_universe:
-        universe_workers = int(os.getenv("TENCENT_BAOSTOCK_UNIVERSE_WORKERS", "5"))
-        raw_pools_by_day = _fetch_point_in_time_pools_parallel(
-            calendar_dates, workers=universe_workers
-        )
-        pools, _, suspension_exclusions = _point_in_time_pools(
-            api, calendar_dates, raw_pools_by_day=raw_pools_by_day
-        )
-    else:
-        pools, _, suspension_exclusions = _point_in_time_pools(api, calendar_dates)
 
     all_codes = sorted({code for day in trade_dates for board in BOARDS for code in pools[day][board]})
     canonical_names = {
