@@ -284,7 +284,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         trade_dates = [day for day in calendar_dates if start.isoformat() <= day <= end.isoformat()]
         if not trade_dates:
             raise RuntimeError("No trading dates in requested period")
-        pools, _, suspension_exclusions = _point_in_time_pools(api, trade_dates)
+        pools, _, suspension_exclusions = _point_in_time_pools(api, calendar_dates)
         ipo_dates = _stock_metadata(api)
     finally:
         logout_with_slot(api, slot)
