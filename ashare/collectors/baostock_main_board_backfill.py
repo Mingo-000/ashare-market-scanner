@@ -485,7 +485,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     })
     report_root = results_root("baostock-main-board-backfill")
     report_root.mkdir(parents=True, exist_ok=True)
-    report_path = report_root / f"tencent_main_board_{start.isoformat()}_{end.isoformat()}.json"
+    report_path = report_root / f"baostock_main_board_{start.isoformat()}_{end.isoformat()}.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     report["report_path"] = str(report_path)
     print(json.dumps({k: v for k, v in report.items() if k != "date_board_results"}, ensure_ascii=False, indent=2))
@@ -497,7 +497,7 @@ if __name__ == "__main__":
         os.getenv("START_DATE", START_DATE),
         os.getenv("END_DATE", END_DATE),
         os.getenv("OVERWRITE_FROM", OVERWRITE_FROM),
-        workers=int(os.getenv("TENCENT_BACKFILL_WORKERS", str(MAX_WORKERS))),
+        workers=int(os.getenv("BAOSTOCK_BACKFILL_WORKERS", str(MAX_WORKERS))),
     )
     if outcome["status"] != "PASS":
         raise SystemExit("BaoStock main-board three-year backfill incomplete")

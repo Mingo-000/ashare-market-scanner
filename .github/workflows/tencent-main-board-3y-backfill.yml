@@ -104,7 +104,7 @@ jobs:
           if end > datetime.date(2026, 12, 17):
               raise SystemExit("This task is capped at 2026-12-17")
           PY
-          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
+          python -m py_compile ashare/collectors/baostock_main_board_backfill.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
           python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
       - name: Execute point-in-time BaoStock main-board backfill
         run: python -m ashare.collectors.baostock_main_board_backfill
@@ -116,7 +116,7 @@ jobs:
           from pathlib import Path
           from ashare.storage.paths import results_root
           report_path = results_root("baostock-main-board-backfill") / (
-              f"tencent_main_board_{os.environ['START_DATE']}_{os.environ['END_DATE']}.json"
+              f"baostock_main_board_{os.environ['START_DATE']}_{os.environ['END_DATE']}.json"
           )
           report = json.loads(report_path.read_text(encoding="utf-8"))
           print(json.dumps({
