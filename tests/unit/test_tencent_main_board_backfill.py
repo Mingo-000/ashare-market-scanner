@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ashare.collectors import tencent_main_board_backfill as backfill
+from ashare.collectors import baostock_main_board_backfill as backfill
 
 
 class TencentMainBoardBackfillTests(unittest.TestCase):
@@ -73,6 +73,36 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
     def test_parallel_universe_worker_count_respects_host_slot_limit(self):
         with self.assertRaises(ValueError):
             backfill._fetch_point_in_time_pools_parallel([], workers=6)
+
+    def test_baostock_history_query_uses_unadjusted_daily_bars_and_preserves_amount(self):
+        class Query:
+            fields = ["date", "code", "open", "high", "low", "close", "volume", "amount"]
+            error_code = "0"
+            error_msg = ""
+            def __init__(self):
+                self.rows = [
+                    ["2023-12-15", "sh.600000", "9", "10", "8", "9.5", "1000", "9500"],
+                    ["2023-12-18", "sh.600000", "9.5", "10", "9", "10", "1200", "11800"],
+                ]
+                self.index = -1
+            def next(self):
+                self.index += 1
+                return self.index < len(self.rows)
+            def get_row_data(self):
+                return self.rows[self.index]
+        class Api:
+            def query_history_k_data_plus(self, code, fields, **kwargs):
+                self.args = (code, fields, kwargs)
+                return Query()
+        api = Api()
+        rows, error = backfill._fetch_baostock_code_history(
+            api, "sh.600000", "浦发银行", "2023-12-18", "2026-12-17"
+        )
+        self.assertIsNone(error)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["amount"], "11800")
+        self.assertEqual(api.args[2]["adjustflag"], "3")
+        self.assertEqual(api.args[2]["frequency"], "d")
 
     def test_limit_up_uses_main_board_and_st_price_limits(self):
         indexes = {"2026-12-16": 0, "2026-12-17": 1}
