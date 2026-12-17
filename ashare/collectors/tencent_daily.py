@@ -26,7 +26,7 @@ from ashare.storage.paths import data_root, results_root, universe_data_root
 BJ = timezone(timedelta(hours=8))
 BOARDS = ("main_sh", "main_sz", "chinext", "star")
 MINIMUMS = {"main_sh": 1000, "main_sz": 900, "chinext": 900, "star": 400}
-CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount"]
+CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "is_limit_up"]
 PRICE_FIELDS = ("open", "high", "low", "close")
 NUMERIC_FIELDS = PRICE_FIELDS + ("volume", "amount")
 MAX_REQUESTS_PER_STOCK = 2
@@ -102,6 +102,24 @@ def _valid_row(row: dict, trade_date: str, code: str) -> bool:
         and prices[2] <= min(prices[0], prices[3])
         and prices[1] >= prices[2]
     )
+
+
+def _limit_up_flag(row: dict, previous_row: dict | None, board: str, *, early_ipo_window: bool = False) -> str:
+    """Return a conservative close-at-upper-limit flag; unknown when reference is unavailable."""
+    if early_ipo_window:
+        return "false"
+    if previous_row is None:
+        return "unknown"
+    try:
+        previous_close = float(previous_row["close"])
+        close = float(row["close"])
+        name = str(row.get("name", "")).strip().upper()
+        is_st = "ST" in name or name.startswith("退")
+        ratio = 0.05 if is_st else (0.20 if board in ("chinext", "star") else 0.10)
+        limit_price = math.floor(previous_close * (1 + ratio) * 100 + 0.5 + 1e-9) / 100
+        return "true" if close >= limit_price - 1e-8 else "false"
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return "unknown"
 
 
 def parse_quote_text(text: str, stock: dict, trade_date: str, *, require_close: bool = True) -> dict:
@@ -506,6 +524,22 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                         errors.pop(code, None)
                     except Exception as exc:
                         errors[code] = repr(exc)[:240]
+
+        # Derive the daily limit flag from the same unadjusted Tencent session series.
+        # The first rows of a very short history window may be an IPO/no-limit period;
+        # keep those explicitly false/unknown rather than fabricating a prior close.
+        for code, history_rows in history_by_code.items():
+            ordered_history = sorted(history_rows, key=lambda item: item.get("date", ""))
+            short_window = len(ordered_history) < 7
+            for index, history_row in enumerate(ordered_history):
+                history_row["is_limit_up"] = _limit_up_flag(
+                    history_row,
+                    ordered_history[index - 1] if index else None,
+                    board,
+                    early_ipo_window=short_window and index < 5,
+                )
+                if history_row.get("date") == trade_date:
+                    rows_by_code[code] = history_row
 
         expected_codes = {stock["code"] for stock in stocks}
         valid_rows = [
