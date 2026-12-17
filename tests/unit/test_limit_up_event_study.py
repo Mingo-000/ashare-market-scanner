@@ -10,7 +10,7 @@ class LimitUpEventStudyTests(unittest.TestCase):
         self.calendar = ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04"]
         self.bars = {
             "2026-06-01": pd.Series({"open": 10.0, "high": 10.0, "low": 9.5, "close": 10.0, "name": "普通股", "volume": 100}),
-            "2026-06-02": pd.Series({"open": 10.0, "high": 11.0, "low": 10.0, "close": 11.0, "name": "普通股", "volume": 200}),
+            "2026-06-02": pd.Series({"open": 10.0, "high": 11.0, "low": 10.0, "close": 10.9, "name": "普通股", "volume": 200}),
             "2026-06-03": pd.Series({"open": 11.1, "high": 11.8, "low": 10.9, "close": 11.5, "name": "普通股", "volume": 250}),
             "2026-06-04": pd.Series({"open": 11.4, "high": 11.6, "low": 11.0, "close": 11.2, "name": "普通股", "volume": 180}),
         }
