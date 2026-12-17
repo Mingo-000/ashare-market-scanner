@@ -122,7 +122,9 @@ def _fetch_code_history(code: str, name: str, end_day: str, start_day: str, fetc
         last_error = None
         for attempt in range(2):
             try:
-                batch = fetcher(stock, target, sessions=WINDOW_SESSIONS)
+                batch = fetcher(
+                    stock, target, sessions=WINDOW_SESSIONS, adjusted_fallback=False
+                )
                 for row in batch:
                     rows[row["date"]] = row
                 last_error = None
