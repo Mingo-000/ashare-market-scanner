@@ -188,7 +188,8 @@ def fetch_current_quote(stock: dict, trade_date: str, *, http_get=None, require_
 
 
 def fetch_historical_rows(
-    stock: dict, trade_date: str, *, http_get=None, sessions: int = 7
+    stock: dict, trade_date: str, *, http_get=None, sessions: int = 7,
+    adjusted_fallback: bool = True,
 ) -> list[dict]:
     """Fetch a recent Tencent daily-bar window, including native turnover amount."""
     get = http_get or requests.get
@@ -219,7 +220,8 @@ def fetch_historical_rows(
     parsed_rows = []
     fallback_rows = []
     raw_target_rows = {}
-    for series_name in ("day", "qfqday", "hfqday"):
+    series_names = ("day", "qfqday", "hfqday") if adjusted_fallback else ("day",)
+    for series_name in series_names:
         raw_rows = node.get(series_name, []) or []
         raw_target_rows[series_name] = [
             row for row in raw_rows
