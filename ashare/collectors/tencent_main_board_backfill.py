@@ -18,6 +18,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 from ashare.collectors.tencent_daily import fetch_historical_rows
+from ashare.collectors.preparation.suspension_calendar import suspensions_on
 from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
 from ashare.storage.paths import data_root, results_root
 
@@ -75,6 +76,7 @@ def _stock_metadata(api) -> dict[str, str]:
 def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
     pools = {}
     names = {}
+    suspension_exclusions = {}
     for index, day in enumerate(trade_dates, 1):
         query = api.query_all_stock(day=day)
         if query.error_code != "0":
@@ -90,6 +92,14 @@ def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
                     raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
                 by_board[board][code] = name
                 names.setdefault(code, name)
+        suspended = suspensions_on(day)
+        excluded_today = []
+        for board in BOARDS:
+            for code in list(by_board[board]):
+                if code in suspended:
+                    excluded_today.append(code)
+                    del by_board[board][code]
+        suspension_exclusions[day] = sorted(excluded_today)
         for board, minimum in BOARD_MINIMUMS.items():
             if len(by_board[board]) < minimum:
                 raise RuntimeError(
@@ -99,7 +109,7 @@ def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
         pools[day] = by_board
         if index % 50 == 0:
             print(f"Point-in-time universe progress {index}/{len(trade_dates)}", flush=True)
-    return pools, names
+    return pools, names, suspension_exclusions
 
 
 def _fetch_code_history(code: str, name: str, end_day: str, start_day: str, fetcher) -> list[dict]:
@@ -265,7 +275,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         trade_dates = [day for day in calendar_dates if start.isoformat() <= day <= end.isoformat()]
         if not trade_dates:
             raise RuntimeError("No trading dates in requested period")
-        pools, _ = _point_in_time_pools(api, trade_dates)
+        pools, _, suspension_exclusions = _point_in_time_pools(api, trade_dates)
         ipo_dates = _stock_metadata(api)
     finally:
         logout_with_slot(api, slot)
@@ -349,6 +359,8 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     report.update({
         "trade_dates": trade_dates, "trade_date_count": len(trade_dates),
         "unique_stock_count": len(all_codes), "fetched_stock_count": len(histories),
+        "verified_suspension_exclusions": sum(len(items) for items in suspension_exclusions.values()),
+        "suspension_exclusions_by_date": suspension_exclusions,
         "fetch_error_count": len(fetch_errors), "fetch_error_sample": fetch_errors[:100],
         "persistence_error_count": len(persistence_errors),
         "persistence_error_sample": persistence_errors[:50],
