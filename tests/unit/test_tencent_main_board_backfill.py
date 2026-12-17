@@ -67,6 +67,17 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
         )
         self.assertEqual(backfill._limit_up_value(row, None, "", indexes), "unknown")
 
+    def test_first_delisting_consolidation_session_has_no_limit(self):
+        row = {"date": "2026-12-17", "close": "20.00", "name": "退市某某"}
+        self.assertEqual(
+            backfill._limit_up_value(row, "10.00", "", {}, previous_name="某某股份"),
+            "false",
+        )
+        self.assertEqual(
+            backfill._limit_up_value(row, "10.00", "", {}, previous_name="退市某某"),
+            "true",
+        )
+
     def test_ipo_no_limit_sessions_are_false(self):
         indexes = {
             "2026-12-14": 0, "2026-12-15": 1, "2026-12-16": 2,
