@@ -112,10 +112,10 @@ def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict, dict]
     return pools, names, suspension_exclusions
 
 
-def _fetch_code_history(code: str, name: str, end_day: str, start_day: str, fetcher) -> list[dict]:
+def _fetch_code_history(code: str, name: str, end_day: str, second_end: str,
+                       start_day: str, fetcher) -> list[dict]:
     stock = {"code": code, "name": name}
     # Two overlapping 640-session windows cover the requested three-year span.
-    second_end = (date.fromisoformat(end_day) - timedelta(days=640)).isoformat()
     rows = {}
     errors = []
     for target in (end_day, second_end):
@@ -300,8 +300,12 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     histories = {}
     fetch_errors = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        second_end = calendar_dates[max(0, len(calendar_dates) - WINDOW_SESSIONS + 40)]
         futures = {
-            executor.submit(_fetch_code_history, code, canonical_names[code], end.isoformat(), start.isoformat(), fetcher): code
+            executor.submit(
+                _fetch_code_history, code, canonical_names[code], end.isoformat(),
+                second_end, start.isoformat(), fetcher
+            ): code
             for code in all_codes
         }
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
