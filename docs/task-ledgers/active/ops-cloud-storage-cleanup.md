@@ -4,11 +4,11 @@
 - 任务名称：腾讯云资产治理、审计留存与COS接入
 - 负责区域：08 研发与系统运维
 - 负责人对话：08区域研发子对话（本专项分支）
-- 状态：DEV（现有GitHub凭据及Variables已配置；待非写入式Bucket连通检查、测试和正式资产迁移）
+- 状态：代码接入与非写入式连通验证已完成；正式资产迁移、对象读写验证及运行快照归档仍待实施
 - 开始时间（北京时间）：2026-12-17
 - main基线SHA：b6845cb333c11ca4da773b4774021b3568374d8c
 - 开发分支：ops/cloud-storage-cleanup
-- PR：待创建
+- PR：待创建（分支相对main存在5个提交差异，合并前需处理基线分叉）
 - COS Bucket：ashare-research-archive-1550066518（用户于2026-12-17确认）
 - 涉及文件/资产：ashare/storage/**、tests/**、requirements-cloud.txt、docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md、腾讯云COS桶、云服务器资产根目录
 
@@ -83,7 +83,7 @@
 - 关闭日期：未关闭
 
 ## 7. 关闭检查
-- [ ] 用户批准合并
+- [x] 用户批准合并（2026-12-17）
 - [ ] 已核对main最终SHA和实际变更
 - [ ] 已完成适用测试，未执行项明确标注
 - [ ] 已更新对应领域台账
