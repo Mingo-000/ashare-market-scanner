@@ -37,7 +37,7 @@ class LimitUpEventStudyTests(unittest.TestCase):
         self.assertEqual(result["d2_date"], "2026-06-04")
         self.assertEqual(result["d2_status"], "BAR_AVAILABLE")
         self.assertIsNotNone(result["d2_close_return_from_entry_pct"])
-        self.assertIn("d3_date", result)  # D+3 is not a primary label and is not emitted.
+        self.assertNotIn("d3_date", result)  # D+3 is not a primary label.
 
 
 if __name__ == "__main__":
