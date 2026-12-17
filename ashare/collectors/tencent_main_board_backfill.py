@@ -73,7 +73,7 @@ def _stock_metadata(api) -> dict[str, str]:
     }
 
 
-def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
+def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict, dict]:
     pools = {}
     names = {}
     suspension_exclusions = {}
@@ -260,7 +260,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     overwrite = date.fromisoformat(overwrite_from)
-    if start > end or overwrite > end or workers < 1 or workers > 16:
+    if start > end or overwrite < start or overwrite > end or workers < 1 or workers > 16:
         raise ValueError("Invalid date range, overwrite boundary, or worker count")
     if api is None:
         import baostock as api
