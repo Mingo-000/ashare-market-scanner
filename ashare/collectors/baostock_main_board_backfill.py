@@ -6,6 +6,7 @@ OHLCV/amount. Complete snapshots are backed up and atomically replaced; incomple
 """
 from __future__ import annotations
 
+import concurrent.futures
 import csv
 import hashlib
 import json
