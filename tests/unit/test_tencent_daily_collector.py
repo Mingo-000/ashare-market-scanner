@@ -96,6 +96,21 @@ class TencentDailyCollectorTests(unittest.TestCase):
                 stock, "2026-12-11", http_get=lambda *args, **kwargs: FakeResponse()
             )
 
+    def test_strict_unadjusted_history_does_not_mix_qfq_rows(self):
+        class FakeResponse:
+            text = 'kline_day={"data":{"sz000001":{"day":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"]],"qfqday":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"],["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
+
+            def raise_for_status(self):
+                return None
+
+        rows = collector.fetch_historical_rows(
+            {"code": "sz.000001", "name": "平安银行"},
+            "2026-12-11",
+            http_get=lambda *args, **kwargs: FakeResponse(),
+            adjusted_fallback=False,
+        )
+        self.assertEqual(rows[-1]["date"], "2026-12-10")
+
     def test_historical_parser_falls_back_when_unadjusted_series_omits_target(self):
         class FakeResponse:
             text = 'kline_day={"data":{"sz301611":{"day":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"]],"qfqday":[["2026-12-10","10","10.2","10.5","9.8","1000","0","1.2","10200"],["2026-12-11","10","10.2","10.5","9.8","1000","0","1.2","10200"]]}}};'
