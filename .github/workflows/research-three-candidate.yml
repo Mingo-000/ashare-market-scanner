@@ -74,7 +74,7 @@ jobs:
           python -m unittest tests.unit.test_three_candidate_research -v
           python -m unittest tests.unit.test_limit_up_event_study -v
 
-      - name: Run short-horizon outcome research
+      - name: Run short-horizon, frozen baseline, and all-limit-up event research
         env:
           RESEARCH_MODE: ${{ inputs.mode || 'all' }}
         run: |
