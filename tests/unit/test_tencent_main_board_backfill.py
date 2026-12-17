@@ -14,6 +14,41 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
         self.assertIsNone(backfill.board_for("sh.688001"))
         self.assertIsNone(backfill.board_for("sz.300001"))
 
+    def test_point_in_time_pool_includes_st_and_only_main_boards(self):
+        class Query:
+            fields = ["code", "code_name"]
+            error_code = "0"
+            error_msg = ""
+
+            def __init__(self):
+                self.rows = [
+                    {"code": "sh.600000", "code_name": "*ST样本"},
+                    {"code": "sz.000001", "code_name": "平安银行"},
+                    {"code": "sh.688001", "code_name": "科创板样本"},
+                    {"code": "sz.300001", "code_name": "创业板样本"},
+                ]
+                self.index = -1
+
+            def next(self):
+                self.index += 1
+                return self.index < len(self.rows)
+
+            def get_row_data(self):
+                row = self.rows[self.index]
+                return [row[field] for field in self.fields]
+
+        class Api:
+            def query_all_stock(self, day):
+                return Query()
+
+        with patch.dict(backfill.BOARD_MINIMUMS, {"main_sh": 1, "main_sz": 1}), patch.object(
+            backfill, "suspensions_on", return_value={}
+        ):
+            pools, _, exclusions = backfill._point_in_time_pools(Api(), ["2026-12-17"])
+        self.assertEqual(pools["2026-12-17"]["main_sh"]["sh.600000"], "*ST样本")
+        self.assertIn("sz.000001", pools["2026-12-17"]["main_sz"])
+        self.assertEqual(exclusions["2026-12-17"], [])
+
     def test_limit_up_uses_main_board_and_st_price_limits(self):
         indexes = {"2026-12-16": 0, "2026-12-17": 1}
         row = {"date": "2026-12-17", "close": "11.00", "name": "普通股份"}
