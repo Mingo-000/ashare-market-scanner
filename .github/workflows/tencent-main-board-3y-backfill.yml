@@ -40,8 +40,29 @@ jobs:
     with:
       code_ref: ${{ github.ref }}
 
-  backfill:
+  validate:
     needs: [bootstrap]
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 30
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Compile and run focused offline tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/collectors/tencent_daily.py ashare/collectors/tencent_main_board_backfill.py ashare/orchestration/runner.py
+          python -m unittest tests.unit.test_tencent_daily_collector tests.unit.test_tencent_main_board_backfill -v
+
+  backfill:
+    needs: [bootstrap, validate]
     if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-main-board-3y-backfill]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_overwrite) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 180
@@ -101,6 +122,8 @@ jobs:
               "published_date_board_count": report.get("published_date_board_count"),
               "incomplete_date_board_count": report.get("incomplete_date_board_count"),
               "overwritten_date_board_count": report.get("overwritten_date_board_count"),
+              "legacy_schema_migration_count": report.get("legacy_schema_migration_count"),
+              "verified_suspension_exclusions": report.get("verified_suspension_exclusions"),
               "fetch_error_count": report.get("fetch_error_count"),
               "persistence_error_count": report.get("persistence_error_count"),
               "report_path": str(report_path),
