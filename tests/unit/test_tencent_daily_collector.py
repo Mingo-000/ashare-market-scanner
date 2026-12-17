@@ -11,6 +11,28 @@ from ashare.collectors import tencent_daily as collector
 
 
 class TencentDailyCollectorTests(unittest.TestCase):
+    def test_limit_up_flag_uses_board_and_st_limit_rules(self):
+        previous = {"close": "10.00"}
+        main_row = {"close": "11.00", "name": "普通股份"}
+        self.assertEqual(
+            collector._limit_up_flag(main_row, previous, "main_sh"), "true"
+        )
+        st_row = {"close": "10.50", "name": "*ST风险"}
+        self.assertEqual(
+            collector._limit_up_flag(st_row, previous, "main_sh"), "true"
+        )
+        growth_row = {"close": "12.00", "name": "创业板样本"}
+        self.assertEqual(
+            collector._limit_up_flag(growth_row, previous, "chinext"), "true"
+        )
+        self.assertEqual(
+            collector._limit_up_flag(main_row, None, "main_sh"), "unknown"
+        )
+        self.assertEqual(
+            collector._limit_up_flag(main_row, previous, "main_sh", early_ipo_window=True),
+            "unknown",
+        )
+
     def test_symbol_mapping(self):
         self.assertEqual(collector._symbol({"code": "sh.600000"}), "sh600000")
         self.assertEqual(collector._symbol({"code": "sz.300001"}), "sz300001")
