@@ -6,6 +6,7 @@ on:
       - feat/main-board-3y-daily-limit-up-20261217
       - main
       - fix/tencent-only-universe-backfill-20261217
+      - fix/baostock-single-session-backfill-20261217
   workflow_dispatch:
     inputs:
       confirm_overwrite:
@@ -67,7 +68,7 @@ jobs:
     needs: [bootstrap, validate]
     if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-main-board-3y-backfill]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_overwrite) }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -80,7 +81,6 @@ jobs:
       END_DATE: ${{ inputs.end_date || '2026-12-17' }}
       OVERWRITE_FROM: ${{ inputs.overwrite_from || '2026-06-01' }}
       TENCENT_BACKFILL_WORKERS: "8"
-      TENCENT_BAOSTOCK_UNIVERSE_WORKERS: "5"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
     defaults:
