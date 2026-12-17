@@ -8,7 +8,7 @@
 - 开始时间（北京时间）：2026-12-17
 - main基线SHA：b6845cb333c11ca4da773b4774021b3568374d8c
 - 开发分支：ops/cloud-storage-cleanup
-- PR：https://github.com/Mingo-000/ashare-market-scanner/pull/63（已合并后更新）
+- PR：https://github.com/Mingo-000/ashare-market-scanner/pull/63（已合并）
 - COS Bucket：ashare-research-archive-1550066518（用户于2026-12-17确认）
 - 涉及文件/资产：ashare/storage/**、tests/**、requirements-cloud.txt、docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md、腾讯云COS桶、云服务器资产根目录
 
@@ -75,7 +75,7 @@
 
 ## 6. 最终结论
 - 最终状态：代码接入与HeadBucket连通验证完成；正式迁移阶段未开始
-- 合并PR / Merge SHA：PR #63；合并SHA以GitHub最终回执为准
+- 合并PR / Merge SHA：PR #63；Merge SHA：5a781926cfd0b140a77c27252c4d005e8c047ff2
 - 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新；已兼容仓库现有COS_SECRET_ID/COS_SECRET_KEY名称
 - 测试与验收证据：COS SDK安装与HeadBucket非写入式请求成功（Run 49940783257，attempt 2）；对象上传/下载、SHA-256回读、正式迁移及本地单元测试尚未验收
 - 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（已在专项分支更新）
