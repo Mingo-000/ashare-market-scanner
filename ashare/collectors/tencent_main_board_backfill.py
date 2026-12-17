@@ -1,0 +1,350 @@
+"""Three-year Tencent daily history backfill for the Shanghai/Shenzhen main boards.
+
+Membership is point-in-time (BaoStock query_all_stock(day=...)); OHLCV/amount
+are fetched only from Tencent newfqkline. Existing complete snapshots are backed
+up and replaced atomically. Incomplete date/board snapshots are never published.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import csv
+import hashlib
+import json
+import os
+import tempfile
+import time
+from datetime import date, datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+
+from ashare.collectors.tencent_daily import fetch_historical_rows
+from ashare.providers.baostock_concurrency import login_with_slot, logout_with_slot
+from ashare.storage.paths import data_root, results_root
+
+BOARDS = ("main_sh", "main_sz")
+BOARD_MINIMUMS = {"main_sh": 900, "main_sz": 800}
+CSV_FIELDS = ["date", "code", "name", "open", "high", "low", "close", "volume", "amount", "is_limit_up"]
+DATA_FIELDS = ("open", "high", "low", "close", "volume", "amount")
+START_DATE = "2023-12-18"
+END_DATE = "2026-12-17"
+OVERWRITE_FROM = "2026-06-01"
+MAX_WORKERS = 8
+WINDOW_SESSIONS = 640
+BJ_OFFSET = timedelta(hours=8)
+
+
+def board_for(code: str) -> str | None:
+    if code.startswith(("sh.60",)) and len(code) == 9:
+        return "main_sh"
+    if code.startswith("sz.00") and len(code) == 9:
+        return "main_sz"
+    return None
+
+
+def _read_query(query) -> list[dict]:
+    rows = []
+    while query.next():
+        rows.append(dict(zip(query.fields, query.get_row_data())))
+    if query.error_code != "0":
+        raise RuntimeError(query.error_msg)
+    return rows
+
+
+def _trade_dates(api, start: str, end: str) -> list[str]:
+    query = api.query_trade_dates(start_date=start, end_date=end)
+    if query.error_code != "0":
+        raise RuntimeError("BaoStock trade calendar failed: " + query.error_msg)
+    rows = _read_query(query)
+    return sorted(row["calendar_date"] for row in rows if row.get("is_trading_day") == "1")
+
+
+def _stock_metadata(api) -> dict[str, str]:
+    query = api.query_stock_basic()
+    if query.error_code != "0":
+        raise RuntimeError("BaoStock stock-basic query failed: " + query.error_msg)
+    required = {"code", "ipoDate"}
+    missing = required.difference(query.fields)
+    if missing:
+        raise RuntimeError("BaoStock stock-basic schema missing: " + ",".join(sorted(missing)))
+    return {
+        row["code"].strip(): row.get("ipoDate", "").strip()
+        for row in _read_query(query) if row.get("code")
+    }
+
+
+def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict]:
+    pools = {}
+    names = {}
+    for index, day in enumerate(trade_dates, 1):
+        query = api.query_all_stock(day=day)
+        if query.error_code != "0":
+            raise RuntimeError(f"BaoStock point-in-time universe failed for {day}: {query.error_msg}")
+        rows = _read_query(query)
+        by_board = {board: {} for board in BOARDS}
+        for item in rows:
+            code = (item.get("code") or "").strip()
+            name = (item.get("code_name") or "").strip()
+            board = board_for(code)
+            if board and name:
+                if code in by_board[board]:
+                    raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
+                by_board[board][code] = name
+                names.setdefault(code, name)
+        for board, minimum in BOARD_MINIMUMS.items():
+            if len(by_board[board]) < minimum:
+                raise RuntimeError(
+                    f"Point-in-time {board} pool too small on {day}: "
+                    f"{len(by_board[board])} < {minimum}"
+                )
+        pools[day] = by_board
+        if index % 50 == 0:
+            print(f"Point-in-time universe progress {index}/{len(trade_dates)}", flush=True)
+    return pools, names
+
+
+def _fetch_code_history(code: str, name: str, end_day: str, fetcher) -> list[dict]:
+    stock = {"code": code, "name": name}
+    # Two overlapping 640-session windows cover the requested three-year span.
+    second_end = (date.fromisoformat(end_day) - timedelta(days=640)).isoformat()
+    rows = {}
+    errors = []
+    for target in (end_day, second_end):
+        last_error = None
+        for attempt in range(2):
+            try:
+                batch = fetcher(stock, target, sessions=WINDOW_SESSIONS)
+                for row in batch:
+                    rows[row["date"]] = row
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = repr(exc)
+                if attempt == 0:
+                    time.sleep(0.3)
+        if last_error:
+            errors.append({"code": code, "through": target, "error": last_error})
+    return sorted(rows.values(), key=lambda row: row["date"]), errors
+
+
+def _is_st_name(name: str) -> bool:
+    normalized = (name or "").strip().upper().replace(" ", "")
+    return "ST" in normalized or normalized.startswith("退")
+
+
+def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
+                    trade_day_index: dict[str, int]) -> str:
+    day = row["date"]
+    if ipo_date:
+        try:
+            ipo = date.fromisoformat(ipo_date)
+            ipo_text = ipo.isoformat()
+            ipo_index = trade_day_index.get(ipo_text)
+            day_index = trade_day_index.get(day)
+            if ipo_index is not None and day_index is not None:
+                no_limit_sessions = 5 if ipo >= date(2023, 4, 10) else 1
+                if ipo_index <= day_index < ipo_index + no_limit_sessions:
+                    return "false"
+        except ValueError:
+            pass
+    if not previous_close:
+        return "unknown"
+    try:
+        prior = Decimal(str(previous_close))
+        close = Decimal(str(row["close"]))
+        ratio = Decimal("0.05") if _is_st_name(row.get("name", "")) else Decimal("0.10")
+        limit_price = (prior * (Decimal("1") + ratio)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        return "true" if close >= limit_price else "false"
+    except Exception:
+        return "unknown"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _publish_snapshot(target: Path, rows: list[dict], expected_codes: set[str]) -> dict:
+    by_code = {row["code"]: row for row in rows}
+    if len(by_code) != len(rows) or set(by_code) != expected_codes:
+        raise RuntimeError("Refusing incomplete or duplicate Tencent main-board snapshot")
+    for row in rows:
+        if any(not str(row.get(field, "")).strip() for field in DATA_FIELDS):
+            raise RuntimeError(f"Refusing row with missing required field: {row.get('code')}")
+        if row.get("is_limit_up") not in {"true", "false", "unknown"}:
+            raise RuntimeError(f"Invalid is_limit_up value for {row.get('code')}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    old_sha = _sha256(target) if target.is_file() else None
+    if target.is_file():
+        backup_dir = target.parent / ".versions"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup = backup_dir / f"{target.stem}.{datetime.now().strftime('%Y%m%dT%H%M%S%f')}.csv"
+        backup.write_bytes(target.read_bytes())
+        if _sha256(backup) != old_sha:
+            raise RuntimeError("Existing snapshot backup SHA256 mismatch")
+    fd, temp_name = tempfile.mkstemp(prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent)
+    staged = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(sorted(rows, key=lambda item: item["code"]))
+            stream.flush()
+            os.fsync(stream.fileno())
+        with staged.open(newline="", encoding="utf-8-sig") as stream:
+            check = list(csv.DictReader(stream))
+        if len(check) != len(expected_codes) or {row["code"] for row in check} != expected_codes:
+            raise RuntimeError("Staged snapshot read-back validation failed")
+        os.replace(staged, target)
+    except Exception:
+        staged.unlink(missing_ok=True)
+        raise
+    return {
+        "path": str(target), "sha256": _sha256(target),
+        "previous_sha256": old_sha, "backup_path": str(backup) if backup else None,
+        "backup_sha256": _sha256(backup) if backup else None, "rows": len(rows),
+    }
+
+
+def run(start_date: str = START_DATE, end_date: str = END_DATE,
+        overwrite_from: str = OVERWRITE_FROM, *, api=None, fetcher=None,
+        workers: int = MAX_WORKERS) -> dict:
+    start = date.fromisoformat(start_date)
+    end = date.fromisoformat(end_date)
+    overwrite = date.fromisoformat(overwrite_from)
+    if start > end or overwrite > end or workers < 1 or workers > 16:
+        raise ValueError("Invalid date range, overwrite boundary, or worker count")
+    if api is None:
+        import baostock as api
+    fetcher = fetcher or fetch_historical_rows
+    report = {
+        "dataset": "Tencent main-board three-year daily bars",
+        "source": "Tencent newfqkline",
+        "membership_source": "BaoStock query_all_stock(day=trade_date)",
+        "start_date": start.isoformat(), "end_date": end.isoformat(),
+        "overwrite_from": overwrite.isoformat(),
+        "status": "IN_PROGRESS", "date_board_results": [],
+    }
+    login, slot = login_with_slot(api)
+    if login.error_code != "0":
+        raise RuntimeError("BaoStock login failed: " + login.error_msg)
+    try:
+        trade_dates = _trade_dates(api, start.isoformat(), end.isoformat())
+        if not trade_dates:
+            raise RuntimeError("No trading dates in requested period")
+        pools, _ = _point_in_time_pools(api, trade_dates)
+        ipo_dates = _stock_metadata(api)
+    finally:
+        logout_with_slot(api, slot)
+
+    all_codes = sorted({code for day in trade_dates for board in BOARDS for code in pools[day][board]})
+    canonical_names = {
+        code: next(pools[day][board][code] for day in reversed(trade_dates)
+                   for board in BOARDS if code in pools[day][board])
+        for code in all_codes
+    }
+    histories = {}
+    fetch_errors = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {
+            executor.submit(_fetch_code_history, code, canonical_names[code], end.isoformat(), fetcher): code
+            for code in all_codes
+        }
+        for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
+            code = futures[future]
+            try:
+                histories[code], errors = future.result()
+                fetch_errors.extend(errors)
+            except Exception as exc:
+                fetch_errors.append({"code": code, "error": repr(exc)})
+                histories[code] = []
+            if index % 100 == 0:
+                print(f"Tencent history progress {index}/{len(all_codes)}", flush=True)
+
+    trade_day_index = {day: index for index, day in enumerate(trade_dates)}
+    rows_by_code_date = {}
+    for code, rows in histories.items():
+        previous_close = None
+        for row in rows:
+            if row["date"] < start.isoformat() or row["date"] > end.isoformat():
+                previous_close = row["close"]
+                continue
+            row = dict(row)
+            row["is_limit_up"] = _limit_up_value(
+                row, previous_close, ipo_dates.get(code, ""), trade_day_index
+            )
+            rows_by_code_date[(code, row["date"])] = row
+            previous_close = row["close"]
+
+    date_results = []
+    persistence_errors = []
+    for day_index, day in enumerate(trade_dates, 1):
+        for board in BOARDS:
+            expected = pools[day][board]
+            rows = []
+            missing = []
+            for code, name in expected.items():
+                row = rows_by_code_date.get((code, day))
+                if row is None:
+                    missing.append(code)
+                    continue
+                rows.append({**row, "name": name})
+            result = {
+                "date": day, "board": board, "expected": len(expected),
+                "received": len(rows), "missing_count": len(missing),
+                "coverage": round(len(rows) / len(expected), 6) if expected else 1.0,
+                "published": False,
+            }
+            if not missing:
+                target = data_root() / "boards" / board / "daily" / f"{day}.csv"
+                try:
+                    result["persistence"] = _publish_snapshot(target, rows, set(expected))
+                    result["published"] = True
+                except Exception as exc:
+                    persistence_errors.append({"date": day, "board": board, "error": repr(exc)})
+                    result["persistence_error"] = repr(exc)
+            else:
+                result["missing_codes_sample"] = missing[:50]
+            date_results.append(result)
+        if day_index % 50 == 0:
+            print(f"Snapshot publication progress {day_index}/{len(trade_dates)}", flush=True)
+
+    incomplete = [item for item in date_results if not item["published"]]
+    report.update({
+        "trade_dates": trade_dates, "trade_date_count": len(trade_dates),
+        "unique_stock_count": len(all_codes), "fetched_stock_count": len(histories),
+        "fetch_error_count": len(fetch_errors), "fetch_error_sample": fetch_errors[:100],
+        "persistence_error_count": len(persistence_errors),
+        "persistence_error_sample": persistence_errors[:50],
+        "published_date_board_count": sum(item["published"] for item in date_results),
+        "incomplete_date_board_count": len(incomplete),
+        "overwritten_date_board_count": sum(
+            1 for item in date_results if item["published"] and item["date"] >= overwrite.isoformat()
+            and item.get("persistence", {}).get("previous_sha256")
+        ),
+        "date_board_results": date_results,
+        "status": "PASS" if not fetch_errors and not persistence_errors and not incomplete else "PARTIAL",
+    })
+    report_root = results_root("tencent-main-board-backfill")
+    report_root.mkdir(parents=True, exist_ok=True)
+    report_path = report_root / f"tencent_main_board_{start.isoformat()}_{end.isoformat()}.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    report["report_path"] = str(report_path)
+    print(json.dumps({k: v for k, v in report.items() if k != "date_board_results"}, ensure_ascii=False, indent=2))
+    return report
+
+
+if __name__ == "__main__":
+    outcome = run(
+        os.getenv("START_DATE", START_DATE),
+        os.getenv("END_DATE", END_DATE),
+        os.getenv("OVERWRITE_FROM", OVERWRITE_FROM),
+        workers=int(os.getenv("TENCENT_BACKFILL_WORKERS", str(MAX_WORKERS))),
+    )
+    if outcome["status"] != "PASS":
+        raise SystemExit("Tencent main-board three-year backfill incomplete")
