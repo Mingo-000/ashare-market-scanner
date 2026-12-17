@@ -30,3 +30,17 @@
 ## 4. 技术索引
 
 `RESEARCH_LAYER_ARCHITECTURE.md`；`STRATEGY_PERFORMANCE_FEEDBACK.md`；实现位于`ashare/research/`。
+
+## 5. R001｜A/B形态模板相似度与账户级组合专项（暂停）
+
+- **状态：PAUSED（2026-12-17，用户明确要求暂停研究）**。本状态表示停止继续研究，不代表策略通过、研究完成或可进入实盘。
+- 专项台账（完整研究设计、代码/数据口径、执行记录、验证结果、审计结果和未完成事项）：[R001专项台账](https://github.com/Mingo-000/ashare-market-scanner/blob/research/ab-template-similarity-portfolio/docs/task-ledgers/active/R001-ABSIM-20261216.md)。
+- 专项分支：[research/ab-template-similarity-portfolio](https://github.com/Mingo-000/ashare-market-scanner/tree/research/ab-template-similarity-portfolio)。暂停时HEAD：`52c1708f3900a072a30a5ed021ec1754439a1fc3`。专项代码、测试和Workflow未合并main；未创建PR，未发布策略。
+- 云端完整研究运行：[49710372963](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49710372963)，专项9项单测通过，执行A/B各120个账户级验证场景；无A/B配置通过预设全部门槛，无冻结配置。
+- 验证集账户结果：A、B正收益场景均为0；全部门槛通过场景均为0。A交易数最多场景71笔、总收益-10.79%、账户最大回撤-12.04%、PF 0.529；B交易数最多场景116笔、总收益-27.89%、账户最大回撤-31.12%、PF 0.287。活跃场景中收益最高的A/B场景分别仅2笔、6笔平仓，样本量不足，不能选为配置。
+- 匹配对照结果：A在阈值0.55、持有2/3日的相对差异为正，但候选平均收益仍为负；B在阈值0.55、持有1/8/10日的相对差异为负。验证集已消耗，不再用于新一轮调参。
+- 数据覆盖审计：[49720651088](https://github.com/Mingo-000/ashare-market-scanner/actions/runs/49720651088)成功。四板块规范日线仅覆盖2026-06-01至2026-12-14，共134个交易日；没有股票达到500个交易日历史。静态股票池仅含code/name/board，无历史生效日期，不能证明point-in-time成分，幸存者偏差无法排除。
+- 独立测试区间2026-11-06至2026-12-14保持封存，未运行；鼎阳科技11-23 holdout案例在当前数据集中未找到。
+- 研究判断：当前样本不足以证明A/B形态的长期稳健性；两类均未达到正收益与组合验收门槛。继续在已消耗验证集上微调存在过拟合风险，因此暂停。
+- 恢复研究前置条件：补齐至少3–5年可审计日线和带生效日期的历史股票池/退市样本；建立新的未消耗时间切分；扩展多案例模板并预先冻结统计及账户验收门槛。恢复须用户另行明确授权。
+
