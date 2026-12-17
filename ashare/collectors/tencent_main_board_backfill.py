@@ -178,7 +178,8 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _publish_snapshot(target: Path, rows: list[dict], expected_codes: set[str]) -> dict:
+def _publish_snapshot(target: Path, rows: list[dict], expected_codes: set[str],
+                      *, overwrite_existing: bool = True) -> dict:
     by_code = {row["code"]: row for row in rows}
     if len(by_code) != len(rows) or set(by_code) != expected_codes:
         raise RuntimeError("Refusing incomplete or duplicate Tencent main-board snapshot")
@@ -188,6 +189,18 @@ def _publish_snapshot(target: Path, rows: list[dict], expected_codes: set[str]) 
         if row.get("is_limit_up") not in {"true", "false", "unknown"}:
             raise RuntimeError(f"Invalid is_limit_up value for {row.get('code')}")
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_file() and not overwrite_existing:
+        with target.open(newline="", encoding="utf-8-sig") as stream:
+            reader = csv.DictReader(stream)
+            existing_fields = set(reader.fieldnames or [])
+            existing_rows = list(reader)
+        if "is_limit_up" in existing_fields and all(
+            item.get("is_limit_up") in {"true", "false", "unknown"} for item in existing_rows
+        ):
+            return {
+                "path": str(target), "sha256": _sha256(target),
+                "preserved_existing": True, "rows": len(existing_rows),
+            }
     backup = None
     old_sha = _sha256(target) if target.is_file() else None
     if target.is_file():
@@ -313,7 +326,10 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
             if not missing:
                 target = data_root() / "boards" / board / "daily" / f"{day}.csv"
                 try:
-                    result["persistence"] = _publish_snapshot(target, rows, set(expected))
+                    result["persistence"] = _publish_snapshot(
+                        target, rows, set(expected),
+                        overwrite_existing=day >= overwrite.isoformat(),
+                    )
                     result["published"] = True
                 except Exception as exc:
                     persistence_errors.append({"date": day, "board": board, "error": repr(exc)})
@@ -336,6 +352,11 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         "overwritten_date_board_count": sum(
             1 for item in date_results if item["published"] and item["date"] >= overwrite.isoformat()
             and item.get("persistence", {}).get("previous_sha256")
+        ),
+        "legacy_schema_migration_count": sum(
+            1 for item in date_results if item["published"]
+            and item.get("persistence", {}).get("previous_sha256")
+            and item["date"] < overwrite.isoformat()
         ),
         "date_board_results": date_results,
         "status": "PASS" if not fetch_errors and not persistence_errors and not incomplete else "PARTIAL",
