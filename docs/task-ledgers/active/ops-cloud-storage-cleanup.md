@@ -8,7 +8,7 @@
 - 开始时间（北京时间）：2026-12-17
 - main基线SHA：b6845cb333c11ca4da773b4774021b3568374d8c
 - 开发分支：ops/cloud-storage-cleanup
-- PR：待创建（分支相对main存在5个提交差异，合并前需处理基线分叉）
+- PR：待创建；分支相对main存在分叉，合并前需协调最新main基线
 - COS Bucket：ashare-research-archive-1550066518（用户于2026-12-17确认）
 - 涉及文件/资产：ashare/storage/**、tests/**、requirements-cloud.txt、docs/CLOUD_STORAGE_AND_RUNNER_POLICY.md、腾讯云COS桶、云服务器资产根目录
 
@@ -74,12 +74,12 @@
 - 2026-12-17：COS适配器凭据变量名兼容修正提交：a877197da31a808ff685696e87fa2da2f8500627。
 
 ## 6. 最终结论
-- 最终状态：进行中
-- 合并PR / Merge SHA：未创建
+- 最终状态：代码接入与HeadBucket连通验证完成；正式迁移阶段未开始
+- 合并PR / Merge SHA：待创建与合并
 - 实际变更：COS SDK适配器、审计事件写入/可选COS复制、Runner审计事件接入、单元测试初稿、COS依赖及云存储规范更新；已兼容仓库现有COS_SECRET_ID/COS_SECRET_KEY名称
-- 测试与验收证据：尚未执行；当前只有代码静态核对
-- 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（合并前不更新）
-- 未解决事项：触发并通过COS非写入式Bucket连通检查、本地测试与CI、审计复制验证、正式资产清单及批量迁移程序（08）
+- 测试与验收证据：COS SDK安装与HeadBucket非写入式请求成功（Run 49940783257，attempt 2）；对象上传/下载、SHA-256回读、正式迁移及本地单元测试尚未验收
+- 对应领域台账最终更新位置：docs/ledgers/08_ENGINEERING_OPS.md（已在专项分支更新）
+- 未解决事项：COS对象读写与回读校验、审计复制验证、正式资产清单及批量迁移程序；程序代码快照单独归档至COS的审计与实现
 - 关闭日期：未关闭
 
 ## 7. 关闭检查
@@ -91,4 +91,8 @@
 - [ ] 已删除本临时小台账
 - [ ] 已清理临时分支（保留PR、Commit、Run审计证据）
 - 2026-12-17：首次由main入口触发COS非写入式连通检查，Run ID：49932603489。Runner接单、专项分支检出、COS SDK安装均成功；失败发生于HeadBucket。日志未输出HTTP状态码和COS错误码，尚不能据此判定密钥或CAM策略问题；未执行任何COS写入。
-- 2026-12-17：main入口工作流增加安全异常诊断，捕获CosServiceError并输出HTTP状态码、COS错误码/描述、RequestId、TraceId及资源位置，不输出密钥或请求头。提交：756c24c2ec56ac1a01060407a2e85907707f563a。下一步需重新手动运行该main工作流，依据错误码修正CAM授权或配置；当前COS连通仍未通过。
+- 2026-12-17：main入口工作流增加安全异常诊断，捕获CosServiceError并输出HTTP状态码、COS错误码/描述、RequestId、TraceId及资源位置，不输出密钥或请求头。提交：756c24c2ec56ac1a01060407a2e85907707f563a。
+- 2026-12-17：按COS自助诊断提示补充CAM Bucket访问权限后，COS Connection Check工作流Run ID 49940783257、attempt 2成功。触发入口为main的workflow_dispatch，触发者Mingo-000；代码从ops/cloud-storage-cleanup检出；执行Runner为/opt/actions-runner。COS SDK安装成功，HeadBucket返回成功，日志确认COS_CREDENTIALS_PRESENT=true、COS_BUCKET_ACCESS=verified、Bucket与Region匹配。未上传对象，未验证GetObject/PutObject/下载回读及SHA-256。
+- 2026-12-17：已确认GitHub Secrets为COS_SECRET_ID/COS_SECRET_KEY，CAM子用户ashare-cos-backup已关联AshareCOSArchiveAccess；Repository Variables为ASHARE_COS_BUCKET、ASHARE_COS_REGION、ASHARE_AUDIT_COS_ENABLED。密钥明文未读取或写入日志。
+- 2026-12-17：资产清理历史边界按云存储规范记录：GitHub data分支旧原始数据副本及旧清单已按用户授权清理；data分支保留采集工具和说明，reports分支继续承担报告归档。用户确认原始数据已上传云端，但本专项没有重新核验云端对象完整性，不能将其表述为本次COS迁移成果。Runner安装目录、_work/_tool/externals、现有pyc及pip缓存未擅自删除；未知资产默认保护。
+- 2026-12-17：用户提出将程序运行代码快照单独归档至COS。确定为后续独立阶段：先识别快照生成机制及快照单元结构，再实现快照归档/校验/恢复流程；不改变业务程序运行位置，不将运行缓存和临时目录混入快照；暂不视为已实现或已上传。
