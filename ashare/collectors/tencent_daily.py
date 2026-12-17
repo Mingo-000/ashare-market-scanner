@@ -107,7 +107,7 @@ def _valid_row(row: dict, trade_date: str, code: str) -> bool:
 def _limit_up_flag(row: dict, previous_row: dict | None, board: str, *, early_ipo_window: bool = False) -> str:
     """Return a conservative close-at-upper-limit flag; unknown when reference is unavailable."""
     if early_ipo_window:
-        return "false"
+        return "unknown"
     if previous_row is None:
         return "unknown"
     try:
