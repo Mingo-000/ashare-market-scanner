@@ -10,6 +10,7 @@ import concurrent.futures
 import csv
 import hashlib
 import json
+import multiprocessing
 import os
 import tempfile
 import time
@@ -73,26 +74,99 @@ def _stock_metadata(api) -> dict[str, str]:
     }
 
 
-def _point_in_time_pools(api, trade_dates: list[str]) -> tuple[dict, dict, dict]:
+def _query_all_stock_chunk(days: list[str]) -> dict[str, dict[str, dict[str, str]]]:
+    """Fetch a disjoint set of BaoStock historical universes in one isolated session."""
+    import baostock as bs
+
+    login, slot = login_with_slot(bs)
+    if login.error_code != "0":
+        raise RuntimeError("BaoStock worker login failed: " + login.error_msg)
+    result: dict[str, dict[str, dict[str, str]]] = {}
+    try:
+        for day in days:
+            query = bs.query_all_stock(day=day)
+            if query.error_code != "0":
+                raise RuntimeError(
+                    f"BaoStock point-in-time universe failed for {day}: {query.error_msg}"
+                )
+            by_board = {board: {} for board in BOARDS}
+            for item in _read_query(query):
+                code = (item.get("code") or "").strip()
+                name = (item.get("code_name") or "").strip()
+                board = board_for(code)
+                if not board:
+                    continue
+                if not name:
+                    raise RuntimeError(
+                        f"Point-in-time main-board member has empty name: {code} on {day}"
+                    )
+                if code in by_board[board]:
+                    raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
+                by_board[board][code] = name
+            result[day] = by_board
+    finally:
+        logout_with_slot(bs, slot)
+    return result
+
+
+def _fetch_point_in_time_pools_parallel(
+    trade_dates: list[str], workers: int = 5
+) -> dict[str, dict[str, dict[str, str]]]:
+    """Query dated BaoStock universes concurrently, respecting the five-session host limit."""
+    if workers < 1 or workers > 5:
+        raise ValueError("BaoStock universe workers must be between 1 and 5")
+    chunks = [trade_dates[index::workers] for index in range(workers)]
+    chunks = [chunk for chunk in chunks if chunk]
+    merged: dict[str, dict[str, dict[str, str]]] = {}
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=len(chunks),
+        mp_context=multiprocessing.get_context("spawn"),
+    ) as executor:
+        futures = [executor.submit(_query_all_stock_chunk, chunk) for chunk in chunks]
+        for future in concurrent.futures.as_completed(futures):
+            batch = future.result()
+            overlap = set(merged).intersection(batch)
+            if overlap:
+                raise RuntimeError("Duplicate BaoStock date batches: " + ",".join(sorted(overlap)))
+            merged.update(batch)
+    if set(merged) != set(trade_dates):
+        missing = sorted(set(trade_dates).difference(merged))
+        raise RuntimeError("BaoStock historical universe dates missing: " + ",".join(missing[:20]))
+    return merged
+
+
+def _point_in_time_pools(
+    api, trade_dates: list[str],
+    raw_pools_by_day: dict[str, dict[str, dict[str, str]]] | None = None,
+) -> tuple[dict, dict, dict]:
     pools = {}
     names = {}
     suspension_exclusions = {}
     for index, day in enumerate(trade_dates, 1):
-        query = api.query_all_stock(day=day)
-        if query.error_code != "0":
-            raise RuntimeError(f"BaoStock point-in-time universe failed for {day}: {query.error_msg}")
-        rows = _read_query(query)
-        by_board = {board: {} for board in BOARDS}
-        for item in rows:
-            code = (item.get("code") or "").strip()
-            name = (item.get("code_name") or "").strip()
-            board = board_for(code)
-            if board:
-                if not name:
-                    raise RuntimeError(f"Point-in-time main-board member has empty name: {code} on {day}")
-                if code in by_board[board]:
-                    raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
-                by_board[board][code] = name
+        if raw_pools_by_day is None:
+            query = api.query_all_stock(day=day)
+            if query.error_code != "0":
+                raise RuntimeError(f"BaoStock point-in-time universe failed for {day}: {query.error_msg}")
+            rows = _read_query(query)
+            by_board = {board: {} for board in BOARDS}
+            for item in rows:
+                code = (item.get("code") or "").strip()
+                name = (item.get("code_name") or "").strip()
+                board = board_for(code)
+                if board:
+                    if not name:
+                        raise RuntimeError(f"Point-in-time main-board member has empty name: {code} on {day}")
+                    if code in by_board[board]:
+                        raise RuntimeError(f"Duplicate point-in-time member {code} on {day}")
+                    by_board[board][code] = name
+        else:
+            if day not in raw_pools_by_day:
+                raise RuntimeError(f"Missing parallel BaoStock universe result for {day}")
+            by_board = {
+                board: dict(raw_pools_by_day[day].get(board, {})) for board in BOARDS
+            }
+        for board in BOARDS:
+            for code, name in by_board[board].items():
                 names.setdefault(code, name)
         suspended = suspensions_on(day)
         excluded_today = []
@@ -274,6 +348,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     overwrite = date.fromisoformat(overwrite_from)
     if start > end or overwrite < start or overwrite > end or workers < 1 or workers > 16:
         raise ValueError("Invalid date range, overwrite boundary, or worker count")
+    use_parallel_universe = api is None
     if api is None:
         import baostock as api
     fetcher = fetcher or fetch_historical_rows
@@ -293,10 +368,20 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         trade_dates = [day for day in calendar_dates if start.isoformat() <= day <= end.isoformat()]
         if not trade_dates:
             raise RuntimeError("No trading dates in requested period")
-        pools, _, suspension_exclusions = _point_in_time_pools(api, calendar_dates)
         ipo_dates = _stock_metadata(api)
     finally:
         logout_with_slot(api, slot)
+
+    if use_parallel_universe:
+        universe_workers = int(os.getenv("TENCENT_BAOSTOCK_UNIVERSE_WORKERS", "5"))
+        raw_pools_by_day = _fetch_point_in_time_pools_parallel(
+            calendar_dates, workers=universe_workers
+        )
+        pools, _, suspension_exclusions = _point_in_time_pools(
+            api, calendar_dates, raw_pools_by_day=raw_pools_by_day
+        )
+    else:
+        pools, _, suspension_exclusions = _point_in_time_pools(api, calendar_dates)
 
     all_codes = sorted({code for day in trade_dates for board in BOARDS for code in pools[day][board]})
     canonical_names = {
