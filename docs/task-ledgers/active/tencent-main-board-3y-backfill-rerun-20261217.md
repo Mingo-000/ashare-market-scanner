@@ -12,8 +12,8 @@
 
 ## Runtime change
 
-Historical BaoStock `query_all_stock(day=...)` calls are now distributed over up to five isolated sessions. This uses the existing host-wide five-connection semaphore and preserves per-date membership, ST names, suspension exclusions, and minimum-universe checks. The previous serial implementation did not finish within the 180-minute workflow limit.
+Historical BaoStock `query_all_stock(day=...)` calls now run sequentially through one authenticated BaoStock session. The previous five-process approach intermittently failed in production with `RuntimeError: 用户未登录` and logout errors. The single-session path preserves exact per-date membership, names (including ST names), suspension exclusions, and minimum-universe checks. The production job timeout is extended to 360 minutes to accommodate the slower, stable query path.
 
 ## Execution authorization
 
-This commit intentionally carries the workflow marker `[run-main-board-3y-backfill]` to start the production rerun after the implementation change has been merged and validated. A successful workflow must report PASS, zero fetch/persistence errors, and complete date/board coverage before the rerun is considered complete.
+This commit intentionally carries the workflow marker `[run-main-board-3y-backfill]` to start the production rerun after the single-session fix is merged. A successful workflow must report PASS, zero fetch/persistence errors, and complete date/board coverage before the rerun is considered complete.
