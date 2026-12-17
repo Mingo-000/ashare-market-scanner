@@ -1,13 +1,11 @@
 name: "Tencent main-board three-year daily backfill"
 
 on:
-  pull_request:
-    branches:
-      - main
   push:
     branches:
       - feat/main-board-3y-daily-limit-up-20261217
       - main
+      - fix/tencent-only-universe-backfill-20261217
   workflow_dispatch:
     inputs:
       confirm_overwrite:
