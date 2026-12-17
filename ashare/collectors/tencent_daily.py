@@ -537,14 +537,18 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
             ordered_history = sorted(history_rows, key=lambda item: item.get("date", ""))
             short_window = len(ordered_history) < 7
             for index, history_row in enumerate(ordered_history):
-                history_row["is_limit_up"] = _limit_up_flag(
-                    history_row,
-                    ordered_history[index - 1] if index else None,
-                    board,
-                    early_ipo_window=short_window and index < 5,
-                )
                 if history_row.get("date") == trade_date:
+                    history_row["is_limit_up"] = _limit_up_flag(
+                        history_row,
+                        ordered_history[index - 1] if index else None,
+                        board,
+                        early_ipo_window=short_window and index < 5,
+                    )
                     rows_by_code[code] = history_row
+                else:
+                    # The current universe does not prove historical ST/name status.
+                    # Historical flags are filled by the point-in-time backfill task.
+                    history_row["is_limit_up"] = "unknown"
 
         expected_codes = {stock["code"] for stock in stocks}
         valid_rows = [
@@ -611,6 +615,11 @@ def collect_board(board: str, trade_date: str, *, workers: int | None = None, fe
                     continue
                 history_rows = list(date_rows_by_code.values())
                 history_target = daily_dir / f"{history_date}.csv"
+                if history_target.is_file():
+                    with history_target.open(newline="", encoding="utf-8-sig") as existing_stream:
+                        existing_fields = set(csv.DictReader(existing_stream).fieldnames or [])
+                    if "is_limit_up" in existing_fields:
+                        continue
                 history_persistence[history_date] = _atomic_publish(
                     history_target, history_rows, set(date_rows_by_code), history_date
                 )
