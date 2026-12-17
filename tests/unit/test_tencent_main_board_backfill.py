@@ -53,8 +53,18 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
         indexes = {"2026-12-16": 0, "2026-12-17": 1}
         row = {"date": "2026-12-17", "close": "11.00", "name": "普通股份"}
         self.assertEqual(backfill._limit_up_value(row, "10.00", "", indexes), "true")
-        st_row = {**row, "close": "10.50", "name": "*ST风险"}
-        self.assertEqual(backfill._limit_up_value(st_row, "10.00", "", indexes), "true")
+        pre_reform_st = {
+            "date": "2026-07-03", "close": "10.50", "name": "*ST风险"
+        }
+        self.assertEqual(
+            backfill._limit_up_value(pre_reform_st, "10.00", "", indexes), "true"
+        )
+        post_reform_st = {
+            "date": "2026-12-17", "close": "10.50", "name": "*ST风险"
+        }
+        self.assertEqual(
+            backfill._limit_up_value(post_reform_st, "10.00", "", indexes), "false"
+        )
         self.assertEqual(backfill._limit_up_value(row, None, "", indexes), "unknown")
 
     def test_ipo_no_limit_sessions_are_false(self):
