@@ -147,8 +147,11 @@ def _is_st_name(name: str) -> bool:
 
 
 def _limit_up_value(row: dict, previous_close: str | None, ipo_date: str,
-                    trade_day_index: dict[str, int]) -> str:
+                    trade_day_index: dict[str, int], previous_name: str | None = None) -> str:
     day = row["date"]
+    current_name = (row.get("name") or "").strip()
+    if current_name.startswith("退市") and not (previous_name or "").strip().startswith("退市"):
+        return "false"
     if ipo_date:
         try:
             ipo = date.fromisoformat(ipo_date)
@@ -314,9 +317,12 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     rows_by_code_date = {}
     for code, rows in histories.items():
         previous_close = None
+        previous_name = None
         for row in rows:
             if row["date"] < start.isoformat() or row["date"] > end.isoformat():
                 previous_close = row["close"]
+                code_board = board_for(code)
+                previous_name = pools.get(row["date"], {}).get(code_board, {}).get(code, previous_name)
                 continue
             row = dict(row)
             code_board = board_for(code)
@@ -324,10 +330,11 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
             if point_name:
                 row["name"] = point_name
             row["is_limit_up"] = _limit_up_value(
-                row, previous_close, ipo_dates.get(code, ""), trade_day_index
+                row, previous_close, ipo_dates.get(code, ""), trade_day_index, previous_name
             )
             rows_by_code_date[(code, row["date"])] = row
             previous_close = row["close"]
+            previous_name = point_name or previous_name
 
     date_results = []
     persistence_errors = []
