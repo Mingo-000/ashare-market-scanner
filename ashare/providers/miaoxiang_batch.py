@@ -125,6 +125,7 @@ def build_constituent_queries(
             "board_type": "mixed",
             "board_count": len(batch),
             "board_codes": [row["board_code"] for row in batch],
+            "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
                 "请一次性批量查询以下A股行业板块和概念板块的全部当前有效成分股，"
                 "每个板块分别返回板块类型、板块代码、板块名称、"
