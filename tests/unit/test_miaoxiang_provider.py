@@ -35,7 +35,7 @@ class MiaoxiangClientTests(unittest.TestCase):
                 "Content-Type": "application/json",
                 "apikey": "test-secret",
             },
-            json={"toolQuery": "贵州茅台最新价"},
+            json={"toolQuery": "银行板块最新行情"},
             timeout=30,
         )
         response.raise_for_status.assert_called_once_with()
