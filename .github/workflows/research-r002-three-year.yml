@@ -1,0 +1,68 @@
+name: "Research - R002 Three-Year Full-Market"
+
+on:
+  push:
+    branches:
+      - research/three-candidate-strategy
+    paths:
+      - ".github/workflows/research-r002-three-year.yml"
+      - "ashare/research/replay/r002_three_year_full_market.py"
+      - "ashare/research/replay/three_candidate.py"
+      - "tests/unit/test_r002_three_year_full_market.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: research-r002-three-year-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ github.ref }}
+
+  research:
+    needs: bootstrap
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 240
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_STORAGE_BACKEND: ${{ vars.ASHARE_STORAGE_BACKEND || 'filesystem' }}
+      ASHARE_STORAGE_REQUIRE_MOUNT: ${{ vars.ASHARE_STORAGE_REQUIRE_MOUNT || 'false' }}
+      ASHARE_DATA_ROOT: ${{ vars.ASHARE_DATA_ROOT || format('{0}/current/branch-assets/current/data/data', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      ASHARE_RESEARCH_ROOT: ${{ format('{0}/test/{1}/{2}/research', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets', github.ref_name, github.run_id) }}
+      ASHARE_RUN_ID: ${{ github.run_id }}
+      ASHARE_CODE_SHA: ${{ github.sha }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+
+      - name: Compile and run R002 focused tests
+        run: |
+          set -euo pipefail
+          python -m py_compile ashare/research/replay/r002_three_year_full_market.py
+          python -m unittest tests.unit.test_r002_three_year_full_market -v
+
+      - name: Train and evaluate R002 on three-year main-board history
+        run: |
+          set -euo pipefail
+          python -m ashare.research.replay.r002_three_year_full_market
+
+      - name: Upload R002 three-year research outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r002-three-year-full-market-${{ github.run_id }}
+          path: ${{ env.ASHARE_RESEARCH_ROOT }}
+          if-no-files-found: warn
+          retention-days: 90
