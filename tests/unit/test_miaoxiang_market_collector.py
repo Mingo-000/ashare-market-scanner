@@ -55,9 +55,12 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def test_normalizes_board_and_constituent_tables(self):
         tables = MiaoxiangClient.extract_data_tables(market_payload())
         boards = normalize_board_rows(tables)
-        self.assertEqual(boards, [{
-            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
-        }])
+        self.assertEqual(len(boards), 1)
+        self.assertEqual(
+            {key: boards[0][key] for key in ("board_type", "board_code", "board_name")},
+            {"board_type": "industry", "board_code": "BK001", "board_name": "银行"},
+        )
+        self.assertIn("source_fields", boards[0])
         members = normalize_constituents(
             MiaoxiangClient.extract_data_tables(membership_payload()), boards
         )
