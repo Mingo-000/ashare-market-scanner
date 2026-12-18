@@ -418,7 +418,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             tables = client.extract_data_tables(payload)
             selected = [board for board in boards
                         if (board["board_type"], board["board_code"]) in planned.get("board_keys", [])]
-            store.save_membership_batch(active_cycle, index, selected, payload, tables)
+            store.save_membership_batch(cycle, index, selected, payload, tables)
             completed += 1
         return {"status": "complete", "trade_date": day, "board_count": len(boards),
                 "market_calls": market_calls, "constituent_calls": completed,
