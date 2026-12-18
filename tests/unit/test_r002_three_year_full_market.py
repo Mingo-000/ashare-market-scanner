@@ -21,6 +21,13 @@ class R002ThreeYearFullMarketTests(unittest.TestCase):
         self.assertFalse(_one_word({**flat, "low": "10.9"}))
         self.assertFalse(_one_word({**flat, "is_limit_up": "unknown"}))
 
+    def test_one_word_accepts_pandas_namedtuple_rows(self):
+        row = next(pd.DataFrame([{
+            "is_limit_up": "true", "open": 11, "high": 11,
+            "low": 11, "close": 11,
+        }]).itertuples(index=False))
+        self.assertTrue(_one_word(row))
+
     def test_metrics_include_win_and_tail_risk(self):
         result = _metrics([2.0, 1.0, -6.0, -9.0], [-1.0, -2.0, -7.0, -10.0])
         self.assertEqual(result["trade_count"], 4)
