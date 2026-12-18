@@ -18,7 +18,6 @@ from typing import Any, Mapping, Sequence
 from ashare.providers.miaoxiang import MiaoxiangClient
 from ashare.providers.miaoxiang_batch import (
     DEFAULT_DAILY_CALL_LIMIT,
-    MIAOXIANG_MAX_BOARDS_PER_REQUEST,
     build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
@@ -105,9 +104,9 @@ def _table_rows(table_record: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _board_type(value: Any, title: str = "") -> str | None:
     text = f"{value or ''} {title}".strip().lower()
-    if "行业" in text or text == "industry":
+    if "行业" in text or "industry" in text:
         return "industry"
-    if "概念" in text or text == "concept":
+    if "概念" in text or "concept" in text:
         return "concept"
     return None
 
@@ -162,6 +161,10 @@ def normalize_constituents(
             row_code = _first(row, ("板块代码", "board_code", "sector_code"))
             if row_type and row_code is not None:
                 key = (row_type, str(row_code).strip())
+            else:
+                row_board_name = _first(row, ("板块名称", "board_name", "sector_name"))
+                if row_board_name is not None:
+                    key = by_name.get(str(row_board_name).strip(), key)
             if key is None:
                 continue
             stock_code = _first(row, ("证券代码", "股票代码", "成分股代码", "代码", "stock_code", "security_code"))
