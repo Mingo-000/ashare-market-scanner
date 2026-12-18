@@ -97,6 +97,7 @@ def build_board_market_queries(
             "board_type": "mixed",
             "board_count": len(batch),
             "board_codes": [row["board_code"] for row in batch],
+            "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
                 "请一次性批量查询以下A股行业板块和概念板块的最新行情，"
                 f"字段包括：{fields.strip()}。板块清单：{board_list}。"
