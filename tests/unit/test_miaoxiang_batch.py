@@ -21,7 +21,8 @@ class MiaoxiangBatchPlannerTests(unittest.TestCase):
         codes = [f"{i:06d}" for i in range(1, 502)]
         queries = build_stock_quote_queries(codes + [codes[0]])
         self.assertEqual(len(queries), 2)
-        self.assertEqual(queries[0].count("、") + 1, MIAOXIANG_MAX_STOCKS_PER_REQUEST)
+        first_batch = queries[0].split("股票代码：", 1)[1].split("。", 1)[0].split("、")
+        self.assertEqual(len(first_batch), MIAOXIANG_MAX_STOCKS_PER_REQUEST)
         self.assertIn(codes[-1], queries[-1])
 
     def test_empty_quote_universe_makes_no_request(self):
