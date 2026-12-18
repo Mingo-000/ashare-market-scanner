@@ -435,7 +435,8 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             store.save_membership_batch(cycle, index, selected, payload, tables)
             completed += 1
         return {"status": "partial" if skipped_attempts else "complete",
-                "trade_date": day, "board_count": len(boards),
+                "trade_date": day, "market_status": market_status,
+                "board_count": len(boards),
                 "market_calls": market_calls, "constituent_calls": completed,
                 "previously_attempted_unarchived_batches": skipped_attempts,
                 "membership_schedule": "daily"}
