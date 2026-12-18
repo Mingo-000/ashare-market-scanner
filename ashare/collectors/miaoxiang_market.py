@@ -223,10 +223,12 @@ class MiaoxiangMarketStore:
         if not any(int(item.get("batch_index", -1)) == batch_index for item in raw_batches):
             raw_batches.append({"batch_index": batch_index, "expected_batches": expected_batches,
                                 "collected_at": _now(), "tables": list(tables),
-                                "raw_payload": payload})
+                                "successful": bool(tables), "raw_payload": payload})
         normalized = sorted(merged.values(), key=lambda row: (row["board_type"], row["board_code"]))
-        completed_indices = {int(item.get("batch_index", -1)) for item in raw_batches}
-        collection_complete = all(index in completed_indices for index in range(expected_batches))
+        successful_indices = {
+            int(item.get("batch_index", -1)) for item in raw_batches if item.get("successful")
+        }
+        collection_complete = all(index in successful_indices for index in range(expected_batches))
         _write_json(path, {
             "trade_date": trade_date, "updated_at": _now(),
             "collection_complete": collection_complete,
@@ -345,7 +347,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         raise ValueError("mode must be daily or weekend")
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
-    day = trade_date or date.today().isoformat()
+    day = trade_date or datetime.now(BJ).date().isoformat()
     store = store or MiaoxiangMarketStore()
     client = client or MiaoxiangClient()
     limit = daily_call_limit
@@ -370,11 +372,11 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 payload = _call(client, store, day, limit, planned["query"],
                                 "board_market", key)
                 tables = client.extract_data_tables(payload)
-                if not tables:
-                    raise RuntimeError("Board-market response contained no dataTableDTOList; raw payload was not discarded")
                 extracted = normalize_board_rows(tables)
                 store.save_market(day, payload, tables, extracted,
                                   batch_index=index, expected_batches=len(market_queries))
+                if not tables:
+                    raise RuntimeError("Board-market response contained no dataTableDTOList; raw payload archived")
                 boards = store.boards()
         if not boards:
             return {"status": "market_saved_but_board_catalog_empty",
@@ -400,9 +402,9 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             payload = _call(client, store, day, limit, planned["query"],
                             "board_constituents", key)
             tables = client.extract_data_tables(payload)
-            store.save_membership_batch(cycle, index, [
-                board for board in boards if board["board_code"] in planned["board_codes"]
-            ], payload, tables)
+            selected = [board for board in boards
+                        if (board["board_type"], board["board_code"]) in planned.get("board_keys", [])]
+            store.save_membership_batch(active_cycle, index, selected, payload, tables)
             completed += 1
         return {"status": "complete", "trade_date": day, "board_count": len(boards),
                 "market_calls": market_calls, "constituent_calls": completed,
@@ -423,6 +425,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     if cursor.get("board_fingerprint") != fingerprint or not unfinished:
         cursor = {"board_fingerprint": fingerprint, "cycle": cycle, "next_batch": 0,
                   "total_batches": len(planned)}
+    active_cycle = str(cursor.get("cycle") or cycle) if unfinished else cycle
     start = int(cursor.get("next_batch", 0))
     ledger = store.ledger(day)
     remaining = max(0, limit - int(ledger["reserved_calls"]))
@@ -430,7 +433,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     completed = 0
     for index in range(start, stop):
         item = planned[index]
-        key = f"membership:{cycle}:{index}"
+        key = f"membership:{active_cycle}:{index}"
         payload = _call(client, store, day, limit, item["query"],
                         "board_constituents", key)
         tables = client.extract_data_tables(payload)
@@ -444,6 +447,6 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         cursor["last_completed_cycle"] = cycle
         store.save_membership_cursor(cursor)
     return {"status": "complete" if stop >= len(planned) else "partial",
-            "cycle": cycle, "board_count": len(boards),
+            "cycle": active_cycle, "board_count": len(boards),
             "constituent_calls": completed, "next_batch": 0 if stop >= len(planned) else stop,
             "total_batches": len(planned), "reserved_calls_today": store.ledger(day)["reserved_calls"]}
