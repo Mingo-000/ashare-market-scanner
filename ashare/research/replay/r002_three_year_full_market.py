@@ -94,68 +94,100 @@ def _score(m):
             - 0.10 * m["loss_8pct_rate"] * 100)
 
 
-def _history_exit(frame, entry_day, entry_price, rule):
-    """Daily-bar exit proxies; every signal is known only after that session closes."""
-    dates = frame["date"].tolist()
-    try:
-        start = dates.index(entry_day)
-    except ValueError:
+def _history_exit(frame, entry_day, entry_price, rule, calendar):
+    """Daily-bar exit proxy on the market calendar; never shift over a missing stock bar."""
+    positions = {day: i for i, day in enumerate(calendar)}
+    start = positions.get(entry_day)
+    if start is None or entry_price is None or entry_price <= 0:
         return None
-    opens = [_num(x) for x in frame["open"].tolist()]
-    highs = [_num(x) for x in frame["high"].tolist()]
-    lows = [_num(x) for x in frame["low"].tolist()]
-    closes = [_num(x) for x in frame["close"].tolist()]
-    if opens[start] is None or entry_price is None:
+    bars = {str(row.date): row for row in frame.itertuples(index=False)}
+    entry_bar = bars.get(entry_day)
+    if entry_bar is None:
         return None
-    mae_end_idx = start
+
+    def value(bar, field):
+        return _num(getattr(bar, field, None)) if bar is not None else None
+
+    entry_close = value(entry_bar, "close")
+    entry_low = value(entry_bar, "low")
     if rule == "d1_close":
-        idx, price = start, closes[start]
-    elif rule == "d2_open":
-        idx, price = start + 1, opens[start + 1] if start + 1 < len(frame) else None
-        mae_end_idx = start
-    elif rule == "d2_close":
-        idx, price = start + 1, closes[start + 1] if start + 1 < len(frame) else None
-        mae_end_idx = start + 1
+        idx, price, mae_end_idx = start, entry_close, start
+    elif rule in {"d2_open", "d2_close"}:
+        if start + 1 >= len(calendar):
+            return None
+        exit_bar = bars.get(calendar[start + 1])
+        if exit_bar is None:
+            return None
+        idx = start + 1
+        price = value(exit_bar, "open" if rule == "d2_open" else "close")
+        mae_end_idx = start if rule == "d2_open" else idx
     else:
-        last = min(len(frame) - 1, start + MAX_HOLD_BARS - 1)
-        peak = closes[start] if closes[start] is not None else entry_price
-        idx, price = last, closes[last]
-        mae_end_idx = last
+        last = min(len(calendar) - 1, start + MAX_HOLD_BARS - 1)
+        peak = entry_close if entry_close is not None else entry_price
+        idx, price, mae_end_idx = last, None, last
         for i in range(start, last + 1):
-            close = closes[i]
-            if close is None:
-                continue
+            bar = bars.get(calendar[i])
+            if bar is None:
+                # Suspension/missing bar: do not silently use a later stock row as D+N.
+                return None
+            close = value(bar, "close")
+            low = value(bar, "low")
+            if close is None or low is None:
+                return None
             peak = max(peak, close)
-            prior = closes[max(0, i - 5):i]
-            ma5_prior = sum(prior) / 5 if len(prior) == 5 and all(x is not None for x in prior) else None
-            current_window = closes[max(0, i - 4):i + 1]
-            ma5_close = sum(current_window) / 5 if len(current_window) == 5 and all(x is not None for x in current_window) else None
-            dd = (close / peak - 1) * 100 if peak > 0 else 0
+            prior_bars = [bars.get(day) for day in calendar[max(0, i - 5):i]]
+            ma5_prior = None
+            if len(prior_bars) == 5 and all(x is not None for x in prior_bars):
+                prior_closes = [value(x, "close") for x in prior_bars]
+                if all(x is not None for x in prior_closes):
+                    ma5_prior = sum(prior_closes) / 5
+            current_bars = [bars.get(day) for day in calendar[max(0, i - 4):i + 1]]
+            ma5_close = None
+            if len(current_bars) == 5 and all(x is not None for x in current_bars):
+                current_closes = [value(x, "close") for x in current_bars]
+                if all(x is not None for x in current_closes):
+                    ma5_close = sum(current_closes) / 5
+            drawdown = (close / peak - 1) * 100 if peak > 0 else 0
             trigger = False
             if rule == "ma5_intraday_low":
-                trigger = ma5_prior is not None and lows[i] is not None and lows[i] < ma5_prior
+                trigger = ma5_prior is not None and low < ma5_prior
             elif rule == "trail_5pct":
-                trigger = dd <= -5
+                trigger = drawdown <= -5
             elif rule == "ma5_or_trail_6pct":
-                trigger = (ma5_close is not None and close < ma5_close) or dd <= -6
+                trigger = (ma5_close is not None and close < ma5_close) or drawdown <= -6
             if trigger:
-                if i + 1 < len(frame) and opens[i + 1] is not None:
-                    idx, price = i + 1, opens[i + 1]
-                    mae_end_idx = i
+                if i + 1 < len(calendar):
+                    next_bar = bars.get(calendar[i + 1])
+                    if next_bar is None:
+                        return None
+                    idx, price, mae_end_idx = i + 1, value(next_bar, "open"), i
                 else:
-                    idx, price = i, close
-                    mae_end_idx = i
+                    idx, price, mae_end_idx = i, close, i
                 break
-    if idx >= len(frame) or price is None or price <= 0:
+        if price is None:
+            final_bar = bars.get(calendar[last])
+            if final_bar is None:
+                return None
+            price = value(final_bar, "close")
+            idx, mae_end_idx = last, last
+
+    if idx >= len(calendar) or price is None or price <= 0:
         return None
     gross = _ret(price, entry_price)
     if gross is None:
         return None
-    path = [x for x in lows[start:min(mae_end_idx, len(lows) - 1) + 1] if x is not None]
-    mae = _ret(min(path), entry_price) if path else None
+    path_lows = []
+    for day in calendar[start:mae_end_idx + 1]:
+        bar = bars.get(day)
+        if bar is None:
+            return None
+        low = value(bar, "low")
+        if low is None:
+            return None
+        path_lows.append(low)
+    mae = _ret(min(path_lows), entry_price) if path_lows else None
     return {"net": gross - ROUND_TRIP_COST_PCT, "mae": mae,
-            "exit_date": dates[idx], "exit_price": price, "exit_type": rule}
-
+            "exit_date": calendar[idx], "exit_price": price, "exit_type": rule}
 
 def _build_events(market, calendar):
     groups = {(b, c): g.sort_values("date").reset_index(drop=True)
@@ -256,7 +288,7 @@ def _build_events(market, calendar):
                 "d2_close_return_pct": _ret(_num(d2.close) if d2 is not None else None, entry),
                 "d2_date": d2_day,
             }
-            exits = {rule: _history_exit(hist, d1_day, entry, rule) for rule in EXIT_RULES}
+            exits = {rule: _history_exit(hist, d1_day, entry, rule, calendar) for rule in EXIT_RULES}
             for rule, outcome in exits.items():
                 row[f"exit_{rule}_net_pct"] = outcome["net"] if outcome else None
                 row[f"exit_{rule}_mae_pct"] = outcome["mae"] if outcome else None
