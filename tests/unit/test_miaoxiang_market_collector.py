@@ -98,6 +98,48 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
 
+    def test_market_batches_merge_without_losing_the_board_catalog(self):
+        boards = [{
+            "board_type": "industry", "board_code": f"I{i:04d}",
+            "board_name": f"行业{i:04d}",
+        } for i in range(501)]
+        self.store.save_boards(boards)
+        client = self.fake_client(market_payload(), market_payload())
+        result = run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            client=client, store=self.store,
+        )
+        self.assertEqual(client.query.call_count, 2)
+        self.assertEqual(result["membership_schedule"], "weekend")
+        snapshot = self.store.root / "market" / "2026-12-18.json"
+        import json
+        data = json.loads(snapshot.read_text(encoding="utf-8"))
+        self.assertTrue(data["collection_complete"])
+        self.assertEqual(data["completed_batches"], 2)
+        self.assertEqual(data["board_count"], 501)
+
+    def test_weekend_refresh_resumes_next_batch_on_the_following_day(self):
+        boards = [{
+            "board_type": "industry", "board_code": f"I{i:04d}",
+            "board_name": f"行业{i:04d}",
+        } for i in range(501)]
+        self.store.save_boards(boards)
+        first = self.fake_client(membership_payload())
+        saturday = run_miaoxiang_market(
+            "weekend", trade_date="2026-12-19", daily_call_limit=1,
+            client=first, store=self.store,
+        )
+        self.assertEqual(saturday["status"], "partial")
+        self.assertEqual(self.store.membership_cursor()["next_batch"], 1)
+        second = self.fake_client(membership_payload())
+        sunday = run_miaoxiang_market(
+            "weekend", trade_date="2026-12-20", daily_call_limit=1,
+            client=second, store=self.store,
+        )
+        self.assertEqual(sunday["status"], "complete")
+        self.assertEqual(second.query.call_count, 1)
+        self.assertEqual(self.store.membership_cursor()["next_batch"], 0)
+
     def test_daily_snapshot_is_idempotent_on_same_date(self):
         client = self.fake_client(market_payload(), membership_payload())
         run_miaoxiang_market(
