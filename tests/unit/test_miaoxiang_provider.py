@@ -86,6 +86,19 @@ class MiaoxiangClientTests(unittest.TestCase):
         with self.assertRaisesRegex(MiaoxiangAPIError, "不是有效 JSON"):
             client.query("测试查询")
 
+    def test_query_board_batches_executes_only_planned_calls(self):
+        client = MiaoxiangClient(api_key="test-secret", session=MagicMock())
+        client.query = MagicMock(side_effect=[{"status": 0}, {"status": 0}])
+        planned = [
+            {"board_type": "mixed", "board_codes": ["I1", "C1"], "query": "板块行情"},
+            {"board_type": "mixed", "board_codes": ["I2"], "query": "板块成分股"},
+        ]
+
+        results = client.query_board_batches(planned)
+
+        self.assertEqual(client.query.call_count, 2)
+        self.assertEqual([row["board_codes"] for row in results], [["I1", "C1"], ["I2"]])
+
     def test_extracts_documented_data_table_envelope(self):
         table = {"title": "贵州茅台", "table": {"headName": []}}
         payload = {
