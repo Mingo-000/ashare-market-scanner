@@ -55,6 +55,27 @@ def _chunks(rows: Sequence[dict[str, str]], batch_size: int) -> list[list[dict[s
     return [list(rows[i:i + batch_size]) for i in range(0, len(rows), batch_size)]
 
 
+def build_all_board_market_query() -> dict[str, Any]:
+    """One request for the complete Eastmoney industry+concept board market snapshot.
+
+    The returned board list is intended to become the persisted board universe
+    used by the weekly constituent refresh, avoiding a separate catalog call.
+    """
+    return {
+        "board_type": "mixed",
+        "board_count": None,
+        "board_codes": [],
+        "query": (
+            "请查询东方财富A股市场全部行业板块和全部概念板块的最新行情数据，"
+            "尽可能一次性完整返回所有板块。每条记录必须包含板块类型、"
+            "板块代码、板块名称、最新点位、涨跌幅、涨跌额、成交量、成交额、"
+            "上涨家数、下跌家数、平盘家数、领涨股票及其涨跌幅。"
+            "请按板块类型和板块代码返回结构化数据，不要个股行情、"
+            "不要只给涨幅榜或跌幅榜，不需要投资分析。"
+        ),
+    }
+
+
 def build_board_market_queries(
     boards: Sequence[Mapping[str, Any]],
     *,
@@ -120,7 +141,7 @@ def plan_miaoxiang_daily_budget(
     daily_call_limit: int = DEFAULT_DAILY_CALL_LIMIT,
     batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
 ) -> dict[str, Any]:
-    """Prioritize daily board quotes; schedule memberships daily only if budget fits.
+    """Prioritize one all-board daily quote request; schedule memberships only if budget fits.
 
     Industry and concept boards are consolidated into mixed batches. If
     membership refresh cannot fit alongside daily market requests, it moves
@@ -129,7 +150,7 @@ def plan_miaoxiang_daily_budget(
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
 
-    market_queries = build_board_market_queries(boards, batch_size=batch_size)
+    market_queries = [build_all_board_market_query()]
     constituent_queries = build_constituent_queries(
         boards,
         known_membership_keys=known_membership_keys,
