@@ -76,13 +76,13 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
 
     def test_baostock_history_query_uses_unadjusted_daily_bars_and_preserves_amount(self):
         class Query:
-            fields = ["date", "code", "open", "high", "low", "close", "volume", "amount"]
+            fields = ["date", "code", "open", "high", "low", "close", "volume", "amount", "tradestatus"]
             error_code = "0"
             error_msg = ""
             def __init__(self):
                 self.rows = [
-                    ["2023-12-15", "sh.600000", "9", "10", "8", "9.5", "1000", "9500"],
-                    ["2023-12-18", "sh.600000", "9.5", "10", "9", "10", "1200", "11800"],
+                    ["2023-12-15", "sh.600000", "9", "10", "8", "9.5", "1000", "9500", "1"],
+                    ["2023-12-18", "sh.600000", "9.5", "10", "9", "10", "1200", "11800", "1"],
                 ]
                 self.index = -1
             def next(self):
@@ -101,6 +101,8 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1]["amount"], "11800")
+        self.assertEqual(rows[1]["tradestatus"], "1")
+        self.assertIn("tradestatus", api.args[1])
         self.assertEqual(api.args[2]["adjustflag"], "3")
         self.assertEqual(api.args[2]["frequency"], "d")
 
