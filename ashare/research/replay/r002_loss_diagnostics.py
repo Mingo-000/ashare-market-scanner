@@ -101,42 +101,64 @@ def _price_history_features(events: pd.DataFrame, groups: dict, calendar: list[s
 
 
 def _theme_features(events: pd.DataFrame) -> tuple[pd.DataFrame,dict]:
-    """Read only explicit date-effective theme membership; never infer old membership."""
-    configured=os.getenv("ASHARE_THEME_MEMBERSHIP_PATH","").strip()
-    candidates=[Path(configured)] if configured else [
-        Path("data/metadata/historical_theme_membership.csv"),
-        Path("data/reference/historical_theme_membership.csv"),
-    ]
-    path=next((p for p in candidates if p.is_file()),None)
-    if path is None:
+    """Use nearest prior weekly Sina membership snapshot, never a future snapshot."""
+    from ashare.storage.paths import data_root
+    root=data_root() / "market_context" / "sina_sectors" / "members" / "snapshots"
+    snapshots=[]
+    if root.is_dir():
+        for d in root.iterdir():
+            manifest=d/"manifest.json"
+            members=d/"members.csv"
+            if not d.is_dir() or not manifest.is_file() or not members.is_file():
+                continue
+            try:
+                meta=json.loads(manifest.read_text(encoding="utf-8"))
+                snap_date=str(meta.get("snapshot_date") or d.name[:10])
+                if meta.get("status")=="PASS":
+                    snapshots.append((snap_date,d,members,meta))
+            except Exception:
+                continue
+    if not snapshots:
         return pd.DataFrame(index=events.index),{
             "status":"UNAVAILABLE_FAIL_CLOSED",
-            "reason":"No date-effective historical theme membership file configured/found; current theme constituents and name-keyword guesses are prohibited.",
-            "expected_columns":["date","board","code","theme"],
-            "theme_terms":list(THEME_TERMS),
-            "feature_enabled":False,
+            "reason":"No PASS Sina historical constituent snapshots found; current constituents/name-keyword guesses are prohibited.",
+            "expected_source":str(root),"theme_terms":list(THEME_TERMS),"feature_enabled":False,
         }
-    theme=pd.read_csv(path,dtype={"date":str,"board":str,"code":str,"theme":str})
-    required={"date","board","code","theme"}
-    if not required.issubset(theme.columns):
-        raise ValueError(f"Historical theme file missing columns: {sorted(required-set(theme.columns))}")
-    theme["date"]=pd.to_datetime(theme["date"],errors="coerce").dt.strftime("%Y-%m-%d")
-    theme["theme_norm"]=theme["theme"].astype(str).str.upper()
-    terms={x.upper() for x in THEME_TERMS}
-    theme=theme[theme["theme_norm"].map(lambda x:any(t in x for t in terms))]
-    theme=theme.dropna(subset=["date"])
-    theme["board"]=theme["board"].astype(str); theme["code"]=theme["code"].astype(str).str.extract(r"(\d{6})",expand=False)
-    counts=theme.groupby(["date","board","code"]).agg(active_theme_count=("theme","nunique")).reset_index()
-    joined=events[["signal_date","board","code"]].merge(counts,left_on=["signal_date","board","code"],right_on=["date","board","code"],how="left")
-    joined["active_theme_count"]=joined["active_theme_count"].fillna(0)
-    joined=joined.drop(columns=["date","board","code"])
-    return joined,{
-        "status":"LOADED_POINT_IN_TIME",
-        "path":str(path),
-        "feature_enabled":True,
-        "membership_rows":int(len(theme)),
+    snapshots.sort(key=lambda x:x[0])
+    member_frames=[]
+    for snap_date,d,path,meta in snapshots:
+        frame=pd.read_csv(path,dtype={"stock_code":str,"sector_name":str,"sector_type":str})
+        # Snapshot member schema stores snapshot_date, sector_type, sector_code,
+        # sector_name, stock_code and stock_name.
+        if not {"stock_code","sector_name"}.issubset(frame.columns):
+            continue
+        frame["snapshot_date"]=snap_date
+        frame["stock_code"]=frame["stock_code"].astype(str).str.extract(r"(\d{6})",expand=False)
+        frame["theme_norm"]=frame["sector_name"].astype(str).str.upper()
+        frame=frame[frame["theme_norm"].map(lambda x:any(t.upper() in x for t in THEME_TERMS))]
+        frame["board"]=frame.get("market",pd.Series("",index=frame.index)).astype(str).map(
+            lambda x: "main_sh" if x.upper() in {"SH","SSE","1"} else ("main_sz" if x.upper() in {"SZ","SZSE","0"} else "")
+        )
+        frame["date"]=snap_date
+        member_frames.append(frame[["date","board","stock_code","sector_name"]])
+    if not member_frames:
+        return pd.DataFrame(index=events.index),{"status":"SCHEMA_UNSUPPORTED","feature_enabled":False,"snapshot_count":len(snapshots)}
+    members=pd.concat(member_frames,ignore_index=True)
+    result=[]
+    for idx,row in events[["signal_date","board","code"]].iterrows():
+        eligible=members[(members.date<=row.signal_date)&members.board.eq(row.board)&members.stock_code.eq(row.code)]
+        if eligible.empty:
+            result.append({"active_theme_count":0,"active_theme_names":""})
+        else:
+            latest=eligible.date.max()
+            names=sorted(eligible.loc[eligible.date.eq(latest),"sector_name"].dropna().astype(str).unique())
+            result.append({"active_theme_count":len(names),"active_theme_names":";".join(names)})
+    return pd.DataFrame(result,index=events.index),{
+        "status":"LOADED_ASOF_SNAPSHOT_MEMBERSHIP","feature_enabled":True,
+        "snapshot_count":len(snapshots),"snapshot_dates":[x[0] for x in snapshots],
         "theme_terms":list(THEME_TERMS),
-        "asof_policy":"Exact signal-date membership only; no forward/backfill.",
+        "asof_policy":"For each signal date, use the latest PASS weekly membership snapshot with snapshot_date <= signal_date; never use later snapshots.",
+        "source_root":str(root),
     }
 
 
