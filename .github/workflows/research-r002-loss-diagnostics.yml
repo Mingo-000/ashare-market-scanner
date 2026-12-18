@@ -1,4 +1,4 @@
-name: "Research - R002 Loss Diagnostics and Features"
+name: "Research - R002 Loss Diagnostics and Features" # rerun after NaN-safe event classification fix
 
 on:
   push:
