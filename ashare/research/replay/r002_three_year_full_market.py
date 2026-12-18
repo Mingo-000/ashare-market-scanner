@@ -53,10 +53,19 @@ def _flag(value):
     return None
 
 
+def _bar_value(bar, field):
+    """Read a field from either a mapping or pandas namedtuple row."""
+    if bar is None:
+        return None
+    if hasattr(bar, "get"):
+        return bar.get(field)
+    return getattr(bar, field, None)
+
+
 def _one_word(bar):
-    if bar is None or not _true(bar.get("is_limit_up")):
+    if bar is None or not _true(_bar_value(bar, "is_limit_up")):
         return False
-    values = [_num(bar.get(k)) for k in ("open", "high", "low", "close")]
+    values = [_num(_bar_value(bar, k)) for k in ("open", "high", "low", "close")]
     return all(x is not None for x in values) and max(values) - min(values) <= 0.011
 
 
