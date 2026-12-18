@@ -11,10 +11,12 @@ on:
       - "ashare/research/replay/three_candidate_full_market_baseline.py"
       - "ashare/research/replay/limit_up_event_study.py"
       - "ashare/research/replay/r002_volume_ma_strategy.py"
+      - "ashare/research/replay/r002_three_year_full_market.py"
       - "ashare/候选票与买卖记录统计.json"
       - "tests/unit/test_three_candidate_research.py"
       - "tests/unit/test_limit_up_event_study.py"
       - "tests/unit/test_r002_volume_ma_strategy.py"
+      - "tests/unit/test_r002_three_year_full_market.py"
   workflow_dispatch:
     inputs:
       mode:
@@ -43,7 +45,7 @@ jobs:
   research:
     needs: bootstrap
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
-    timeout-minutes: 120
+    timeout-minutes: 240
     env:
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
@@ -76,6 +78,7 @@ jobs:
           python -m unittest tests.unit.test_three_candidate_research -v
           python -m unittest tests.unit.test_limit_up_event_study -v
           python -m unittest tests.unit.test_r002_volume_ma_strategy -v
+          python -m unittest tests.unit.test_r002_three_year_full_market -v
 
       - name: Run short-horizon, frozen baseline, and all-limit-up event research
         env:
@@ -86,10 +89,12 @@ jobs:
           python -m py_compile ashare/research/replay/three_candidate_full_market_baseline.py
           python -m py_compile ashare/research/replay/limit_up_event_study.py
           python -m py_compile ashare/research/replay/r002_volume_ma_strategy.py
+          python -m py_compile ashare/research/replay/r002_three_year_full_market.py
           python -m ashare.research.replay.three_candidate_short_horizon
           python -m ashare.research.replay.three_candidate_full_market_baseline
           python -m ashare.research.replay.limit_up_event_study
           python -m ashare.research.replay.r002_volume_ma_strategy
+          python -m ashare.research.replay.r002_three_year_full_market
 
       - name: Upload research report artifact
         if: always()
