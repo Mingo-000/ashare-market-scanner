@@ -105,35 +105,6 @@ class MiaoxiangClient:
             )
         return payload
 
-    def query_stock_batches(
-        self,
-        stock_codes: list[str],
-        *,
-        batch_size: int = 500,
-        fields: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Query deduplicated A-share quotes in <=500-symbol requests.
-
-        Each returned item contains the exact batch codes and untouched vendor
-        payload. No automatic retries are performed because every POST may
-        consume one quota unit.
-        """
-        from ashare.providers.miaoxiang_batch import (
-            DEFAULT_QUOTE_FIELDS,
-            build_stock_quote_queries,
-            chunk_stock_codes,
-        )
-
-        batches = chunk_stock_codes(stock_codes, batch_size)
-        queries = build_stock_quote_queries(
-            stock_codes, batch_size=batch_size,
-            fields=fields or DEFAULT_QUOTE_FIELDS,
-        )
-        results = []
-        for codes, query_text in zip(batches, queries):
-            results.append({"stock_codes": codes, "payload": self.query(query_text)})
-        return results
-
     @staticmethod
     def extract_data_tables(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
         """Return DTOs from data.data.searchDataResultDTO.dataTableDTOList."""
