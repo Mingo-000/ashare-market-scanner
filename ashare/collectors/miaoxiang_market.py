@@ -241,7 +241,7 @@ class MiaoxiangMarketStore:
             "trade_date": trade_date, "updated_at": _now(),
             "collection_complete": collection_complete,
             "expected_batches": expected_batches,
-            "completed_batches": len(completed_indices),
+            "completed_batches": len(successful_indices),
             "board_count": len(normalized), "normalized_boards": normalized,
             "raw_batches": raw_batches,
         })
