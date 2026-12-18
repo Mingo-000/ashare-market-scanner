@@ -151,7 +151,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         )
         second_client = self.fake_client()
         result = run_miaoxiang_market(
-            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            "daily", trade_date="2026-12-18", daily_call_limit=50,
             client=second_client, store=self.store,
         )
         self.assertEqual(second_client.query.call_count, 0)
