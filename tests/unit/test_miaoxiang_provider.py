@@ -26,7 +26,7 @@ class MiaoxiangClientTests(unittest.TestCase):
         session.post.return_value = response
 
         client = MiaoxiangClient(api_key="test-secret", session=session)
-        result = client.query("  贵州茅台最新价  ")
+        result = client.query("  银行板块最新行情  ")
 
         self.assertIs(result, payload)
         session.post.assert_called_once_with(
@@ -100,7 +100,7 @@ class MiaoxiangClientTests(unittest.TestCase):
         self.assertEqual([row["board_codes"] for row in results], [["I1", "C1"], ["I2"]])
 
     def test_extracts_documented_data_table_envelope(self):
-        table = {"title": "贵州茅台", "table": {"headName": []}}
+        table = {"title": "银行板块", "table": {"headName": []}}
         payload = {
             "data": {
                 "data": {
