@@ -6,7 +6,6 @@ The functions plan requests only; they do not make network calls.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -123,9 +122,9 @@ def plan_miaoxiang_daily_budget(
 ) -> dict[str, Any]:
     """Prioritize daily board quotes; schedule memberships daily only if budget fits.
 
-    The two board types are separate query families. If membership refresh
-    cannot fit alongside daily market requests, it is moved to the weekend.
-    Weekend work is split across days if it exceeds one day's quota.
+    Industry and concept boards are consolidated into mixed batches. If
+    membership refresh cannot fit alongside daily market requests, it moves
+    to weekend days and is split if it exceeds one day's quota.
     """
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
@@ -160,6 +159,7 @@ def plan_miaoxiang_daily_budget(
         "daily_call_limit": daily_call_limit,
         "constituent_schedule": schedule,
         "weekday_calls": market_calls,
+        "daily_market_fits_quota": market_calls <= daily_call_limit,
         "weekend_constituent_days_required": weekend_days,
         "weekend_constituent_calls_per_day": weekend_calls_per_day,
     }
