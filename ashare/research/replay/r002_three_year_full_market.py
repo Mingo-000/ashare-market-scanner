@@ -107,23 +107,27 @@ def _history_exit(frame, entry_day, entry_price, rule):
     closes = [_num(x) for x in frame["close"].tolist()]
     if opens[start] is None or entry_price is None:
         return None
+    mae_end_idx = start
     if rule == "d1_close":
         idx, price = start, closes[start]
     elif rule == "d2_open":
         idx, price = start + 1, opens[start + 1] if start + 1 < len(frame) else None
+        mae_end_idx = start
     elif rule == "d2_close":
         idx, price = start + 1, closes[start + 1] if start + 1 < len(frame) else None
+        mae_end_idx = start + 1
     else:
         last = min(len(frame) - 1, start + MAX_HOLD_BARS - 1)
         peak = closes[start] if closes[start] is not None else entry_price
         idx, price = last, closes[last]
+        mae_end_idx = last
         for i in range(start, last + 1):
             close = closes[i]
             if close is None:
                 continue
             peak = max(peak, close)
-            prior = closes[max(0, i - 4):i]
-            ma5_prior = sum(prior[-4:]) / 4 if len(prior) >= 4 and all(x is not None for x in prior[-4:]) else None
+            prior = closes[max(0, i - 5):i]
+            ma5_prior = sum(prior) / 5 if len(prior) == 5 and all(x is not None for x in prior) else None
             current_window = closes[max(0, i - 4):i + 1]
             ma5_close = sum(current_window) / 5 if len(current_window) == 5 and all(x is not None for x in current_window) else None
             dd = (close / peak - 1) * 100 if peak > 0 else 0
@@ -137,15 +141,17 @@ def _history_exit(frame, entry_day, entry_price, rule):
             if trigger:
                 if i + 1 < len(frame) and opens[i + 1] is not None:
                     idx, price = i + 1, opens[i + 1]
+                    mae_end_idx = i
                 else:
                     idx, price = i, close
+                    mae_end_idx = i
                 break
     if idx >= len(frame) or price is None or price <= 0:
         return None
     gross = _ret(price, entry_price)
     if gross is None:
         return None
-    path = [x for x in lows[start:min(idx, len(lows) - 1) + 1] if x is not None]
+    path = [x for x in lows[start:min(mae_end_idx, len(lows) - 1) + 1] if x is not None]
     mae = _ret(min(path), entry_price) if path else None
     return {"net": gross - ROUND_TRIP_COST_PCT, "mae": mae,
             "exit_date": dates[idx], "exit_price": price, "exit_type": rule}
