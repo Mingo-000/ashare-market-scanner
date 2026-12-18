@@ -1,0 +1,66 @@
+name: Miaoxiang Board Market Collection
+
+on:
+  schedule:
+    # Beijing 16:00 on weekdays: daily industry/concept board market snapshot.
+    - cron: "0 8 * * 1-5"
+    # Beijing 09:00 on weekends: constituent refresh when daily quota is insufficient.
+    - cron: "0 1 * * 6,0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Collection mode
+        required: true
+        type: choice
+        options:
+          - daily
+          - weekend
+        default: daily
+
+permissions:
+  contents: read
+
+concurrency:
+  group: miaoxiang-board-collection
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    uses: ./.github/workflows/_cloud-code-bootstrap.yml
+    with:
+      code_ref: ${{ github.ref }}
+
+  collect:
+    needs: [bootstrap]
+    if: ${{ needs.bootstrap.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: [self-hosted, tencent-cloud, Linux, X64]
+    timeout-minutes: 120
+    env:
+      ASHARE_RUNTIME_MODE: cloud
+      ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
+      ASHARE_MIAOXIANG_DATA_ROOT: ${{ vars.ASHARE_MIAOXIANG_DATA_ROOT || format('{0}/runtime/miaoxiang', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
+      MX_DAILY_CALL_LIMIT: ${{ vars.MX_DAILY_CALL_LIMIT || '50' }}
+      MX_APIKEY: ${{ secrets.MX_APIKEY }}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_NO_CACHE_DIR: "1"
+      COLLECTION_MODE: ${{ inputs.mode || (github.event.schedule == '0 8 * * 1-5' && 'daily' || 'weekend') }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ needs.bootstrap.outputs.code_root }}
+    steps:
+      - name: Activate persistent cloud Python 3.11
+        run: bash scripts/activate_cloud_python.sh
+      - name: Validate isolated Miaoxiang storage and API secret presence
+        run: |
+          set -euo pipefail
+          test -n "$MX_APIKEY" || { echo "::error::Repository secret MX_APIKEY is not configured"; exit 1; }
+          mkdir -p "$ASHARE_MIAOXIANG_DATA_ROOT"
+          case "$ASHARE_MIAOXIANG_DATA_ROOT" in
+            "$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang|"$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang/*) ;;
+            *) echo "::error::Miaoxiang data must remain in its isolated persistent namespace"; exit 1 ;;
+          esac
+      - name: Collect board market or quota-limited constituent slice
+        run: |
+          set -euo pipefail
+          python -m ashare.orchestration.miaoxiang_market_task --mode "$COLLECTION_MODE" --daily-call-limit "$MX_DAILY_CALL_LIMIT"
