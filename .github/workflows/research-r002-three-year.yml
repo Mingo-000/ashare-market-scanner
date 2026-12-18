@@ -56,7 +56,27 @@ jobs:
       - name: Train and evaluate R002 on three-year main-board history
         run: |
           set -euo pipefail
-          python -m ashare.research.replay.r002_three_year_full_market
+          mkdir -p "${ASHARE_RESEARCH_ROOT}"
+          {
+            echo "run_id=${ASHARE_RUN_ID}"
+            echo "code_sha=${ASHARE_CODE_SHA}"
+            echo "data_root=${ASHARE_DATA_ROOT}"
+            echo "research_root=${ASHARE_RESEARCH_ROOT}"
+            echo "timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "--- disk ---"
+            df -h "${ASHARE_DATA_ROOT}" "${ASHARE_RESEARCH_ROOT}" || true
+            echo "--- memory ---"
+            cat /proc/meminfo | head -n 12 || true
+            echo "--- data files ---"
+            find "${ASHARE_DATA_ROOT}/boards/main_sh/daily" -maxdepth 1 -name '*.csv' | wc -l
+            find "${ASHARE_DATA_ROOT}/boards/main_sz/daily" -maxdepth 1 -name '*.csv' | wc -l
+          } 2>&1 | tee "${ASHARE_RESEARCH_ROOT}/r002-environment-diagnostic.log"
+          set +e
+          python -u -m ashare.research.replay.r002_three_year_full_market 2>&1 | tee "${ASHARE_RESEARCH_ROOT}/r002-training.log"
+          python_status=${PIPESTATUS[0]}
+          set -e
+          echo "python_exit_code=${python_status}" | tee -a "${ASHARE_RESEARCH_ROOT}/r002-environment-diagnostic.log"
+          exit "${python_status}"
 
       - name: Upload R002 three-year research outputs
         if: always()
