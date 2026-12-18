@@ -82,6 +82,7 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
             def __init__(self):
                 self.rows = [
                     ["2023-12-15", "sh.600000", "9", "10", "8", "9.5", "1000", "9500", "1"],
+                    ["2023-12-16", "sh.600000", "", "", "", "", "", "", "0"],
                     ["2023-12-18", "sh.600000", "9.5", "10", "9", "10", "1200", "11800", "1"],
                 ]
                 self.index = -1
@@ -99,9 +100,11 @@ class TencentMainBoardBackfillTests(unittest.TestCase):
             api, "sh.600000", "浦发银行", "2023-12-18", "2026-12-17"
         )
         self.assertIsNone(error)
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1]["amount"], "11800")
-        self.assertEqual(rows[1]["tradestatus"], "1")
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1]["tradestatus"], "0")
+        self.assertEqual(rows[1]["open"], "")
+        self.assertEqual(rows[2]["amount"], "11800")
+        self.assertEqual(rows[2]["tradestatus"], "1")
         self.assertIn("tradestatus", api.args[1])
         self.assertEqual(api.args[2]["adjustflag"], "3")
         self.assertEqual(api.args[2]["frequency"], "d")
