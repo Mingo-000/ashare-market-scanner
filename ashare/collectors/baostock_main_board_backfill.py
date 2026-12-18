@@ -413,7 +413,8 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         previous_name = None
         for row in rows:
             if row["date"] < start.isoformat() or row["date"] > end.isoformat():
-                previous_close = row["close"]
+                if row.get("tradestatus") != "0" and row.get("close"):
+                    previous_close = row["close"]
                 code_board = board_for(code)
                 previous_name = pools.get(row["date"], {}).get(code_board, {}).get(code, previous_name)
                 continue
@@ -422,16 +423,21 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
             point_name = pools.get(row["date"], {}).get(code_board, {}).get(code)
             if point_name:
                 row["name"] = point_name
+            if row.get("tradestatus") == "0":
+                rows_by_code_date[(code, row["date"])] = row
+                continue
             row["is_limit_up"] = _limit_up_value(
                 row, previous_close, ipo_dates.get(code, ""), trade_day_index, previous_name
             )
             rows_by_code_date[(code, row["date"])] = row
-            previous_close = row["close"]
+            if row.get("close"):
+                previous_close = row["close"]
             previous_name = point_name or previous_name
 
     date_results = []
     persistence_errors = []
     invalid_bar_samples = []
+    invalid_bar_count = 0
     suspension_exclusions_from_baostock = {day: [] for day in trade_dates}
     for day_index, day in enumerate(trade_dates, 1):
         for board in BOARDS:
@@ -453,6 +459,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
                                   if not str(row.get(field, "")).strip()]
                 if invalid_fields:
                     missing.append(code)
+                    invalid_bar_count += 1
                     if len(invalid_bar_samples) < 200:
                         invalid_bar_samples.append({
                             "date": day, "board": board, "code": code,
@@ -504,7 +511,7 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         "baostock_tradestatus_suspension_exclusions": sum(
             len(items) for items in suspension_exclusions_from_baostock.values()
         ),
-        "invalid_bar_count": len(invalid_bar_samples),
+        "invalid_bar_count": invalid_bar_count,
         "invalid_bar_sample": invalid_bar_samples,
         "fetch_error_count": len(fetch_errors), "fetch_error_sample": fetch_errors[:100],
         "persistence_error_count": len(persistence_errors),
