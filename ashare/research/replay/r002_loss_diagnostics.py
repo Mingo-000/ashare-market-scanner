@@ -227,11 +227,20 @@ def run():
     # means >=2 prior consecutive limit-ups, at least one non-limit-up day,
     # followed by a new D-day limit-up; actual D-day opening-board events are
     # outside this limit-up-only event universe.
+    def _safe_int(value, default=0):
+        return int(value) if pd.notna(value) else default
+
     def event_type(r):
-        if int(r.consecutive_limit_count)>=2: return "连板延续"
-        if int(r.prev10_limit_count or 0)==0: return "首板"
-        if int(r.days_since_prev_limit_up or 0)>=3: return "连板/涨停中断后再涨停"
-        if int(r.prev5_limit_count or 0)>=1 and (r.volume_vs_prior5_mean or 9)<1: return "回调缩量后再涨停"
+        streak = _safe_int(r.consecutive_limit_count)
+        prev10 = _safe_int(r.prev10_limit_count)
+        days_since = _safe_int(r.days_since_prev_limit_up, 999)
+        prev5 = _safe_int(r.prev5_limit_count)
+        vol_ratio = r.volume_vs_prior5_mean
+        if streak >= 2: return "连板延续"
+        if prev10 == 0: return "首板"
+        if days_since >= 3: return "连板/涨停中断后再涨停"
+        if prev5 >= 1 and pd.notna(vol_ratio) and float(vol_ratio) < 1:
+            return "回调缩量后再涨停"
         return "其他再涨停"
     events["event_type"]=events.apply(event_type,axis=1)
     test["event_type"]=events.loc[test.index,"event_type"]
