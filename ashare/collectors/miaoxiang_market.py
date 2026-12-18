@@ -393,6 +393,9 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     cycle = datetime.fromisoformat(day).strftime("%G-W%V")
     fingerprint = _fingerprint(boards)
     planned = build_constituent_queries(boards)
+    if 1 + len(planned) <= limit:
+        return {"status": "skipped_membership_already_scheduled_daily",
+                "board_count": len(boards), "constituent_calls_planned": len(planned)}
     cursor = store.membership_cursor()
     # Carry an unfinished membership refresh across Saturday/Sunday and even
     # across weeks; only start a new cycle after the prior one completed.
