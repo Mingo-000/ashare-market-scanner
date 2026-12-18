@@ -2,6 +2,7 @@ import unittest
 
 from ashare.providers.miaoxiang_batch import (
     MIAOXIANG_MAX_BOARDS_PER_REQUEST,
+    build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
     plan_miaoxiang_daily_budget,
@@ -13,6 +14,12 @@ def board(kind, code, name):
 
 
 class MiaoxiangBoardPlannerTests(unittest.TestCase):
+    def test_all_board_market_snapshot_is_one_request(self):
+        query = build_all_board_market_query()
+        self.assertIn("全部行业板块", query["query"])
+        self.assertIn("全部概念板块", query["query"])
+        self.assertEqual(query["board_type"], "mixed")
+
     def test_market_queries_batch_each_board_type_and_deduplicate(self):
         boards = [board("industry", "I1", "银行"), board("industry", "I1", "银行"), board("concept", "C1", "人工智能")]
         queries = build_board_market_queries(boards)
