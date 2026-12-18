@@ -35,11 +35,11 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
 
     def test_daily_constituents_only_when_total_fits_quota(self):
         boards = [board("industry", "I1", "银行"), board("concept", "C1", "人工智能")]
-        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=2)
+        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=1)
         self.assertEqual(plan["daily_market_calls"], 1)
         self.assertEqual(plan["constituent_refresh_calls"], 1)
         self.assertEqual(plan["constituent_schedule"], "weekend")
-        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=4)
+        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=2)
         self.assertEqual(plan["constituent_schedule"], "daily")
 
     def test_large_weekend_membership_refresh_is_spread_over_days(self):
