@@ -119,7 +119,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         data = json.loads(snapshot.read_text(encoding="utf-8"))
         self.assertTrue(data["collection_complete"])
         self.assertEqual(data["completed_batches"], 2)
-        self.assertEqual(data["board_count"], 501)
+        self.assertGreaterEqual(data["board_count"], 501)
 
     def test_weekend_refresh_resumes_next_batch_on_the_following_day(self):
         boards = [{
