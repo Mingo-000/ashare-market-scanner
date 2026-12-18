@@ -386,6 +386,12 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 if not tables:
                     raise RuntimeError("Board-market response contained no dataTableDTOList; raw payload archived")
                 boards = store.boards()
+            if not store.market_exists(day):
+                return {
+                    "status": "market_incomplete_membership_deferred",
+                    "trade_date": day, "market_calls": market_calls,
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
         if not boards:
             return {"status": "market_saved_but_board_catalog_empty",
                     "trade_date": day, "market_status": market_status,
