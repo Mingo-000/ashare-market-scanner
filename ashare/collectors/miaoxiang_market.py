@@ -126,6 +126,8 @@ def normalize_board_rows(tables: Sequence[Mapping[str, Any]]) -> list[dict[str, 
                 found[key] = {
                     "board_type": kind, "board_code": str(code).strip(),
                     "board_name": str(name).strip(),
+                    # Preserve all vendor market columns in normalized snapshots.
+                    "source_fields": dict(row),
                 }
     return sorted(found.values(), key=lambda item: (item["board_type"], item["board_code"]))
 
