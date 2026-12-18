@@ -289,6 +289,13 @@ class MiaoxiangMarketStore:
             })
         return len(normalized)
 
+    def has_membership_batch(self, cycle: str, batch_index: int) -> bool:
+        return (self.root / "membership" / "raw" / cycle
+                / f"batch-{batch_index:05d}.json").is_file()
+
+    def call_attempted(self, day: str, key: str) -> bool:
+        return any(event.get("key") == key for event in self.ledger(day)["events"])
+
     def ledger(self, day: str) -> dict[str, Any]:
         return _read_json(self.root / "usage" / f"{day}.json", {
             "date": day, "reserved_calls": 0, "events": [],
@@ -412,8 +419,14 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             }
         cycle = day
         completed = 0
+        skipped_attempts = 0
         for index, planned in enumerate(constituent_queries):
             key = f"membership:{cycle}:{index}"
+            if store.has_membership_batch(cycle, index):
+                continue
+            if store.call_attempted(day, key):
+                skipped_attempts += 1
+                continue
             payload = _call(client, store, day, limit, planned["query"],
                             "board_constituents", key)
             tables = client.extract_data_tables(payload)
@@ -421,8 +434,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                         if (board["board_type"], board["board_code"]) in planned.get("board_keys", [])]
             store.save_membership_batch(cycle, index, selected, payload, tables)
             completed += 1
-        return {"status": "complete", "trade_date": day, "board_count": len(boards),
+        return {"status": "partial" if skipped_attempts else "complete",
+                "trade_date": day, "board_count": len(boards),
                 "market_calls": market_calls, "constituent_calls": completed,
+                "previously_attempted_unarchived_batches": skipped_attempts,
                 "membership_schedule": "daily"}
 
     if not boards:
