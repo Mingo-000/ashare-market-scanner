@@ -394,7 +394,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     fingerprint = _fingerprint(boards)
     planned = build_constituent_queries(boards)
     cursor = store.membership_cursor()
-    if cursor.get("board_fingerprint") != fingerprint or cursor.get("cycle") != cycle:
+    # Carry an unfinished membership refresh across Saturday/Sunday and even
+    # across weeks; only start a new cycle after the prior one completed.
+    unfinished = int(cursor.get("next_batch", 0)) > 0
+    if cursor.get("board_fingerprint") != fingerprint or not unfinished:
         cursor = {"board_fingerprint": fingerprint, "cycle": cycle, "next_batch": 0,
                   "total_batches": len(planned)}
     start = int(cursor.get("next_batch", 0))
