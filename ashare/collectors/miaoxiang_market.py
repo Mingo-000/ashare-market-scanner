@@ -11,7 +11,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -24,7 +24,7 @@ from ashare.providers.miaoxiang_batch import (
     build_constituent_queries,
 )
 
-BJ = timezone.utc
+BJ = timezone(timedelta(hours=8))
 
 
 def _now() -> str:
@@ -201,13 +201,26 @@ class MiaoxiangMarketStore:
 
     def save_market(self, trade_date: str, payload: Mapping[str, Any],
                     tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]]) -> None:
-        _write_json(self.root / "market" / f"{trade_date}.json", {
-            "trade_date": trade_date, "collected_at": _now(),
-            "board_count": len(boards), "normalized_boards": list(boards),
-            "tables": list(tables), "raw_payload": payload,
+        path = self.root / "market" / f"{trade_date}.json"
+        previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
+        merged = {
+            (str(row["board_type"]), str(row["board_code"])): dict(row)
+            for row in previous.get("normalized_boards", [])
+            if row.get("board_type") and row.get("board_code")
+        }
+        for row in boards:
+            merged[(str(row["board_type"]), str(row["board_code"]))] = dict(row)
+        raw_batches = list(previous.get("raw_batches") or [])
+        raw_batches.append({"collected_at": _now(), "tables": list(tables),
+                            "raw_payload": payload})
+        normalized = sorted(merged.values(), key=lambda row: (row["board_type"], row["board_code"]))
+        _write_json(path, {
+            "trade_date": trade_date, "updated_at": _now(),
+            "board_count": len(normalized), "normalized_boards": normalized,
+            "raw_batches": raw_batches,
         })
-        if boards:
-            self.save_boards(boards)
+        if normalized:
+            self.save_boards(normalized)
 
     def membership_current_keys(self) -> set[tuple[str, str]]:
         base = self.root / "membership" / "boards"
@@ -395,7 +408,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         payload = _call(client, store, day, limit, item["query"],
                         "board_constituents", key)
         tables = client.extract_data_tables(payload)
-        selected = [board for board in boards if board["board_code"] in item["board_codes"]]
+        selected = [board for board in boards if (board["board_type"], board["board_code"]) in item.get("board_keys", [])]
         store.save_membership_batch(cycle, index, selected, payload, tables)
         completed += 1
         cursor["next_batch"] = index + 1
