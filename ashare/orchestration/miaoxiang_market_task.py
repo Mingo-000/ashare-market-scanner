@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0 if result.get("status") in {
-        "complete", "partial", "market_complete_membership_deferred",
+        "complete", "partial", "market_complete_membership_deferred",\n        "market_incomplete_membership_deferred",
         "already_collected", "market_saved_but_board_catalog_empty",
         "skipped_membership_already_scheduled_daily",
     } else 2
