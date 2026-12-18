@@ -363,6 +363,11 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
     day = trade_date or datetime.now(BJ).date().isoformat()
+    try:
+        if date.fromisoformat(day).isoformat() != day:
+            raise ValueError
+    except (TypeError, ValueError) as exc:
+        raise ValueError("trade_date must be an ISO YYYY-MM-DD date") from exc
     store = store or MiaoxiangMarketStore()
     client = client or MiaoxiangClient()
     limit = daily_call_limit
