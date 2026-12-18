@@ -105,6 +105,22 @@ class MiaoxiangClient:
             )
         return payload
 
+    def query_board_batches(
+        self, planned_queries: list[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Execute only the pre-planned board queries; one POST per batch, no retries."""
+        results = []
+        for item in planned_queries:
+            query_text = item.get("query")
+            if not isinstance(query_text, str) or not query_text.strip():
+                raise ValueError("Each planned board query must contain non-empty query text")
+            results.append({
+                "board_type": item.get("board_type", "mixed"),
+                "board_codes": list(item.get("board_codes") or []),
+                "payload": self.query(query_text),
+            })
+        return results
+
     @staticmethod
     def extract_data_tables(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
         """Return DTOs from data.data.searchDataResultDTO.dataTableDTOList."""
