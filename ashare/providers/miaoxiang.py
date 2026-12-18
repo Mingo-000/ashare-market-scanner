@@ -123,16 +123,29 @@ class MiaoxiangClient:
 
     @staticmethod
     def extract_data_tables(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
-        """Return DTOs from data.data.searchDataResultDTO.dataTableDTOList."""
+        """Return documented data.dataTableDTOList records.
+
+        The older nested searchDataResultDTO envelope is accepted as a
+        compatibility fallback; the current public Skills schema is preferred.
+        """
         if not isinstance(payload, Mapping):
             raise TypeError("payload must be a mapping")
 
         outer_data = payload.get("data")
         if not isinstance(outer_data, Mapping):
             return []
+
+        tables = outer_data.get("dataTableDTOList")
+        if isinstance(tables, list):
+            return [item for item in tables if isinstance(item, dict)]
+
+        # Backward compatibility for previously observed nested responses.
         inner_data = outer_data.get("data")
         if not isinstance(inner_data, Mapping):
             return []
+        tables = inner_data.get("dataTableDTOList")
+        if isinstance(tables, list):
+            return [item for item in tables if isinstance(item, dict)]
         search_result = inner_data.get("searchDataResultDTO")
         if not isinstance(search_result, Mapping):
             return []
