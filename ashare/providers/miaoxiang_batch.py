@@ -152,7 +152,10 @@ def plan_miaoxiang_daily_budget(
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
 
-    market_queries = [build_all_board_market_query()]
+    market_queries = (
+        build_board_market_queries(boards, batch_size=batch_size)
+        if boards else [build_all_board_market_query()]
+    )
     constituent_queries = build_constituent_queries(
         boards,
         known_membership_keys=known_membership_keys,
