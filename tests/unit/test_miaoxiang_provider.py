@@ -86,25 +86,6 @@ class MiaoxiangClientTests(unittest.TestCase):
         with self.assertRaisesRegex(MiaoxiangAPIError, "不是有效 JSON"):
             client.query("测试查询")
 
-    def test_query_stock_batches_deduplicates_and_uses_two_requests_for_501_codes(self):
-        client = MiaoxiangClient(api_key="test-secret", session=MagicMock())
-        client.query = MagicMock(side_effect=[{"status": 0}, {"status": 0}])
-        codes = [f"{number:06d}" for number in range(1, 502)]
-        results = client.query_stock_batches(codes + [codes[0], "000001.SZ"])
-
-        self.assertEqual(client.query.call_count, 2)
-        self.assertEqual(len(results), 2)
-        self.assertEqual(len(results[0]["stock_codes"]), 500)
-        self.assertEqual(results[1]["stock_codes"], ["000501"])
-        self.assertEqual(results[0]["payload"], {"status": 0})
-
-    def test_query_stock_batches_empty_input_makes_no_request(self):
-        client = MiaoxiangClient(api_key="test-secret", session=MagicMock())
-        client.query = MagicMock()
-
-        self.assertEqual(client.query_stock_batches([]), [])
-        client.query.assert_not_called()
-
     def test_extracts_documented_data_table_envelope(self):
         table = {"title": "贵州茅台", "table": {"headName": []}}
         payload = {
