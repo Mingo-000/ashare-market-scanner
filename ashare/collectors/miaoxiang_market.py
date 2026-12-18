@@ -197,10 +197,17 @@ class MiaoxiangMarketStore:
         })
 
     def market_exists(self, trade_date: str) -> bool:
-        return (self.root / "market" / f"{trade_date}.json").is_file()
+        snapshot = _read_json(self.root / "market" / f"{trade_date}.json", {})
+        return bool(snapshot.get("collection_complete"))
+
+    def has_market_batch(self, trade_date: str, batch_index: int) -> bool:
+        snapshot = _read_json(self.root / "market" / f"{trade_date}.json", {})
+        return any(int(item.get("batch_index", -1)) == batch_index
+                   for item in snapshot.get("raw_batches", []))
 
     def save_market(self, trade_date: str, payload: Mapping[str, Any],
-                    tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]]) -> None:
+                    tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]],
+                    *, batch_index: int, expected_batches: int) -> None:
         path = self.root / "market" / f"{trade_date}.json"
         previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
         merged = {
@@ -211,11 +218,18 @@ class MiaoxiangMarketStore:
         for row in boards:
             merged[(str(row["board_type"]), str(row["board_code"]))] = dict(row)
         raw_batches = list(previous.get("raw_batches") or [])
-        raw_batches.append({"collected_at": _now(), "tables": list(tables),
-                            "raw_payload": payload})
+        if not any(int(item.get("batch_index", -1)) == batch_index for item in raw_batches):
+            raw_batches.append({"batch_index": batch_index, "expected_batches": expected_batches,
+                                "collected_at": _now(), "tables": list(tables),
+                                "raw_payload": payload})
         normalized = sorted(merged.values(), key=lambda row: (row["board_type"], row["board_code"]))
+        completed_indices = {int(item.get("batch_index", -1)) for item in raw_batches}
+        collection_complete = all(index in completed_indices for index in range(expected_batches))
         _write_json(path, {
             "trade_date": trade_date, "updated_at": _now(),
+            "collection_complete": collection_complete,
+            "expected_batches": expected_batches,
+            "completed_batches": len(completed_indices),
             "board_count": len(normalized), "normalized_boards": normalized,
             "raw_batches": raw_batches,
         })
@@ -341,12 +355,15 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             market_calls = 0
         else:
             market_queries = build_board_market_queries(boards) if boards else [build_all_board_market_query()]
-            market_calls = len(market_queries)
+            market_calls = sum(1 for index in range(len(market_queries))
+                               if not store.has_market_batch(day, index))
             ledger = store.ledger(day)
             if int(ledger["reserved_calls"]) + market_calls > limit:
                 raise RuntimeError("Daily board-market requests exceed configured Miaoxiang quota")
             market_status = "collected"
             for index, planned in enumerate(market_queries):
+                if store.has_market_batch(day, index):
+                    continue
                 key = f"market:{day}:{index}"
                 payload = _call(client, store, day, limit, planned["query"],
                                 "board_market", key)
@@ -354,7 +371,8 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 if not tables:
                     raise RuntimeError("Board-market response contained no dataTableDTOList; raw payload was not discarded")
                 extracted = normalize_board_rows(tables)
-                store.save_market(day, payload, tables, extracted)
+                store.save_market(day, payload, tables, extracted,
+                                  batch_index=index, expected_batches=len(market_queries))
                 boards = store.boards()
         if not boards:
             return {"status": "market_saved_but_board_catalog_empty",
