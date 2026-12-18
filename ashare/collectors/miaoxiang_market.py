@@ -437,17 +437,19 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     for index in range(start, stop):
         item = planned[index]
         key = f"membership:{active_cycle}:{index}"
+        # Advance the durable cursor before POST so a crash after vendor
+        # acceptance cannot repeat the same quota-consuming request.
+        cursor["next_batch"] = index + 1
+        store.save_membership_cursor(cursor)
         payload = _call(client, store, day, limit, item["query"],
                         "board_constituents", key)
         tables = client.extract_data_tables(payload)
         selected = [board for board in boards if (board["board_type"], board["board_code"]) in item.get("board_keys", [])]
-        store.save_membership_batch(cycle, index, selected, payload, tables)
+        store.save_membership_batch(active_cycle, index, selected, payload, tables)
         completed += 1
-        cursor["next_batch"] = index + 1
-        store.save_membership_cursor(cursor)
     if stop >= len(planned):
         cursor["next_batch"] = 0
-        cursor["last_completed_cycle"] = cycle
+        cursor["last_completed_cycle"] = active_cycle
         store.save_membership_cursor(cursor)
     return {"status": "complete" if stop >= len(planned) else "partial",
             "cycle": active_cycle, "board_count": len(boards),
