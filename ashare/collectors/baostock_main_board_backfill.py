@@ -189,7 +189,7 @@ def _point_in_time_pools(
 def _fetch_baostock_code_history(api, code: str, name: str, start_day: str, end_day: str) -> tuple[list[dict], str | None]:
     """Fetch one security's complete unadjusted daily history in one BaoStock query."""
     query_start = (date.fromisoformat(start_day) - timedelta(days=30)).isoformat()
-    fields = "date,code,open,high,low,close,volume,amount"
+    fields = "date,code,open,high,low,close,volume,amount,tradestatus"
     last_error = None
     for attempt in range(2):
         try:
@@ -199,6 +199,8 @@ def _fetch_baostock_code_history(api, code: str, name: str, start_day: str, end_
             )
             if query.error_code != "0":
                 raise RuntimeError(query.error_msg)
+            if "tradestatus" not in query.fields:
+                raise RuntimeError("BaoStock daily response omitted tradestatus")
             raw_rows = _read_query(query)
             rows = []
             for raw in raw_rows:
@@ -213,6 +215,9 @@ def _fetch_baostock_code_history(api, code: str, name: str, start_day: str, end_
                 row = {"date": day, "code": code, "name": name}
                 row.update({field: (raw.get(field) or "").strip()
                             for field in DATA_FIELDS})
+                row["tradestatus"] = (raw.get("tradestatus") or "").strip()
+                if row["tradestatus"] not in {"0", "1"}:
+                    raise RuntimeError("BaoStock returned invalid tradestatus for " + code + " on " + day)
                 rows.append(row)
             rows.sort(key=lambda item: item["date"])
             return rows, None
@@ -408,7 +413,8 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
         previous_name = None
         for row in rows:
             if row["date"] < start.isoformat() or row["date"] > end.isoformat():
-                previous_close = row["close"]
+                if row.get("tradestatus") != "0" and row.get("close"):
+                    previous_close = row["close"]
                 code_board = board_for(code)
                 previous_name = pools.get(row["date"], {}).get(code_board, {}).get(code, previous_name)
                 continue
@@ -417,28 +423,57 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
             point_name = pools.get(row["date"], {}).get(code_board, {}).get(code)
             if point_name:
                 row["name"] = point_name
+            if row.get("tradestatus") == "0":
+                rows_by_code_date[(code, row["date"])] = row
+                continue
             row["is_limit_up"] = _limit_up_value(
                 row, previous_close, ipo_dates.get(code, ""), trade_day_index, previous_name
             )
             rows_by_code_date[(code, row["date"])] = row
-            previous_close = row["close"]
+            if row.get("close"):
+                previous_close = row["close"]
             previous_name = point_name or previous_name
 
     date_results = []
     persistence_errors = []
+    invalid_bar_samples = []
+    invalid_bar_count = 0
+    suspension_exclusions_from_baostock = {day: [] for day in trade_dates}
     for day_index, day in enumerate(trade_dates, 1):
         for board in BOARDS:
-            expected = pools[day][board]
+            point_in_time_expected = pools[day][board]
+            expected = {}
             rows = []
             missing = []
-            for code, name in expected.items():
+            suspended_today = []
+            for code, name in point_in_time_expected.items():
                 row = rows_by_code_date.get((code, day))
+                if row is not None and row.get("tradestatus") == "0":
+                    suspended_today.append(code)
+                    suspension_exclusions_from_baostock[day].append(code)
+                    continue
                 if row is None:
                     missing.append(code)
                     continue
+                invalid_fields = [field for field in DATA_FIELDS
+                                  if not str(row.get(field, "")).strip()]
+                if invalid_fields:
+                    missing.append(code)
+                    invalid_bar_count += 1
+                    if len(invalid_bar_samples) < 200:
+                        invalid_bar_samples.append({
+                            "date": day, "board": board, "code": code,
+                            "tradestatus": row.get("tradestatus"),
+                            "missing_fields": invalid_fields,
+                        })
+                    continue
+                expected[code] = name
                 rows.append({**row, "name": name})
             result = {
-                "date": day, "board": board, "expected": len(expected),
+                "date": day, "board": board,
+                "point_in_time_member_count": len(point_in_time_expected),
+                "suspension_excluded_count": len(suspended_today),
+                "expected": len(expected),
                 "received": len(rows), "missing_count": len(missing),
                 "coverage": round(len(rows) / len(expected), 6) if expected else 1.0,
                 "published": False,
@@ -464,8 +499,20 @@ def run(start_date: str = START_DATE, end_date: str = END_DATE,
     report.update({
         "trade_dates": trade_dates, "trade_date_count": len(trade_dates),
         "unique_stock_count": len(all_codes), "fetched_stock_count": len(histories),
-        "verified_suspension_exclusions": sum(len(items) for items in suspension_exclusions.values()),
-        "suspension_exclusions_by_date": suspension_exclusions,
+        "verified_suspension_exclusions": (
+            sum(len(items) for items in suspension_exclusions.values())
+            + sum(len(items) for items in suspension_exclusions_from_baostock.values())
+        ),
+        "suspension_exclusions_by_date": {
+            day: sorted(set(suspension_exclusions.get(day, []))
+                        | set(suspension_exclusions_from_baostock.get(day, [])))
+            for day in trade_dates
+        },
+        "baostock_tradestatus_suspension_exclusions": sum(
+            len(items) for items in suspension_exclusions_from_baostock.values()
+        ),
+        "invalid_bar_count": invalid_bar_count,
+        "invalid_bar_sample": invalid_bar_samples,
         "fetch_error_count": len(fetch_errors), "fetch_error_sample": fetch_errors[:100],
         "persistence_error_count": len(persistence_errors),
         "persistence_error_sample": persistence_errors[:50],

@@ -5,6 +5,7 @@ on:
     branches:
       - feat/main-board-3y-daily-limit-up-20261217
       - feat/baostock-main-board-3y-backfill-20261218
+      - fix/baostock-suspension-status-audit-20261218
       - main
       - fix/tencent-only-universe-backfill-20261217
       - fix/baostock-single-session-backfill-20261217
@@ -141,6 +142,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: baostock-main-board-backfill-${{ github.run_id }}
-          path: ${{ env.ASHARE_RESULTS_ROOT }}/baostock-main-board-backfill/*.json
-          if-no-files-found: warn
+          path: ${{ env.ASHARE_RESULTS_ROOT }}/baostock-main-board-backfill/**/*.json
+          if-no-files-found: error
           retention-days: 30
