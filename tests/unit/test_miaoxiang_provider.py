@@ -103,11 +103,7 @@ class MiaoxiangClientTests(unittest.TestCase):
         table = {"title": "银行板块", "table": {"headName": []}}
         payload = {
             "data": {
-                "data": {
-                    "searchDataResultDTO": {
-                        "dataTableDTOList": [table, None, "invalid"],
-                    }
-                }
+                "dataTableDTOList": [table, None, "invalid"],
             }
         }
 
@@ -115,6 +111,19 @@ class MiaoxiangClientTests(unittest.TestCase):
             MiaoxiangClient.extract_data_tables(payload),
             [table],
         )
+
+    def test_extracts_legacy_nested_data_table_envelope(self):
+        table = {"title": "概念板块", "table": {"headName": []}}
+        payload = {
+            "data": {
+                "data": {
+                    "searchDataResultDTO": {
+                        "dataTableDTOList": [table],
+                    }
+                }
+            }
+        }
+        self.assertEqual(MiaoxiangClient.extract_data_tables(payload), [table])
 
     def test_missing_or_unexpected_table_envelope_returns_empty_list(self):
         self.assertEqual(MiaoxiangClient.extract_data_tables({}), [])
