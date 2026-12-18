@@ -217,9 +217,14 @@ class MiaoxiangMarketStore:
         previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
         merged = {
             (str(row["board_type"]), str(row["board_code"])): dict(row)
-            for row in previous.get("normalized_boards", [])
+            for row in self.boards()
             if row.get("board_type") and row.get("board_code")
         }
+        merged.update({
+            (str(row["board_type"]), str(row["board_code"])): dict(row)
+            for row in previous.get("normalized_boards", [])
+            if row.get("board_type") and row.get("board_code")
+        })
         for row in boards:
             merged[(str(row["board_type"]), str(row["board_code"]))] = dict(row)
         raw_batches = list(previous.get("raw_batches") or [])
