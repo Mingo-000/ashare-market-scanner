@@ -404,7 +404,8 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         if not daily_membership:
             return {
                 "status": "market_complete_membership_deferred",
-                "trade_date": day, "board_count": len(boards),
+                "trade_date": day, "market_status": market_status,
+                "board_count": len(boards),
                 "market_calls": market_calls, "constituent_calls_planned": len(constituent_queries),
                 "membership_schedule": "weekend",
                 "reserved_calls_today": store.ledger(day)["reserved_calls"],
