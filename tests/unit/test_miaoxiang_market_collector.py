@@ -65,6 +65,35 @@ def membership_payload_for_boards(boards):
     }
 
 
+def bootstrap_partial_payload():
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [
+            {
+                "title": "行业板块目录",
+                "table": {
+                    "headName": ["板块类型", "板块代码", "板块名称"],
+                    "data": [["行业", "BK001", "银行"], ["行业", "BK002", "证券"]],
+                },
+            },
+            membership_payload()["data"]["dataTableDTOList"][0],
+        ]},
+    }
+
+
+def second_board_membership_payload():
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "证券",
+            "table": {
+                "headName": ["证券代码", "证券简称"],
+                "data": [["600030", "中信证券"]],
+            },
+        }]},
+    }
+
+
 class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -196,6 +225,25 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         snapshot = json.loads((self.store.root / "market" / "2026-12-18.json").read_text(encoding="utf-8"))
         self.assertEqual(len(snapshot["raw_batches"]), 2)
 
+
+
+    def test_bootstrap_coverage_is_preserved_when_first_day_quota_is_used(self):
+        first = self.fake_client(bootstrap_partial_payload())
+        initial = run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=1,
+            client=first, store=self.store,
+        )
+        self.assertEqual(initial["status"], "membership_partial_market_deferred")
+        self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
+        second = self.fake_client(second_board_membership_payload(), market_payload())
+        resumed = run_miaoxiang_market(
+            "daily", trade_date="2026-12-19", daily_call_limit=2,
+            client=second, store=self.store,
+        )
+        self.assertEqual(resumed["status"], "complete")
+        self.assertIn("BK002", second.query.call_args_list[0].args[0])
+        self.assertNotIn("BK001", second.query.call_args_list[0].args[0])
+        self.assertEqual(len(self.store.membership_current_keys()), 2)
 
     def test_constituents_are_refreshed_again_on_the_next_collection_day(self):
         self.store.save_boards([{
