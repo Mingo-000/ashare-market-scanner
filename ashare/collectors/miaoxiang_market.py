@@ -378,7 +378,6 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     store = store or MiaoxiangMarketStore()
     client = client or MiaoxiangClient()
     limit = daily_call_limit
-    ledger_start = int(store.ledger(day)["reserved_calls"])
     boards = store.boards()
     bootstrap_membership_keys: set[tuple[str, str]] = set()
     bootstrap_calls = 0
@@ -450,6 +449,20 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
             }
         cycle = str(cursor.get("cycle") or day)
+        pending_batch = cursor.get("pending_batch")
+        if pending_batch is not None:
+            pending_index = int(pending_batch)
+            if not store.has_membership_batch(cycle, pending_index):
+                return {
+                    "status": "membership_batch_unavailable_no_retry",
+                    "trade_date": day, "cycle": cycle,
+                    "missing_batch": pending_index, "board_count": len(boards),
+                    "bootstrap_calls": bootstrap_calls,
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+            cursor["next_batch"] = max(int(cursor.get("next_batch", 0)), pending_index + 1)
+            cursor.pop("pending_batch", None)
+            store.save_membership_cursor(cursor)
         next_batch = int(cursor.get("next_batch", 0))
         cursor["total_batches"] = len(planned)
         cursor["bootstrap_membership_keys"] = [list(key) for key in sorted(bootstrap_membership_keys)]
@@ -478,6 +491,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             # Advance before POST to prevent accidental duplicate billing if
             # the runner dies after the vendor accepted the request.
             cursor["next_batch"] = index + 1
+            cursor["pending_batch"] = index
             store.save_membership_cursor(cursor)
             payload = _call(
                 client, store, day, limit, item["query"],
@@ -490,6 +504,8 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 in item.get("board_keys", [])
             ]
             store.save_membership_batch(cycle, index, selected, payload, tables)
+            cursor.pop("pending_batch", None)
+            store.save_membership_cursor(cursor)
             completed_this_run += 1
 
         if stop < len(planned):
