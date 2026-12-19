@@ -252,7 +252,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         )
         self.assertEqual(initial["status"], "membership_partial_market_deferred")
         self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
-        second = self.fake_client(second_board_membership_payload(), market_payload())
+        second = self.fake_client(second_board_membership_payload(), market_payload_for_boards(self.store.boards()))
         resumed = run_miaoxiang_market(
             "daily", trade_date="2026-12-19", daily_call_limit=2,
             client=second, store=self.store,
