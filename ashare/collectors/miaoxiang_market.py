@@ -510,6 +510,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         next_batch = int(cursor.get("next_batch", 0))
         cursor["total_batches"] = len(planned)
         cursor["bootstrap_membership_keys"] = [list(key) for key in sorted(bootstrap_membership_keys)]
+        store.save_membership_cursor(cursor)
         remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
         stop = min(len(planned), next_batch + remaining)
         completed_this_run = 0
