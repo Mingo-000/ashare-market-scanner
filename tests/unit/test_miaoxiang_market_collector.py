@@ -94,6 +94,23 @@ def second_board_membership_payload():
     }
 
 
+def market_payload_for_boards(boards):
+    rows = [
+        ["行业", board["board_code"], board["board_name"]]
+        for board in boards
+    ]
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "行业板块行情",
+            "table": {
+                "headName": ["板块类型", "板块代码", "板块名称"],
+                "data": rows,
+            },
+        }]},
+    }
+
+
 class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -165,7 +182,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "board_name": f"行业{i:04d}",
         } for i in range(501)]
         self.store.save_boards(boards)
-        client = self.fake_client(membership_payload_for_boards(boards), membership_payload_for_boards(boards), market_payload(), market_payload())
+        client = self.fake_client(membership_payload_for_boards(boards), membership_payload_for_boards(boards), market_payload_for_boards(boards), market_payload_for_boards(boards))
         result = run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=4,
             client=client, store=self.store,
