@@ -90,7 +90,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
         self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
 
-    def test_market_has_priority_and_constituents_defer_when_quota_is_one(self):
+    def test_constituents_have_priority_and_market_defers_when_quota_is_one(self):
         client = self.fake_client(bootstrap_payload())
         result = run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=1,
@@ -144,7 +144,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=first, store=self.store,
         )
-        self.assertEqual(saturday["status"], "partial")
+        self.assertEqual(saturday["status"], "membership_partial_market_deferred")
         self.assertEqual(self.store.membership_cursor()["next_batch"], 1)
         second = self.fake_client(membership_payload())
         sunday = run_miaoxiang_market(
