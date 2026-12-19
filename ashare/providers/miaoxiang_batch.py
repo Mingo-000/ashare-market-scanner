@@ -11,7 +11,7 @@ from typing import Any
 
 
 MIAOXIANG_MAX_BOARDS_PER_REQUEST = 500
-DEFAULT_DAILY_CALL_LIMIT = 50
+DEFAULT_DAILY_CALL_LIMIT = 500
 DEFAULT_BOARD_MARKET_FIELDS = (
     "最新点位、涨跌幅、涨跌额、成交量、成交额、上涨家数、下跌家数、"
     "平盘家数、领涨股票及其涨跌幅"
@@ -72,6 +72,22 @@ def build_all_board_market_query() -> dict[str, Any]:
             "上涨家数、下跌家数、平盘家数、领涨股票及其涨跌幅。"
             "请按板块类型和板块代码返回结构化数据，不要个股行情、"
             "不要只给涨幅榜或跌幅榜，不需要投资分析。"
+        ),
+    }
+
+
+def build_all_board_constituent_query() -> dict[str, Any]:
+    """Bootstrap the complete industry/concept board universe and memberships in one request."""
+    return {
+        "board_type": "mixed",
+        "board_count": None,
+        "board_codes": [],
+        "query": (
+            "请一次性完整查询东方财富A股市场全部行业板块和全部概念板块，"
+            "并返回每个板块当前全部有效成分股。每个板块必须包含板块类型"
+            "（行业或概念）、板块代码、板块名称；每个成分股包含证券代码和证券简称。"
+            "请尽可能在一个结果中完整返回全部板块及其成分关系，按板块分别组织结构化表格，"
+            "不能只返回部分热门板块、排行榜或示例。不要行情、不要个股行情、不要投资分析。"
         ),
     }
 
