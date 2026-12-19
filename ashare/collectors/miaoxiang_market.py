@@ -528,9 +528,16 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         cursor["next_batch"] = 0
         cursor["last_completed_fingerprint"] = fingerprint
         cursor["last_completed_cycle"] = cycle
+        cursor["market_refresh_pending"] = True
+        cursor["market_refreshed_indices"] = []
         store.save_membership_cursor(cursor)
 
     # Only after membership coverage is complete may board-market requests run.
+    cursor = store.membership_cursor()
+    force_market_refresh = bool(cursor.get("market_refresh_pending"))
+    refreshed_indices = {
+        int(index) for index in cursor.get("market_refreshed_indices", [])
+    }
     market_queries = build_board_market_queries(boards)
     market_calls = 0
     market_path_complete = store.market_exists(day) and not force_market_refresh
@@ -538,7 +545,8 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
         pending = [
             (index, item) for index, item in enumerate(market_queries)
-            if force_market_refresh or not store.has_market_batch(day, index)
+            if (index not in refreshed_indices if force_market_refresh
+                else not store.has_market_batch(day, index))
         ]
         if not pending:
             market_path_complete = store.market_exists(day)
@@ -571,6 +579,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 replace_batch=force_market_refresh,
             )
             market_calls += 1
+            if force_market_refresh:
+                refreshed_indices.add(index)
+                cursor["market_refreshed_indices"] = sorted(refreshed_indices)
+                store.save_membership_cursor(cursor)
             if not tables:
                 return {
                     "status": "market_batch_empty",
@@ -581,6 +593,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                     "reserved_calls_today": store.ledger(day)["reserved_calls"],
                 }
         market_path_complete = store.market_exists(day)
+        if market_path_complete and force_market_refresh:
+            cursor["market_refresh_pending"] = False
+            cursor["market_refreshed_indices"] = []
+            store.save_membership_cursor(cursor)
 
     return {
         "status": "complete" if market_path_complete else "market_partial",
