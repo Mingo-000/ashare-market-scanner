@@ -159,49 +159,44 @@ def plan_miaoxiang_daily_budget(
     daily_call_limit: int = DEFAULT_DAILY_CALL_LIMIT,
     batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
 ) -> dict[str, Any]:
-    """Prioritize one all-board daily quote request; schedule memberships only if budget fits.
-
-    Industry and concept boards are consolidated into mixed batches. If
-    membership refresh cannot fit alongside daily market requests, it moves
-    to weekend days and is split if it exceeds one day's quota.
-    """
+    """Plan a constituents-first run under a strict daily request budget."""
     if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
         raise ValueError("daily_call_limit must be a positive integer")
 
+    constituent_queries = build_constituent_queries(
+        boards, known_membership_keys=known_membership_keys, batch_size=batch_size
+    )
     market_queries = (
         build_board_market_queries(boards, batch_size=batch_size)
         if boards else [build_all_board_market_query()]
     )
-    constituent_queries = build_constituent_queries(
-        boards,
-        known_membership_keys=known_membership_keys,
-        batch_size=batch_size,
-    )
-    market_calls = len(market_queries)
     constituent_calls = len(constituent_queries)
-    total_if_daily = market_calls + constituent_calls
-    if total_if_daily <= daily_call_limit:
+    market_calls = len(market_queries)
+    total_calls = constituent_calls + market_calls
+    if total_calls <= daily_call_limit:
         schedule = "daily"
-        weekend_days = 0
-        weekend_calls_per_day = 0
-    else:
+    elif constituent_calls > daily_call_limit:
         schedule = "weekend"
-        weekend_days = (
-            (constituent_calls + daily_call_limit - 1) // daily_call_limit
-            if constituent_calls else 0
-        )
-        weekend_calls_per_day = min(constituent_calls, daily_call_limit)
+    else:
+        schedule = "market_deferred"
 
+    membership_days = (
+        (constituent_calls + daily_call_limit - 1) // daily_call_limit
+        if constituent_calls > daily_call_limit else 0
+    )
+    market_calls_today = min(
+        market_calls, max(0, daily_call_limit - min(constituent_calls, daily_call_limit))
+    )
     return {
-        "daily_market_queries": market_queries,
         "constituent_queries": constituent_queries,
-        "daily_market_calls": market_calls,
+        "daily_market_queries": market_queries,
         "constituent_refresh_calls": constituent_calls,
-        "calls_if_constituents_daily": total_if_daily,
+        "daily_market_calls": market_calls,
+        "calls_if_constituents_daily": total_calls,
         "daily_call_limit": daily_call_limit,
         "constituent_schedule": schedule,
-        "weekday_calls": market_calls,
-        "daily_market_fits_quota": market_calls <= daily_call_limit,
-        "weekend_constituent_days_required": weekend_days,
-        "weekend_constituent_calls_per_day": weekend_calls_per_day,
+        "weekday_calls": min(constituent_calls, daily_call_limit) + market_calls_today,
+        "daily_market_fits_quota": market_calls <= max(0, daily_call_limit - constituent_calls),
+        "weekend_constituent_days_required": membership_days,
+        "weekend_constituent_calls_per_day": min(constituent_calls, daily_call_limit),
     }
