@@ -48,6 +48,23 @@ def bootstrap_payload():
     }
 
 
+def membership_payload_for_boards(boards):
+    rows = [
+        ["行业", board["board_code"], board["board_name"], "600000", "浦发银行"]
+        for board in boards
+    ]
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "行业板块成分股",
+            "table": {
+                "headName": ["板块类型", "板块代码", "板块名称", "证券代码", "证券简称"],
+                "data": rows,
+            },
+        }]},
+    }
+
+
 class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -119,7 +136,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "board_name": f"行业{i:04d}",
         } for i in range(501)]
         self.store.save_boards(boards)
-        client = self.fake_client(membership_payload(), membership_payload(), market_payload(), market_payload())
+        client = self.fake_client(membership_payload_for_boards(boards), membership_payload_for_boards(boards), market_payload(), market_payload())
         result = run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=4,
             client=client, store=self.store,
@@ -139,14 +156,14 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "board_name": f"行业{i:04d}",
         } for i in range(501)]
         self.store.save_boards(boards)
-        first = self.fake_client(membership_payload())
+        first = self.fake_client(membership_payload_for_boards(boards))
         saturday = run_miaoxiang_market(
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=first, store=self.store,
         )
         self.assertEqual(saturday["status"], "membership_partial_market_deferred")
         self.assertEqual(self.store.membership_cursor()["next_batch"], 1)
-        second = self.fake_client(membership_payload())
+        second = self.fake_client(membership_payload_for_boards(boards))
         sunday = run_miaoxiang_market(
             "weekend", trade_date="2026-12-20", daily_call_limit=1,
             client=second, store=self.store,
@@ -154,6 +171,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(sunday["status"], "memberships_complete_market_deferred")
         self.assertEqual(second.query.call_count, 1)
         self.assertEqual(self.store.membership_cursor()["next_batch"], 0)
+        self.assertEqual(len(self.store.membership_current_keys()), 501)
 
 
     def test_existing_same_day_market_is_refreshed_only_after_membership(self):
