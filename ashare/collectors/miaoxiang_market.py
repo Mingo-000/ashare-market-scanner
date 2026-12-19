@@ -452,7 +452,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             int(cursor.get("next_batch", 0)) > 0
             or int(cursor.get("total_batches", 0)) > 0
         )
-        and cursor.get("last_completed_day") != previous_cycle
+        and not cursor.get("last_completed_day")
         and not incomplete_batches
         and (pending_index is None or pending_archived)
     )
