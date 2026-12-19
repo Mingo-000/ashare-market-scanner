@@ -11,6 +11,8 @@ on:
       - "ashare/orchestration/miaoxiang_market_task.py"
       - "tests/unit/test_miaoxiang_*.py"
       - ".github/workflows/miaoxiang-offline-tests.yml"
+      - ".github/workflows/miaoxiang-board-constituents.yml"
+      - ".github/workflows/miaoxiang-board-market.yml"
 
 permissions:
   contents: read
