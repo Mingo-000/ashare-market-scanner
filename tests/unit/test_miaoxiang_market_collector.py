@@ -158,6 +158,21 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(market_client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
 
+    def test_market_stage_skips_weekend_even_after_constituents_complete(self):
+        constituents_client = self.fake_client(membership_payload())
+        run_miaoxiang_market(
+            "weekend", stage="constituents", trade_date="2026-12-19",
+            daily_call_limit=500, client=constituents_client, store=self.store,
+        )
+        market_client = self.fake_client(market_payload())
+        result = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-19",
+            daily_call_limit=500, client=market_client, store=self.store,
+        )
+        self.assertEqual(result["status"], "market_skipped_weekend")
+        self.assertEqual(market_client.query.call_count, 0)
+        self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
+
     def test_market_stage_skips_when_constituents_are_not_complete(self):
         self.store.save_boards([{
             "board_type": "industry", "board_code": "BK001", "board_name": "银行"
