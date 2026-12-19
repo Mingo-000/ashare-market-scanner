@@ -159,7 +159,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
 
     def test_market_stage_skips_weekend_even_after_constituents_complete(self):
-        constituents_client = self.fake_client(membership_payload())
+        constituents_client = self.fake_client(bootstrap_payload())
         run_miaoxiang_market(
             "weekend", stage="constituents", trade_date="2026-12-19",
             daily_call_limit=500, client=constituents_client, store=self.store,
