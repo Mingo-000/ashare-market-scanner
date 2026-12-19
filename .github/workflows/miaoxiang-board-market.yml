@@ -1,21 +1,11 @@
-name: Miaoxiang Board Constituents Collection
+name: Miaoxiang Board Market Collection
 
 on:
-  schedule:
-    # Beijing 16:00 on weekdays.
-    - cron: "0 8 * * 1-5"
-    # Beijing 09:00 on weekends.
-    - cron: "0 1 * * 6,0"
+  workflow_run:
+    workflows: ["Miaoxiang Board Constituents Collection"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      mode:
-        description: Collection mode
-        required: true
-        type: choice
-        options:
-          - daily
-          - weekend
-        default: daily
 
 permissions:
   contents: read
@@ -28,11 +18,11 @@ jobs:
   bootstrap:
     uses: ./.github/workflows/_cloud-code-bootstrap.yml
     with:
-      code_ref: ${{ github.ref }}
+      code_ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
   collect:
     needs: [bootstrap]
-    if: ${{ needs.bootstrap.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: ${{ needs.bootstrap.result == 'success' && ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || github.ref == 'refs/heads/main') }}
     runs-on: [self-hosted, tencent-cloud, Linux, X64]
     timeout-minutes: 120
     env:
@@ -43,7 +33,6 @@ jobs:
       MX_APIKEY: ${{ secrets.MX_APIKEY }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      COLLECTION_MODE: ${{ inputs.mode || (github.event.schedule == '0 8 * * 1-5' && 'daily' || 'weekend') }}
     defaults:
       run:
         shell: bash
@@ -60,18 +49,15 @@ jobs:
             "$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang|"$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang/*) ;;
             *) echo "::error::Miaoxiang data must remain in its isolated persistent namespace"; exit 1 ;;
           esac
-      - name: Collect industry/concept board constituents
+      - name: Collect industry/concept board market
         run: |
           set -euo pipefail
-          python -m ashare.orchestration.miaoxiang_market_task --mode "$COLLECTION_MODE" --stage constituents --daily-call-limit "$MX_DAILY_CALL_LIMIT"
-
-      - name: Upload raw Miaoxiang responses for automatic diagnosis
+          python -m ashare.orchestration.miaoxiang_market_task --mode daily --stage market --daily-call-limit "$MX_DAILY_CALL_LIMIT"
+      - name: Upload raw Miaoxiang market responses
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: miaoxiang-raw-${{ github.run_id }}
-          path: |
-            ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/catalog/boards.json
-            ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/membership/raw/**/*.json
+          name: miaoxiang-market-${{ github.run_id }}
+          path: ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/market/*.json
           if-no-files-found: warn
           retention-days: 14
