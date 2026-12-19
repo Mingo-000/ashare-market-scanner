@@ -431,6 +431,12 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
 
     fingerprint = _fingerprint(boards)
     cursor = store.membership_cursor()
+    if cursor.get("board_fingerprint") == fingerprint:
+        bootstrap_membership_keys = {
+            (str(item[0]), str(item[1]))
+            for item in cursor.get("bootstrap_membership_keys", [])
+            if isinstance(item, (list, tuple)) and len(item) == 2
+        }
     membership_complete = cursor.get("last_completed_fingerprint") == fingerprint
     if not membership_complete:
         # Bootstrap response may already contain some/all constituent rows.
@@ -441,10 +447,12 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             cursor = {
                 "board_fingerprint": fingerprint, "cycle": day,
                 "next_batch": 0, "total_batches": len(planned),
+                "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
             }
         cycle = str(cursor.get("cycle") or day)
         next_batch = int(cursor.get("next_batch", 0))
         cursor["total_batches"] = len(planned)
+        cursor["bootstrap_membership_keys"] = [list(key) for key in sorted(bootstrap_membership_keys)]
         remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
         stop = min(len(planned), next_batch + remaining)
         completed_this_run = 0
