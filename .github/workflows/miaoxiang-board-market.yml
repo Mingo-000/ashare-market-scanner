@@ -39,7 +39,7 @@ jobs:
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_MIAOXIANG_DATA_ROOT: ${{ vars.ASHARE_MIAOXIANG_DATA_ROOT || format('{0}/runtime/miaoxiang', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      MX_DAILY_CALL_LIMIT: ${{ vars.MX_DAILY_CALL_LIMIT || '500' }}
+      MX_DAILY_CALL_LIMIT: "500"
       MX_APIKEY: ${{ secrets.MX_APIKEY }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
