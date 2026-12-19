@@ -549,7 +549,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 else not store.has_market_batch(day, index))
         ]
         if not pending:
-            market_path_complete = store.market_exists(day)
+            market_path_complete = (
+                len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
+                if force_market_refresh else store.market_exists(day)
+            )
         elif remaining == 0:
             return {
                 "status": "memberships_complete_market_deferred",
@@ -592,7 +595,10 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                     "market_calls": market_calls,
                     "reserved_calls_today": store.ledger(day)["reserved_calls"],
                 }
-        market_path_complete = store.market_exists(day)
+        market_path_complete = (
+            len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
+            if force_market_refresh else store.market_exists(day)
+        )
         if market_path_complete and force_market_refresh:
             cursor["market_refresh_pending"] = False
             cursor["market_refreshed_indices"] = []
