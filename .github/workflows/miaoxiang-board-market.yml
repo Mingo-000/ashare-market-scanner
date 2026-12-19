@@ -2,9 +2,9 @@ name: Miaoxiang Board Market Collection
 
 on:
   schedule:
-    # Beijing 16:00 on weekdays: daily industry/concept board market snapshot.
+    # Beijing 16:00 on weekdays: refresh constituents first, then board market.
     - cron: "0 8 * * 1-5"
-    # Beijing 09:00 on weekends: constituent refresh when daily quota is insufficient.
+    # Beijing 09:00 on weekends: continue quota-limited constituent-first collection.
     - cron: "0 1 * * 6,0"
   workflow_dispatch:
     inputs:
@@ -39,7 +39,7 @@ jobs:
       ASHARE_RUNTIME_MODE: cloud
       ASHARE_CLOUD_ASSET_ROOT: ${{ vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets' }}
       ASHARE_MIAOXIANG_DATA_ROOT: ${{ vars.ASHARE_MIAOXIANG_DATA_ROOT || format('{0}/runtime/miaoxiang', vars.ASHARE_CLOUD_ASSET_ROOT || '/var/lib/ashare-cloud-assets') }}
-      MX_DAILY_CALL_LIMIT: ${{ vars.MX_DAILY_CALL_LIMIT || '50' }}
+      MX_DAILY_CALL_LIMIT: ${{ vars.MX_DAILY_CALL_LIMIT || '500' }}
       MX_APIKEY: ${{ secrets.MX_APIKEY }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
@@ -60,7 +60,7 @@ jobs:
             "$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang|"$ASHARE_CLOUD_ASSET_ROOT"/runtime/miaoxiang/*) ;;
             *) echo "::error::Miaoxiang data must remain in its isolated persistent namespace"; exit 1 ;;
           esac
-      - name: Collect board market or quota-limited constituent slice
+      - name: Collect constituents first, then industry/concept board market
         run: |
           set -euo pipefail
           python -m ashare.orchestration.miaoxiang_market_task --mode "$COLLECTION_MODE" --daily-call-limit "$MX_DAILY_CALL_LIMIT"
