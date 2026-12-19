@@ -458,6 +458,15 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
             }
         cycle = str(cursor.get("cycle") or day)
+        incomplete_batches = cursor.get("incomplete_batches") or []
+        if incomplete_batches:
+            return {
+                "status": "membership_batch_incomplete",
+                "trade_date": day, "cycle": cycle,
+                "incomplete_batches": incomplete_batches,
+                "board_count": len(boards),
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            }
         pending_batch = cursor.get("pending_batch")
         if pending_batch is not None:
             pending_index = int(pending_batch)
@@ -512,8 +521,24 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 if (board["board_type"], board["board_code"])
                 in item.get("board_keys", [])
             ]
+            normalized_memberships = normalize_constituents(tables, selected)
             store.save_membership_batch(cycle, index, selected, payload, tables)
             cursor.pop("pending_batch", None)
+            if len(normalized_memberships) != len(selected):
+                cursor["incomplete_batches"] = [{
+                    "batch_index": index,
+                    "requested_boards": len(selected),
+                    "matched_boards": len(normalized_memberships),
+                }]
+                store.save_membership_cursor(cursor)
+                return {
+                    "status": "membership_batch_incomplete",
+                    "trade_date": day, "cycle": cycle,
+                    "batch_index": index,
+                    "requested_boards": len(selected),
+                    "matched_boards": len(normalized_memberships),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
             store.save_membership_cursor(cursor)
             completed_this_run += 1
 
