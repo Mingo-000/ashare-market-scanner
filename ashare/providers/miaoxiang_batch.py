@@ -12,6 +12,7 @@ from typing import Any
 
 MIAOXIANG_MAX_BOARDS_PER_REQUEST = 500
 DEFAULT_DAILY_CALL_LIMIT = 500
+MIAOXIANG_MAX_DAILY_CALL_LIMIT = 500
 DEFAULT_BOARD_MARKET_FIELDS = (
     "最新点位、涨跌幅、涨跌额、成交量、成交额、上涨家数、下跌家数、"
     "平盘家数、领涨股票及其涨跌幅"
@@ -160,8 +161,11 @@ def plan_miaoxiang_daily_budget(
     batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
 ) -> dict[str, Any]:
     """Plan a constituents-first run under a strict daily request budget."""
-    if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
-        raise ValueError("daily_call_limit must be a positive integer")
+    if (isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int)
+            or not 1 <= daily_call_limit <= MIAOXIANG_MAX_DAILY_CALL_LIMIT):
+        raise ValueError(
+            f"daily_call_limit must be between 1 and {MIAOXIANG_MAX_DAILY_CALL_LIMIT}"
+        )
 
     constituent_queries = build_constituent_queries(
         boards, known_membership_keys=known_membership_keys, batch_size=batch_size
