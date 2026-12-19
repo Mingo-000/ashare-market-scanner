@@ -64,3 +64,15 @@ jobs:
         run: |
           set -euo pipefail
           python -m ashare.orchestration.miaoxiang_market_task --mode "$COLLECTION_MODE" --daily-call-limit "$MX_DAILY_CALL_LIMIT"
+
+      - name: Upload raw Miaoxiang responses for automatic diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miaoxiang-raw-${{ github.run_id }}
+          path: |
+            ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/catalog/boards.json
+            ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/membership/raw/**/*.json
+            ${{ env.ASHARE_MIAOXIANG_DATA_ROOT }}/market/*.json
+          if-no-files-found: warn
+          retention-days: 14
