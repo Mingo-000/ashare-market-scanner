@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/miaoxiang-api-integration-20261219
+      - feat/miaoxiang-constituents-first-20261219
     paths:
       - "ashare/providers/miaoxiang*.py"
       - "ashare/collectors/miaoxiang_market.py"
