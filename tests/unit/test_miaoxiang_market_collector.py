@@ -155,7 +155,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=client, store=self.store,
         )
-        self.assertEqual(result["status"], "memberships_complete_market_deferred")
+        self.assertEqual(result["status"], "constituents_complete_market_skipped")
         self.assertEqual(client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
 
@@ -197,7 +197,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "weekend", trade_date="2026-12-20", daily_call_limit=1,
             client=second, store=self.store,
         )
-        self.assertEqual(sunday["status"], "memberships_complete_market_deferred")
+        self.assertEqual(sunday["status"], "constituents_complete_market_skipped")
         self.assertEqual(second.query.call_count, 1)
         self.assertEqual(self.store.membership_cursor()["next_batch"], 0)
         self.assertEqual(len(self.store.membership_current_keys()), 501)
