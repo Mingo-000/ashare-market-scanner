@@ -41,3 +41,4 @@ jobs:
             tests.unit.test_miaoxiang_provider \
             tests.unit.test_miaoxiang_batch \
             tests.unit.test_miaoxiang_market_collector -v
+
