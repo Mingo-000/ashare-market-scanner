@@ -632,6 +632,12 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                 "reserved_calls_today": store.ledger(day)["reserved_calls"],
             }
         bootstrap_calls = 0
+        if date.fromisoformat(day).weekday() >= 5:
+            return {
+                "status": "market_skipped_weekend",
+                "trade_date": day, "board_count": len(boards),
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            }
 
     # Market stage can run only after today's constituent stage is complete.
     cursor = store.membership_cursor()
