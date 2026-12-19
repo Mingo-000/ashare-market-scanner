@@ -631,6 +631,12 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
                 if force_market_refresh else store.market_exists(day)
             )
+            if not market_path_complete:
+                return {
+                    "status": "market_batches_incomplete_no_retry",
+                    "trade_date": day, "board_count": len(boards),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
         elif remaining == 0:
             return {
                 "status": "memberships_complete_market_deferred",
