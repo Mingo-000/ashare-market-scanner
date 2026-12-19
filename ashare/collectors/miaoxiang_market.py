@@ -214,7 +214,8 @@ class MiaoxiangMarketStore:
     def save_market(self, trade_date: str, payload: Mapping[str, Any],
                     tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]],
                     *, batch_index: int, expected_batches: int,
-                    replace_batch: bool = False) -> None:
+                    replace_batch: bool = False,
+                    successful: bool | None = None) -> None:
         path = self.root / "market" / f"{trade_date}.json"
         previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
         merged = {
@@ -236,7 +237,8 @@ class MiaoxiangMarketStore:
         if not existing_batch or replace_batch:
             raw_batches.append({"batch_index": batch_index, "expected_batches": expected_batches,
                                 "collected_at": _now(), "tables": list(tables),
-                                "successful": bool(tables), "raw_payload": payload})
+                                "successful": bool(tables) if successful is None else successful,
+                                "raw_payload": payload})
         normalized = sorted(merged.values(), key=lambda row: (row["board_type"], row["board_code"]))
         successful_indices = {
             int(item.get("batch_index", -1)) for item in raw_batches if item.get("successful")
@@ -652,25 +654,34 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             )
             tables = client.extract_data_tables(payload)
             extracted = normalize_board_rows(tables)
+            expected_keys = set(item.get("board_keys") or [])
+            matched_keys = {
+                (str(row["board_type"]), str(row["board_code"]))
+                for row in extracted
+            }
+            coverage_complete = bool(tables) and expected_keys.issubset(matched_keys)
             store.save_market(
                 day, payload, tables, extracted,
                 batch_index=index, expected_batches=len(market_queries),
                 replace_batch=force_market_refresh,
+                successful=coverage_complete,
             )
             market_calls += 1
-            if force_market_refresh:
-                refreshed_indices.add(index)
-                cursor["market_refreshed_indices"] = sorted(refreshed_indices)
-                store.save_membership_cursor(cursor)
-            if not tables:
+            if not coverage_complete:
                 return {
-                    "status": "market_batch_empty",
+                    "status": "market_batch_incomplete",
                     "trade_date": day, "batch_index": index,
+                    "requested_boards": len(expected_keys),
+                    "matched_boards": len(expected_keys & matched_keys),
                     "board_count": len(boards),
                     "bootstrap_calls": bootstrap_calls,
                     "market_calls": market_calls,
                     "reserved_calls_today": store.ledger(day)["reserved_calls"],
                 }
+            if force_market_refresh:
+                refreshed_indices.add(index)
+                cursor["market_refreshed_indices"] = sorted(refreshed_indices)
+                store.save_membership_cursor(cursor)
         market_path_complete = (
             len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
             if force_market_refresh else store.market_exists(day)
