@@ -438,23 +438,45 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
 
     fingerprint = _fingerprint(boards)
     cursor = store.membership_cursor()
-    if cursor.get("board_fingerprint") == fingerprint:
+    same_fingerprint = cursor.get("board_fingerprint") == fingerprint
+    previous_cycle = str(cursor.get("cycle") or "")
+    pending_index = cursor.get("pending_batch")
+    pending_archived = (
+        pending_index is not None
+        and store.has_membership_batch(previous_cycle, int(pending_index))
+    )
+    incomplete_batches = cursor.get("incomplete_batches") or []
+    resumable_partial = (
+        same_fingerprint
+        and int(cursor.get("next_batch", 0)) > 0
+        and not incomplete_batches
+        and (pending_index is None or pending_archived)
+    )
+    if same_fingerprint and (
+        cursor.get("bootstrap_day") == day or resumable_partial
+    ):
         bootstrap_membership_keys = {
             (str(item[0]), str(item[1]))
             for item in cursor.get("bootstrap_membership_keys", [])
             if isinstance(item, (list, tuple)) and len(item) == 2
         }
-    membership_complete = cursor.get("last_completed_fingerprint") == fingerprint
+    membership_complete = (
+        cursor.get("last_completed_fingerprint") == fingerprint
+        and cursor.get("last_completed_day") == day
+    )
     force_market_refresh = not membership_complete
     if not membership_complete:
         # Bootstrap response may already contain some/all constituent rows.
         planned = build_constituent_queries(
             boards, known_membership_keys=bootstrap_membership_keys
         )
-        if cursor.get("board_fingerprint") != fingerprint:
+        if not same_fingerprint or (
+            previous_cycle != day and not resumable_partial
+        ):
             cursor = {
                 "board_fingerprint": fingerprint, "cycle": day,
                 "next_batch": 0, "total_batches": len(planned),
+                "bootstrap_day": day if bootstrap_calls else "",
                 "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
             }
         cycle = str(cursor.get("cycle") or day)
@@ -564,6 +586,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
 
         cursor["next_batch"] = 0
         cursor["last_completed_fingerprint"] = fingerprint
+        cursor["last_completed_day"] = day
         cursor["last_completed_cycle"] = cycle
         cursor["market_refresh_pending"] = True
         cursor["market_refreshed_indices"] = []
