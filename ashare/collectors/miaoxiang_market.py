@@ -18,6 +18,7 @@ from typing import Any, Mapping, Sequence
 from ashare.providers.miaoxiang import MiaoxiangClient
 from ashare.providers.miaoxiang_batch import (
     DEFAULT_DAILY_CALL_LIMIT,
+    MIAOXIANG_MAX_DAILY_CALL_LIMIT,
     build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
@@ -370,8 +371,11 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     """
     if mode not in {"daily", "weekend"}:
         raise ValueError("mode must be daily or weekend")
-    if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
-        raise ValueError("daily_call_limit must be a positive integer")
+    if (isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int)
+            or not 1 <= daily_call_limit <= MIAOXIANG_MAX_DAILY_CALL_LIMIT):
+        raise ValueError(
+            f"daily_call_limit must be between 1 and {MIAOXIANG_MAX_DAILY_CALL_LIMIT}"
+        )
     day = trade_date or datetime.now(BJ).date().isoformat()
     try:
         if date.fromisoformat(day).isoformat() != day:
