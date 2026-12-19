@@ -139,6 +139,38 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         )
         self.assertEqual(members[("industry", "BK001")][0]["stock_code"], "600000")
 
+    def test_constituent_and_market_stages_run_as_separate_invocations(self):
+        constituents_client = self.fake_client(bootstrap_payload())
+        constituents = run_miaoxiang_market(
+            "daily", stage="constituents", trade_date="2026-12-18",
+            daily_call_limit=500, client=constituents_client, store=self.store,
+        )
+        self.assertEqual(constituents["status"], "constituents_complete_market_skipped")
+        self.assertEqual(constituents_client.query.call_count, 1)
+        self.assertFalse(self.store.market_exists("2026-12-18"))
+
+        market_client = self.fake_client(market_payload())
+        market = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-18",
+            daily_call_limit=500, client=market_client, store=self.store,
+        )
+        self.assertEqual(market["status"], "complete")
+        self.assertEqual(market_client.query.call_count, 1)
+        self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
+
+    def test_market_stage_skips_when_constituents_are_not_complete(self):
+        self.store.save_boards([{
+            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
+        }])
+        client = self.fake_client(market_payload())
+        result = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-18",
+            daily_call_limit=500, client=client, store=self.store,
+        )
+        self.assertEqual(result["status"], "membership_not_complete_market_skipped")
+        self.assertEqual(client.query.call_count, 0)
+        self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 0)
+
     def test_daily_mode_collects_market_and_constituents_when_budget_fits(self):
         client = self.fake_client(bootstrap_payload(), market_payload())
         result = run_miaoxiang_market(
