@@ -38,12 +38,14 @@
 
 ## GitHub Actions
 
-工作流：`.github/workflows/miaoxiang-board-market.yml`
+拆分为两个独立工作流，共用同一云端持久目录、同一每日请求账本和 500 次硬上限：
 
-- 工作日北京时间 16:00：先刷新成分股，全部完成后再采集板块行情。
-- 周末北京时间 09:00：只推进成分股刷新，不采集非交易日板块行情。
-- 支持手动选择 `daily` 或 `weekend`；两种模式均遵守每日 500 次请求上限。
-- 只在 `main` 分支实际执行；专项分支上的手动触发不会运行采集任务。
+1. `.github/workflows/miaoxiang-board-market.yml`（名称：Miaoxiang Board Market Collection）负责行业/概念板块行情。它由成分股工作流成功结束后自动触发，也支持手动触发；执行前会核验当天成分股是否完整，未完成时零请求退出。
+2. `.github/workflows/miaoxiang-board-constituents.yml`（名称：Miaoxiang Board Constituents Collection）负责板块目录和成分股关系。工作日北京时间 16:00 运行，周末北京时间 09:00 只推进成分股续采。
+
+两个工作流使用相同的 GitHub Actions concurrency group，避免并发写入同一份游标和额度账本。即使拆成两个工作流，每日合计仍最多 500 次妙想请求，不是每个工作流各 500 次。
+
+两个工作流都只在 `main` 分支实际执行；专项分支上的手动触发不会运行真实采集任务。
 
 必需 Secret：
 - `MX_APIKEY`：妙想 API Key。
