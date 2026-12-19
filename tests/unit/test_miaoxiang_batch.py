@@ -65,6 +65,10 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         self.assertEqual(plan["constituent_schedule"], "weekend")
         self.assertEqual(plan["weekend_constituent_days_required"], 2)
 
+    def test_daily_limit_cannot_exceed_500(self):
+        with self.assertRaises(ValueError):
+            plan_miaoxiang_daily_budget(boards=[], daily_call_limit=501)
+
     def test_invalid_board_is_rejected(self):
         with self.assertRaises(ValueError):
             build_board_market_queries([{"sector_type": "industry", "sector_code": "I1"}])
