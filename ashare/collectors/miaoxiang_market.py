@@ -19,6 +19,7 @@ from ashare.providers.miaoxiang import MiaoxiangClient
 from ashare.providers.miaoxiang_batch import (
     DEFAULT_DAILY_CALL_LIMIT,
     MIAOXIANG_MAX_DAILY_CALL_LIMIT,
+    build_all_board_constituent_query,
     build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
