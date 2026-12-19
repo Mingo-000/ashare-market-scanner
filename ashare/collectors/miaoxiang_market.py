@@ -521,7 +521,15 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
                 if (board["board_type"], board["board_code"])
                 in item.get("board_keys", [])
             ]
-            normalized_memberships = normalize_constituents(tables, selected)
+            normalized_all = normalize_constituents(tables, selected)
+            selected_keys = {
+                (str(board["board_type"]), str(board["board_code"]))
+                for board in selected
+            }
+            normalized_memberships = {
+                key: value for key, value in normalized_all.items()
+                if key in selected_keys
+            }
             store.save_membership_batch(cycle, index, selected, payload, tables)
             cursor.pop("pending_batch", None)
             if len(normalized_memberships) != len(selected):
