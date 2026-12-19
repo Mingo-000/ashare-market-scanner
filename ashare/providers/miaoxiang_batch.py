@@ -167,8 +167,11 @@ def plan_miaoxiang_daily_budget(
             f"daily_call_limit must be between 1 and {MIAOXIANG_MAX_DAILY_CALL_LIMIT}"
         )
 
-    constituent_queries = build_constituent_queries(
-        boards, known_membership_keys=known_membership_keys, batch_size=batch_size
+    constituent_queries = (
+        build_constituent_queries(
+            boards, known_membership_keys=known_membership_keys, batch_size=batch_size
+        )
+        if boards else [build_all_board_constituent_query()]
     )
     market_queries = (
         build_board_market_queries(boards, batch_size=batch_size)
