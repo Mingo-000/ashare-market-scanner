@@ -212,7 +212,8 @@ class MiaoxiangMarketStore:
 
     def save_market(self, trade_date: str, payload: Mapping[str, Any],
                     tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]],
-                    *, batch_index: int, expected_batches: int) -> None:
+                    *, batch_index: int, expected_batches: int,
+                    replace_batch: bool = False) -> None:
         path = self.root / "market" / f"{trade_date}.json"
         previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
         merged = {
@@ -228,7 +229,10 @@ class MiaoxiangMarketStore:
         for row in boards:
             merged[(str(row["board_type"]), str(row["board_code"]))] = dict(row)
         raw_batches = list(previous.get("raw_batches") or [])
-        if not any(int(item.get("batch_index", -1)) == batch_index for item in raw_batches):
+        existing_batch = any(
+            int(item.get("batch_index", -1)) == batch_index for item in raw_batches
+        )
+        if not existing_batch or replace_batch:
             raw_batches.append({"batch_index": batch_index, "expected_batches": expected_batches,
                                 "collected_at": _now(), "tables": list(tables),
                                 "successful": bool(tables), "raw_payload": payload})
@@ -437,6 +441,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             if isinstance(item, (list, tuple)) and len(item) == 2
         }
     membership_complete = cursor.get("last_completed_fingerprint") == fingerprint
+    force_market_refresh = not membership_complete
     if not membership_complete:
         # Bootstrap response may already contain some/all constituent rows.
         planned = build_constituent_queries(
@@ -528,12 +533,12 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     # Only after membership coverage is complete may board-market requests run.
     market_queries = build_board_market_queries(boards)
     market_calls = 0
-    market_path_complete = store.market_exists(day)
+    market_path_complete = store.market_exists(day) and not force_market_refresh
     if not market_path_complete:
         remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
         pending = [
             (index, item) for index, item in enumerate(market_queries)
-            if not store.has_market_batch(day, index)
+            if force_market_refresh or not store.has_market_batch(day, index)
         ]
         if not pending:
             market_path_complete = store.market_exists(day)
@@ -563,6 +568,7 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
             store.save_market(
                 day, payload, tables, extracted,
                 batch_index=index, expected_batches=len(market_queries),
+                replace_batch=force_market_refresh,
             )
             market_calls += 1
             if not tables:
