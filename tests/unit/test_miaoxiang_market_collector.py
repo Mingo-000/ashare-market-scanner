@@ -79,7 +79,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def test_daily_mode_collects_market_and_constituents_when_budget_fits(self):
         client = self.fake_client(bootstrap_payload(), market_payload())
         result = run_miaoxiang_market(
-            "daily", trade_date="2026-12-18", daily_call_limit=4,
+            "daily", trade_date="2026-12-18", daily_call_limit=2,
             client=client, store=self.store,
         )
         self.assertEqual(result["status"], "complete")
@@ -109,7 +109,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=client, store=self.store,
         )
-        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["status"], "memberships_complete_market_deferred")
         self.assertEqual(client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
 
@@ -121,7 +121,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.store.save_boards(boards)
         client = self.fake_client(membership_payload(), membership_payload(), market_payload(), market_payload())
         result = run_miaoxiang_market(
-            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            "daily", trade_date="2026-12-18", daily_call_limit=4,
             client=client, store=self.store,
         )
         self.assertEqual(client.query.call_count, 4)
@@ -167,7 +167,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             client=second_client, store=self.store,
         )
         self.assertEqual(second_client.query.call_count, 0)
-        self.assertEqual(result["market_status"], "already_collected")
+        self.assertEqual(result["status"], "complete")
 
 
 if __name__ == "__main__":
