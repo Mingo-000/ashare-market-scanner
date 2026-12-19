@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trade-date", default=None)
     parser.add_argument(
         "--daily-call-limit", type=int,
-        default=int(os.getenv("MX_DAILY_CALL_LIMIT", "50")),
+        default=int(os.getenv("MX_DAILY_CALL_LIMIT", "500")),
     )
     args = parser.parse_args(argv)
     trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
@@ -28,8 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if result.get("status") in {
         "complete", "partial", "market_complete_membership_deferred",
         "market_incomplete_membership_deferred",
-        "already_collected", "market_saved_but_board_catalog_empty",
-        "skipped_membership_already_scheduled_daily",
+        "already_collected", "memberships_complete_market_deferred",
+        "market_partial", "membership_partial_market_deferred",
     } else 2
 
 
