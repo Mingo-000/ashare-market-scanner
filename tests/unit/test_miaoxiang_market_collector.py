@@ -196,6 +196,31 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         snapshot = json.loads((self.store.root / "market" / "2026-12-18.json").read_text(encoding="utf-8"))
         self.assertEqual(len(snapshot["raw_batches"]), 2)
 
+
+    def test_constituents_are_refreshed_again_on_the_next_collection_day(self):
+        self.store.save_boards([{
+            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
+        }])
+        first = self.fake_client(membership_payload(), market_payload())
+        run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            client=first, store=self.store,
+        )
+        second = self.fake_client(membership_payload(), market_payload())
+        result = run_miaoxiang_market(
+            "daily", trade_date="2026-12-19", daily_call_limit=2,
+            client=second, store=self.store,
+        )
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(second.query.call_count, 2)
+
+    def test_collector_rejects_daily_quota_above_500(self):
+        with self.assertRaises(ValueError):
+            run_miaoxiang_market(
+                "daily", trade_date="2026-12-18", daily_call_limit=501,
+                client=self.fake_client(), store=self.store,
+            )
+
     def test_daily_snapshot_is_idempotent_on_same_date(self):
         client = self.fake_client(bootstrap_payload(), market_payload())
         run_miaoxiang_market(
