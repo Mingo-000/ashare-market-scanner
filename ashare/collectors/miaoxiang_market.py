@@ -448,7 +448,11 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
     incomplete_batches = cursor.get("incomplete_batches") or []
     resumable_partial = (
         same_fingerprint
-        and int(cursor.get("next_batch", 0)) > 0
+        and (
+            int(cursor.get("next_batch", 0)) > 0
+            or int(cursor.get("total_batches", 0)) > 0
+        )
+        and cursor.get("last_completed_day") != previous_cycle
         and not incomplete_batches
         and (pending_index is None or pending_archived)
     )
