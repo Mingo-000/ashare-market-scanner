@@ -38,6 +38,79 @@ def membership_payload():
     }
 
 
+def bootstrap_payload():
+    market = market_payload()
+    members = membership_payload()
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList":
+            market["data"]["dataTableDTOList"] + members["data"]["dataTableDTOList"]},
+    }
+
+
+def membership_payload_for_boards(boards):
+    rows = [
+        ["行业", board["board_code"], board["board_name"], "600000", "浦发银行"]
+        for board in boards
+    ]
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "行业板块成分股",
+            "table": {
+                "headName": ["板块类型", "板块代码", "板块名称", "证券代码", "证券简称"],
+                "data": rows,
+            },
+        }]},
+    }
+
+
+def bootstrap_partial_payload():
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [
+            {
+                "title": "行业板块目录",
+                "table": {
+                    "headName": ["板块类型", "板块代码", "板块名称"],
+                    "data": [["行业", "BK001", "银行"], ["行业", "BK002", "证券"]],
+                },
+            },
+            membership_payload()["data"]["dataTableDTOList"][0],
+        ]},
+    }
+
+
+def second_board_membership_payload():
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "证券",
+            "table": {
+                "headName": ["证券代码", "证券简称"],
+                "data": [["600030", "中信证券"]],
+            },
+        }]},
+    }
+
+
+def market_payload_for_boards(boards):
+    rows = [
+        ["行业", board["board_code"], board["board_name"]]
+        for board in boards
+    ]
+    return {
+        "status": 0,
+        "data": {"dataTableDTOList": [{
+            "title": "行业板块行情",
+            "table": {
+                "headName": ["板块类型", "板块代码", "板块名称"],
+                "data": rows,
+            },
+        }]},
+    }
+
+
 class MiaoxiangMarketCollectorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -66,25 +139,74 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         )
         self.assertEqual(members[("industry", "BK001")][0]["stock_code"], "600000")
 
+    def test_constituent_and_market_stages_run_as_separate_invocations(self):
+        constituents_client = self.fake_client(bootstrap_payload())
+        constituents = run_miaoxiang_market(
+            "daily", stage="constituents", trade_date="2026-12-18",
+            daily_call_limit=500, client=constituents_client, store=self.store,
+        )
+        self.assertEqual(constituents["status"], "constituents_complete_market_skipped")
+        self.assertEqual(constituents_client.query.call_count, 1)
+        self.assertFalse(self.store.market_exists("2026-12-18"))
+
+        market_client = self.fake_client(market_payload())
+        market = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-18",
+            daily_call_limit=500, client=market_client, store=self.store,
+        )
+        self.assertEqual(market["status"], "complete")
+        self.assertEqual(market_client.query.call_count, 1)
+        self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
+
+    def test_market_stage_skips_weekend_even_after_constituents_complete(self):
+        constituents_client = self.fake_client(bootstrap_payload())
+        run_miaoxiang_market(
+            "weekend", stage="constituents", trade_date="2026-12-19",
+            daily_call_limit=500, client=constituents_client, store=self.store,
+        )
+        market_client = self.fake_client(market_payload())
+        result = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-19",
+            daily_call_limit=500, client=market_client, store=self.store,
+        )
+        self.assertEqual(result["status"], "market_skipped_weekend")
+        self.assertEqual(market_client.query.call_count, 0)
+        self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
+
+    def test_market_stage_skips_when_constituents_are_not_complete(self):
+        self.store.save_boards([{
+            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
+        }])
+        client = self.fake_client(market_payload())
+        result = run_miaoxiang_market(
+            "daily", stage="market", trade_date="2026-12-18",
+            daily_call_limit=500, client=client, store=self.store,
+        )
+        self.assertEqual(result["status"], "membership_not_complete_market_skipped")
+        self.assertEqual(client.query.call_count, 0)
+        self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 0)
+
     def test_daily_mode_collects_market_and_constituents_when_budget_fits(self):
-        client = self.fake_client(market_payload(), membership_payload())
+        client = self.fake_client(bootstrap_payload(), market_payload())
         result = run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=2,
             client=client, store=self.store,
         )
         self.assertEqual(result["status"], "complete")
         self.assertEqual(client.query.call_count, 2)
+        self.assertIn("全部有效成分股", client.query.call_args_list[0].args[0])
+        self.assertIn("最新行情", client.query.call_args_list[1].args[0])
         self.assertTrue(self.store.market_exists("2026-12-18"))
         self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
         self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 2)
 
-    def test_market_has_priority_and_constituents_defer_when_quota_is_one(self):
-        client = self.fake_client(market_payload())
+    def test_constituents_have_priority_and_market_defers_when_quota_is_one(self):
+        client = self.fake_client(bootstrap_payload())
         result = run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=1,
             client=client, store=self.store,
         )
-        self.assertEqual(result["membership_schedule"], "weekend")
+        self.assertEqual(result["status"], "memberships_complete_market_deferred")
         self.assertEqual(client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-18")["reserved_calls"], 1)
 
@@ -97,7 +219,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=client, store=self.store,
         )
-        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["status"], "constituents_complete_market_skipped")
         self.assertEqual(client.query.call_count, 1)
         self.assertEqual(self.store.ledger("2026-12-19")["reserved_calls"], 1)
 
@@ -107,13 +229,13 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "board_name": f"行业{i:04d}",
         } for i in range(501)]
         self.store.save_boards(boards)
-        client = self.fake_client(market_payload(), market_payload())
+        client = self.fake_client(membership_payload_for_boards(boards), membership_payload_for_boards(boards), market_payload_for_boards(boards), market_payload_for_boards(boards))
         result = run_miaoxiang_market(
-            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            "daily", trade_date="2026-12-18", daily_call_limit=4,
             client=client, store=self.store,
         )
-        self.assertEqual(client.query.call_count, 2)
-        self.assertEqual(result["membership_schedule"], "weekend")
+        self.assertEqual(client.query.call_count, 4)
+        self.assertEqual(result["status"], "complete")
         snapshot = self.store.root / "market" / "2026-12-18.json"
         import json
         data = json.loads(snapshot.read_text(encoding="utf-8"))
@@ -127,24 +249,92 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "board_name": f"行业{i:04d}",
         } for i in range(501)]
         self.store.save_boards(boards)
-        first = self.fake_client(membership_payload())
+        first = self.fake_client(membership_payload_for_boards(boards))
         saturday = run_miaoxiang_market(
             "weekend", trade_date="2026-12-19", daily_call_limit=1,
             client=first, store=self.store,
         )
-        self.assertEqual(saturday["status"], "partial")
+        self.assertEqual(saturday["status"], "membership_partial_market_deferred")
         self.assertEqual(self.store.membership_cursor()["next_batch"], 1)
-        second = self.fake_client(membership_payload())
+        second = self.fake_client(membership_payload_for_boards(boards))
         sunday = run_miaoxiang_market(
             "weekend", trade_date="2026-12-20", daily_call_limit=1,
             client=second, store=self.store,
         )
-        self.assertEqual(sunday["status"], "complete")
+        self.assertEqual(sunday["status"], "constituents_complete_market_skipped")
         self.assertEqual(second.query.call_count, 1)
         self.assertEqual(self.store.membership_cursor()["next_batch"], 0)
+        self.assertEqual(len(self.store.membership_current_keys()), 501)
+
+
+    def test_existing_same_day_market_is_refreshed_only_after_membership(self):
+        boards = [{
+            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
+        }]
+        self.store.save_boards(boards)
+        self.store.save_market(
+            "2026-12-18", market_payload(),
+            MiaoxiangClient.extract_data_tables(market_payload()), boards,
+            batch_index=0, expected_batches=1,
+        )
+        client = self.fake_client(membership_payload(), market_payload())
+        result = run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            client=client, store=self.store,
+        )
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(client.query.call_count, 2)
+        self.assertEqual(self.store.membership_cursor()["market_refresh_pending"], False)
+        import json
+        snapshot = json.loads((self.store.root / "market" / "2026-12-18.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(snapshot["raw_batches"]), 2)
+
+
+
+    def test_bootstrap_coverage_is_preserved_when_first_day_quota_is_used(self):
+        first = self.fake_client(bootstrap_partial_payload())
+        initial = run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=1,
+            client=first, store=self.store,
+        )
+        self.assertEqual(initial["status"], "membership_partial_market_deferred")
+        self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
+        second = self.fake_client(second_board_membership_payload(), market_payload_for_boards(self.store.boards()))
+        resumed = run_miaoxiang_market(
+            "daily", trade_date="2026-12-19", daily_call_limit=2,
+            client=second, store=self.store,
+        )
+        self.assertEqual(resumed["status"], "complete")
+        self.assertIn("BK002", second.query.call_args_list[0].args[0])
+        self.assertNotIn("BK001", second.query.call_args_list[0].args[0])
+        self.assertEqual(len(self.store.membership_current_keys()), 2)
+
+    def test_constituents_are_refreshed_again_on_the_next_collection_day(self):
+        self.store.save_boards([{
+            "board_type": "industry", "board_code": "BK001", "board_name": "银行"
+        }])
+        first = self.fake_client(membership_payload(), market_payload())
+        run_miaoxiang_market(
+            "daily", trade_date="2026-12-18", daily_call_limit=2,
+            client=first, store=self.store,
+        )
+        second = self.fake_client(membership_payload(), market_payload())
+        result = run_miaoxiang_market(
+            "daily", trade_date="2026-12-19", daily_call_limit=2,
+            client=second, store=self.store,
+        )
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(second.query.call_count, 2)
+
+    def test_collector_rejects_daily_quota_above_500(self):
+        with self.assertRaises(ValueError):
+            run_miaoxiang_market(
+                "daily", trade_date="2026-12-18", daily_call_limit=501,
+                client=self.fake_client(), store=self.store,
+            )
 
     def test_daily_snapshot_is_idempotent_on_same_date(self):
-        client = self.fake_client(market_payload(), membership_payload())
+        client = self.fake_client(bootstrap_payload(), market_payload())
         run_miaoxiang_market(
             "daily", trade_date="2026-12-18", daily_call_limit=2,
             client=client, store=self.store,
@@ -155,7 +345,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             client=second_client, store=self.store,
         )
         self.assertEqual(second_client.query.call_count, 0)
-        self.assertEqual(result["market_status"], "already_collected")
+        self.assertEqual(result["status"], "complete")
 
 
 if __name__ == "__main__":

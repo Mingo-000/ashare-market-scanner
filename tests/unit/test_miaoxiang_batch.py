@@ -1,7 +1,9 @@
 import unittest
 
 from ashare.providers.miaoxiang_batch import (
+    DEFAULT_DAILY_CALL_LIMIT,
     MIAOXIANG_MAX_BOARDS_PER_REQUEST,
+    build_all_board_constituent_query,
     build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
@@ -14,6 +16,14 @@ def board(kind, code, name):
 
 
 class MiaoxiangBoardPlannerTests(unittest.TestCase):
+    def test_default_daily_limit_is_500_and_bootstrap_combines_catalog_and_memberships(self):
+        self.assertEqual(DEFAULT_DAILY_CALL_LIMIT, 500)
+        query = build_all_board_constituent_query()
+        self.assertIn("全部行业板块", query["query"])
+        self.assertIn("全部概念板块", query["query"])
+        self.assertIn("全部有效成分股", query["query"])
+        self.assertEqual(query["board_type"], "mixed")
+
     def test_all_board_market_snapshot_is_one_request(self):
         query = build_all_board_market_query()
         self.assertIn("全部行业板块", query["query"])
@@ -45,7 +55,7 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=1)
         self.assertEqual(plan["daily_market_calls"], 1)
         self.assertEqual(plan["constituent_refresh_calls"], 1)
-        self.assertEqual(plan["constituent_schedule"], "weekend")
+        self.assertEqual(plan["constituent_schedule"], "market_deferred")
         plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=2)
         self.assertEqual(plan["constituent_schedule"], "daily")
 
@@ -54,6 +64,10 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=1)
         self.assertEqual(plan["constituent_schedule"], "weekend")
         self.assertEqual(plan["weekend_constituent_days_required"], 2)
+
+    def test_daily_limit_cannot_exceed_500(self):
+        with self.assertRaises(ValueError):
+            plan_miaoxiang_daily_budget(boards=[], daily_call_limit=501)
 
     def test_invalid_board_is_rejected(self):
         with self.assertRaises(ValueError):

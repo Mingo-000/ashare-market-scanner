@@ -18,6 +18,8 @@ from typing import Any, Mapping, Sequence
 from ashare.providers.miaoxiang import MiaoxiangClient
 from ashare.providers.miaoxiang_batch import (
     DEFAULT_DAILY_CALL_LIMIT,
+    MIAOXIANG_MAX_DAILY_CALL_LIMIT,
+    build_all_board_constituent_query,
     build_all_board_market_query,
     build_board_market_queries,
     build_constituent_queries,
@@ -212,7 +214,9 @@ class MiaoxiangMarketStore:
 
     def save_market(self, trade_date: str, payload: Mapping[str, Any],
                     tables: Sequence[Mapping[str, Any]], boards: Sequence[Mapping[str, Any]],
-                    *, batch_index: int, expected_batches: int) -> None:
+                    *, batch_index: int, expected_batches: int,
+                    replace_batch: bool = False,
+                    successful: bool | None = None) -> None:
         path = self.root / "market" / f"{trade_date}.json"
         previous = _read_json(path, {"raw_batches": [], "normalized_boards": []})
         merged = {
@@ -228,10 +232,14 @@ class MiaoxiangMarketStore:
         for row in boards:
             merged[(str(row["board_type"]), str(row["board_code"]))] = dict(row)
         raw_batches = list(previous.get("raw_batches") or [])
-        if not any(int(item.get("batch_index", -1)) == batch_index for item in raw_batches):
+        existing_batch = any(
+            int(item.get("batch_index", -1)) == batch_index for item in raw_batches
+        )
+        if not existing_batch or replace_batch:
             raw_batches.append({"batch_index": batch_index, "expected_batches": expected_batches,
                                 "collected_at": _now(), "tables": list(tables),
-                                "successful": bool(tables), "raw_payload": payload})
+                                "successful": bool(tables) if successful is None else successful,
+                                "raw_payload": payload})
         normalized = sorted(merged.values(), key=lambda row: (row["board_type"], row["board_code"]))
         successful_indices = {
             int(item.get("batch_index", -1)) for item in raw_batches if item.get("successful")
@@ -353,138 +361,378 @@ def _call(client: MiaoxiangClient, store: MiaoxiangMarketStore, day: str,
     return payload
 
 
-def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
+def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
+                         trade_date: str | None = None,
                          daily_call_limit: int = DEFAULT_DAILY_CALL_LIMIT,
                          client: MiaoxiangClient | None = None,
                          store: MiaoxiangMarketStore | None = None) -> dict[str, Any]:
-    """Run daily board quotes or a quota-limited weekend membership slice."""
+    """Collect constituents or board-market batches as independently resumable stages.
+
+    The first-ever request asks for the complete board universe and its
+    constituents together, minimizing bootstrap calls. No individual-stock
+    quote endpoint is used. Every request is reserved before POST and never
+    automatically retried.
+    """
     if mode not in {"daily", "weekend"}:
         raise ValueError("mode must be daily or weekend")
-    if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
-        raise ValueError("daily_call_limit must be a positive integer")
+    if stage not in {"all", "constituents", "market"}:
+        raise ValueError("stage must be all, constituents, or market")
+    if (isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int)
+            or not 1 <= daily_call_limit <= MIAOXIANG_MAX_DAILY_CALL_LIMIT):
+        raise ValueError(
+            f"daily_call_limit must be between 1 and {MIAOXIANG_MAX_DAILY_CALL_LIMIT}"
+        )
     day = trade_date or datetime.now(BJ).date().isoformat()
     try:
         if date.fromisoformat(day).isoformat() != day:
             raise ValueError
     except (TypeError, ValueError) as exc:
         raise ValueError("trade_date must be an ISO YYYY-MM-DD date") from exc
+
     store = store or MiaoxiangMarketStore()
     client = client or MiaoxiangClient()
     limit = daily_call_limit
     boards = store.boards()
+    bootstrap_membership_keys: set[tuple[str, str]] = set()
+    bootstrap_calls = 0
 
-    if mode == "daily":
-        if store.market_exists(day):
-            market_status = "already_collected"
-            market_calls = 0
-        else:
-            market_queries = build_board_market_queries(boards) if boards else [build_all_board_market_query()]
-            market_calls = sum(1 for index in range(len(market_queries))
-                               if not store.has_market_batch(day, index))
-            ledger = store.ledger(day)
-            if int(ledger["reserved_calls"]) + market_calls > limit:
-                raise RuntimeError("Daily board-market requests exceed configured Miaoxiang quota")
-            market_status = "collected"
-            for index, planned in enumerate(market_queries):
-                if store.has_market_batch(day, index):
-                    continue
-                key = f"market:{day}:{index}"
-                payload = _call(client, store, day, limit, planned["query"],
-                                "board_market", key)
-                tables = client.extract_data_tables(payload)
-                extracted = normalize_board_rows(tables)
-                store.save_market(day, payload, tables, extracted,
-                                  batch_index=index, expected_batches=len(market_queries))
-                if not tables:
-                    raise RuntimeError("Board-market response contained no dataTableDTOList; raw payload archived")
-                boards = store.boards()
-            if not store.market_exists(day):
+    if stage != "market":
+        # Bootstrap catalog and memberships together: one broad query, not a
+        # separate catalog request followed by a second full membership request.
+        if not boards:
+            key = f"membership-bootstrap:{day}"
+            if store.call_attempted(day, key):
                 return {
-                    "status": "market_incomplete_membership_deferred",
-                    "trade_date": day, "market_calls": market_calls,
+                    "status": "bootstrap_previously_attempted_without_catalog",
+                    "trade_date": day,
                     "reserved_calls_today": store.ledger(day)["reserved_calls"],
                 }
+            payload = _call(
+                client, store, day, limit,
+                build_all_board_constituent_query()["query"],
+                "board_catalog_and_constituents", key,
+            )
+            bootstrap_calls = 1
+            tables = client.extract_data_tables(payload)
+            discovered = normalize_board_rows(tables)
+            if discovered:
+                store.save_boards(discovered)
+                boards = store.boards()
+                memberships = normalize_constituents(tables, boards)
+                bootstrap_membership_keys = set(memberships)
+                store.save_membership_batch(
+                    f"{day}-bootstrap", 0, boards, payload, tables
+                )
+            else:
+                _write_json(store.root / "membership" / "raw" / f"{day}-bootstrap"
+                            / "batch-00000.json", {
+                    "cycle": f"{day}-bootstrap", "batch_index": 0,
+                    "collected_at": _now(), "requested_boards": [],
+                    "tables": tables, "raw_payload": payload,
+                })
+                return {
+                    "status": "bootstrap_catalog_empty",
+                    "trade_date": day, "bootstrap_calls": bootstrap_calls,
+                    "table_count": len(tables),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+    
         if not boards:
-            return {"status": "market_saved_but_board_catalog_empty",
-                    "trade_date": day, "market_status": market_status,
-                    "market_calls": market_calls, "constituent_calls": 0}
-
-        constituent_queries = build_constituent_queries(boards)
-        total_calls = market_calls + len(constituent_queries)
-        ledger = store.ledger(day)
-        daily_membership = total_calls <= limit and int(ledger["reserved_calls"]) + len(constituent_queries) <= limit
-        if not daily_membership:
             return {
-                "status": "market_complete_membership_deferred",
-                "trade_date": day, "market_status": market_status,
-                "board_count": len(boards),
-                "market_calls": market_calls, "constituent_calls_planned": len(constituent_queries),
-                "membership_schedule": "weekend",
+                "status": "catalog_empty", "trade_date": day,
                 "reserved_calls_today": store.ledger(day)["reserved_calls"],
             }
-        cycle = day
-        completed = 0
-        skipped_attempts = 0
-        for index, planned in enumerate(constituent_queries):
-            key = f"membership:{cycle}:{index}"
-            if store.has_membership_batch(cycle, index):
-                continue
-            if store.call_attempted(day, key):
-                skipped_attempts += 1
-                continue
-            payload = _call(client, store, day, limit, planned["query"],
-                            "board_constituents", key)
-            tables = client.extract_data_tables(payload)
-            selected = [board for board in boards
-                        if (board["board_type"], board["board_code"]) in planned.get("board_keys", [])]
-            store.save_membership_batch(cycle, index, selected, payload, tables)
-            completed += 1
-        return {"status": "partial" if skipped_attempts else "complete",
-                "trade_date": day, "market_status": market_status,
-                "board_count": len(boards),
-                "market_calls": market_calls, "constituent_calls": completed,
-                "previously_attempted_unarchived_batches": skipped_attempts,
-                "membership_schedule": "daily"}
+    
+        fingerprint = _fingerprint(boards)
+        cursor = store.membership_cursor()
+        same_fingerprint = cursor.get("board_fingerprint") == fingerprint
+        previous_cycle = str(cursor.get("cycle") or "")
+        pending_index = cursor.get("pending_batch")
+        pending_archived = (
+            pending_index is not None
+            and store.has_membership_batch(previous_cycle, int(pending_index))
+        )
+        incomplete_batches = cursor.get("incomplete_batches") or []
+        resumable_partial = (
+            same_fingerprint
+            and (
+                int(cursor.get("next_batch", 0)) > 0
+                or int(cursor.get("total_batches", 0)) > 0
+            )
+            and not cursor.get("last_completed_day")
+            and not cursor.get("last_completed_cycle")
+            and not incomplete_batches
+            and (pending_index is None or pending_archived)
+        )
+        if same_fingerprint and (
+            cursor.get("bootstrap_day") == day or resumable_partial
+        ):
+            bootstrap_membership_keys = {
+                (str(item[0]), str(item[1]))
+                for item in cursor.get("bootstrap_membership_keys", [])
+                if isinstance(item, (list, tuple)) and len(item) == 2
+            }
+        membership_complete = (
+            cursor.get("last_completed_fingerprint") == fingerprint
+            and cursor.get("last_completed_day") == day
+        )
+        force_market_refresh = not membership_complete
+        if not membership_complete:
+            # Bootstrap response may already contain some/all constituent rows.
+            planned = build_constituent_queries(
+                boards, known_membership_keys=bootstrap_membership_keys
+            )
+            if not same_fingerprint or (
+                previous_cycle != day and not resumable_partial
+            ):
+                cursor = {
+                    "board_fingerprint": fingerprint, "cycle": day,
+                    "next_batch": 0, "total_batches": len(planned),
+                    "bootstrap_day": day if bootstrap_calls else "",
+                    "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
+                }
+            cycle = str(cursor.get("cycle") or day)
+            incomplete_batches = cursor.get("incomplete_batches") or []
+            if incomplete_batches:
+                return {
+                    "status": "membership_batch_incomplete",
+                    "trade_date": day, "cycle": cycle,
+                    "incomplete_batches": incomplete_batches,
+                    "board_count": len(boards),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+            pending_batch = cursor.get("pending_batch")
+            if pending_batch is not None:
+                pending_index = int(pending_batch)
+                if not store.has_membership_batch(cycle, pending_index):
+                    return {
+                        "status": "membership_batch_unavailable_no_retry",
+                        "trade_date": day, "cycle": cycle,
+                        "missing_batch": pending_index, "board_count": len(boards),
+                        "bootstrap_calls": bootstrap_calls,
+                        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                    }
+                cursor["next_batch"] = max(int(cursor.get("next_batch", 0)), pending_index + 1)
+                cursor.pop("pending_batch", None)
+                store.save_membership_cursor(cursor)
+            next_batch = int(cursor.get("next_batch", 0))
+            cursor["total_batches"] = len(planned)
+            cursor["bootstrap_membership_keys"] = [list(key) for key in sorted(bootstrap_membership_keys)]
+            store.save_membership_cursor(cursor)
+            remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
+            stop = min(len(planned), next_batch + remaining)
+            completed_this_run = 0
+    
+            for index in range(next_batch, stop):
+                item = planned[index]
+                batch_key = f"membership:{cycle}:{index}"
+                if store.has_membership_batch(cycle, index):
+                    cursor["next_batch"] = index + 1
+                    continue
+                if store.call_attempted(day, batch_key):
+                    # The request was reserved on an earlier attempt but its raw
+                    # batch is absent. Never repeat a potentially billed request.
+                    cursor["next_batch"] = index + 1
+                    store.save_membership_cursor(cursor)
+                    return {
+                        "status": "membership_batch_unavailable_no_retry",
+                        "trade_date": day, "cycle": cycle,
+                        "missing_batch": index, "board_count": len(boards),
+                        "bootstrap_calls": bootstrap_calls,
+                        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                    }
+                # Advance before POST to prevent accidental duplicate billing if
+                # the runner dies after the vendor accepted the request.
+                cursor["next_batch"] = index + 1
+                cursor["pending_batch"] = index
+                store.save_membership_cursor(cursor)
+                payload = _call(
+                    client, store, day, limit, item["query"],
+                    "board_constituents", batch_key,
+                )
+                tables = client.extract_data_tables(payload)
+                selected = [
+                    board for board in boards
+                    if (board["board_type"], board["board_code"])
+                    in item.get("board_keys", [])
+                ]
+                normalized_all = normalize_constituents(tables, selected)
+                selected_keys = {
+                    (str(board["board_type"]), str(board["board_code"]))
+                    for board in selected
+                }
+                normalized_memberships = {
+                    key: value for key, value in normalized_all.items()
+                    if key in selected_keys
+                }
+                store.save_membership_batch(cycle, index, selected, payload, tables)
+                cursor.pop("pending_batch", None)
+                if len(normalized_memberships) != len(selected):
+                    cursor["incomplete_batches"] = [{
+                        "batch_index": index,
+                        "requested_boards": len(selected),
+                        "matched_boards": len(normalized_memberships),
+                    }]
+                    store.save_membership_cursor(cursor)
+                    return {
+                        "status": "membership_batch_incomplete",
+                        "trade_date": day, "cycle": cycle,
+                        "batch_index": index,
+                        "requested_boards": len(selected),
+                        "matched_boards": len(normalized_memberships),
+                        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                    }
+                store.save_membership_cursor(cursor)
+                completed_this_run += 1
+    
+            if stop < len(planned):
+                return {
+                    "status": "membership_partial_market_deferred",
+                    "trade_date": day, "cycle": cycle,
+                    "board_count": len(boards),
+                    "bootstrap_calls": bootstrap_calls,
+                    "constituent_calls": completed_this_run,
+                    "next_membership_batch": stop,
+                    "total_membership_batches": len(planned),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+    
+            cursor["next_batch"] = 0
+            cursor["last_completed_fingerprint"] = fingerprint
+            cursor["last_completed_day"] = day
+            cursor["last_completed_cycle"] = cycle
+            cursor["market_refresh_pending"] = True
+            cursor["market_refreshed_indices"] = []
+            store.save_membership_cursor(cursor)
+    
+        if stage == "constituents" or mode == "weekend":
+            return {
+                "status": "constituents_complete_market_skipped",
+                "trade_date": day, "board_count": len(boards),
+                "bootstrap_calls": bootstrap_calls,
+                "constituents_status": "complete",
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                "daily_call_limit": limit,
+            }
+    
+    
+    else:
+        if not boards:
+            return {
+                "status": "catalog_empty", "trade_date": day,
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            }
+        fingerprint = _fingerprint(boards)
+        cursor = store.membership_cursor()
+        if (cursor.get("last_completed_fingerprint") != fingerprint
+                or cursor.get("last_completed_day") != day):
+            return {
+                "status": "membership_not_complete_market_skipped",
+                "trade_date": day, "board_count": len(boards),
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            }
+        bootstrap_calls = 0
+        if date.fromisoformat(day).weekday() >= 5:
+            return {
+                "status": "market_skipped_weekend",
+                "trade_date": day, "board_count": len(boards),
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            }
 
-    if not boards:
-        raise RuntimeError("No persisted board catalog; run the daily board-market collection first")
-    cycle = datetime.fromisoformat(day).strftime("%G-W%V")
-    fingerprint = _fingerprint(boards)
-    planned = build_constituent_queries(boards)
-    if 1 + len(planned) <= limit:
-        return {"status": "skipped_membership_already_scheduled_daily",
-                "board_count": len(boards), "constituent_calls_planned": len(planned)}
+    # Market stage can run only after today's constituent stage is complete.
     cursor = store.membership_cursor()
-    # Carry an unfinished membership refresh across Saturday/Sunday and even
-    # across weeks; only start a new cycle after the prior one completed.
-    unfinished = int(cursor.get("next_batch", 0)) > 0
-    if cursor.get("board_fingerprint") != fingerprint or not unfinished:
-        cursor = {"board_fingerprint": fingerprint, "cycle": cycle, "next_batch": 0,
-                  "total_batches": len(planned)}
-    active_cycle = str(cursor.get("cycle") or cycle) if unfinished else cycle
-    start = int(cursor.get("next_batch", 0))
-    ledger = store.ledger(day)
-    remaining = max(0, limit - int(ledger["reserved_calls"]))
-    stop = min(len(planned), start + remaining)
-    completed = 0
-    for index in range(start, stop):
-        item = planned[index]
-        key = f"membership:{active_cycle}:{index}"
-        # Advance the durable cursor before POST so a crash after vendor
-        # acceptance cannot repeat the same quota-consuming request.
-        cursor["next_batch"] = index + 1
-        store.save_membership_cursor(cursor)
-        payload = _call(client, store, day, limit, item["query"],
-                        "board_constituents", key)
-        tables = client.extract_data_tables(payload)
-        selected = [board for board in boards if (board["board_type"], board["board_code"]) in item.get("board_keys", [])]
-        store.save_membership_batch(active_cycle, index, selected, payload, tables)
-        completed += 1
-    if stop >= len(planned):
-        cursor["next_batch"] = 0
-        cursor["last_completed_cycle"] = active_cycle
-        store.save_membership_cursor(cursor)
-    return {"status": "complete" if stop >= len(planned) else "partial",
-            "cycle": active_cycle, "board_count": len(boards),
-            "constituent_calls": completed, "next_batch": 0 if stop >= len(planned) else stop,
-            "total_batches": len(planned), "reserved_calls_today": store.ledger(day)["reserved_calls"]}
+    force_market_refresh = bool(cursor.get("market_refresh_pending"))
+    refreshed_indices = {
+        int(index) for index in cursor.get("market_refreshed_indices", [])
+    }
+    market_queries = build_board_market_queries(boards)
+    market_calls = 0
+    market_path_complete = store.market_exists(day) and not force_market_refresh
+    if not market_path_complete:
+        remaining = max(0, limit - int(store.ledger(day)["reserved_calls"]))
+        pending = [
+            (index, item) for index, item in enumerate(market_queries)
+            if (index not in refreshed_indices if force_market_refresh
+                else not store.has_market_batch(day, index))
+        ]
+        if not pending:
+            market_path_complete = (
+                len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
+                if force_market_refresh else store.market_exists(day)
+            )
+            if not market_path_complete:
+                return {
+                    "status": "market_batches_incomplete_no_retry",
+                    "trade_date": day, "board_count": len(boards),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+        elif remaining == 0:
+            return {
+                "status": "memberships_complete_market_deferred",
+                "trade_date": day, "board_count": len(boards),
+                "bootstrap_calls": bootstrap_calls,
+                "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                "market_batches_pending": len(pending),
+            }
+        for index, item in pending[:remaining]:
+            batch_key = f"market:{day}:{index}"
+            if store.call_attempted(day, batch_key):
+                return {
+                    "status": "market_batch_unavailable_no_retry",
+                    "trade_date": day, "missing_market_batch": index,
+                    "board_count": len(boards),
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+            payload = _call(
+                client, store, day, limit, item["query"],
+                "board_market", batch_key,
+            )
+            tables = client.extract_data_tables(payload)
+            extracted = normalize_board_rows(tables)
+            expected_keys = set(item.get("board_keys") or [])
+            matched_keys = {
+                (str(row["board_type"]), str(row["board_code"]))
+                for row in extracted
+            }
+            coverage_complete = bool(tables) and expected_keys.issubset(matched_keys)
+            store.save_market(
+                day, payload, tables, extracted,
+                batch_index=index, expected_batches=len(market_queries),
+                replace_batch=force_market_refresh,
+                successful=coverage_complete,
+            )
+            market_calls += 1
+            if not coverage_complete:
+                return {
+                    "status": "market_batch_incomplete",
+                    "trade_date": day, "batch_index": index,
+                    "requested_boards": len(expected_keys),
+                    "matched_boards": len(expected_keys & matched_keys),
+                    "board_count": len(boards),
+                    "bootstrap_calls": bootstrap_calls,
+                    "market_calls": market_calls,
+                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                }
+            if force_market_refresh:
+                refreshed_indices.add(index)
+                cursor["market_refreshed_indices"] = sorted(refreshed_indices)
+                store.save_membership_cursor(cursor)
+        market_path_complete = (
+            len(refreshed_indices) >= len(market_queries) and store.market_exists(day)
+            if force_market_refresh else store.market_exists(day)
+        )
+        if market_path_complete and force_market_refresh:
+            cursor["market_refresh_pending"] = False
+            cursor["market_refreshed_indices"] = []
+            store.save_membership_cursor(cursor)
+
+    return {
+        "status": "complete" if market_path_complete else "market_partial",
+        "trade_date": day, "board_count": len(boards),
+        "bootstrap_calls": bootstrap_calls,
+        "constituents_status": "complete",
+        "market_calls": market_calls,
+        "market_batches_total": len(market_queries),
+        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+        "daily_call_limit": limit,
+    }

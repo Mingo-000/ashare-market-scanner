@@ -13,23 +13,23 @@ BJ = timezone(timedelta(hours=8))
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Collect Eastmoney industry/concept board data via Miaoxiang.")
-    parser.add_argument("--mode", choices=("daily", "weekend"), required=True)
+    parser.add_argument("--mode", choices=("daily", "weekend"), default="daily")
+    parser.add_argument("--stage", choices=("all", "constituents", "market"), default="all")
     parser.add_argument("--trade-date", default=None)
     parser.add_argument(
         "--daily-call-limit", type=int,
-        default=int(os.getenv("MX_DAILY_CALL_LIMIT", "50")),
+        default=int(os.getenv("MX_DAILY_CALL_LIMIT", "500")),
     )
     args = parser.parse_args(argv)
     trade_date = args.trade_date or datetime.now(BJ).date().isoformat()
     result = run_miaoxiang_market(
-        args.mode, trade_date=trade_date, daily_call_limit=args.daily_call_limit
+        args.mode, stage=args.stage, trade_date=trade_date, daily_call_limit=args.daily_call_limit
     )
     print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0 if result.get("status") in {
-        "complete", "partial", "market_complete_membership_deferred",
-        "market_incomplete_membership_deferred",
-        "already_collected", "market_saved_but_board_catalog_empty",
-        "skipped_membership_already_scheduled_daily",
+        "complete", "constituents_complete_market_skipped", "membership_not_complete_market_skipped", "market_skipped_weekend",
+        "membership_partial_market_deferred",
+        "memberships_complete_market_deferred", "market_partial",
     } else 2
 
 

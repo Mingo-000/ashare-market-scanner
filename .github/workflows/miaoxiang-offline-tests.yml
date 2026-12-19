@@ -4,12 +4,15 @@ on:
   push:
     branches:
       - feat/miaoxiang-api-integration-20261219
+      - feat/miaoxiang-constituents-first-20261219
     paths:
       - "ashare/providers/miaoxiang*.py"
       - "ashare/collectors/miaoxiang_market.py"
       - "ashare/orchestration/miaoxiang_market_task.py"
       - "tests/unit/test_miaoxiang_*.py"
       - ".github/workflows/miaoxiang-offline-tests.yml"
+      - ".github/workflows/miaoxiang-board-constituents.yml"
+      - ".github/workflows/miaoxiang-board-market.yml"
 
 permissions:
   contents: read
@@ -38,3 +41,4 @@ jobs:
             tests.unit.test_miaoxiang_provider \
             tests.unit.test_miaoxiang_batch \
             tests.unit.test_miaoxiang_market_collector -v
+

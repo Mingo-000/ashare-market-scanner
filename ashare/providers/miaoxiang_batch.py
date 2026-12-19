@@ -11,7 +11,8 @@ from typing import Any
 
 
 MIAOXIANG_MAX_BOARDS_PER_REQUEST = 500
-DEFAULT_DAILY_CALL_LIMIT = 50
+DEFAULT_DAILY_CALL_LIMIT = 500
+MIAOXIANG_MAX_DAILY_CALL_LIMIT = 500
 DEFAULT_BOARD_MARKET_FIELDS = (
     "最新点位、涨跌幅、涨跌额、成交量、成交额、上涨家数、下跌家数、"
     "平盘家数、领涨股票及其涨跌幅"
@@ -72,6 +73,22 @@ def build_all_board_market_query() -> dict[str, Any]:
             "上涨家数、下跌家数、平盘家数、领涨股票及其涨跌幅。"
             "请按板块类型和板块代码返回结构化数据，不要个股行情、"
             "不要只给涨幅榜或跌幅榜，不需要投资分析。"
+        ),
+    }
+
+
+def build_all_board_constituent_query() -> dict[str, Any]:
+    """Bootstrap the complete industry/concept board universe and memberships in one request."""
+    return {
+        "board_type": "mixed",
+        "board_count": None,
+        "board_codes": [],
+        "query": (
+            "请一次性完整查询东方财富A股市场全部行业板块和全部概念板块，"
+            "并返回每个板块当前全部有效成分股。每个板块必须包含板块类型"
+            "（行业或概念）、板块代码、板块名称；每个成分股包含证券代码和证券简称。"
+            "请尽可能在一个结果中完整返回全部板块及其成分关系，按板块分别组织结构化表格，"
+            "不能只返回部分热门板块、排行榜或示例。不要行情、不要个股行情、不要投资分析。"
         ),
     }
 
@@ -143,49 +160,50 @@ def plan_miaoxiang_daily_budget(
     daily_call_limit: int = DEFAULT_DAILY_CALL_LIMIT,
     batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
 ) -> dict[str, Any]:
-    """Prioritize one all-board daily quote request; schedule memberships only if budget fits.
+    """Plan a constituents-first run under a strict daily request budget."""
+    if (isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int)
+            or not 1 <= daily_call_limit <= MIAOXIANG_MAX_DAILY_CALL_LIMIT):
+        raise ValueError(
+            f"daily_call_limit must be between 1 and {MIAOXIANG_MAX_DAILY_CALL_LIMIT}"
+        )
 
-    Industry and concept boards are consolidated into mixed batches. If
-    membership refresh cannot fit alongside daily market requests, it moves
-    to weekend days and is split if it exceeds one day's quota.
-    """
-    if isinstance(daily_call_limit, bool) or not isinstance(daily_call_limit, int) or daily_call_limit < 1:
-        raise ValueError("daily_call_limit must be a positive integer")
-
+    constituent_queries = (
+        build_constituent_queries(
+            boards, known_membership_keys=known_membership_keys, batch_size=batch_size
+        )
+        if boards else [build_all_board_constituent_query()]
+    )
     market_queries = (
         build_board_market_queries(boards, batch_size=batch_size)
         if boards else [build_all_board_market_query()]
     )
-    constituent_queries = build_constituent_queries(
-        boards,
-        known_membership_keys=known_membership_keys,
-        batch_size=batch_size,
-    )
-    market_calls = len(market_queries)
     constituent_calls = len(constituent_queries)
-    total_if_daily = market_calls + constituent_calls
-    if total_if_daily <= daily_call_limit:
+    market_calls = len(market_queries)
+    total_calls = constituent_calls + market_calls
+    if total_calls <= daily_call_limit:
         schedule = "daily"
-        weekend_days = 0
-        weekend_calls_per_day = 0
-    else:
+    elif constituent_calls > daily_call_limit:
         schedule = "weekend"
-        weekend_days = (
-            (constituent_calls + daily_call_limit - 1) // daily_call_limit
-            if constituent_calls else 0
-        )
-        weekend_calls_per_day = min(constituent_calls, daily_call_limit)
+    else:
+        schedule = "market_deferred"
 
+    membership_days = (
+        (constituent_calls + daily_call_limit - 1) // daily_call_limit
+        if constituent_calls > daily_call_limit else 0
+    )
+    market_calls_today = min(
+        market_calls, max(0, daily_call_limit - min(constituent_calls, daily_call_limit))
+    )
     return {
-        "daily_market_queries": market_queries,
         "constituent_queries": constituent_queries,
-        "daily_market_calls": market_calls,
+        "daily_market_queries": market_queries,
         "constituent_refresh_calls": constituent_calls,
-        "calls_if_constituents_daily": total_if_daily,
+        "daily_market_calls": market_calls,
+        "calls_if_constituents_daily": total_calls,
         "daily_call_limit": daily_call_limit,
         "constituent_schedule": schedule,
-        "weekday_calls": market_calls,
-        "daily_market_fits_quota": market_calls <= daily_call_limit,
-        "weekend_constituent_days_required": weekend_days,
-        "weekend_constituent_calls_per_day": weekend_calls_per_day,
+        "weekday_calls": min(constituent_calls, daily_call_limit) + market_calls_today,
+        "daily_market_fits_quota": market_calls <= max(0, daily_call_limit - constituent_calls),
+        "weekend_constituent_days_required": membership_days,
+        "weekend_constituent_calls_per_day": min(constituent_calls, daily_call_limit),
     }
