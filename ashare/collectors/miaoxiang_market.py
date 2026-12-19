@@ -598,6 +598,16 @@ def run_miaoxiang_market(mode: str = "daily", *, trade_date: str | None = None,
         cursor["market_refreshed_indices"] = []
         store.save_membership_cursor(cursor)
 
+    if mode == "weekend":
+        return {
+            "status": "constituents_complete_market_skipped",
+            "trade_date": day, "board_count": len(boards),
+            "bootstrap_calls": bootstrap_calls,
+            "constituents_status": "complete",
+            "reserved_calls_today": store.ledger(day)["reserved_calls"],
+            "daily_call_limit": limit,
+        }
+
     # Only after membership coverage is complete may board-market requests run.
     cursor = store.membership_cursor()
     force_market_refresh = bool(cursor.get("market_refresh_pending"))
