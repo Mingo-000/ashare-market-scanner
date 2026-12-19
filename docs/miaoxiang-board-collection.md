@@ -40,7 +40,7 @@
 
 拆分为两个独立工作流，共用同一云端持久目录、同一每日请求账本和 500 次硬上限：
 
-1. `.github/workflows/miaoxiang-board-market.yml`（名称：Miaoxiang Board Market Collection）负责行业/概念板块行情。它由成分股工作流成功结束后自动触发，也支持手动触发；执行前会核验当天成分股是否完整，未完成时零请求退出。
+1. `.github/workflows/miaoxiang-board-market.yml`（名称：Miaoxiang Board Market Collection）负责行业/概念板块行情。它由成分股工作流成功结束后自动触发，也支持手动触发；执行前会核验当天成分股是否完整，未完成时零请求退出；周末即使被触发也会零请求跳过。
 2. `.github/workflows/miaoxiang-board-constituents.yml`（名称：Miaoxiang Board Constituents Collection）负责板块目录和成分股关系。工作日北京时间 16:00 运行，周末北京时间 09:00 只推进成分股续采。
 
 两个工作流使用相同的 GitHub Actions concurrency group，避免并发写入同一份游标和额度账本。即使拆成两个工作流，每日合计仍最多 500 次妙想请求，不是每个工作流各 500 次。
