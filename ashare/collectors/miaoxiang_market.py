@@ -72,6 +72,7 @@ def _first(row: Mapping[str, Any], aliases: Sequence[str]) -> Any:
 
 
 def _table_rows(table_record: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Decode both ordinary DTO rows and Skills' numeric-key/nameMap layout."""
     table = table_record.get("table")
     if not isinstance(table, Mapping):
         table = table_record
@@ -87,22 +88,56 @@ def _table_rows(table_record: Mapping[str, Any]) -> list[dict[str, Any]]:
         ]
     else:
         header_names = []
+
     rows = (
         table.get("data") or table.get("rows") or table.get("body")
-        or table.get("tableData") or table.get("dataList") or []
+        or table.get("tableData") or table.get("dataList")
     )
-    if isinstance(rows, Mapping):
-        rows = rows.get("rows") or rows.get("data") or rows.get("list") or []
     result: list[dict[str, Any]] = []
-    if not isinstance(rows, list):
-        return result
-    for item in rows:
-        if isinstance(item, Mapping):
-            result.append(dict(item))
-        elif isinstance(item, (list, tuple)) and header_names:
-            result.append(dict(zip(header_names, item)))
-    return result
+    if isinstance(rows, Mapping):
+        nested = rows.get("rows") or rows.get("data") or rows.get("list")
+        if nested is not None:
+            rows = nested
+        else:
+            rows = [rows[key] for key in sorted(
+                (key for key in rows if str(key).isdigit()), key=lambda key: int(key)
+            )]
+    if isinstance(rows, list):
+        for item in rows:
+            if isinstance(item, Mapping):
+                result.append(dict(item))
+            elif isinstance(item, (list, tuple)) and header_names:
+                result.append(dict(zip(header_names, item)))
 
+    # 妙想真实 DTO 将每一行放在 table["0"], table["1"]...，
+    # nameMap 同索引保存板块代码或证券代码。
+    if not result:
+        numeric_keys = sorted(
+            (key for key in table if str(key).isdigit()), key=lambda key: int(key)
+        )
+        name_map = table_record.get("nameMap")
+        if not isinstance(name_map, Mapping):
+            name_map = {}
+        for key in numeric_keys:
+            values = table[key]
+            if isinstance(values, Mapping):
+                row = dict(values)
+            elif isinstance(values, (list, tuple)) and header_names:
+                row = dict(zip(header_names, values))
+            else:
+                continue
+            mapped_code = name_map.get(str(key), name_map.get(key))
+            return_code = str(
+                (table_record.get("field") or {}).get("returnCode") or ""
+            ).upper()
+            entity_name = str(table_record.get("entityName") or "")
+            if mapped_code not in (None, ""):
+                if return_code == "RPT_INDEX_BS_COMPONENT" or entity_name == "证券代码":
+                    row.setdefault("证券代码", mapped_code)
+                elif return_code in {"RPT_CONCEPT_INDEX", "RPT_INDUSTRY_INDEX"} or entity_name == "板块代码":
+                    row.setdefault("板块代码", mapped_code)
+            result.append(row)
+    return result
 
 def _board_type(value: Any, title: str = "") -> str | None:
     text = f"{value or ''} {title}".strip().lower()
@@ -114,12 +149,26 @@ def _board_type(value: Any, title: str = "") -> str | None:
 
 
 def normalize_board_rows(tables: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Normalize board rows from Skills tables while leaving source tables intact."""
+    """Normalize directory and market tables, including actual Skills DTOs."""
     found: dict[tuple[str, str], dict[str, Any]] = {}
     for table in tables:
         title = str(table.get("title") or table.get("tableName") or "")
+        field = table.get("field") if isinstance(table.get("field"), Mapping) else {}
+        return_code = str(field.get("returnCode") or "").upper()
+        return_name = str(field.get("returnName") or "")
+        source_name = str(field.get("returnSourceName") or "")
+        directory_kind = None
+        if return_code == "RPT_CONCEPT_INDEX":
+            directory_kind = "concept"
+        elif "INDUSTRY" in return_code or ("行业" in return_name and "板块" in return_name):
+            directory_kind = "industry"
+
         for row in _table_rows(table):
-            kind = _board_type(_first(row, ("板块类型", "类型", "board_type", "sector_type")), title)
+            kind = directory_kind or _board_type(
+                _first(row, ("板块类型", "类型", "board_type", "sector_type")), title
+            )
+            if kind is None:
+                kind = _board_type(return_name, str(table.get("inputTitle") or ""))
             code = _first(row, ("板块代码", "板块编码", "行业代码", "代码", "board_code", "sector_code"))
             name = _first(row, ("板块名称", "名称", "board_name", "sector_name"))
             if kind and code is not None and name is not None:
@@ -127,59 +176,66 @@ def normalize_board_rows(tables: Sequence[Mapping[str, Any]]) -> list[dict[str, 
                 found[key] = {
                     "board_type": kind, "board_code": str(code).strip(),
                     "board_name": str(name).strip(),
-                    # Preserve all vendor market columns in normalized snapshots.
                     "source_fields": dict(row),
                 }
     return sorted(found.values(), key=lambda item: (item["board_type"], item["board_code"]))
-
 
 def normalize_constituents(
     tables: Sequence[Mapping[str, Any]],
     requested_boards: Sequence[Mapping[str, Any]],
 ) -> dict[tuple[str, str], list[dict[str, str]]]:
-    """Extract per-board stock membership where the DTO exposes board identity."""
+    """Extract membership using table.code + numeric row/nameMap alignment."""
     by_name: dict[str, tuple[str, str]] = {
         str(board["board_name"]).strip(): (str(board["board_type"]), str(board["board_code"]))
         for board in requested_boards
     }
+    by_code: dict[str, tuple[str, str]] = {
+        str(board["board_code"]).strip(): (str(board["board_type"]), str(board["board_code"]))
+        for board in requested_boards
+    }
     result: dict[tuple[str, str], dict[str, dict[str, str]]] = {}
     for table in tables:
-        title = str(table.get("title") or table.get("tableName") or "").strip()
-        board_type = _board_type(_first(table, ("板块类型", "board_type", "sector_type")), title)
+        title = str(table.get("title") or table.get("tableName") or
+                    table.get("inputTitle") or "").strip()
+        field = table.get("field") if isinstance(table.get("field"), Mapping) else {}
+        return_code = str(field.get("returnCode") or "").upper()
+        table_code = table.get("code")
+        key = by_code.get(str(table_code).strip()) if table_code is not None else None
+        board_type = _board_type(
+            _first(table, ("板块类型", "board_type", "sector_type")),
+            title + " " + str(table.get("inputTitle") or ""),
+        )
         board_code = _first(table, ("板块代码", "board_code", "sector_code"))
         board_name = _first(table, ("板块名称", "board_name", "sector_name"))
-        key = None
         if board_type and board_code is not None:
             key = (board_type, str(board_code).strip())
         elif board_name is not None:
-            key = by_name.get(str(board_name).strip())
+            key = by_name.get(str(board_name).strip(), key)
         if key is None:
             for name, candidate in by_name.items():
                 if name and name in title:
                     key = candidate
                     break
+        if key is None and return_code == "RPT_INDEX_BS_COMPONENT":
+            # Unknown board identity must not be attributed to another board.
+            continue
+
         for row in _table_rows(table):
             row_type = _board_type(_first(row, ("板块类型", "board_type", "sector_type")), title)
             row_code = _first(row, ("板块代码", "board_code", "sector_code"))
-            if row_type and row_code is not None:
-                key = (row_type, str(row_code).strip())
-            else:
-                row_board_name = _first(row, ("板块名称", "board_name", "sector_name"))
-                if row_board_name is not None:
-                    key = by_name.get(str(row_board_name).strip(), key)
-            if key is None:
+            row_key = (row_type, str(row_code).strip()) if row_type and row_code is not None else key
+            if row_key is None:
                 continue
             stock_code = _first(row, ("证券代码", "股票代码", "成分股代码", "代码", "stock_code", "security_code"))
             stock_name = _first(row, ("证券简称", "股票简称", "成分股名称", "名称", "stock_name", "security_name"))
             if stock_code is None or stock_name is None:
                 continue
-            result.setdefault(key, {})[str(stock_code).strip()] = {
+            result.setdefault(row_key, {})[str(stock_code).strip()] = {
                 "stock_code": str(stock_code).strip(),
                 "stock_name": str(stock_name).strip(),
             }
     return {key: sorted(rows.values(), key=lambda item: item["stock_code"])
             for key, rows in result.items()}
-
 
 class MiaoxiangMarketStore:
     """Filesystem store separate from the project's canonical stock data."""
@@ -400,42 +456,57 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
         # Bootstrap catalog and memberships together: one broad query, not a
         # separate catalog request followed by a second full membership request.
         if not boards:
-            key = f"membership-bootstrap:{day}"
-            if store.call_attempted(day, key):
-                return {
-                    "status": "bootstrap_previously_attempted_without_catalog",
-                    "trade_date": day,
-                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
-                }
-            payload = _call(
-                client, store, day, limit,
-                build_all_board_constituent_query()["query"],
-                "board_catalog_and_constituents", key,
-            )
-            bootstrap_calls = 1
-            tables = client.extract_data_tables(payload)
-            discovered = normalize_board_rows(tables)
+            # First replay an archived bootstrap response. This is essential when
+            # the vendor call succeeded but a parser bug prevented catalog writes:
+            # the request is already billed and must never be repeated.
+            archive = (store.root / "membership" / "raw" / f"{day}-bootstrap"
+                       / "batch-00000.json")
+            archived = _read_json(archive, {})
+            tables = archived.get("tables") if isinstance(archived, Mapping) else None
+            payload = archived.get("raw_payload", {}) if isinstance(archived, Mapping) else {}
+            discovered = normalize_board_rows(tables or []) if isinstance(tables, list) else []
             if discovered:
                 store.save_boards(discovered)
                 boards = store.boards()
-                memberships = normalize_constituents(tables, boards)
-                bootstrap_membership_keys = set(memberships)
+                bootstrap_membership_keys = set(normalize_constituents(tables, boards))
                 store.save_membership_batch(
                     f"{day}-bootstrap", 0, boards, payload, tables
                 )
             else:
-                _write_json(store.root / "membership" / "raw" / f"{day}-bootstrap"
-                            / "batch-00000.json", {
-                    "cycle": f"{day}-bootstrap", "batch_index": 0,
-                    "collected_at": _now(), "requested_boards": [],
-                    "tables": tables, "raw_payload": payload,
-                })
-                return {
-                    "status": "bootstrap_catalog_empty",
-                    "trade_date": day, "bootstrap_calls": bootstrap_calls,
-                    "table_count": len(tables),
-                    "reserved_calls_today": store.ledger(day)["reserved_calls"],
-                }
+                key = f"membership-bootstrap:{day}"
+                if store.call_attempted(day, key):
+                    return {
+                        "status": "bootstrap_previously_attempted_without_catalog",
+                        "trade_date": day,
+                        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                    }
+                payload = _call(
+                    client, store, day, limit,
+                    build_all_board_constituent_query()["query"],
+                    "board_catalog_and_constituents", key,
+                )
+                bootstrap_calls = 1
+                tables = client.extract_data_tables(payload)
+                discovered = normalize_board_rows(tables)
+                if discovered:
+                    store.save_boards(discovered)
+                    boards = store.boards()
+                    bootstrap_membership_keys = set(normalize_constituents(tables, boards))
+                    store.save_membership_batch(
+                        f"{day}-bootstrap", 0, boards, payload, tables
+                    )
+                else:
+                    _write_json(archive, {
+                        "cycle": f"{day}-bootstrap", "batch_index": 0,
+                        "collected_at": _now(), "requested_boards": [],
+                        "tables": tables, "raw_payload": payload,
+                    })
+                    return {
+                        "status": "bootstrap_catalog_empty",
+                        "trade_date": day, "bootstrap_calls": bootstrap_calls,
+                        "table_count": len(tables),
+                        "reserved_calls_today": store.ledger(day)["reserved_calls"],
+                    }
     
         if not boards:
             return {
@@ -488,7 +559,7 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                 cursor = {
                     "board_fingerprint": fingerprint, "cycle": day,
                     "next_batch": 0, "total_batches": len(planned),
-                    "bootstrap_day": day if bootstrap_calls else "",
+                    "bootstrap_day": day if (bootstrap_calls or bootstrap_membership_keys) else "",
                     "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
                 }
             cycle = str(cursor.get("cycle") or day)
