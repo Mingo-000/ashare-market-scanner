@@ -125,6 +125,68 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         client.extract_data_tables.side_effect = MiaoxiangClient.extract_data_tables
         return client
 
+    def test_normalizes_real_miaoxiang_numeric_key_name_map_response(self):
+        directory = {
+            "entityName": "板块代码", "code": "300059.SZ",
+            "field": {"returnCode": "RPT_CONCEPT_INDEX"},
+            "table": {"headName": ["板块名称"], "0": ["HS300"], "1": ["参股期货"]},
+            "nameMap": {"0": "861009.EI", "1": "861029.EI"},
+        }
+        component = {
+            "entityName": "证券代码", "code": "861009.EI",
+            "inputTitle": "HS300(861009.EI)(指数)成分详情",
+            "field": {"returnCode": "RPT_INDEX_BS_COMPONENT"},
+            "table": {"headName": ["证券简称", "收盘价"], "0": ["农业银行", "7.38"],
+                      "1": ["工商银行", "6.50"]},
+            "nameMap": {"0": "601288.SH", "1": "601398.SH"},
+        }
+        tables = [directory, dict(directory), component]
+        boards = normalize_board_rows(tables)
+        self.assertEqual(len(boards), 2)
+        self.assertEqual(boards[0]["board_type"], "concept")
+        self.assertEqual(boards[0]["board_code"], "861009.EI")
+        members = normalize_constituents(tables, boards)
+        self.assertEqual(len(members[("concept", "861009.EI")]), 2)
+        self.assertEqual(members[("concept", "861009.EI")][0], {
+            "stock_code": "601288.SH", "stock_name": "农业银行"
+        })
+
+    def test_replays_failed_bootstrap_archive_without_spending_another_call(self):
+        archive = self.store.root / "membership" / "raw" / "2026-12-20-bootstrap" / "batch-00000.json"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        directory = {
+            "entityName": "板块代码", "code": "300059.SZ",
+            "field": {"returnCode": "RPT_CONCEPT_INDEX"},
+            "table": {"headName": ["板块名称"], "0": ["HS300"]},
+            "nameMap": {"0": "861009.EI"},
+        }
+        component = {
+            "entityName": "证券代码", "code": "861009.EI",
+            "inputTitle": "HS300(861009.EI)(指数)成分详情",
+            "field": {"returnCode": "RPT_INDEX_BS_COMPONENT"},
+            "table": {"headName": ["证券简称"], "0": ["农业银行"]},
+            "nameMap": {"0": "601288.SH"},
+        }
+        import json
+        archive.write_text(json.dumps({
+            "cycle": "2026-12-20-bootstrap", "batch_index": 0,
+            "requested_boards": [], "tables": [directory, component],
+            "raw_payload": {"status": 0},
+        }, ensure_ascii=False), encoding="utf-8")
+        self.store.reserve_call("2026-12-20", 500, "board_catalog_and_constituents",
+                                "membership-bootstrap:2026-12-20")
+        self.store.finish_call("2026-12-20", "membership-bootstrap:2026-12-20",
+                               state="succeeded")
+        client = self.fake_client()
+        result = run_miaoxiang_market(
+            "weekend", stage="constituents", trade_date="2026-12-20",
+            daily_call_limit=500, client=client, store=self.store,
+        )
+        self.assertEqual(client.query.call_count, 0)
+        self.assertEqual(result["status"], "constituents_complete_market_skipped")
+        self.assertEqual(self.store.ledger("2026-12-20")["reserved_calls"], 1)
+        self.assertIn(("concept", "861009.EI"), self.store.membership_current_keys())
+
     def test_normalizes_board_and_constituent_tables(self):
         tables = MiaoxiangClient.extract_data_tables(market_payload())
         boards = normalize_board_rows(tables)
