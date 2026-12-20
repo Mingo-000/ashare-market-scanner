@@ -5,6 +5,7 @@ on:
     branches:
       - feat/miaoxiang-api-integration-20261219
       - feat/miaoxiang-constituents-first-20261219
+      - fix/miaoxiang-real-response-parser-20261220
     paths:
       - "ashare/providers/miaoxiang*.py"
       - "ashare/collectors/miaoxiang_market.py"
