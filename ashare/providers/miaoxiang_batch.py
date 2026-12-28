@@ -11,6 +11,8 @@ from typing import Any
 
 
 MIAOXIANG_MAX_BOARDS_PER_REQUEST = 500
+# Observed Skills entity resolution handles five named indices per query.
+MIAOXIANG_DEFAULT_BOARDS_PER_QUERY = 5
 DEFAULT_DAILY_CALL_LIMIT = 500
 MIAOXIANG_MAX_DAILY_CALL_LIMIT = 500
 DEFAULT_BOARD_MARKET_FIELDS = (
@@ -96,7 +98,7 @@ def build_all_board_constituent_query() -> dict[str, Any]:
 def build_board_market_queries(
     boards: Sequence[Mapping[str, Any]],
     *,
-    batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
+    batch_size: int = MIAOXIANG_DEFAULT_BOARDS_PER_QUERY,
     fields: str = DEFAULT_BOARD_MARKET_FIELDS,
 ) -> list[dict[str, Any]]:
     """Build mixed industry+concept market queries in the fewest <=500-board calls."""
@@ -105,10 +107,8 @@ def build_board_market_queries(
     unique = _unique_boards(boards)
     planned = []
     for batch in _chunks(unique, batch_size):
-        board_list = "；".join(
-            f"{'行业板块' if row['board_type'] == 'industry' else '概念板块'}"
-            f"{row['board_name']}（{row['board_code']}）"
-            for row in batch
+        board_list = "、".join(
+            f"{row['board_name']}（{row['board_code']}）" for row in batch
         )
         planned.append({
             "board_type": "mixed",
@@ -116,9 +116,9 @@ def build_board_market_queries(
             "board_codes": [row["board_code"] for row in batch],
             "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
-                "请一次性批量查询以下A股行业板块和概念板块的最新行情，"
-                f"字段包括：{fields.strip()}。板块清单：{board_list}。"
-                "请按板块类型、板块代码逐一返回结构化行情数据，不要个股行情和投资分析。"
+                "请查询以下东方财富指数的最新行情："
+                f"{board_list}。请逐一返回每个指数的结构化行情，"
+                f"字段包括：{fields.strip()}。不要个股行情和投资分析。"
             ),
         })
     return planned
@@ -127,16 +127,14 @@ def build_constituent_queries(
     boards: Sequence[Mapping[str, Any]],
     *,
     known_membership_keys: Iterable[tuple[str, str]] = (),
-    batch_size: int = MIAOXIANG_MAX_BOARDS_PER_REQUEST,
+    batch_size: int = MIAOXIANG_DEFAULT_BOARDS_PER_QUERY,
 ) -> list[dict[str, Any]]:
-    """Build mixed industry+concept membership queries, skipping cached boards."""
+    """Build small entity-resolvable index batches, skipping cached boards."""
     unique = _unique_boards(boards, known_keys=known_membership_keys)
     planned = []
     for batch in _chunks(unique, batch_size):
-        board_list = "；".join(
-            f"{'行业板块' if row['board_type'] == 'industry' else '概念板块'}"
-            f"{row['board_name']}（{row['board_code']}）"
-            for row in batch
+        board_list = "、".join(
+            f"{row['board_name']}（{row['board_code']}）" for row in batch
         )
         planned.append({
             "board_type": "mixed",
@@ -144,11 +142,9 @@ def build_constituent_queries(
             "board_codes": [row["board_code"] for row in batch],
             "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
-                "请一次性批量查询以下A股行业板块和概念板块的全部当前有效成分股，"
-                "每个板块分别返回板块类型、板块代码、板块名称、"
-                "成分股证券代码和证券简称。"
-                f"板块清单：{board_list}。"
-                "请完整列出各板块成分关系，不需要行情、估值或投资分析。"
+                "请查询以下东方财富指数的成分详情："
+                f"{board_list}。请分别返回每个指数的全部当前有效成分股，"
+                "字段包括证券代码和证券简称。不要行情、估值或投资分析。"
             ),
         })
     return planned
