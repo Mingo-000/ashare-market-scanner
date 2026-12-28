@@ -125,6 +125,40 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         client.extract_data_tables.side_effect = MiaoxiangClient.extract_data_tables
         return client
 
+    def test_empty_successful_skills_response_exposes_entity_resolution_failure(self):
+        boards = [{
+            "board_type": "concept", "board_code": f"C{i}", "board_name": f"概念{i}"
+        } for i in range(6)]
+        self.store.save_boards(boards)
+        empty_success = {
+            "success": True, "status": 0, "code": 0, "message": "ok",
+            "data": {
+                "status": 0, "code": 0, "message": "OK",
+                "data": {
+                    "protocolType": "SEARCH_DATA",
+                    "searchDataResultDTO": {
+                        "questionId": "offline-fixture",
+                        "dataTableDTOList": [],
+                        "condition": {},
+                        "entityTagDTOList": [],
+                    },
+                },
+            },
+        }
+        client = self.fake_client(empty_success)
+        result = run_miaoxiang_market(
+            "weekend", stage="constituents", trade_date="2026-12-28",
+            daily_call_limit=1, client=client, store=self.store,
+        )
+        self.assertEqual(result["status"], "membership_batch_incomplete")
+        self.assertEqual(result["requested_boards"], 5)
+        self.assertEqual(result["matched_boards"], 0)
+        self.assertEqual(result["table_count"], 0)
+        self.assertEqual(result["response_diagnostics"]["resolved_task_count"], 0)
+        self.assertEqual(result["response_diagnostics"]["resolved_entity_count"], 0)
+        self.assertEqual(result["response_diagnostics"]["returned_table_count"], 0)
+        self.assertEqual(self.store.ledger("2026-12-28")["reserved_calls"], 1)
+
     def test_normalizes_real_miaoxiang_numeric_key_name_map_response(self):
         directory = {
             "entityName": "板块代码", "code": "300059.SZ",
@@ -289,7 +323,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         boards = [{
             "board_type": "industry", "board_code": f"I{i:04d}",
             "board_name": f"行业{i:04d}",
-        } for i in range(501)]
+        } for i in range(6)]
         self.store.save_boards(boards)
         client = self.fake_client(membership_payload_for_boards(boards), membership_payload_for_boards(boards), market_payload_for_boards(boards), market_payload_for_boards(boards))
         result = run_miaoxiang_market(
@@ -303,13 +337,13 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         data = json.loads(snapshot.read_text(encoding="utf-8"))
         self.assertTrue(data["collection_complete"])
         self.assertEqual(data["completed_batches"], 2)
-        self.assertGreaterEqual(data["board_count"], 501)
+        self.assertGreaterEqual(data["board_count"], 6)
 
     def test_weekend_refresh_resumes_next_batch_on_the_following_day(self):
         boards = [{
             "board_type": "industry", "board_code": f"I{i:04d}",
             "board_name": f"行业{i:04d}",
-        } for i in range(501)]
+        } for i in range(6)]
         self.store.save_boards(boards)
         first = self.fake_client(membership_payload_for_boards(boards))
         saturday = run_miaoxiang_market(
@@ -326,7 +360,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(sunday["status"], "constituents_complete_market_skipped")
         self.assertEqual(second.query.call_count, 1)
         self.assertEqual(self.store.membership_cursor()["next_batch"], 0)
-        self.assertEqual(len(self.store.membership_current_keys()), 501)
+        self.assertEqual(len(self.store.membership_current_keys()), 6)
 
 
     def test_existing_same_day_market_is_refreshed_only_after_membership(self):
