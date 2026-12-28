@@ -169,7 +169,8 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             daily_call_limit=2, client=retry_client, store=self.store,
         )
         self.assertEqual(retry_client.query.call_count, 1)
-        self.assertEqual(retried["status"], "membership_partial_market_deferred")
+        self.assertEqual(retried["status"], "membership_batch_incomplete")
+        self.assertEqual(retried["cycle"], "2026-12-28-v3")
         self.assertEqual(self.store.membership_cursor()["cycle"], "2026-12-28-v3")
         self.assertEqual(self.store.ledger("2026-12-28")["reserved_calls"], 2)
 
