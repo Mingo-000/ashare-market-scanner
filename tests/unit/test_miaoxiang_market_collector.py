@@ -158,6 +158,45 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(result["response_diagnostics"]["resolved_entity_count"], 0)
         self.assertEqual(result["response_diagnostics"]["returned_table_count"], 0)
         self.assertEqual(self.store.ledger("2026-12-28")["reserved_calls"], 1)
+        cursor = self.store.membership_cursor()
+        cursor["query_plan_version"] = 2
+        cursor["cycle"] = "2026-12-28"
+        cursor["incomplete_batches"] = [{"batch_index": 0, "matched_boards": 0}]
+        self.store.save_membership_cursor(cursor)
+        retry_client = self.fake_client(membership_payload_for_boards(boards))
+        retried = run_miaoxiang_market(
+            "weekend", stage="constituents", trade_date="2026-12-28",
+            daily_call_limit=1, client=retry_client, store=self.store,
+        )
+        self.assertEqual(retry_client.query.call_count, 1)
+        self.assertEqual(retried["status"], "membership_partial_market_deferred")
+        self.assertEqual(self.store.membership_cursor()["cycle"], "2026-12-28-v3")
+        self.assertEqual(self.store.ledger("2026-12-28")["reserved_calls"], 2)
+
+
+
+    def test_ignores_single_stock_concept_affiliation_table_as_market_catalog(self):
+        affiliation = {
+            "entityName": "板块代码", "code": "300059.SZ",
+            "inputTitle": "东方财富(300059.SZ)所属概念板块",
+            "field": {"returnCode": "RPT_CONCEPT_INDEX", "returnName": "所属概念板块"},
+            "table": {"headName": ["板块名称"], "0": ["HS300"]},
+            "nameMap": {"0": "861009.EI"},
+        }
+        self.assertEqual(normalize_board_rows([affiliation]), [])
+
+    def test_legacy_unscoped_concept_only_catalog_is_not_trusted(self):
+        import json
+        catalog = self.store.root / "catalog" / "boards.json"
+        catalog.parent.mkdir(parents=True, exist_ok=True)
+        catalog.write_text(json.dumps({
+            "board_count": 33,
+            "boards": [{
+                "board_type": "concept", "board_code": f"861{i:03d}.EI",
+                "board_name": f"概念{i}",
+            } for i in range(33)],
+        }, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.store.boards(), [])
 
     def test_normalizes_real_miaoxiang_numeric_key_name_map_response(self):
         directory = {
@@ -194,6 +233,12 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "table": {"headName": ["板块名称"], "0": ["HS300"]},
             "nameMap": {"0": "861009.EI"},
         }
+        industry_directory = {
+            "entityName": "板块代码", "code": "300059.SZ",
+            "field": {"returnCode": "RPT_INDUSTRY_INDEX", "returnName": "行业板块目录"},
+            "table": {"headName": ["板块名称"], "0": ["银行"]},
+            "nameMap": {"0": "BK001"},
+        }
         component = {
             "entityName": "证券代码", "code": "861009.EI",
             "inputTitle": "HS300(861009.EI)(指数)成分详情",
@@ -201,10 +246,17 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             "table": {"headName": ["证券简称"], "0": ["农业银行"]},
             "nameMap": {"0": "601288.SH"},
         }
+        industry_component = {
+            "entityName": "证券代码", "code": "BK001",
+            "inputTitle": "银行(BK001)(行业)成分详情",
+            "field": {"returnCode": "RPT_INDEX_BS_COMPONENT"},
+            "table": {"headName": ["证券简称"], "0": ["浦发银行"]},
+            "nameMap": {"0": "600000.SH"},
+        }
         import json
         archive.write_text(json.dumps({
             "cycle": "2026-12-20-bootstrap", "batch_index": 0,
-            "requested_boards": [], "tables": [directory, component],
+            "requested_boards": [], "tables": [directory, industry_directory, component, industry_component],
             "raw_payload": {"status": 0},
         }, ensure_ascii=False), encoding="utf-8")
         self.store.reserve_call("2026-12-20", 500, "board_catalog_and_constituents",
@@ -220,6 +272,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         self.assertEqual(result["status"], "constituents_complete_market_skipped")
         self.assertEqual(self.store.ledger("2026-12-20")["reserved_calls"], 1)
         self.assertIn(("concept", "861009.EI"), self.store.membership_current_keys())
+        self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
 
     def test_normalizes_board_and_constituent_tables(self):
         tables = MiaoxiangClient.extract_data_tables(market_payload())
