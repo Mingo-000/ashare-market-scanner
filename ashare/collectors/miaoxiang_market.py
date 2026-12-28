@@ -71,6 +71,24 @@ def _first(row: Mapping[str, Any], aliases: Sequence[str]) -> Any:
     return None
 
 
+def _response_diagnostics(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Expose whether Skills resolved entities/tasks before returning empty tables."""
+    outer = payload.get("data") if isinstance(payload, Mapping) else None
+    inner = outer.get("data") if isinstance(outer, Mapping) else None
+    search = inner.get("searchDataResultDTO") if isinstance(inner, Mapping) else None
+    conditions = search.get("condition") if isinstance(search, Mapping) else None
+    entities = search.get("entityTagDTOList") if isinstance(search, Mapping) else None
+    tables = search.get("dataTableDTOList") if isinstance(search, Mapping) else None
+    return {
+        "vendor_status": payload.get("status") if isinstance(payload, Mapping) else None,
+        "vendor_message": payload.get("message") if isinstance(payload, Mapping) else None,
+        "protocol_type": inner.get("protocolType") if isinstance(inner, Mapping) else None,
+        "resolved_task_count": len(conditions) if isinstance(conditions, Mapping) else 0,
+        "resolved_entity_count": len(entities) if isinstance(entities, list) else 0,
+        "returned_table_count": len(tables) if isinstance(tables, list) else 0,
+    }
+
+
 def _table_rows(table_record: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Decode both ordinary DTO rows and Skills' numeric-key/nameMap layout."""
     table = table_record.get("table")
@@ -651,6 +669,8 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                         "batch_index": index,
                         "requested_boards": len(selected),
                         "matched_boards": len(normalized_memberships),
+                        "table_count": len(tables),
+                        "response_diagnostics": _response_diagnostics(payload),
                         "reserved_calls_today": store.ledger(day)["reserved_calls"],
                     }
                 store.save_membership_cursor(cursor)

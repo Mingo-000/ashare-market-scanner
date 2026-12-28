@@ -37,9 +37,16 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         self.assertEqual(queries[0]["board_type"], "mixed")
         self.assertEqual(queries[0]["board_count"], 2)
 
-    def test_market_queries_split_only_above_500_boards(self):
-        boards = [board("industry", f"I{i}", f"行业{i}") for i in range(501)]
+    def test_market_queries_split_at_entity_resolution_safe_default_of_five(self):
+        boards = [board("industry", f"I{i}", f"行业{i}") for i in range(11)]
         queries = build_board_market_queries(boards)
+        self.assertEqual([q["board_count"] for q in queries], [5, 5, 1])
+        self.assertIn("行业0（I0）", queries[0]["query"])
+        self.assertIn("最新行情", queries[0]["query"])
+
+    def test_hard_request_ceiling_remains_500(self):
+        boards = [board("industry", f"I{i}", f"行业{i}") for i in range(501)]
+        queries = build_board_market_queries(boards, batch_size=500)
         self.assertEqual([q["board_count"] for q in queries], [500, 1])
         self.assertTrue(all(q["board_count"] <= MIAOXIANG_MAX_BOARDS_PER_REQUEST for q in queries))
 
@@ -48,6 +55,7 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         queries = build_constituent_queries(boards, known_membership_keys={("industry", "I1")})
         self.assertEqual(len(queries), 1)
         self.assertEqual(sum(q["board_count"] for q in queries), 2)
+        self.assertIn("成分详情", queries[0]["query"])
         self.assertNotIn("I1", str(queries))
 
     def test_daily_constituents_only_when_total_fits_quota(self):
@@ -61,7 +69,7 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
 
     def test_large_weekend_membership_refresh_is_spread_over_days(self):
         boards = ([board("industry", f"I{i}", f"行业{i}") for i in range(501)] + [board("concept", "C1", "人工智能")])
-        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=1)
+        plan = plan_miaoxiang_daily_budget(boards=boards, daily_call_limit=1, batch_size=500)
         self.assertEqual(plan["constituent_schedule"], "weekend")
         self.assertEqual(plan["weekend_constituent_days_required"], 2)
 
