@@ -16,12 +16,14 @@ def board(kind, code, name):
 
 
 class MiaoxiangBoardPlannerTests(unittest.TestCase):
-    def test_default_daily_limit_is_500_and_bootstrap_combines_catalog_and_memberships(self):
+    def test_default_daily_limit_is_500_and_bootstrap_requests_full_market_catalog(self):
         self.assertEqual(DEFAULT_DAILY_CALL_LIMIT, 500)
         query = build_all_board_constituent_query()
-        self.assertIn("全部行业板块", query["query"])
-        self.assertIn("全部概念板块", query["query"])
-        self.assertIn("全部有效成分股", query["query"])
+        self.assertIn("全市场板块目录", query["query"])
+        self.assertIn("全部行业板块目录", query["query"])
+        self.assertIn("全部概念板块目录", query["query"])
+        self.assertIn("不要查询任何证券所属", query["query"])
+        self.assertNotIn("东方财富", query["query"])
         self.assertEqual(query["board_type"], "mixed")
 
     def test_all_board_market_snapshot_is_one_request(self):
@@ -41,7 +43,8 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         boards = [board("industry", f"I{i}", f"行业{i}") for i in range(11)]
         queries = build_board_market_queries(boards)
         self.assertEqual([q["board_count"] for q in queries], [5, 5, 1])
-        self.assertIn("行业0（I0）", queries[0]["query"])
+        self.assertIn("行业0行业1行业2行业3行业4", queries[0]["query"])
+        self.assertNotIn("I0", queries[0]["query"])
         self.assertIn("最新行情", queries[0]["query"])
 
     def test_hard_request_ceiling_remains_500(self):
@@ -55,6 +58,7 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         queries = build_constituent_queries(boards, known_membership_keys={("industry", "I1")})
         self.assertEqual(len(queries), 1)
         self.assertEqual(sum(q["board_count"] for q in queries), 2)
+        self.assertIn("证券人工智能", queries[0]["query"])
         self.assertIn("成分详情", queries[0]["query"])
         self.assertNotIn("I1", str(queries))
 

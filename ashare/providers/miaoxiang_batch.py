@@ -80,17 +80,16 @@ def build_all_board_market_query() -> dict[str, Any]:
 
 
 def build_all_board_constituent_query() -> dict[str, Any]:
-    """Bootstrap the complete industry/concept board universe and memberships in one request."""
+    """Request the full-market industry/concept directory, not a stock's affiliations."""
     return {
         "board_type": "mixed",
         "board_count": None,
         "board_codes": [],
         "query": (
-            "请一次性完整查询东方财富A股市场全部行业板块和全部概念板块，"
-            "并返回每个板块当前全部有效成分股。每个板块必须包含板块类型"
-            "（行业或概念）、板块代码、板块名称；每个成分股包含证券代码和证券简称。"
-            "请尽可能在一个结果中完整返回全部板块及其成分关系，按板块分别组织结构化表格，"
-            "不能只返回部分热门板块、排行榜或示例。不要行情、不要个股行情、不要投资分析。"
+            "请查询中国A股市场的全市场板块目录，分别列出全部行业板块目录和全部概念板块目录。"
+            "每个目录必须逐项返回板块代码和板块名称，并明确标注板块类型为行业或概念。"
+            "只查询全市场板块目录，不要查询任何证券所属的行业或概念，不要只返回单只股票的关联板块。"
+            "不要成分股、不要行情、不要排行榜、不要投资分析；请按结构化表格完整返回。"
         ),
     }
 
@@ -107,16 +106,16 @@ def build_board_market_queries(
     unique = _unique_boards(boards)
     planned = []
     for batch in _chunks(unique, batch_size):
-        board_list = "、".join(
-            f"{row['board_name']}（{row['board_code']}）" for row in batch
-        )
+        # Skills resolves several index entities when their names are contiguous;
+        # punctuation/codes in the same list were observed to resolve only the last item.
+        board_list = "".join(row["board_name"] for row in batch)
         planned.append({
             "board_type": "mixed",
             "board_count": len(batch),
             "board_codes": [row["board_code"] for row in batch],
             "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
-                "请查询以下东方财富指数的最新行情："
+                "请查询以下A股指数的最新行情："
                 f"{board_list}。请逐一返回每个指数的结构化行情，"
                 f"字段包括：{fields.strip()}。不要个股行情和投资分析。"
             ),
@@ -133,16 +132,16 @@ def build_constituent_queries(
     unique = _unique_boards(boards, known_keys=known_membership_keys)
     planned = []
     for batch in _chunks(unique, batch_size):
-        board_list = "、".join(
-            f"{row['board_name']}（{row['board_code']}）" for row in batch
-        )
+        # Keep entity names contiguous to match the Skills resolver's observed
+        # multi-index task expression (e.g. HS300参股期货基金重仓深成500长江三角).
+        board_list = "".join(row["board_name"] for row in batch)
         planned.append({
             "board_type": "mixed",
             "board_count": len(batch),
             "board_codes": [row["board_code"] for row in batch],
             "board_keys": [(row["board_type"], row["board_code"]) for row in batch],
             "query": (
-                "请查询以下东方财富指数的成分详情："
+                "请查询以下A股指数的成分详情："
                 f"{board_list}。请分别返回每个指数的全部当前有效成分股，"
                 "字段包括证券代码和证券简称。不要行情、估值或投资分析。"
             ),

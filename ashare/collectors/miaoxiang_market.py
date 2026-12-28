@@ -26,6 +26,7 @@ from ashare.providers.miaoxiang_batch import (
 )
 
 BJ = timezone(timedelta(hours=8))
+MIAOXIANG_QUERY_PLAN_VERSION = 3
 
 
 def _now() -> str:
@@ -87,6 +88,33 @@ def _response_diagnostics(payload: Mapping[str, Any]) -> dict[str, Any]:
         "resolved_entity_count": len(entities) if isinstance(entities, list) else 0,
         "returned_table_count": len(tables) if isinstance(tables, list) else 0,
     }
+
+
+def _catalog_response_is_complete(
+    tables: Sequence[Mapping[str, Any]],
+    boards: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Require both market-wide board types when Skills returns directory DTOs."""
+    explicit_directory = False
+    for table in tables:
+        field = table.get("field") if isinstance(table.get("field"), Mapping) else {}
+        return_code = str(field.get("returnCode") or "").upper()
+        return_name = str(field.get("returnName") or "")
+        input_title = str(table.get("inputTitle") or "")
+        if (
+            return_code in {"RPT_CONCEPT_INDEX", "RPT_INDUSTRY_INDEX"}
+            and "所属" not in return_name
+            and "所属" not in input_title
+        ):
+            explicit_directory = True
+            break
+    if not explicit_directory:
+        # Keep compatibility with existing mocked table fixtures that predate
+        # the vendor's directory metadata envelope.
+        return True
+    return {"industry", "concept"}.issubset({
+        str(board.get("board_type") or "").lower() for board in boards
+    })
 
 
 def _table_rows(table_record: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -174,7 +202,11 @@ def normalize_board_rows(tables: Sequence[Mapping[str, Any]]) -> list[dict[str, 
         field = table.get("field") if isinstance(table.get("field"), Mapping) else {}
         return_code = str(field.get("returnCode") or "").upper()
         return_name = str(field.get("returnName") or "")
-        source_name = str(field.get("returnSourceName") or "")
+        input_title = str(table.get("inputTitle") or "")
+        # "所属概念板块" is the queried security's affiliations, not the
+        # full-market concept directory. Do not promote it to a board catalog.
+        if "所属" in return_name or "所属" in input_title:
+            continue
         directory_kind = None
         if return_code == "RPT_CONCEPT_INDEX":
             directory_kind = "concept"
@@ -186,7 +218,7 @@ def normalize_board_rows(tables: Sequence[Mapping[str, Any]]) -> list[dict[str, 
                 _first(row, ("板块类型", "类型", "board_type", "sector_type")), title
             )
             if kind is None:
-                kind = _board_type(return_name, str(table.get("inputTitle") or ""))
+                kind = _board_type(return_name, input_title)
             code = _first(row, ("板块代码", "板块编码", "行业代码", "代码", "board_code", "sector_code"))
             name = _first(row, ("板块名称", "名称", "board_name", "sector_name"))
             if kind and code is not None and name is not None:
@@ -266,6 +298,10 @@ class MiaoxiangMarketStore:
 
     def boards(self) -> list[dict[str, str]]:
         payload = _read_json(self.root / "catalog" / "boards.json", {"boards": []})
+        # Catalogs written before explicit scope validation are untrusted. In
+        # particular, the old 33-row concept-only file was a stock's affiliations.
+        if payload.get("catalog_complete") is not True:
+            return []
         return list(payload.get("boards") or [])
 
     def save_boards(self, boards: Sequence[Mapping[str, Any]]) -> None:
@@ -274,7 +310,8 @@ class MiaoxiangMarketStore:
              "板块名称": row["board_name"]} for row in boards
         ]}}])
         _write_json(self.root / "catalog" / "boards.json", {
-            "updated_at": _now(), "board_count": len(normalized), "boards": normalized,
+            "updated_at": _now(), "catalog_complete": True,
+            "board_count": len(normalized), "boards": normalized,
         })
 
     def market_exists(self, trade_date: str) -> bool:
@@ -483,7 +520,7 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
             tables = archived.get("tables") if isinstance(archived, Mapping) else None
             payload = archived.get("raw_payload", {}) if isinstance(archived, Mapping) else {}
             discovered = normalize_board_rows(tables or []) if isinstance(tables, list) else []
-            if discovered:
+            if discovered and _catalog_response_is_complete(tables or [], discovered):
                 store.save_boards(discovered)
                 boards = store.boards()
                 bootstrap_membership_keys = set(normalize_constituents(tables, boards))
@@ -506,7 +543,7 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                 bootstrap_calls = 1
                 tables = client.extract_data_tables(payload)
                 discovered = normalize_board_rows(tables)
-                if discovered:
+                if discovered and _catalog_response_is_complete(tables, discovered):
                     store.save_boards(discovered)
                     boards = store.boards()
                     bootstrap_membership_keys = set(normalize_constituents(tables, boards))
@@ -519,10 +556,15 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                         "collected_at": _now(), "requested_boards": [],
                         "tables": tables, "raw_payload": payload,
                     })
+                    discovered_types = sorted({
+                        str(board.get("board_type") or "") for board in discovered
+                    })
                     return {
-                        "status": "bootstrap_catalog_empty",
+                        "status": "bootstrap_catalog_incomplete" if discovered else "bootstrap_catalog_empty",
                         "trade_date": day, "bootstrap_calls": bootstrap_calls,
                         "table_count": len(tables),
+                        "discovered_board_types": discovered_types,
+                        "response_diagnostics": _response_diagnostics(payload),
                         "reserved_calls_today": store.ledger(day)["reserved_calls"],
                     }
     
@@ -536,6 +578,18 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
         cursor = store.membership_cursor()
         same_fingerprint = cursor.get("board_fingerprint") == fingerprint
         previous_cycle = str(cursor.get("cycle") or "")
+        if same_fingerprint and cursor.get("query_plan_version") != MIAOXIANG_QUERY_PLAN_VERSION:
+            # The prior natural-language plan failed entity resolution. Move to a
+            # versioned cycle so today's failed batch key is never retried in place.
+            cursor = {
+                "board_fingerprint": fingerprint,
+                "cycle": f"{day}-v{MIAOXIANG_QUERY_PLAN_VERSION}",
+                "next_batch": 0, "total_batches": 0,
+                "query_plan_version": MIAOXIANG_QUERY_PLAN_VERSION,
+                "bootstrap_day": "", "bootstrap_membership_keys": [],
+            }
+            store.save_membership_cursor(cursor)
+            previous_cycle = str(cursor["cycle"])
         pending_index = cursor.get("pending_batch")
         pending_archived = (
             pending_index is not None
@@ -572,11 +626,13 @@ def run_miaoxiang_market(mode: str = "daily", *, stage: str = "all",
                 boards, known_membership_keys=bootstrap_membership_keys
             )
             if not same_fingerprint or (
-                previous_cycle != day and not resumable_partial
+                previous_cycle not in {day, f"{day}-v{MIAOXIANG_QUERY_PLAN_VERSION}"}
+                and not resumable_partial
             ):
                 cursor = {
                     "board_fingerprint": fingerprint, "cycle": day,
                     "next_batch": 0, "total_batches": len(planned),
+                    "query_plan_version": MIAOXIANG_QUERY_PLAN_VERSION,
                     "bootstrap_day": day if (bootstrap_calls or bootstrap_membership_keys) else "",
                     "bootstrap_membership_keys": [list(key) for key in sorted(bootstrap_membership_keys)],
                 }
