@@ -58,7 +58,7 @@ class MiaoxiangBoardPlannerTests(unittest.TestCase):
         queries = build_constituent_queries(boards, known_membership_keys={("industry", "I1")})
         self.assertEqual(len(queries), 1)
         self.assertEqual(sum(q["board_count"] for q in queries), 2)
-        self.assertIn("银行人工智能", queries[0]["query"])
+        self.assertIn("证券人工智能", queries[0]["query"])
         self.assertIn("成分详情", queries[0]["query"])
         self.assertNotIn("I1", str(queries))
 

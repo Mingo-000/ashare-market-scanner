@@ -166,7 +166,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         retry_client = self.fake_client(membership_payload_for_boards(boards))
         retried = run_miaoxiang_market(
             "weekend", stage="constituents", trade_date="2026-12-28",
-            daily_call_limit=1, client=retry_client, store=self.store,
+            daily_call_limit=2, client=retry_client, store=self.store,
         )
         self.assertEqual(retry_client.query.call_count, 1)
         self.assertEqual(retried["status"], "membership_partial_market_deferred")
@@ -343,7 +343,7 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "complete")
         self.assertEqual(client.query.call_count, 2)
-        self.assertIn("全部有效成分股", client.query.call_args_list[0].args[0])
+        self.assertIn("全市场板块目录", client.query.call_args_list[0].args[0])
         self.assertIn("最新行情", client.query.call_args_list[1].args[0])
         self.assertTrue(self.store.market_exists("2026-12-18"))
         self.assertIn(("industry", "BK001"), self.store.membership_current_keys())
@@ -454,8 +454,8 @@ class MiaoxiangMarketCollectorTests(unittest.TestCase):
             client=second, store=self.store,
         )
         self.assertEqual(resumed["status"], "complete")
-        self.assertIn("BK002", second.query.call_args_list[0].args[0])
-        self.assertNotIn("BK001", second.query.call_args_list[0].args[0])
+        self.assertIn("证券", second.query.call_args_list[0].args[0])
+        self.assertNotIn("银行", second.query.call_args_list[0].args[0])
         self.assertEqual(len(self.store.membership_current_keys()), 2)
 
     def test_constituents_are_refreshed_again_on_the_next_collection_day(self):
