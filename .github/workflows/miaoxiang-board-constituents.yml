@@ -1,6 +1,14 @@
 name: Miaoxiang Board Constituents Collection
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "ashare/providers/miaoxiang_batch.py"
+      - "ashare/collectors/miaoxiang_market.py"
+      - ".github/workflows/miaoxiang-board-constituents.yml"
+      - ".github/workflows/miaoxiang-board-market.yml"
+      - ".github/workflows/_cloud-code-bootstrap.yml"
   schedule:
     # Beijing 16:00 on weekdays.
     - cron: "0 8 * * 1-5"
@@ -43,7 +51,7 @@ jobs:
       MX_APIKEY: ${{ secrets.MX_APIKEY }}
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_NO_CACHE_DIR: "1"
-      COLLECTION_MODE: ${{ inputs.mode || (github.event.schedule == '0 8 * * 1-5' && 'daily' || 'weekend') }}
+      COLLECTION_MODE: ${{ inputs.mode || (github.event_name == 'schedule' && github.event.schedule == '0 1 * * 6,0' && 'weekend' || 'daily') }}
     defaults:
       run:
         shell: bash
